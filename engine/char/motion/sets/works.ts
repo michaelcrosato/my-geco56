@@ -19,9 +19,9 @@ const LIGHT = { world: 0, hit: 0, dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, 
 function labour(how: How, say: string, clip: string, [from, hit, end]: readonly [number, number, number], as: readonly [number, number], into: number, more: Partial<HeroJob> = {}): HeroJob {
   const back = Math.min(1.1, (end - hit) * into / Math.max(0.1, hit - from)); return { of: 'go', like: 'stand', say, hands: 2, legs: 0, beats: { swing: into, back }, cut: { ...LIGHT, use: 'back' /* whoever hammers on the button works no slower */ },
     when: (b: Body) => { if (b.found instanceof Work) return; b.found = b.target ? new Work(b.target, { how, run: runOf(b, b.target) }) : undefined; return b.on === 'ground' ? undefined : 'he does not stand' },
-    begin: (b: Body) => { b.stick = 0; b.work = b.found instanceof Work ? b.found : undefined; if (b.work) { comes(b); if (b.lead) b.work.legs = 1 } },
+    begin: (b: Body) => { b.now.own = 0; b.work = b.found instanceof Work ? b.found : undefined; if (b.work) { comes(b); if (b.lead) b.work.legs = 1 } },
     step: (b: Body) => {
-      const w = b.work; if (w && !w.e.alive && !w.over) return ''; if (w) { w.t += STEP; if (w.t < 0.07) { const { t } = b.now; calms(b); if (b.lead) w.legs = 1; else b.now.t = t } } if (!(b.now.x.m as HeroJob).legs && (b.stick = b.pad.push > 0.3 && !b.lead ? b.stick + STEP : 0) > (w && !w.over ? 0.4 : 0.1)) return '' /* he wants to go */; if (w && !w.o.own && !b.flows && w.t > SOON) w.does(); if (b.lead && w!.t < TRY) { b.now.t = Math.min(b.now.t, 0.04); return } if (w) w.legs = undefined
+      const w = b.work; if (w && !w.e.alive && !w.over) return ''; if (w) { w.t += STEP; if (w.t < 0.07) { const { t } = b.now; calms(b); if (b.lead) w.legs = 1; else b.now.t = t } } if (!(b.now.x.m as HeroJob).legs && (b.now.own = b.pad.push > 0.3 && !b.lead ? b.now.own + STEP : 0) > (w && !w.over ? 0.4 : 0.1)) return '' /* he wants to go */; if (w && !w.o.own && !b.flows && w.t > SOON) w.does(); if (b.lead && w!.t < TRY) { b.now.t = Math.min(b.now.t, 0.04); return } if (w) w.legs = undefined
       if (w && b.flows && !w.hit && !b.lead) w.hit = strikes(b, w.e, how !== 'chop')
       if (b.at('back')) { w?.does(); b.tell('work', w?.e, w?.hit); b.jolt('press', 0.5) }
       // On to the next one, as long as the button is held; or because it was pressed again meanwhile, and then it counts once more.

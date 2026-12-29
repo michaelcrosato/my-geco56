@@ -9,7 +9,7 @@ import { STEP } from '../../core/time'
 import type { Character } from '../character'
 import { PRESSED, type Doing, type HandlingOptions, type Maker, type Nimble } from '../skills'
 import { prompt } from './airs'
-import { Body, entry, handsOf, type Entry, type Lane, type Ways } from './body'
+import { Body, entry, handsOf, type Entry, type Lane, type Lead, type Ways } from './body'
 import { AT_ONCE, copy, show, type Note } from './cue'
 import { ask, DRIVE, hurry, LAME, limpOf, onTreads, paceOf, pushFor, tuned } from './drive'
 import type { Dash, Rules } from './halves'
@@ -22,7 +22,7 @@ import { before } from './sets/crates'
 import { CARRIED, CRISP } from './sets/go'
 import { LEAP } from './sets/low'
 import { CROUCH_FIRST, PRESSES } from './wishes'
-import { Work, type Use } from './work'
+import { gains, PATIENT, round, Work, type Use } from './work'
 
 /** What may begin, for each press and place, in the order in which it is asked. Made once for all who can do the same. */
 interface Lists { on: Record<Act, Record<Stance, readonly Entry[]>>; by: Map<string, Entry> }
@@ -102,8 +102,8 @@ export class Runner implements Rules, Maker {
     b.runs = p.push > 0.55; b.sprints = p.sprint > 0 && p.push > DRIVE.sprint[0] && !c.crouching; if (c.sprinting !== undefined) c.sprinting = b.sprints; ask(b)
   }
   /** The last steps to a thing he goes by himself, until the stick is pushed, or pushed another way than it was as he pressed. Before his hand is there that has to last a moment: he has only just asked for it. */
-  private leads(L: NonNullable<Body['lead']>) {
-    const { b, c } = this, W = b.flows && b.work?.spot ? b.work : undefined; if (L.on) { const p = L.on.place, q = L.was ??= { x: p.x, y: p.y, z: p.z }; L.x += p.x - q.x; L.z += p.z - q.z; copy(q, p) } const x = L.x - c.pos.x, z = L.z - c.pos.z, d = Math.hypot(x, z)
+  private leads(L: Lead) {
+    const { b, c } = this, W = b.flows && b.work?.spot ? b.work : undefined; let went = 0; if (L.on) { const p = L.on.place, q = L.was ??= { x: p.x, y: p.y, z: p.z }; L.x += p.x - q.x; L.z += p.z - q.z; went = Math.hypot(p.x - q.x, p.z - q.z) / STEP; copy(q, p) } const x = L.x - c.pos.x, z = L.z - c.pos.z, d = Math.hypot(x, z)
     const { push, way } = b.pad, other = b.steered && push > 0.15 && !(L.way ? way.x * L.way.x + way.z * L.way.z > 0.7 : L.sure && way.x * x + way.z * z > -0.2 * d); L.other = other ? (L.other ?? 0) + STEP : 0
     const off = other && (!W || W.over || L.other > PATIENT); if (off || (L.t -= STEP) <= 0 || b.on !== 'ground' || c.rooted > 0) { b.lead = undefined; if (off && W) W.called = true; if (!b.steered) c.wish.set(0, 0, 0); return }
     // Enough to the side to have it at arm's length: from here his own way will do, and whoever only walks goes that in haste too.
@@ -111,7 +111,9 @@ export class Runner implements Rules, Maker {
       const by = x * L.way.z - z * L.way.x, on = x * L.way.x + z * L.way.z
       if (by * L.bends < 0.03 || on < 0.1) { if (on < 0.1 || b.speed > 0.75 * c.speed) { b.lead = undefined; return } L.bends = undefined; L.x = c.pos.x + L.way.x * on; L.z = c.pos.z + L.way.z * on; return this.leads(L) }
     }
-    if (d < 0.03 || d < b.speed * STEP && !(W?.past && b.speed > 0.8) && !(L.back && b.speed > 1.5)) {
+    // What he should lift still rolls on before him: he stays behind it until it lies still.
+    const there = (d < (b.flows && b.m.wall ? 0.12 /* the post stands a hand's breadth into his place */ : 0.03) || d < b.speed * STEP && !(W?.past && b.speed > 0.8) && !(L.back && b.speed > 1.5)) && !(W?.past && went > 0.3)
+    if (there || b.flows && !L.bends && !gains(b, L, x, z, d, went > 0.06)) {
       // Who pulls something open waits there until it is out of his way, though the stick says on.
       if (W?.pulling && L.way) { c.vel.x = c.vel.z = 0; c.wish.set(0, 0, 0); b.pad.aim(); ask(b); return }
       b.lead = undefined
@@ -127,8 +129,8 @@ export class Runner implements Rules, Maker {
       : L.way && !L.stops ? Math.max(b.speed, 0.7 * c.speed) /* he makes haste */
       : W ? Math.min(Math.max(3.2 + 1.8 * clamp(d - 0.4, 0, 1.4), b.speed), (W.onWall ? 0.76 : 0.5) + Math.sqrt((W.onWall ? 15 : 26) * d))
       : Math.min(Math.max(1.9 + 1.4 * clamp(d - 0.6), b.speed), (b.work?.onWall ? 0.76 : 0.4) + Math.sqrt(9 * d))
-    const k = pushFor(v, c.speed, c.walkSpeed) / d
-    c.wish.set(x * k, 0, z * k)
+    const k = pushFor(v, c.speed, c.walkSpeed) / Math.max(d, 1e-3), by = b.flows && !L.bends ? round(b, L, x, z, d) : undefined
+    if (by) c.wish.set(by.x * k * d, 0, by.z * k * d); else c.wish.set(x * k, 0, z * k)
     b.pad.aim(); b.runs = true; if (W && v < c.speed) { b.pad.sprint = 0; b.sprints = false } ask(b)
   }
   /** What a blow does to his moves: a light one is only seen, a hard one makes him stagger or knocks him down. */
@@ -138,7 +140,7 @@ export class Runner implements Rules, Maker {
   }
   /** hero.do: a move that is asked for by name begins with the next step, as if every button were pressed just now. */
   private orders() {
-    const o = this.order; if (!o || o.on) return; const { b } = this; b.target = o.at; b.pad.willing = true; const no = this.against(o.x); if (!no) { o.on = true; this.begins(o.x) } b.pad.willing = false; if (no) this.finish(false)
+    const o = this.order; if (!o || o.on) return; const { b } = this; b.target = o.at; b.found = undefined; b.pad.willing = true; const no = this.against(o.x); if (!no) { o.on = true; this.begins(o.x) } b.pad.willing = false; if (no) this.finish(false)
   }
   private finish(ok: boolean) { const o = this.order; this.order = this.b.target = undefined; if (o) { this.c.g.clock.woke = true; o.done(ok) } }
   /** The move that was asked for is over: did it run to its end? */
@@ -277,7 +279,10 @@ export class Runner implements Rules, Maker {
 
   /** What his hands do beside it. */
   private hands() {
-    const { b } = this, l = b.job; if (!b.busy) return; b.now = l; const over = l.tick(STEP), next = l.x.m.step?.(b, STEP), taken = handsOf(l.x.m) > 2 - handsOf(b.body.x.m) || !this.c.alive; if (next !== undefined || over || taken) this.puts(next ? this.find(next) : undefined, taken); b.now = b.body
+    const { b } = this, l = b.job; if (!b.busy) return
+    // What needs them for something else has them from its first step on.
+    if (handsOf(l.x.m) > 2 - handsOf(b.body.x.m) || !this.c.alive) { this.puts(undefined, true); return }
+    b.now = l; const over = l.tick(STEP), next = l.x.m.step?.(b, STEP); if (next !== undefined || over) this.puts(next ? this.find(next) : undefined); b.now = b.body
   }
   /** Begins a move of the hands, or ends the one there is. cut: the body needs them. */
   private puts(x?: Entry, cut = !!x) { const { b } = this, l = b.job, was = l.x; b.now = l; if (b.busy) { was.m.end?.(b); b.noted(was.name, true); for (const k of LIMBS) if (b.works(k)) b.kept[k] = b.holds[k]; b.drop(); this.done(was, !cut) } if (x) { l.set(x); b.noted(x.name, false); x.m.begin?.(b); if (l.x === x && this.heard('move')) this.c.emit('move', x.name, was.name) } else b.idle(); for (const k of LIMBS) b.kept[k] = null; b.now = b.body }
@@ -355,7 +360,9 @@ export class Runner implements Rules, Maker {
   offers(move: string, at: Entity, o: Use = {}) {
     // Until his hand is there all presses are one, and after that one more waits until this is done.
     const { b } = this, W = b.work; if (b.flows && W?.e === at && b.job.name === move && !W.o.long && o.run) { if (W.over && move !== 'door' && move !== 'lift') W.next = { how: move as Use['how'], ...o }; return true }
-    this.sort(); const x = this.find(move); if (!x || this.c.parent || !this.c.skills.tells(move, x.m.of)) return false; if (this.reaches(x, at, o)) return true
+    this.sort(); const x = this.find(move); if (!x || this.c.parent || !this.c.skills.tells(move, x.m.of)) return false
+    if (move === 'lift' && b.body.name === 'push' && b.host === at) this.to(undefined, true) // his hands are on it already
+    if (this.reaches(x, at, o)) return true
     // In the middle of a roll, a dash, a landing: that waits for the moment at which he has a hand for it.
     if (!b.flows || !o.run || b.load) return false; this.late = { x, at, o, until: b.e.g.clock.tick + LATE / STEP }; return true
   }
@@ -397,7 +404,6 @@ export class Runner implements Rules, Maker {
 }
 /** Kilograms that somebody with hands runs out of his way; what is heavier he takes hold of and pushes. */ const EASY = 20
 /** Ways of going in which his feet push: they go round however slow he is. */ const LOW: Record<string, true> = { push: true, pull: true, drag: true }; /** And in short steps, so many times as quick. */ const QUICK = 1.45, /** In these his legs go as he goes. */ ON: Record<string, true> = { go: true, crouch: true, burst: true }
-/** Seconds that the stick has to be pushed another way to call him off a thing that his hand is on its way to. */ const PATIENT = 0.18
 /** Seconds that a press of the button for his hands waits until they are free. */ const LATE = 0.5
 /** What he held on to is no more. */ const gone = (b: Body) => { const h = b.grip?.host, e = h && 'matrix' in h ? h.e : h; return !!e && !e.alive }
 const WHERE: Record<Stance, string> = { ground: 'on the ground', air: 'in the air', hold: 'holding on to something', water: 'in the water', down: 'down' }

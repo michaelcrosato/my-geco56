@@ -88,6 +88,45 @@ test('what he picks up he does not kick away, however fast he comes: it stops hi
   } await L.close()
 })
 
+test('a press after he has run into it is not too late: it slows down as he does and is in his hands, however it lies by then', async () => {
+  const L = await lawn(`const it = (size: number, mass: number, ball = false) => { const e: any = ball ? g.ball({ pos: [0, size, 60], r: size, mass, body: 'dynamic' }) : g.box({ pos: [0, size / 2, 60], size, mass, body: 'dynamic' }); g.carry(e); return e }; g.state.all = { ball: it(0.15, 3, true), box: it(0.5, 12), big: it(0.88, 24) }; g.state.tall = g.box({ pos: [0, 0.35, 64], size: [0.3, 0.7, 0.4], mass: 8, body: 'dynamic' }); g.carry(g.state.tall)`), { g, h, b } = L, half = { ball: 0.15, box: 0.25, big: 0.44 }
+  for (const [k, e] of Object.entries(g.state.all)) for (const [push, sprint] of [[0.5, false], [1, false], [1, true]]) for (const late of [2, 7, 16]) {
+    e.pos.set(0, half[k], 6); e.vel.set(0, 0, 0); e.quat.identity(); await L.put(0, 0); const o = { dir: V(0, push), hold: sprint ? ['sprint'] : [] }; await L.go(6, { ...o, each: () => e.pos.z - h.pos.z > half[k] + h.radius + 0.02 }); await L.go(late / 60, o); let up = 0; const t0 = g.clock.tick
+    await L.go(1.6, { ...o, press: ['interact'], each: () => { if (b.load) up = (g.clock.tick - t0) / 60; return !up } }); assert.ok(up && up < (sprint ? 1.25 /* he has run past it by then, and turns back */ : 0.6), `${k}, push ${push}${sprint ? ', sprint' : ''}, pressed ${late} steps after he touched it: up after ${up.toFixed(2)} s, he does ${L.move()} ${L.job()}`); await L.go(0.7, { press: ['crouch'] })
+  }
+  // On its side, upside down, rolled half round: he takes it as it lies, and that side stays up.
+  const Q = h.quat.constructor, P = h.pos.constructor, up = new P(0, 1, 0)
+  for (const [e, x, z, high] of [[g.state.all.box, 1, 0, 0.25], [g.state.all.box, 0, 1, 0.25], [g.state.all.big, 1, 1, 0.44], [g.state.all.ball, 1, 0, 0.15], [g.state.all.ball, 2, 0, 0.15], [g.state.tall, 1, 0, 0.2], [g.state.tall, 0, 1, 0.15]]) {
+    for (const [i, o] of [...Object.values(g.state.all), g.state.tall].entries()) o.pos.set(3 * i, 0.5, 60); e.vel.set(0, 0, 0); e.quat.setFromAxisAngle(up, 0.4).multiply(new Q().setFromAxisAngle(new P(1, 0, 0), x * Math.PI / 2)).multiply(new Q().setFromAxisAngle(new P(0, 0, 1), z * Math.PI / 2)); e._yaw = null; e.pos.set(0, high, 2); await L.put(0, 0.95); const side = up.clone().applyQuaternion(e.quat.clone().invert())
+    await L.go(0.9, { press: ['interact'], pictures: true }); const say = `${Object.keys(g.state.all).find((k) => g.state.all[k] === e) ?? 'tall'} turned ${x} and ${z} quarters`; assert.ok(b.load?.e === e, `${say}: he does not have it`); assert.ok(b.load.limbs.every((l) => L.seen.held[l]), `${say}: not in his hands`); assert.ok(e === g.state.all.ball || side.applyQuaternion(e.quat).y > 0.98, `${say}: it has turned over`); await L.go(0.7, { press: ['crouch'] })
+  } await L.close()
+})
+
+test('what his hands do beside it leaves alone what his body goes by, and is over as soon as that needs them', async () => {
+  const L = await lawn(`g.state.low = g.model((m) => { m.paint('#8a6a44'); m.box(0.6, 0.9, 0.6).at(0, 0.45, 0) }).put({ pos: [0, 6], body: 'static' }); g.use(g.state.low, { label: 'Chop', how: 'chop', run: () => {} }); g.state.bed = g.box({ pos: [20, 0.25, 6], size: [1, 0.5, 2], body: 'static' }); g.use(g.state.bed, { label: 'Sleep', how: 'lie', run: () => {} })`), { g, h, b } = L, { low, bed } = g.state
+  // [use] and a moment later [jump]: he vaults over it, and comes down.
+  for (const push of [0.4, 0.62, 1]) for (const gap of [0.02, 0.05, 0.1]) { await L.put(0, 3); await L.go(5, { dir: V(0, push), each: () => h.pos.z < 4.5 }); await L.go(gap, { dir: V(0, push), press: ['interact'] }); await L.go(1.6, { dir: V(0, push), press: ['jump'] }); assert.ok(L.move() !== 'vault', `push ${push}, ${gap} s later: he is still at it`); const z = h.pos.z; await L.go(0.6, { dir: V(0, -1) }); assert.ok(h.pos.z < z - 1, `push ${push}, ${gap} s later: the stick does nothing`) }
+  // To bed at a run and at a sprint, which takes him over it: wherever he ends, he is somewhere, and gets away from there.
+  for (const hold of [[], ['sprint']]) for (const before of [2, 1.6, 1.2, 0.7]) {
+    await L.put(20.2, 0); await L.go(3, { dir: V(0, 1), hold, each: () => h.pos.z < 5 - before }); await L.go(1.8, { dir: V(0, 1), hold, press: ['interact'], each: (i) => i < 6 || L.move() !== 'lying' }); const say = `${hold[0] ?? 'run'} to bed from ${before} m`, lies = L.move() === 'lying'; assert.ok(Number.isFinite(h.pos.x + h.pos.z), `${say}: he is nowhere`)
+    if (!hold.length) assert.ok(lies, `${say}: ${L.move()}`); await L.go(1.2); const x = h.pos.x; await L.go(1.8, { dir: V(1, 0) }); assert.ok(h.pos.x > x + 1, `${say}: he does not get away, ${L.move()}`)
+  }
+  const own = ['stick', 'dust', 'mark', 'span', 'brim', 'due', 'climbs', 'host'], ways = ['from', 'to', 'out', 'along', 'hostAt']
+  for (const how of ['touch', 'button', 'lever', 'valve', 'crank', 'pump', 'key', 'cord', 'plate', 'drawer', 'chest', 'gate', 'take', 'put', 'work', 'read', 'look', 'knock', 'talk', 'chop', 'mine', 'hammer', 'dig', 'sweep', 'pour', 'plant', 'pluck', 'eat', 'drink', 'give', 'wave', 'point', 'beckon', 'sit', 'lie', 'lean', 'kneel']) {
+    await L.put(0, 4.7); const to = how === 'lie' || how === 'sit' ? bed : low, were = own.map((k, i) => typeof b[k] === 'number' ? (b[k] = 0.125 * (i + 1)) : b[k]), at = ways.map((k) => b[k].clone()); void h.do(how, to); let begun = false
+    await L.go(1.2, { each: () => { if (L.move() !== 'go') return false; begun ||= !!L.job(); assert.ok(!b.work || b.work.e === to, `${how}: he works on another thing than he was told`); for (const [i, k] of own.entries()) assert.ok(b[k] === were[i], `${how} writes ${k} of his body`); for (const [i, k] of ways.entries()) assert.ok(b[k].equals(at[i]), `${how} writes ${k} of his body`) } }); assert.ok(begun, how); await L.go(0.5, { dir: V(0, -1) })
+  } await L.close()
+})
+
+test('with a post between him and the thing he goes round to where he can stand; nobody walks on the spot', async () => {
+  const L = await lawn(`g.box({ pos: [-0.45, 1.5, 6], size: [0.16, 3, 0.16], body: 'static' }); for (const s of [-1, 1]) g.box({ pos: [20, 1.5, 6 + s * 1.1], size: [0.4, 3, 0.5], body: 'static' })`), { g, h } = L
+  const button = g.state.make.button([0, 0, 6]), gate = g.state.make.gate([20, 0, 6]); gate.yaw = Math.PI / 2; g.box({ pos: [0, 0.45, 6], size: [0.32, 0.9, 0.26], body: 'static' })
+  for (const [e, x, z, yaw, most] of [[button, -0.95, 6, Math.PI / 2, 0.7], [button, 0.8, 6, -Math.PI / 2, 0.45], [button, 0.85, 6.1, -Math.PI / 2, 0.45], [gate, 20, 4.3, 0, 1.1], [gate, 20.1, 7.7, Math.PI, 1.1]]) {
+    await L.put(x, z, yaw); const was = h.pos.clone(), from = h.pos.clone(), t0 = g.clock.tick, n = e.data.n ?? 0; let way = 0, on = false; await L.go(1.6, { press: ['interact'], each: () => { if ((e.data.n ?? 0) > n) { on ||= !!(L.seen.held.handL || L.seen.held.handR); return !on && g.clock.tick < e.data.at + 16 /* he has to get down to it */ } way += h.pos.distanceTo(was); was.copy(h.pos) } })
+    const after = (e.data.at - t0) / 60, say = `${e.name} from ${x}, ${z}: after ${after.toFixed(2)} s, ${way.toFixed(2)} m walked to come ${h.pos.distanceTo(from).toFixed(2)} m`; assert.equal(e.data.n, n + 1, say); assert.ok(on, `${say}: no hand is on it`); assert.ok(after < most && way < h.pos.distanceTo(from) * 1.7 + 0.2, say); await L.go(0.6)
+  } await L.close()
+})
+
 test('pressed in a leap, a box is picked up once he is down, or let be; his arm points at nothing that he leaves behind', async () => {
   const L = await lawn(`const e: any = g.state.box = g.box({ pos: [0, 0.44, 60], size: 0.88, mass: 24, body: 'dynamic' }); g.carry(e)`), { g, h, b } = L, e = g.state.box
   for (const [x, before] of [[1.2, 1.6], [0.6, 0.4], [1.4, 0]]) {

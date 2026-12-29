@@ -146,8 +146,8 @@ export class Body {
       if (!near(e.vel, this._vel)) rb.setLinvel(e.vel, true)
       if (!near(this.spin, this._spin)) rb.setAngvel(this.spin, true)
     } else if (this.kind === 'kinematic') {
-      // Made in one place and put in another before its first step: it did not fly there.
-      if (this.physics.fresh.has(this)) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true) } else { rb.setNextKinematicTranslation(e.pos); rb.setNextKinematicRotation(e.quat) }
+      // Made in one place and put in another before its first step, or put two metres off within one: it did not fly there, and shoots away nothing that it has touched.
+      if (this.physics.fresh.has(this) || this._pos.distanceToSquared(e.pos) > 4) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true) } else { rb.setNextKinematicTranslation(e.pos); rb.setNextKinematicRotation(e.quat) }
     }
     else if (!near(e.pos, this._pos) || Math.abs(e.quat.dot(this._quat)) < 0.9999999) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true); this.physics.dirty = true }
     this._keep()

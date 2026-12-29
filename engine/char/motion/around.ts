@@ -123,8 +123,8 @@ export class Senses implements Around {
   fits(up: number) { const p = this.b.e.pos, { height, radius } = this.b.m.s, r = radius * 0.94; return this.clear(p.x, p.y + up + r, p.z, Math.max(0.02, height - 2 * r), r) }
   /** Is there nothing solid within r of a place? */
   private free(at: Vector3, r: number) { const e = this.b.e, P = e.g.physics, R = P.R; P.flush(); const q = P.world.projectPoint(at, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, e.body?.rb, this.solid); return !q || !q.isInside && at.distanceToSquared(q.point as Vector3) > r * r * 0.94 }
-  /** Is there room for him to stand here as wide as that? */
-  wide(r: number) { const p = this.b.e.pos, from = r + 0.12, to = this.b.h - r; for (let i = 0; i < 3; i++) if (!this.free(_p.set(p.x, p.y + from + (to - from) * i / 2, p.z), r)) return false; return true }
+  /** Is there room for him to stand as wide as that, here or at another place? */
+  wide(r: number, p: Vector3Like = this.b.e.pos) { const from = r + 0.12, to = this.b.h - r; for (let i = 0; i < 3; i++) if (!this.free(_p.set(p.x, p.y + from + (to - from) * i / 2, p.z), r)) return false; return true }
   private readonly gap = v3(); private readonly narrow = { tick: -9, yes: false, is: wall() }
   /** Two walls so near to each other that his shoulders do not fit between them, where he wants to go: the way through, and a place in the middle. Metres between them, or 0. */
   slot(way: Vector3Like, out: Vector3, at: Vector3): number {

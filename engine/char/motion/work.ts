@@ -8,16 +8,18 @@ import { STEP, type Handle } from '../../core/time'
 import type { Door } from '../../world/level/doors'
 import { GROUPS } from '../../physics/physics'
 import { Prop } from '../../world/props'
-import { handsOf, type Body } from './body'
-import { boxOf, clearOf, gripPlace, gripWay, guess, spotOn, TwistKnob, type How, type Spot } from './knobs'
+import { handsOf, type Body, type Lead } from './body'
+import { clearOf, gripPlace, gripWay, guess, lieOf, spotOn, TwistKnob, type How, type Spot } from './knobs'
 import type { Grip, LimbName, V3 } from './move'
 
-const _p = new Vector3(), _q = new Quaternion(), _v = new Vector3(), _w = new Vector3(), _r = new Quaternion()
+const _p = new Vector3(), _q = new Quaternion(), _v = new Vector3(), _w = new Vector3(), _s = new Vector3(), _r = new Quaternion()
 /** By today's numbers they go on trying for so many seconds, else as long as he is on his way there, but no longer than that; and that is how long they are on their way, at least and at most, and for each metre; in passing they are quicker. */
 const TRY = 0.7, LONG = 2.5, WAY = [0.13, 0.34, 0.24], PASSING = 0.1
+/** Seconds that the stick has to be pushed another way to call him off a thing that his hand is on its way to. */ export const PATIENT = 0.18
 /** Heights that his shoulders are to either side of his middle. Metres that a hand may lack to what he runs past: it is there and gone before anybody sees that. */
 const SIDE = 0.1, BRUSHES = 0.3, LEANS = 0.1
 /** Share of the time that a stroke takes in passing. */ const SLAP = 0.5
+/** m/s² by which a thing slows down that he is about to pick up, before somebody who runs 5.5 m/s. */ const BRAKES = 34
 /** How a thing is used: by which move, where, and what comes of it. */
 export interface Use { how?: How; /** The game has said how: then the part under his hands moves by itself. Else the game moves it, and they follow. */ own?: boolean; /** Where hands go, seen from the thing. */ grip?: readonly number[]; label?: string; /** It takes as long as the button is held. */ long?: boolean; run?(): void }
 
@@ -91,6 +93,7 @@ export class Work {
   /** Puts back what spares() has changed. */ past?: () => void
   /** What he is about to pick up he does not kick away. */
   spares() { const all = this.e.body?.colliders.map((c) => [c, c.collisionGroups()] as const) ?? []; for (const [c] of all) c.setCollisionGroups(GROUPS.spared); this.past = () => { this.past = undefined; if (this.e.alive) for (const [c, was] of all) c.setCollisionGroups(was) } }
+  /** Which way the stick was held as he pressed, if it was; and seconds that it has been pushed another way since he stopped before it. */ way0?: V3; other = 0
   /** The stick has called him off it before a hand was there. */ called = false; /** He has been in the air since the press. */ flew = false
   /** A pickup can disappear before a picture reaches the moment of contact. */
   collected = -1
@@ -130,13 +133,18 @@ export class Work {
   }
   /** What he is about to pick up is a wall for him, however low it is: he neither climbs onto it nor runs through it. */
   stops(b: Body) {
-    const { e } = this, { min, max } = boxOf(e), c = Math.cos(e.yaw), s = Math.sin(e.yaw), x = b.pos.x - e.pos.x, z = b.pos.z - e.pos.z, u = x * c - z * s, v = x * s + z * c
+    const { e } = this, { box: { min, max }, yaw } = lieOf(e), c = Math.cos(yaw), s = Math.sin(yaw), x = b.pos.x - e.pos.x, z = b.pos.z - e.pos.z, u = x * c - z * s, v = x * s + z * c
     let du = u - clamp(u, min.x, max.x), dv = v - clamp(v, min.z, max.z), d = Math.hypot(du, dv), by = b.r - d
     if (by <= 0 || b.pos.y > e.pos.y + max.y - 0.02) return
     // His middle is over it already: out by the way he came.
     if (d < 1e-4) { const l = Math.hypot(u, v) || 1; du = u / l; dv = v / l; d = 1; by = b.r + Math.min(max.x, max.z) - l }
     const X = (du * c + dv * s) / d, Z = (dv * c - du * s) / d, into = b.vel.x * X + b.vel.z * Z
     b.pos.x += X * by; b.pos.z += Z * by; if (into < 0) { b.vel.x -= X * into; b.vel.z -= Z * into }
+  }
+  /** He has run into it, and it rolls on before him: from the press on it slows down as hard as he does, so that it comes to rest at his feet. */
+  slows(b: Body) {
+    const { vel: v, body } = this.e, { x, z } = b.m.carry, u = v.x - x, w = v.z - z, s = Math.hypot(u, w); if (s < 0.05) return
+    const k = Math.max(0, 1 - BRAKES * b.run / 5.5 * STEP / s); v.x = x + u * k; v.z = z + w * k; body?.spin.multiplyScalar(k)
   }
   /** Moves it, 0 to 1 of its way. */
   moves(k: number) { this.driven?.set(k) }
@@ -155,6 +163,28 @@ export class Work {
 export const runOf = (b: Body, e: Entity): (() => void) | undefined => { const u = ((b.e.g as any)._usable as { e: Entity; done: boolean; o: { once?: boolean; run(who: Entity, self: Entity): void } }[] | undefined)?.find((x) => x.e === e && !x.done); return u && (() => { if (u.o.once) u.done = true; u.o.run(b.e, e); e.emit('interact', b.e) }) }
 
 // ---- getting there ----
+/** Seconds without coming nearer after which he is as near as he gets, and that he goes round what stands in his way at most; metres to its side at which he looks for a way past it. */
+const IDLE = 0.1, ROUNDS = 0.9, PAST = [0.35, 0.7, 1.05]
+/** Does he still come nearer to the place that he is led to, x and z from him? moves: it moves itself. Nobody runs on the spot before a thing: from where he stands then his hands have to do. */
+export function gains(b: Body, L: Lead, x: number, z: number, d: number, moves: boolean): boolean {
+  if (moves || L.round || b.speed > 0.5 && b.vel.x * x + b.vel.z * z < 0 /* he has yet to turn back to it */) return true
+  if (d < (L.least ?? Infinity) - 0.004) { L.least = d; L.idle = 0 } else L.idle = (L.idle ?? 0) + STEP; return L.idle! < IDLE
+}
+/** Which way he goes round a post or a table between him and that place, on the side that he has taken first; undefined: straight on. */
+export function round(b: Body, L: Lead, x: number, z: number, d: number): V3 | undefined {
+  const { m, pos: p, r, around: a } = b, n = m.wallNormal, y = p.y + 0.3 * b.h, u = x / d, w = z / d; if (d < 0.1) return
+  /** Is something in the way from so many metres to that side of him? */
+  const barred = (k: number, far: number) => { const h = a.cast(p.x - n.z * k, y, p.z + n.x * k, u, 0, w, far); return !!h && h.timeOfImpact > 1e-3 }
+  if (!L.round) {
+    if (L.round === 0 || !m.wall || u * n.x + w * n.z > -0.3) return
+    const s = w * n.x - u * n.z < 0 ? -1 : 1; L.round = 0
+    for (const k of PAST) for (const i of [s, -s]) if (!L.round && !a.cast(p.x, y, p.z, -n.z * i, 0, n.x * i, k + r) && !barred(i * k, Math.min(d, r + 0.5)) && !barred(i * (k + r), Math.min(d, r + 0.5))) L.round = i
+    if (!L.round) return
+  }
+  // Until nothing is before that flank of his any more which passes it.
+  if ((L.rounds = (L.rounds ?? 0) + STEP) > ROUNDS || !barred(-0.9 * r * L.round, Math.min(d, r + 0.45)) && !barred(0, Math.min(d, r + 0.45))) { L.round = L.rounds > ROUNDS ? 0 : undefined; L.least = undefined; return }
+  return _s.set(-n.z * L.round, 0, n.x * L.round)
+}
 /** How far the player pushes the stick, and where: also while he is led somewhere, when the pad tells of the way there. */
 export const pushes = (b: Body) => b.steered ? Math.min(1, Math.hypot(b.pad.plain.x, b.pad.plain.z)) : b.pad.push
 export const stick = (b: Body): V3 => { const { plain: p, way } = b.pad, l = Math.hypot(p.x, p.z); return b.steered && l > 1e-6 ? { x: p.x / l, y: 0, z: p.z / l } : { x: way.x, y: 0, z: way.z } }
@@ -209,9 +239,19 @@ function swings(b: Body, w: Work, to: number): number {
   const { part, axis, by, slides } = w.spot; if (!part || !axis || !by || slides || w.how === 'crank' || w.how === 'valve') return 0; const m = part.matrix(false), at = _w.copy(_v).sub(_p.set(m[12], m[13], m[14])), from = at.clone(); at.applyAxisAngle(_p.copy(axis).applyQuaternion(w.e.quat), by)
   return (from.x - at.x) * Math.sin(to) + (from.z - at.z) * Math.cos(to) + 0.6 * b.r
 }
+/** Radians round a thing at which he looks for a place to stand before it, and what a place is worth in radians that he gets to without going round something. */
+const PLACES = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1], STRAIGHT = 0.7
+/** The post that a thing hangs on, or a wall, may stand where he would. Which way he looks at it from the nearest place round it that has room for him, if he looks that way from the first one; aside: metres to the right of it, far: and how far from it he stands. */
+function stands(b: Body, to: number, aside: number, far: (to: number) => number): number {
+  const { pos: p, around: a } = b; let best = to, least = Infinity
+  for (const turn of PLACES) {
+    const x = Math.sin(to + turn), z = Math.cos(to + turn), off = far(to + turn); _s.set(_v.x - x * off + z * aside, p.y, _v.z - z * off - x * aside); if (!a.wide(0.94 * b.r, _s) || a.floor(_s.x, _s.y, _s.z) === undefined) continue
+    const X = _s.x - p.x, Z = _s.z - p.z, d = Math.hypot(X, Z), cost = Math.abs(turn) + (d > 0.05 && a.cast(p.x, p.y + 0.3 * b.h, p.z, X / d, 0, Z / d, d) ? STRAIGHT : 0); if (cost < least) { least = cost; best = to + turn } if (!turn && !cost) break
+  } return best
+}
 /** The move begins: he turns to it, and goes the last steps to it by himself while the stick rests. With the stick held he goes on as he does, if that brings a hand of his to it. */
 export function comes(b: Body) {
-  const w = b.work!; seek(b, w); b.now.t = 0; w.passes = false; if (b.on !== 'ground' || b.e.parent) return
+  const w = b.work!; seek(b, w); b.now.t = 0; w.passes = false; if (!w.t && pushes(b) > 0.15) w.way0 = stick(b); if (b.on !== 'ground' || b.e.parent) return
   const d = off(b, w), rests = w.rests = pushes(b) < 0.15, { e } = w
   // With the stick held he goes on, and what is near enough to his way he takes in passing. For what is a little too far from it he bends that; what he would miss altogether he goes to, however the stick was held as he pressed: only another push of it calls him off.
   const loads = w.how === 'lift', held = !rests && b.flows && b.steered && w.how !== 'door', fast = b.speed > 0.8
@@ -250,29 +290,29 @@ export function comes(b: Body) {
   // He stands before a door as he goes through it, with the latch before the shoulder that is nearer to it.
   const leaf = 'latch' in e && b.flows && rests
   if (leaf) { const g = w.spot.left, n = gripWay(g, g.out, _w); to = yawOf(-n.x, -n.z); side = Math.sign((b.pos.x - _v.x) * -n.z + (b.pos.z - _v.z) * n.x) || 1 }
-  // A lever can start on the far side of a post. Leave room for the post
-  // even if the game built it separately from the handle.
-  let post = 0
-  if ((rests || goes) && w.how === 'lever' && w.spot.part) {
-    const axis = w.spot.part.matrix(false)
-    post = b.r + 0.17 + (_v.x - axis[12]) * Math.sin(to) + (_v.z - axis[14]) * Math.cos(to)
-  }
   // Leave room for a tall box in front of a low head, or for the drawer to come out.
   const place = w.spot.left.lift
   const room = b.shortArms && place?.kind === 'box' && place.height > b.shoulder * 0.85
     ? 0.46 * (b.h - b.shoulder) + place.inset
     : w.how === 'drawer' && w.o.own && w.spot.slides ? Math.min(1.02 * b.arm, Math.abs(w.spot.by ?? 0) + 0.38 * b.r) : 0
-  const back = _q.copy(e.quat).invert(), x = Math.sin(to), z = Math.cos(to)
-  const clear = leaf ? b.r + 0.1 : e.actor || e.parent || 'latch' in e ? 0 : clearOf(e, _w.copy(_v).sub(e.pos).applyQuaternion(back), _p.set(-x, 0, -z).applyQuaternion(back), b.r + 0.02)
   const reach = leaf ? 0 : (w.how === 'crank' ? 0.6 : 0.86) * reachOf(b, _v.y)
-  const stand = Math.max(past, w.onWall ? 1.045 * b.arm : 0, post, room, b.r + 0.06, reach, clear, Math.min(swings(b, w, to), 0.94 * reachOf(b, _v.y, true)))
-  w.near = stand + 0.1
+  // The handle passes his right shoulder, and what he picks up lies beside his toes. Short arms need the axle a little closer.
+  const aside = w.onWall ? side * 0.24 * b.arm : leaf ? side * 0.09 * b.h : w.how === 'crank' && b.shortArms ? 0.07 * b.h : w.how === 'crank' || w.how === 'lever' ? 0.1 * b.h : loads && !w.spot.both && b.flows ? 0.06 * b.h : 0
+  /** How far from it he stands, if he looks that way. */
+  const far = (to: number) => {
+    const x = Math.sin(to), z = Math.cos(to), back = _q.copy(e.quat).invert()
+    // A lever can start on the far side of a post. Leave room for the post
+    // even if the game built it separately from the handle.
+    const axis = (rests || goes) && w.how === 'lever' ? w.spot.part?.matrix(false) : undefined, post = axis ? b.r + 0.17 + (_v.x - axis[12]) * x + (_v.z - axis[14]) * z : 0
+    const clear = leaf ? b.r + 0.1 : e.actor || e.parent || 'latch' in e ? 0 : clearOf(e, _w.copy(_v).sub(e.pos).applyQuaternion(back), _p.set(-x, 0, -z).applyQuaternion(back), b.r + 0.02)
+    return Math.max(past, w.onWall ? 1.045 * b.arm : 0, post, room, b.r + 0.06, reach, clear, Math.min(swings(b, w, to), 0.94 * reachOf(b, _v.y, true)))
+  }
+  if (b.flows && !leaf && !loads && !past && !w.onWall && (rests || goes)) to = stands(b, to, rests ? aside : 0, far)
+  const stand = far(to), x = Math.sin(to), z = Math.cos(to); w.near = stand + 0.1
   if (d > 0.12) {
     if (b.speed < 1 && !b.flows) b.yaw = to
     else if (rests) w.turn = to
   }
-  // The handle passes his right shoulder, and what he picks up lies beside his toes. Short arms need the axle a little closer.
-  const aside = w.onWall ? side * 0.24 * b.arm : leaf ? side * 0.09 * b.h : w.how === 'crank' && b.shortArms ? 0.07 * b.h : w.how === 'crank' || w.how === 'lever' ? 0.1 * b.h : loads && !w.spot.both && b.flows ? 0.06 * b.h : 0
   if (goes) b.lead = { x: _v.x - x * stand + z * (loads ? aside : 0), z: _v.z - z * stand - x * (loads ? aside : 0), yaw: to, t: LONG, on: e, way: stick(b), stops: loads, back: turns, bends: past && Math.sign((_v.x - x * stand - b.pos.x) * b.pad.way.z - (_v.z - z * stand - b.pos.z) * b.pad.way.x) }
   else if (rests && (d > stand + 0.1 || aside || wheel) && (b.flows || !b.steered)) {
     b.lead = { x: _v.x - x * stand + z * aside, z: _v.z - z * stand - x * aside, yaw: to, t: b.flows ? LONG : TRY, on: b.flows ? e : e.parent && e }
@@ -314,11 +354,15 @@ export function onIt(b: Body, first: string): boolean | '' {
   }
   if (w.out < 0) return setsOut(b, w)
   if (b.beat === 'reach') {
-    lands(b, w)
-    // What he should lift stays where it is, if a jump or another push of the stick takes him away from it.
-    return w.how === 'lift' && b.flows && !b.lead && off(b, w) > Math.max(w.near, reachOf(b, _v.y, true)) + 0.1 ? '' : false
+    lands(b, w); return w.how === 'lift' && b.flows && !b.lead && strays(b, w) ? '' : false
   }
   if (b.at(first)) w.does(); if (w.e.alive && !w.pulling && b.t > l.x.ends[0] * l.stretch && (off(b, w) > Math.max(w.near, w.passes ? pastOf(b, _v.y, 1) : reachOf(b, _v.y, true)) + 0.3)) return ''; return true
+}
+/** What he should lift is out of his reach: it has rolled on since he stopped, or something has pushed him off. He goes on to it. True: it stays where it is, for he flies, wants to go another way, or has tried for long enough. */
+function strays(b: Body, w: Work): boolean {
+  const other = pushes(b) > 0.15 && !(w.way0 && stick(b).x * w.way0.x + stick(b).z * w.way0.z > 0.7); w.other = other ? w.other + STEP : 0
+  if (w.other > PATIENT || b.on !== 'ground' || w.t > LONG) return true; if (off(b, w) <= Math.max(w.near, reachOf(b, _v.y, true))) return false
+  comes(b); if (b.lead) grasp(b, w, 0.12); return !b.lead
 }
 /** His hands have not set out yet: do they now, so that they are there when he is? */
 function setsOut(b: Body, w: Work): false | '' {
@@ -341,7 +385,9 @@ function setsOut(b: Body, w: Work): false | '' {
   else {
     // With a short stride, reach out a little earlier. The last step may use up most of the time before the object starts to rise.
     const parts = b.lead && !w.passes && (_v.x - b.pos.x) * b.vel.x + (_v.z - b.pos.z) * b.vel.z < -0.5 * d // he has yet to turn back to it
-    const soon = parts ? LONG : w.passes ? meets(b, w, brushes(b)) : d <= far ? 0 : b.lead || b.on === 'air' ? (d - far) / Math.max(b.speed, 1.5) / (loads && b.arm < 0.5 ? 1.12 : 0.85) : meets(b, w)
+    // Whoever has to go round something first keeps his hands to himself until then.
+    const L = b.lead, left = L ? Math.max(d - far, Math.hypot(L.x - b.pos.x, L.z - b.pos.z) - 0.1) : d - far
+    const soon = parts || L?.round ? LONG : w.passes ? meets(b, w, brushes(b)) : d <= far && left < 0.3 ? 0 : L || b.on === 'air' ? left / Math.max(b.speed, 1.5) / (loads && b.arm < 0.5 ? 1.12 : 0.85) : meets(b, w)
     if (soon > w.way) {
       if ((soon < Infinity || coming(b, w)) && w.t < LONG) return false
       // What he should lift stays where it is, and what he has turned his back on.
