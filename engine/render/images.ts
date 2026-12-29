@@ -8,7 +8,7 @@ import type { Pane } from './panes'
 import type { Lamp } from './renderer'
 
 /** An opening that light comes out of: its middle, its sides, the way it looks, and half its width and height. */
-export interface Outlet { at: Vector3; right: Vector3; up: Vector3; front: Vector3; half: [number, number]; round: boolean }
+export interface Outlet { at: Vector3; right: Vector3; up: Vector3; front: Vector3; half: [number, number]; round: boolean; /** A mirror. */ glass?: boolean }
 /** A lamp before an opening. */
 interface Shining { of: object; at: Vector3; color: { r: number; g: number; b: number }; power: number; range: number }
 /** So many images of cones at once, each with a map of its own, and of other lamps. */
@@ -41,7 +41,7 @@ export class Images {
     for (const l of lamps) if (l.enabled && l.cone > 0 && !l.out && l.power * l._f > 0.02) { const at = l.on ? l._w : l.pos, dir = l.on ? l._d : l.dir; for (const p of open) { const worth = this.meets(p, l, at, dir); if (worth > 1e-4) cones.push({ p, l, at, dir, worth }) } }
     cones.sort((a, b) => b.worth - a.worth); for (const { p, l, at, dir } of cones.slice(0, CAST[name] ?? 2)) {
       const key = `${idOf(p)}/${idOf(l)}`, M = p.way(_m), x = p.exit ?? p; seen.add(key); const i = this.image(key); i.pos.copy(at).applyMatrix4(M); i.dir.copy(dir).transformDirection(M); i.color.copy(l.color); i.power = l.power; i._f = l._f; i.range = l.range; i.cone = l.cone; i.beam = l.beam; i.shadow = true; i._level = l._level
-      if (!p.exit) i.color.multiply(p.tint).multiplyScalar(SILVER * (1 - 0.7 * p.age)); i.out = { at: x.at, right: x.right, up: x.up, front: x.front, half: [x.wide / 2, x.tall / 2], round: x.round }
+      if (!p.exit) i.color.multiply(p.tint).multiplyScalar(SILVER * (1 - 0.7 * p.age)); i.out = { at: x.at, right: x.right, up: x.up, front: x.front, half: [x.wide / 2, x.tall / 2], round: x.round, glass: !p.exit }
     }
     // All others that stand near an end of a portal, and the day.
     let n = 0; for (const from of open) {

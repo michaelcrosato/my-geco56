@@ -273,7 +273,7 @@ export class Render {
       if (l.flicker || l._f < 1) l._f += ((l.flicker ? 1 - l.flicker * 0.5 * fxRng.next() : 1) - l._f) * Math.min(1, dt * 14); const lit = l.enabled && l.power > 0; l._level = clamp(l._level + (lit ? dt * 12 : -1)); if (!lit) continue
       if (l.glow) glow.push(l)
       const s = l._shine; s.power = l.power * (l.cone ? 60 : 14) * l._f * l._level; s.range = l.range; s.box = l.room; s.pane = l.pane; s.shade = -1; s.dir = undefined; s.decay = 2
-      if (l.cone) { if (l.on) l._d.applyQuaternion(_turn); s.dir = l._d; s.outer = Math.min(1.5, l.cone / 2); s.inner = s.outer * 0.4; s.torch = l.beam; s.decay = 1.6; if (l.shadow) dark.push(l) } if ((s.hole = l.hole)) s.dir = l._d; s.out = !!l.out
+      if (l.cone) { if (l.on) l._d.applyQuaternion(_turn); s.dir = l._d; s.outer = Math.min(1.5, l.cone / 2); s.inner = s.outer * 0.4; s.torch = l.beam; s.decay = 1.6; if (l.shadow) dark.push(l) } if ((s.hole = l.hole)) s.dir = l._d; s.out = l.out
       S.push(s)
     }
     if (glow.length > HALOS) glow.sort(nearest); this.halos.begin(); for (const l of glow.slice(0, HALOS)) this.halos.add(l._w, l.color, Math.min(4, 1.3 * l.power * l._f), 0.35 + l.range * 0.11); this.halos.end()

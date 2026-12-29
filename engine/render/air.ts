@@ -91,7 +91,7 @@ fn beamIn(l: Lamp, at: vec3f, dir: vec3f, share: f32, deep: f32, wide: f32) -> v
   for (var i = 0; i < n; i++) {
     let p = at + dir * (deep * (fract(share + f32(i) / f32(n)) - share)); let v = l.at - p; let d2 = dot(v, v); let d = sqrt(d2) + 1e-4; let to = v / d; let c = dot(to, l.dir); let a = 0.5 * wide / d; let outer = l.outer - a * (steep + a * 0.5); if (c <= outer) { continue; }
     var w: f32; if (hand) { w = torch(to, l.dir, c, l.inner) * 1.5; } else { w = smoothstep(outer, l.inner, c); } if (w > 0.002) { w *= lampTap(l, p); } if (w <= 0.0) { continue; }
-    let far = sqrt(d2 + soft); let light = l.color * (w * fall(select(far, far + 1.2, hand), l.range, l.decay)); sum += beamOf(light) * thrownOn(dot(v, dir) / sqrt(d2 + soft * 2.0)) / (1.0 + select(0.0, 0.03, hand) * max3(light)); // whoever holds a torch looks along its beam, and wants to see what it shines on
+    let far = sqrt(d2 + soft); let light = l.color * (w * fall(select(far, far + 1.2, hand), l.range, l.decay)); let thrown = thrownOn(dot(v, dir) / sqrt(d2 + soft * 2.0)); sum += beamOf(light) * select(thrown, min(thrown, 0.8), l.m1 > 1.5 /* one's own beam comes back out of a mirror: without its glare one still sees who is in there */) / (1.0 + select(0.0, 0.03, hand) * max3(light)); // whoever holds a torch looks along its beam, and wants to see what it shines on
   }
   return sum / f32(n);
 }
