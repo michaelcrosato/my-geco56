@@ -98,7 +98,7 @@
     /** Puts the camera somewhere for the next pictures. view() gives it back. */
     view(from, at, fov) { const g = G(), c = g.camera; if (!from) { c.held = false; c.plays = undefined; if (this.saved) { Object.assign(c, this.saved); c.fresh = true; this.saved = null } return } this.saved ??= { mode: c.mode, target: c.target, o: c.o }; c.plays = this.saved.mode; c.held = false; c.look(from, at ?? [0, 1, 0], fov); c.held = true }
     /** Takes a picture; all pictures of a run come back on one sheet. */
-    async shot(label = '') { if (!REAL) { G().render?.pipeline?.cut() /* the eye has got used to the light, as it would have in play */; G()._frame(1 / 60, 1) } await window.__gecoShot(String(label || `${G().time.toFixed(1)} s`)); last = 0 }
+    async shot(label = '') { if (!REAL) { await G().assets.settled() /* a map that the card has painted only now is drawn into the HUD in the frame that follows */; G().render?.pipeline?.cut() /* the eye has got used to the light, as it would have in play */; G()._frame(1 / 60, 1) } await window.__gecoShot(String(label || `${G().time.toFixed(1)} s`)); last = 0 }
     /** Films somebody as the player sees them: a picture every so many steps, cut out round them, with the time, the move and the speed. Stick and buttons stay as they are meanwhile. tall: how many of their heights a picture shows. */
     async film(seconds = 1, label = '', { every = 3, tall = 2.2, of = this.hero } = {}) {
       if (!of?.pos) throw new Error("film(): there is nobody to film. Say whom: await t.film(1, 'the boss', { of: boss })"); const g = G(), R = g.render, V = of.pos.constructor, eye = Math.max(0, R.rigs.findIndex((r) => r.player === this.p)), h = (of.height ?? 1.7) * tall
