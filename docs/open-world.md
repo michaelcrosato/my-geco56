@@ -50,7 +50,7 @@ g.hud.minimap({ area: [-30, -30, 30, 30] })                      // a picture fr
 North is up: smaller z at the top, larger x on the right.
 
 ## What it costs
-A land of 4000 m can be played about a second later than one of 400 m, and needs some 20 MB more on the graphics card; 8000 m half a second more. The loading screen shows how far it is. In flight pieces of it are worked out beside the game. On weak devices trees and fine ground end nearer.
+A land of 4000 m can be played about a second later than one of 400 m, and takes a twentieth more of the graphics card's memory; 8000 m half a second more. The loading screen shows how far it is. In flight pieces of it are worked out beside the game. On weak devices trees and fine ground end nearer.
 
 ## Pitfalls
 - `g.groundAt` far from everybody works out a piece of land first, some milliseconds: ask for a hundred places at the start, not on every step.
