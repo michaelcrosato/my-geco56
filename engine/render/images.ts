@@ -31,7 +31,7 @@ export class Images {
   private image(key: string): Lamp { let l = this.all.get(key); if (!l) { l = this.g.light({ pos: [0, 0, 0], power: 0, range: 1 }); l._looks = true; this.all.set(key, l) } l._level = l._f = 1; l.enabled = true; return l }
   /** How much of a cone comes to an opening, by how near its axis passes and how large the opening is from there: 0 for nothing worth a map. */
   private meets(p: Pane, l: Lamp, at: Vector3, dir: Vector3): number {
-    const d = _a.subVectors(at, p.at).dot(p.front); if (d < 0.02) return 0; const into = -dir.dot(p.front), q = _q.copy(at).addScaledVector(dir, into > 0.05 ? d / into : 30).sub(p.at), x = q.dot(p.right), y = q.dot(p.up)
+    const d = _a.subVectors(at, p.at).dot(p.front); if (d < 0.005) return 0; const into = -dir.dot(p.front), q = _q.copy(at).addScaledVector(dir, into > 0.05 ? d / into : 30).sub(p.at), x = q.dot(p.right), y = q.dot(p.up)
     q.copy(p.at).addScaledVector(p.right, clamp(x, -p.wide / 2, p.wide / 2)).addScaledVector(p.up, clamp(y, -p.tall / 2, p.tall / 2)).sub(at); const far = q.length(); if (far > l.range * 0.8) return 0
     const outer = Math.min(1.5, l.cone / 2), off = Math.acos(clamp(q.dot(dir) / far, -1, 1)) / outer; const share = off >= 1 ? 0 : (l.beam ? off < 0.5 ? 1 : 0.3 * (1 - off) : 1 - off) * p.wide * p.tall * (d / far) / (1 + far * far); return share < (p.exit ? LEAST.door : LEAST.glass) ? 0 : share * l.power * l._f
   }
