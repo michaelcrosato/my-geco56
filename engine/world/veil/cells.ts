@@ -180,10 +180,10 @@ export class Cells {
     if (this.rim < most) this.rim = Math.min(most, this.rim + by); const { even } = this
     for (let k = 0; k < even.length; k++) { const t = this.tiles[k]; if (!t) { if (even[k] < most) { even[k] = Math.min(most, even[k] + by); this.news(k) } continue } let some = false; for (let q = 0; q < ALL; q++) { const b = t.a[q]; if (b < most) { t.a[q] = Math.min(most, b + by); some = true } } if (some) this.touched(t); else if (!t.hot && t.a.every((v) => v === most)) this.close(t, most) }
   }
-  /** Everything loses so much of itself: what is not renewed goes by itself. */
+  /** Everything loses so much of itself: what is not renewed goes by itself. Each call does the squares whose turn it is. */
   fade(by: number) {
-    if (this.rim > 0) this.rim = Math.max(0, this.rim - by); const { even, now, burns } = this
-    for (let k = 0; k < even.length; k++) { const t = this.tiles[k]; if (!t) { if (even[k] > 0) { even[k] = Math.max(0, even[k] - by); this.news(k) } continue }
+    const { even, now, burns } = this; if (this.rim > 0 && now % BEAT === 0) this.rim = Math.max(0, this.rim - by)
+    for (let k = now % BEAT; k < even.length; k += BEAT) { const t = this.tiles[k]; if (!t) { if (even[k] > 0) { even[k] = Math.max(0, even[k] - by); this.news(k) } continue }
       let left = 0; for (let q = 0; q < ALL; q++) { const b = t.a[q]; if (!b) continue; if (burns) { const s = t.since![q]; if (s ? s > 0 && now - s <= burns : b < 0.5) { left += b; continue } } /* it has only just caught fire */ const a = b - by < LEAST ? 0 : b - by; t.a[q] = a; if (!a && t.since) t.since[q] = -now; if (b >= 0.5 && a < 0.5) { t.when[q] = -now; t.hot = now; this.edges.add(t) } left += a } if (!left && !t.hot) this.close(t, 0); else if (left) this.touched(t) }
   }
 }

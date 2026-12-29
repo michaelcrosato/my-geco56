@@ -19,14 +19,14 @@ test('what a rule reads at a place is what the card draws there, for regions and
 })
 
 test('two machines agree to the last bit, however finely and however often each of them draws, and nothing is left after a restart', async () => {
-  const code = `${LAND} g.sky({ time: 'noon', weather: 'snow' }); const v = g.state.v = g.veil('burnt', { grows: 1.2, stops: ['path'] }); v.spread([5, 5], { r: 4 }); const w = g.state.w = g.veil('snow'); ${ME} w.clear([-20, -10], { r: 6 }); g.after(3, () => { v.clear([12, 5], { r: 5 }); v.grows = -0.5 }); g.state.a.goTo([20, 20])`
+  const code = `${LAND} g.sky({ time: 'noon', weather: 'snow' }); const v = g.state.v = g.veil('burnt', { grows: 1.2, stops: ['path'] }); v.spread([5, 5], { r: 4 }); const w = g.state.w = g.veil('snow'); ${ME} w.clear([-20, -10], { r: 6 }); g.state.x = g.veil('dry', { grows: 2, lasts: 3 }); g.state.x.spread([-8, 20], { r: 3 }); g.after(3, () => { v.clear([12, 5], { r: 5 }); v.grows = -0.5 }); g.state.a.goTo([20, 20])`
   const run = async (quality, often) => {
     const s = await play(code, { ...BLIND, tool: { quality } }); const r = await s.eval(async (g, often) => {
-      for (let i = 0; i < 420; i++) { await __geco.tick(1); if (i % often === 0) __geco.draw(1 / 60) } const { v, w } = g.state, sum = (c) => { let h = 0; for (const t of c.tiles) if (t) { const b = new Uint32Array(t.a.buffer); for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619) } for (const x of new Uint32Array(c.even.buffer)) h = Math.imul(h ^ x, 16777619); return h }
-      const now = [sum(v._cells), sum(w._cells), v.share(), w.share(), g.prints.last, g.prints.of(g.state.a).map((p) => [p.place.x, p.left])]; g.go('play', {}, 0); do await __geco.tick(1); while (g.time > 0.1) return { now, after: [g._veils.length, g.state.v.at(5, 5), g.prints.last, g.prints.near([10, 10], 60).length] }
+      for (let i = 0; i < 420; i++) { await __geco.tick(1); if (i % often === 0) __geco.draw(1 / 60) } const { v, w, x } = g.state, sum = (c) => { let h = 0; for (const t of c.tiles) if (t) { const b = new Uint32Array(t.a.buffer); for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619) } for (const x of new Uint32Array(c.even.buffer)) h = Math.imul(h ^ x, 16777619); return h }
+      const now = [sum(v._cells), sum(w._cells), v.share(), w.share(), sum(x._cells), x.share(), g.prints.last, g.prints.of(g.state.a).map((p) => [p.place.x, p.left])]; g.go('play', {}, 0); do await __geco.tick(1); while (g.time > 0.1) return { now, after: [g._veils.length, g.state.v.at(5, 5), g.prints.last, g.prints.near([10, 10], 60).length] }
     }, often); assert.deepEqual(await s.errors(true), []); await s.close(); return r
   }
-  const a = await run('high', 3), b = await run('low', 50); assert.ok(a.now[2] > 0.002 && a.now[3] > 0.5 && a.now[4] > 5, JSON.stringify(a.now.slice(0, 5))); assert.deepEqual(b.now, a.now); assert.deepEqual(a.after, [2, 0, 0, 0])
+  const a = await run('high', 3), b = await run('low', 50); assert.ok(a.now[2] > 0.002 && a.now[3] > 0.5 && a.now[5] > 0.02 && a.now[6] > 5, JSON.stringify(a.now.slice(0, 7))); assert.deepEqual(b.now, a.now); assert.deepEqual(a.after, [3, 0, 0, 0])
 })
 
 test('a front that grows runs as fast as it was told, stops where it must not grow, draws back, heals by itself; the edge of a stroke is where it was asked for, and share, surface and light know of it', async () => {
