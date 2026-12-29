@@ -260,7 +260,7 @@ export class CameraRig {
     const A = this.asked; A.far = 1; A.tilt = A.firm = A.swing = 0; A.fov = fov
     for (const x of this.hints) {
       const q = x.o, s = q.size, inside = s ? Math.abs(p.x - x.at.x) < s[0] / 2 && Math.abs(p.y - x.at.y) < s[1] / 2 && Math.abs(p.z - x.at.z) < s[2] / 2 : p.distanceTo(x.at) < q.r!; x.k = this.fresh ? +inside : damp(x.k, +inside, 2.3, dt); const k = x.k * x.k * (3 - 2 * x.k); if (k < 0.001) continue
-      if (q.look !== undefined) { toVec(q.look, _k, (a, b) => this.g.groundAt(a, b)); if ((q.look as any).pos) _k.y += ((q.look as any).height ?? 1) * 0.5; at.lerp(_k, (q.share ?? 0.4) * k) } if (q.height) at.y += q.height * k; if (q.distance) A.far *= 1 + (q.distance / Math.max(0.1, this.distance) - 1) * k; if (q.pitch !== undefined) { A.tilt += (q.pitch - this.pitch) * k; A.firm = Math.max(A.firm, k) } if (q.yaw !== undefined) A.swing += angleTo(this.yaw, q.yaw) * k; if (q.fov) A.fov += (q.fov - A.fov) * k
+      if (q.look !== undefined) { toVec(q.look, _k, (a, b) => this.g.groundAt(a, b)); if ((q.look as any).pos) _k.y += ((q.look as any).height ?? 1) * 0.5; at.lerp(_k, (q.share ?? 0.4) * k) } if (q.height) at.y += q.height * k; if (q.distance) A.far *= 1 + (q.distance / Math.max(0.1, this.distance) - 1) * k; if (q.pitch !== undefined) { A.tilt += (q.pitch - this.pitch) * k; A.firm = Math.max(A.firm, k) } if (q.yaw !== undefined) { if (this.mode !== 'third' || q.look !== undefined) A.swing += angleTo(this.yaw, q.yaw) * k; else if (this.idle > 0.8) this.yaw = wrapAngle(this.yaw + angleTo(this.yaw, q.yaw) * (1 - Math.exp(-3.4 * k * dt))) /* his own way of looking comes round, for the stick goes by that */ } if (q.fov) A.fov += (q.fov - A.fov) * k
     } return A
   }
   /** @internal */

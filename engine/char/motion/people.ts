@@ -86,10 +86,11 @@ function trod(b: Body) {
   if (c.player && b.since('swim') < 3) g.fx?.('drip', c.pos, { scale: 0.6, sfx: false }) // whoever has just swum leaves a trail
 }
 /** A sole on something hot. */
-const SIZZLE: RecipeOptions = { volume: 0.5, layers: [{ wave: 'noise', seconds: 0.34, attack: 0.004, filter: 'high', cutoff: 2600, cutoffTo: 6000, fade: 3, volume: 0.8 }, { wave: 'crackle', freq: 90, seconds: 0.2, filter: 'high', cutoff: 1800, volume: 0.7 }] }
+const SIZZLE: RecipeOptions = { volume: 0.38, layers: [{ wave: 'noise', seconds: 0.34, attack: 0.004, filter: 'band', cutoff: 3000, cutoffTo: 5200, q: 0.6, fade: 3, volume: 0.8 }, { wave: 'crackle', freq: 90, seconds: 0.2, filter: 'high', cutoff: 1400, volume: 0.8 }] }
 /** An arm goes through the water. */
 const STROKE: RecipeOptions = { wave: 'noise', seconds: 0.3, attack: 0.07, filter: 'band', cutoff: 700, cutoffTo: 1500, q: 0.8, fade: 2, volume: 0.6 }
-const PALMS: RecipeOptions = { volume: 0.8, layers: [0, 0.028].flatMap((delay) => [{ wave: 'noise' as const, delay, seconds: 0.05, attack: 0.001, filter: 'band' as const, cutoff: 1900, cutoffTo: 800, q: 0.9, fade: 4, volume: 1 }, { wave: 'sine' as const, delay, freq: 210, to: 95, seconds: 0.07, fade: 3, volume: 0.6 }]) }
+/** Two hands on a wall. */
+const PALMS: RecipeOptions = { volume: 0.38, layers: [0, 0.028].flatMap((delay) => [{ wave: 'noise' as const, delay, seconds: 0.05, attack: 0.001, filter: 'band' as const, cutoff: 1900, cutoffTo: 800, q: 0.9, fade: 4, volume: 1 }, { wave: 'sine' as const, delay, freq: 210, to: 95, seconds: 0.07, fade: 3, volume: 0.6 }]) }
 export const PEOPLE: Ways = {
   crisp, bound: (b) => b.slip > 0 || !!b.e.burst || !!b.e.swimming || wet(b), afloat: (b) => !!b.e.swimming, swim: [0.52, 0.75], dives: true, douses: (b) => wet(b) && carried(b), streams: (b) => streams(b, 0.8 * smooth(0.2, 0.6, b.sunk / b.h)), landed, trod, jolt: (b, kind, power, x, y, z) => (b.e as Character).cues.jolt(kind, power, x, y, z),
   bumps: (b, speed) => { if (!b.flows) return; const { e } = b; b.jolt('bump', clamp(speed / 7, 0.4, 1)); e.g.sfx?.('punch', { at: e, volume: 0.35 * clamp(speed / 7), pitch: 1.5 }) },

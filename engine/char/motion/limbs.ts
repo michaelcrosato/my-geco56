@@ -386,7 +386,7 @@ export class Limbs {
       if (key || gate || this.adjust.lengthSq() > 1e-8) this.lastReach(p, key || gate, dt)
       if (care < 1) this.crown?.(p, now, dt, blank)
     // Anybody else leans further than he is wide only at a run: then a wall at the height of his face is what counts.
-    } else if (care < 1 && (this.wallOut.lengthSq() > 0.9 || this.browed)) this.browed = this.crown?.(p, now, dt, blank) ?? false
+    } else if (care < 1 && (this.browed || this.wallOut.lengthSq() > 0.9 && now.roof === Infinity /* under that he ducks */)) this.browed = this.crown?.(p, now, dt, blank) ?? false
     const quick = care < 1 || this.leaving > 0 || now.body.name === 'pound' || now.body.name === 'air_jump' || now.body.name === 'land_roll'
     const travel = 22.5 * dt / this.s
     for (const h of this.hands) this.grasp(h, p, dt, !blank && (quick || h.folding) ? travel : 0)

@@ -58,6 +58,6 @@ function cat(y: Yard, at: [number, number, number]) {
   g.brain(e, { states: {
     strolls: (b) => { e.wander(4); if (b.t > 1 && who()) return 'comes' },
     comes: (b) => { const h = who(); if (!h) return 'strolls'; e.chase(h, { near: 0.62 }); if (h.dist(e) < 0.95) return 'purrs' },
-    purrs: { enter: () => { purr = g.sfx({ wave: 'saw', freq: 27, seconds: 1.48, loop: true, filter: 'low', cutoff: 420, gust: [1.35, 0.6], volume: 0.3 }, { at: e, loop: true, fade: 0.4 }); g.fx('hearts', e, { scale: 0.6 }); const h = who(); if (h) round(h, 1.9) }, tick: (b) => { const h = who(); if (!h || h.dist(e) > 1.4) { purr?.stop(0.5); return 'strolls' } e.face(h); if (b.every('heart', 2.6)) g.fx('hearts', e, { scale: 0.4 }) } },
+    purrs: { enter: () => { purr = g.sfx({ wave: 'saw', freq: 27, seconds: 1.48, loop: true, filter: 'low', cutoff: 700, gust: [1.35, 0.6], volume: 0.13 }, { at: e, loop: true, fade: 0.4 }); g.fx('hearts', e, { scale: 0.6 }); const h = who(); if (h) round(h, 1.9) }, tick: (b) => { const h = who(); if (!h || h.dist(e) > 1.4) { purr?.stop(0.5); return 'strolls' } e.face(h); if (b.every('heart', 2.6)) g.fx('hearts', e, { scale: 0.4 }) } },
   } })
 }

@@ -30,7 +30,7 @@ export const world: Station[] = [
   station({ id: 'drill', at: [6.5, -33], face: LEFT, from: [-5.6, 0], post: [-4.6, 1.9], sign: 'Three fists', moves: ['stagger', 'roll_aside', 'spring_up'], say: 'Stroll through and they get you: a nudge, a shove, a wallop. Run, or duck.', show: 'walk 5.4, stop 1.2, run 1, stop 0.5',
     build(y) {
       // An alley, not too high to look into. The third fist throws him against the other wall.
-      y.g.camera.hint({ at: y.to(0.5, 1, 0), size: [9.6, 4, 2.9], pitch: 0.55, distance: 5.2 }) // over its walls, wherever one looks from
+      y.g.camera.hint({ at: y.to(0.2, 1, 0), size: [10.6, 4, 3.4], yaw: LEFT, pitch: 0.5, distance: 5.2 }) // along it, and over its walls
       for (const s of [-1, 1]) y.block('rubble', [0.5, 0.95, s * 1.62], [9.6, 1.9, 0.4]).block('stone', [0.5, 1.95, s * 1.62], [9.8, 0.12, 0.56], { round: 0.03 })
       fist(y, [-3, 1.22, -1.4], 1, { weight: 0.25, push: 3 }); fist(y, [0.2, 1.22, 1.4], -1, { weight: 0.65, push: 5 }); fist(y, [3.6, 1.22, -1.4], 1, { weight: 1, push: 7.5, lift: 4 })
     } }),
@@ -125,7 +125,7 @@ function surprise(y: Yard) {
   y.g.frame(() => { lid.rotation.x = -Math.min(1.9, open * 2.2); jack.scale.setScalar(0.45 + 0.55 * Math.min(1, open)); jack.scale.y *= 0.3 + 0.7 * open; jack.rotation.z = Math.sin(y.g.time * 5) * 0.12 * open; jack.visible = open > 0.03 })
 }
 /** A motor under it hums, and every joint of the tread clacks as it goes over the roller. */
-const MOTOR: RecipeOptions = { seconds: 1.392, loop: true, volume: 0.32, layers: [{ wave: 'saw', freq: 47, seconds: 1.392, filter: 'low', cutoff: 230, volume: 0.7 }, { wave: 'noise', seconds: 1.392, filter: 'band', cutoff: 620, q: 0.7, volume: 0.22 }, ...[0.1, 0.448, 0.796, 1.144].map((delay) => ({ body: 'wood' as const, freq: 150, seconds: 0.09, delay, volume: 0.35 }))] }
+const MOTOR: RecipeOptions = { seconds: 1.392, loop: true, volume: 0.17, layers: [{ wave: 'saw', freq: 47, seconds: 1.392, filter: 'low', cutoff: 230, volume: 0.7 }, { wave: 'noise', seconds: 1.392, filter: 'band', cutoff: 620, q: 0.7, volume: 0.22 }, ...[0.1, 0.448, 0.796, 1.144].map((delay) => ({ body: 'wood' as const, freq: 150, seconds: 0.09, delay, volume: 0.35 }))] }
 /** A tread that runs towards whoever comes. Its arrows come out from under one roller and go in under the other. */
 function belt(y: Yard) {
   const long = 6, speed = 2.3, apart = 0.8, e = y.model([0, 0, 0], (m) => {
