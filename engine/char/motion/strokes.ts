@@ -11,7 +11,7 @@ export interface Stroke {
   /** What the game calls it, such as 'attack', and the recording that shows it. */ readonly name: string; readonly clip: string
   /** Seconds from its beginning until it lands, until he may do something else, and until he stands as before. */ readonly lands: number; readonly free: number; readonly ends: number
   /** Whom it is meant for. */ readonly foe?: Entity
-  /** Where he will stand as it lands, if nothing holds him up. */ readonly to: V3
+  /** Where he will stand as it lands, if nothing holds him up; left out: he is on his way, and nobody has said how far. */ readonly to?: V3
   /** Which way it goes as it lands, to his left and up, -1..1, if its move says so. */ way?: readonly [aside: number, up: number]
   /** What it has met, and whether that has stopped it, as a shield does. */ met?: Entity; stopped?: boolean
 }
@@ -21,6 +21,9 @@ const SHOWS: Record<Arms, Record<string, string | undefined>> = {
   blade: { attack: 'cut', attack2: 'backhand', attack3: 'cleave', heavy: 'smash', stab: 'thrust' },
   fists: { attack: 'jab', attack2: 'cross', attack3: 'boot', heavy: 'roundhouse', punch: 'jab', punch2: 'cross', kick: 'boot', hook: 'haymaker' },
 }
+/** Recordings of blows that he strikes from where he stands, beside those above: what a brain announces and then lands by itself is shown as a blow too. */
+const OTHERS = /^(attack\d?|heavy2?|slash|stab|dagger|spin|hook|punch2?|kick(_side|_round|_spin)?|zombie_attack|combo(_heavy)?|dual(_cross)?)$/
+export const isBlow = (name: string) => OTHERS.test(name) || !!moveNamed(name)?.look.strikes
 /** And of those that a sprint, a leap or a charge makes of it: what empty hands show in place of the blade. */
 const BARE: Record<string, string | undefined> = { dash_cut: 'kick_side', thrust: 'kick_side', rising_cut: 'hook', air_cut: 'kick', plunge_hit: 'hook', finish: 'hook', whirlwind: 'kick_spin' }
 

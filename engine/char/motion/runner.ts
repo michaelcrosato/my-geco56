@@ -1,10 +1,10 @@
 // The runner: the only place that eats a press and that starts, cuts and ends moves, by the law (law.ts). One for each body that walks:
 // people, creatures, heroes of a game's own. A step: his wishes; presses, then the world, in the order of the law; the move goes on, through
 // Mover once; what has come of it (landed, left the ground, met a wall); feet. When everybody has moved, the cue is written.
-import type { Vector3 } from 'three'
+import { Vector3 } from 'three'
 import type { Entity, Hurt } from '../../core/entity'
 import { fail, suggest } from '../../core/errors'
-import { angleTo, clamp } from '../../core/math'
+import { angleTo, clamp, toVec } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { Character } from '../character'
 import { PRESSED, type Doing, type HandlingOptions, type Maker, type Nimble } from '../skills'
@@ -18,7 +18,7 @@ import { seenOf } from './knobs'
 import { HELP, LAW, NAMES } from './law'
 import { allMoves, moveNamed, movesToCome, stanceOf, type Act, type End, type HeroMove, type LimbName, type Side, type Stance, type V3 } from './move'
 import { bodyOf, joins } from './pairs'
-import type { Stroke } from './strokes'
+import { armsOf, type Stroke } from './strokes'
 import { dashed, PEOPLE, struck, thrown } from './people'
 import './sets'
 import { barAhead } from './sets/climb'
@@ -42,7 +42,9 @@ const LEAPS = new Set(['jump', 'double', 'triple', 'long', 'spin_jump']), LINKS 
 /** The flight that begins when somebody else throws him up, and what on('jump') hears of moves that have another name there. */
 const FLIGHTS: Record<string, string> = { air: 'air_jump', wall: 'wall_kick', slide: 'long', rail: 'leap_off', rope: 'leap_off', ladder: 'leap_off', stomp: 'stomp' }, HOW: Record<string, string> = { jump: 'ground', pound_jump: 'ground', air_jump: 'air' }
 /** The sound of a jump goes up with each one of a chain. */ const CHIRP: Record<string, number> = { double: 1.26, triple: 1.5, sideflip: 1.34, backflip: 1.2, spin_jump: 1.2, pound_jump: 1.12, long: 0.9, roll_out: 1.12 }
-const plain = (like: Doing, more: Partial<HeroMove> = {}): HeroMove => ({ of: 'go', say: '', like, look: {}, ...more }), DEAD = plain('dead', { on: 'down', look: { feet: 'free' } }), SEATED = plain('stand', { on: 'hold' }), GUARD = plain('stand', { look: { clip: 'block', part: 'arms' } })
+const plain = (like: Doing, more: Partial<HeroMove> = {}): HeroMove => ({ of: 'go', say: '', like, look: {}, ...more }), DEAD = plain('dead', { on: 'down', look: { feet: 'free' } }), SEATED = plain('stand', { on: 'hold' }), GUARD = plain('stand', { look: { stance: 'guards', instead: 'block', part: 'all', palm: 'bar' } })
+/** What he holds on something: recordings for how he holds it, turned to where it points (poser.ts), and poses by hand for the rest. */
+const AIMS = { pistol: plain('stand', { look: { clip: 'aim', part: 'all', palm: 'clip', join: 0.14 } }), rifle: plain('stand', { look: { clip: 'rifle_aim', part: 'all', palm: 'clip', join: 0.16 } }), bow: plain('stand', { look: { clip: 'bow_aim', part: 'all', palm: 'clip', join: 0.22 } }), staff: plain('stand', { look: { stance: 'points', part: 'all', palm: 'bar', join: 0.16 } }), throw: plain('stand', { look: { stance: 'draws_back', part: 'all', palm: 'bar', join: 0.18 } }) } as const
 /** With a board under his feet he jumps and falls standing on it. */ const RIDES_ON = plain('jump', { on: 'air', look: { stance: 'rides', side: 'foot', palm: 'loose', feet: 'free', about: 0 } })
 /** Where it is too low to walk: on hands and knees, and on his belly. */ const FOURS = plain('crouch', { stride: 0.36, look: { stance: 'on_knees', palm: 'flat', feet: 'free' } }), BELLY = plain('crouch', { stride: 0.34, look: { clip: 'crawl', by: 'way', palm: 'flat', feet: 'free' } })
 /** Jumps that a Walker makes by itself: always, and where today's numbers rule. */ const WET = new Set(['leap_out']), LEGS = new Set(['pound_jump', 'jump', 'air_jump'])
@@ -53,7 +55,7 @@ const ROLLS = entry('roll', CARRIED.roll), DASHES = entry('dash', CARRIED.dash),
 /** Has it no end of its own? */ const endless = (x: Entry) => x.ends[x.ends.length - 1] === Infinity
 /** Moves made by name that a hand before his eyes can show. What he uses shows itself (kit/combat.ts). */ const GESTURES = new Set(['wave', 'beckon', 'point', 'give', 'fives', 'fived', 'shakes', 'shaken', 'helps_up', 'pulls_up', 'pets'])
 interface Order { x: Entry; at?: Entity; done(ok: boolean): void; on: boolean }
-const UP = { x: 0, y: 1, z: 0 }
+const UP = { x: 0, y: 1, z: 0 }, _to = new Vector3()
 
 export class Runner implements Rules, Maker {
   readonly b: Body; private lists!: Lists; private readonly both: (Lists | undefined)[] = [undefined, undefined]; private version = -1
@@ -334,7 +336,7 @@ export class Runner implements Rules, Maker {
     if ((c as any)._route) this.feet(); q.on = where === 'ground' && !on ? 'air' : where; q.going = b.going && (on || where === 'water'); q.phase = b.phase; q.steps = b.steps; q.tall = m.s.height / b.full; q.roof = on && b.m.grounded ? b.roof : Infinity; q.asked = c.parent || c._ice || gone ? 0 : c.skills.state || (c as any)._route ? s : b.asked
     const goes = l.name === 'go' || l.name === 'crouch', low = on && move === l.shown ? this.low() : undefined
     if (b.toy?.n && !gone && !c.parent && where === 'air' && !low) show(q.body, 'rides_on', RIDES_ON, l.t, Infinity, 1); else show(q.body, gone ? 'dead' : c.parent ? 'carried' : low ? low === BELLY ? 'belly_down' : 'on_knees' : l.name, low ?? move, l.t, move === l.shown ? l.seconds : Infinity, goes ? b.phase < 0.5 ? 0 : 1 : l.side, move === l.shown ? l.stretch : 1, move === l.shown ? l.times : undefined); q.body.way = l.way; q.blow = b.stroke; const rest = (c as any).rest as string | undefined; if (l.name === 'go' && !q.going && !gone && !c.parent && rest !== 'idle') q.body.clip = rest; else if (l.name === 'land_hard' && b.since('pound') < l.t + 1.5 * STEP) q.body.clip = 'pound_land'
-    if (b.busy) show(q.job = q.hands, b.job.name, b.job.shown, b.job.t, b.job.seconds, b.job.side, b.job.stretch, b.job.times); else if (c.blocking) show(q.job = q.hands, 'guard', GUARD, this.guard += STEP, Infinity, 0); else { this.guard = 0; q.job = undefined }
+    if (b.busy) show(q.job = q.hands, b.job.name, b.job.shown, b.job.t, b.job.seconds, b.job.side, b.job.stretch, b.job.times); else if (this.guards(q)) show(q.job = q.hands, 'guard', GUARD, this.guard += STEP, Infinity, 0); else if (this.sights(q)) show(q.job = q.hands, 'aims', AIMS[q.aim!.how], this.guard += STEP, Infinity, 0); else { this.guard = 0; q.job = undefined }
     this.floor(q, on, s); const due = !gone && b.due > 0, L = q.on === 'air' && !c.skills.state && !gone && !due ? b.around.landing() : null; if (L) { q.landing = q.end; q.end.t = L.t; q.end.y = L.at.y; q.end.speed = L.speed } else if (due) { q.landing = q.end; q.end.t = b.due; q.end.y = b.brim; q.end.speed = 0 } else if (l.name === 'climb_out' && !gone) { q.landing = q.end; q.end.t = Math.max(0, b.span - l.t); q.end.y = b.to.y; q.end.speed = 0 } else q.landing = null
     for (const k of LIMBS) q.holds[k] = b.holds[k] ?? b.load?.holds[k as 'handL'] ?? null; q.load = b.load; q.rider = b.rider; q.ail = b.ail; q.toy = b.toy; q.seat = b.seat; q.mate = b.pair?.tells(b, q.two)
     q.pickup = b.work?.pickup ? b.work.e : undefined; q.hit = b.work?.led ? b.work.hit : undefined
@@ -364,6 +366,24 @@ export class Runner implements Rules, Maker {
     q.wet = on ? b.sunk : 0; const w = m.gust; q.wind.x = on ? w.x : 0; q.wind.z = on ? w.z : 0; if (on && (w.x || w.z)) { q.vel.x += w.x; q.vel.z += w.z; q.asked = Math.min(q.asked, Math.hypot(q.vel.x, q.vel.z) + 0.5) }
   }
   private guard = 0
+  /** Is his guard up, or has it just beaten something aside? Writes what the look has to know of it. */
+  private guards(q: Note): boolean {
+    const { b, c } = this, { ward: w } = b, { time } = c.g, up = !!c.blocking && b.on === 'ground', C = c as unknown as Character; if (!up && time - w.beat > 0.3 || !C.holding) { q.guard = undefined; return !!c.blocking }
+    const G = q.guard = q.ward, at = (C.target ?? C.watching) as Entity | undefined, right = C.holding('right'), to = at?.pos ? angleTo(c.yaw, Math.atan2(at.pos.x - c.pos.x, at.pos.z - c.pos.z)) : 0
+    G.how = C.holding('left')?.userData.how === 'shield' ? 'shield' : armsOf(C) === 'fists' ? 'fists' : right!.userData.how === 'two' && !/sword|claymore|katana/.test(right!.name) /* a haft: a hand on each end */ ? 'two' : 'blade'; G.to += clamp((Math.abs(to) < 1.6 ? to : 0) - G.to, -0.14, 0.14); G.hit = Math.min(9, time - w.hit); G.side = w.side; G.beat = Math.min(9, time - w.beat); return RESTS.has(b.body.name) /* a step out of the way has its guard in it */
+  }
+  /** Is what he holds on something? Writes where it points. */
+  private sights(q: Note): boolean {
+    const { b, c } = this, C = c as unknown as Character, { sights: x } = b; if (!C._bodied || !c.alive || c.parent) { q.aim = undefined; x.up = 0; return false }
+    const right = C.holding('right')?.userData.how as string | undefined, gun = right === 'gun' || right === 'long', since = c.g.time - x.shot, on = C._aims !== undefined || gun && (C.aiming > 0 || C._levels || since < 0.9) && !(C.sprinting && b.speed > b.run)
+    x.up = clamp(x.up + (on ? 1 : -1) * 6.5 * STEP); if (x.up <= 0) { q.aim = undefined; return false }
+    const A = q.aim = q.sights, at = C._aims, bow = C.holding('left')?.userData.how === 'bow'; A.how = right === 'gun' ? 'pistol' : right === 'long' ? 'rifle' : bow ? 'bow' : right === 'two' ? 'staff' : 'throw'; A.up = x.up; A.kick = Math.min(9, since); A.power = x.power
+    if (at !== undefined && at !== true) { const p = toVec(at, _to) as Vector3 & { height?: number }, e = at as { pos?: V3; height?: number }, X = p.x - c.pos.x, Z = p.z - c.pos.z, y = p.y + (e.pos ? 0.6 * (e.height ?? 0) : 0) - c.pos.y - 0.78 * c.height; A.yaw = angleTo(c.yaw, Math.atan2(X, Z)); A.pitch = Math.atan2(y, Math.max(0.4, Math.hypot(X, Z))) }
+    else { const w = C.aim, t = (C._levels || !c.player) && C.watching as { pos?: V3; height?: number } | undefined; if (t && t.pos) { const X = t.pos.x - c.pos.x, Z = t.pos.z - c.pos.z; A.yaw = angleTo(c.yaw, Math.atan2(X, Z)); A.pitch = Math.atan2(t.pos.y + 0.6 * (t.height ?? 1) - c.pos.y - 0.78 * c.height, Math.max(0.4, Math.hypot(X, Z))) } else { A.yaw = angleTo(c.yaw, Math.atan2(w.x, w.z)); A.pitch = Math.asin(clamp(w.y, -1, 1)) } }
+    return RESTS.has(b.body.name)
+  }
+  fires(recoil: number) { const { sights: x } = this.b; x.shot = this.c.g.time; x.power = recoil }
+  wards(info: Hurt, aside: boolean): boolean { const { b, c } = this, { ward: w } = b, at = info.from?.pos, a = at ? angleTo(c.yaw, Math.atan2(at.x - c.pos.x, at.z - c.pos.z)) : 0, { way } = info; if (aside) w.beat = c.g.time; else w.hit = c.g.time; w.side = clamp(1.2 * a + (way ? -(way.x * Math.cos(c.yaw) - way.z * Math.sin(c.yaw)) : 0), -1, 1); return (c as unknown as Character)._bodied }
   /** Seconds for which it still counts that he has touched a wall. */ private graze = 0
   private floor(q: Note, on: boolean, s: number) {
     const { c } = this, m = this.b.m, f = q.floor, n = m.normal, was = this.carry, before = (c as unknown as Character).cues.before; f.host = on ? m.ground : undefined; copy(f.out, on ? n : UP); f.push.x = f.push.y = f.push.z = f.grade = f.treads = 0
@@ -394,10 +414,11 @@ export class Runner implements Rules, Maker {
   charges(): boolean { this.sort(); const { b, c } = this, x = this.find('charge')!; if (b.busy && b.job.x === x) return true; if (!b.flows || b.on !== 'ground' || b.pad.since('attack') < 0.4 || !c.skills.tells('charge', 'attack') || !c.skills.tells('whirlwind', 'attack') || this.against(x)) return false; this.puts(x); return true }
   /** A blow begins. With his whole body where he stands or goes; in the air, and in the middle of something else that his legs do, his trunk and his arms strike. False: he shows it as he shows any recording. */
   strikes(o: Stroke, move: string): boolean {
-    this.sort(); const { b, c } = this, x = this.find(move); o.way = x?.m.look.strikes; if (!x || c.parent || c.swimming || b.load || b.pair || b.rider || !(c as unknown as Character)._look.knows) return false
+    this.sort(); const { b, c } = this, x = this.find(move); o.way = x?.m.look.strikes; if (!x || c.parent || c.swimming || b.load || b.pair || b.rider || !(c as unknown as Character)._bodied) return false
     if (b.busy) this.puts(undefined, true); const l = b.body, whole = b.on === 'ground' && b.m.grounded && !c.skills.state && (RESTS.has(l.name) || !!l.x.m.look.strikes || this.open(l, 'attack')); if (!whole && b.on !== 'air' && b.on !== 'ground') return false
     b.found = o; if (whole) this.to(x, true); else { if (l.x.m.look.strikes) this.to(undefined, true); this.puts(x) } b.found = undefined; return true
   }
+  get stroke() { return this.b.stroke?.name }
   /** What he strikes comes to nothing: a stun, a blow that was harder. */
   calls() { const { b } = this; if (b.body.x.m.look.strikes) this.to(undefined, true); if (b.busy && b.job.x.m.look.strikes) this.puts(undefined, true) }
   /** Once it has landed nothing holds whoever plays him to it but what he does next. */

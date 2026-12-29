@@ -10,6 +10,7 @@ import type { Palm, Rungs } from './move'
 import { B, blend, mul, reach, type BodyPose, type Pose } from './pose'
 import { AILING } from './ailing'
 import { ASTRIDE } from './astride'
+import { FIGHTING } from './fighting'
 import { TOGETHER } from './together'
 
 const HIPS = 0, BODY = 1, CHEST = 2, HEAD = 3, HAND = 4, ARM = 6, FOOT = 8, SOLE = 10, ELBOW = 12, KNEE = 14, PALM = 16, WHOLE = 18, ABOUT = 19, FINGERS = 20, FIELDS = 22
@@ -335,7 +336,7 @@ const BRACED: Film = [
 ]
 
 export const STANCES: Record<string, Stance> = {
-  ...TOGETHER, ...AILING, ...ASTRIDE,
+  ...TOGETHER, ...AILING, ...ASTRIDE, ...FIGHTING,
   // ---- on the ground ----
   /** Leans back against his own speed: hips low and behind, one leg stretched ahead, the free arm out. */
   skid: (s, b, c) => {

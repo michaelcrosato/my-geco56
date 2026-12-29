@@ -288,7 +288,7 @@ export class Brain {
   private hurt(i: any) {
     if (!this.on) return; if (this.asleep > 0 && !i.soft) this.wake(i.from); const by = i.from as Entity | undefined; if (by && (by as any).player && this.led) this.senses.shut = !this.ai.pace.roused(this); this.dazed = Math.max(this.dazed, i.soft ? 0 : Math.min(0.35, 0.1 + i.amount / Math.max(1, this.e.maxHp)) * (this.kind === 'boss' ? 0 : 1)); this.mem.hurtAt = this.g.time
     if (!i.soft && this.kind !== 'boss' && i.amount >= (this.o.poise ?? 0.25) * this.e.maxHp && this.e.hp > 0) {
-      if (this.run) { this.cancel(); this.daze(0.45) } else if (this.act && !this.act.done) { this.act = null; const T = (this.e as any)._fightT; if (T) T.broke++; if ((this.e as any).rooted !== undefined) (this.e as any).rooted = 0.45; this.daze(0.5); this.cool('attack', 0.7) } // the blow it was drawing back for does not come
+      if (this.run) { this.cancel(); this.daze(0.45) } else if (this.act && !this.act.done) { this.act = null; const T = (this.e as any)._fightT; if (T) T.broke++; (this.e as any)._rules?.calls?.(); if ((this.e as any).rooted !== undefined) (this.e as any).rooted = 0.45; this.daze(0.5); this.cool('attack', 0.7) } // the blow it was drawing back for does not come
     }
     if (by?.alive && by !== this.e && by.maxHp + (this.hostile(by) ? 1 : 0) > 0 && !(by.team && by.team === this.e.team)) { if (!this.sees || this.e.dist(by) < this.dist) this.senses.tell(by, true, 'blow') } else if (this.level === 'calm' && i.dir) { this.last.copy(this.e.pos).addScaledVector(i.dir, -8); this.senses.set('suspicious') }
   }

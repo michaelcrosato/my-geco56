@@ -24,11 +24,13 @@ export interface Rules {
   /** Where brains, stories and games want him to go on this step. */ move(dir: { x: number; z: number }, run: boolean): void
   /** Leaves the ground, this many metres high. */ leap(height: number, how: string): boolean
   dash(o: Dash): boolean
+  /** His guard took a blow, or beat it aside: does his body show it? */ wards?(info: Hurt, aside: boolean): boolean
+  /** What he aims with goes off, so hard. */ fires?(recoil: number): void
   /** Somebody threw him. */ thrown(v: Vector3): void
   /** A blow that he outlived. */ struck(info: Hurt): void
   /** Has all his jumps again. */ fresh(): void
   /** Does he go by the numbers for whoever is played from behind? */ readonly flows?: boolean
-  /** He strikes: his body shows it by this move, or not. */ strikes?(o: Stroke, move: string): boolean; /** And it comes to nothing. */ calls?(): void
+  /** He strikes: his body shows it by this move, or not. */ strikes?(o: Stroke, move: string): boolean; /** And it comes to nothing. */ calls?(): void; /** What the game calls the blow that he strikes. */ readonly stroke?: string
   /** What [attack] is besides the next blow of his combo: what he strikes then; true: he is on his way already. */ special?(): Record<string, unknown> | boolean; /** Held on after a blow it gathers strength. */ charges?(): boolean
   // Moves by name: only the new rules know them.
   do?(move: string, at?: Entity): Promise<boolean>

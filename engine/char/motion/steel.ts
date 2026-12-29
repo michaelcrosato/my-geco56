@@ -54,7 +54,7 @@ export class Steel {
       // Where the game leaves him the time he strikes no quicker than somebody did it.
       const own = this.meets - R.wound; this.strikes = lands - Math.min(clamp(lands - R.wound, own / PACE[1], own / 0.8), 0.6 * lands); this.first = Math.max(0, R.wound - PACE[0] * this.strikes); this.steps(q)
     } else if (!this.sure && t >= this.strikes) { this.sure = true; this.finds(q) }
-    this.footing.t = t
+    this.footing.t = t; if (!o.to && t < o.lands) this.stands(q)
   }
   /** How far through the recording he is so many seconds into the blow, 0..1. */
   at(t: number): number {
@@ -79,7 +79,7 @@ export class Steel {
   }
   /** Metres that he is drawn behind the place where the rules have him: they send him off at once and evenly, but nobody drives forward before he has drawn back. */
   lag(q: Cue, t: number): number {
-    const { lands, to } = this.o!, { go } = this; if (go < 0.06 || t >= lands) return 0
+    const { lands, to } = this.o!, { go } = this; if (!to || go < 0.06 || t >= lands) return 0
     const gone = go - flat(to.x - q.pos.x, to.z - q.pos.z), e = clamp(DRIVE * lands / go, 1.15, this.R.limb > 1 ? 1.3 /* he goes on the other foot, and that stands already */ : 3); return clamp(gone - go * (t / lands) ** e, 0, 0.45 * go)
   }
   private go = 0
@@ -91,7 +91,7 @@ export class Steel {
   /** The moment at which it is on him, and what it lacks to that: he stands where the lunge takes him by then, and the other one goes on as he does. */
   private finds(q: Cue) {
     const { R, o } = this, foe = o!.foe, { lead } = this; lead.set(0, 0, 0); this.meets = R.hit; if (!foe) return
-    const s = this.who.pivot.getWorldScale(_s).x || 1, wide = girth(foe) / s, tall = (foe as Entity & { height?: number }).height ?? 1, a = q.yaw, X = foe.pos.x - o!.to.x, Z = foe.pos.z - o!.to.z, x = (X * Math.cos(a) - Z * Math.sin(a)) / s, z = (X * Math.sin(a) + Z * Math.cos(a)) / s, low = (foe.pos.y - o!.to.y) / s, high = low + 0.93 * tall / s
+    const { to = q.pos } = o!, s = this.who.pivot.getWorldScale(_s).x || 1, wide = girth(foe) / s, tall = (foe as Entity & { height?: number }).height ?? 1, a = q.yaw, X = foe.pos.x - to.x, Z = foe.pos.z - to.z, x = (X * Math.cos(a) - Z * Math.sin(a)) / s, z = (X * Math.sin(a) + Z * Math.cos(a)) / s, low = (foe.pos.y - to.y) / s, high = low + 0.93 * tall / s
     let best = Infinity, bx = 0, by = 0, bz = 0; const { ends } = R, last = Math.min(R.n - 1.001, (R.hit + 0.08) * LOOKS), blade = this.long > 0 && R.limb === 1
     // First how near it comes, then the first moment at which it is hardly further off than that: a leg stays stretched out for a while.
     for (let round = 0; round < 2; round++) for (let i = R.wound * LOOKS; i <= last; i += 0.25) {
@@ -104,12 +104,17 @@ export class Steel {
   }
   /** One step for each foot, from where it is to where the recording has it as the blow lands. The one that goes further forward comes down with the blow, the other one before that or after. */
   private steps(q: Cue) {
-    const { R, o, footing: F } = this, { lands, to, free } = o!, s = this.who.pivot.getWorldScale(_s).x || 1, i = Math.min(R.n - 1, Math.round(this.meets * LOOKS)) * 4, sin = Math.sin(q.yaw), cos = Math.cos(q.yaw); this.go = flat(to.x - q.pos.x, to.z - q.pos.z); F.of = o
-    for (let f = 0; f < 2; f++) { const x = R.feet[i + f * 2] * s, z = R.feet[i + f * 2 + 1] * s, at = F.at[f]; at.x = to.x + x * cos + z * sin; at.y = to.y; at.z = to.z - x * sin + z * cos }
+    const { R, o, footing: F } = this, { lands, to = q.pos, free } = o!, i = this.stands(q); this.go = flat(to.x - q.pos.x, to.z - q.pos.z); F.of = o
     const ahead = R.feet[i + 1] > R.feet[i + 3] ? 0 : 1, long = clamp(0.62 * lands, 0.1, 0.22)
     F.from[ahead] = lands - 0.012 - long; F.till[ahead] = lands - 0.012; F.from[1 - ahead] = lands - 0.03; F.till[1 - ahead] = Math.min(free, lands + 0.14)
     // Who kicks goes there on the other foot, before the one that strikes leaves the ground.
     if (R.limb > 1) { const kicks = R.limb - 2, till = Math.max(0.12, this.strikes + 0.02, 0.5 * lands); F.from[kicks] = F.till[kicks] = Infinity; F.till[1 - kicks] = till; F.from[1 - kicks] = Math.max(0, till - 0.2) }
+  }
+
+  /** Where both feet are when the blow lands. */
+  private stands(q: Cue) {
+    const { R, footing: F } = this, { to, lands } = this.o!, left = to ? 0 : Math.max(0, lands - F.t) + 0.06 /* it carries him on a little beyond that */, X = to?.x ?? q.pos.x + q.vel.x * left, Z = to?.z ?? q.pos.z + q.vel.z * left, s = this.who.pivot.getWorldScale(_s).x || 1, i = Math.min(R.n - 1, Math.round(this.meets * LOOKS)) * 4, sin = Math.sin(q.yaw), cos = Math.cos(q.yaw)
+    for (let f = 0; f < 2; f++) { const x = R.feet[i + f * 2] * s, z = R.feet[i + f * 2 + 1] * s, at = F.at[f]; at.x = X + x * cos + z * sin; at.y = q.pos.y; at.z = Z - x * sin + z * cos } return i
   }
 
   // ---- the recording ----

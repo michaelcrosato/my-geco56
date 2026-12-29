@@ -359,7 +359,7 @@ export class Limbs {
     this.riser = mode === GAIT && senses && (now.floor.treads || v > this.leap) ? senses.b.m.s.step + 0.02 : 0
     const grade = v > 0.3 ? clamp(this.hill / v + this.steep, -1, 1) : 0; this.ahead = damp(this.ahead, 0.47 * this.k * grade / (1 + grade * grade), 10, dt)
     // Who stands and has turned or been pushed steps after, one foot at a time, first the one that is further off. Not as long as he is still coming out of a landing; but whoever gets up with his legs far apart draws them in as he rises, first the one that is out to the side.
-    const far = Math.max(L.far, R.far); if (mode === STAND && L.on && R.on && far > 1 && (!this.footing || this.footing.done) && (Math.max(L.due, R.due) < -0.15 || far > 1.8)) { const f = (Math.min(L.far, R.far) > 1 ? this.aside(R) > this.aside(L) : R.far > L.far) ? R : L; f.mode = STEP; f.on = f.asks = f.told = false; f.since = 0; f.last = far > 1.8 ? 0.24 : 0.2 + 0.1 * clamp(f.far / 6) }
+    const far = Math.max(L.far, R.far); if (mode === STAND && L.on && R.on && far > (!this.footing || this.footing.done ? 1 : 3.2 /* something has moved him on in the middle of a blow */) && (Math.max(L.due, R.due) < -0.15 || far > 1.8)) { const f = (Math.min(L.far, R.far) > 1 ? this.aside(R) > this.aside(L) : R.far > L.far) ? R : L; f.mode = STEP; f.on = f.asks = f.told = false; f.since = 0; f.last = far > 1.8 ? 0.24 : 0.2 + 0.1 * clamp(f.far / 6) }
     if (this.footing && mode === STAND) this.strides(this.footing)
     const stair = this.stair?.span && this.stair.u > 0 ? this.stair : undefined
     if (mode === FREE || stair) this.marks = 0
@@ -1446,7 +1446,7 @@ export class Limbs {
   }
   /** That step: from where the foot is, on the ground or on its way, straight to its place, and down hard. */
   private stamp(f: Foot, S: Vector3) {
-    const x = clamp(f.since / f.last), e = smooth(0, 1, x) * 0.6 + x * 0.4, way = flat(S.x - f.start.x, S.z - f.start.z); if (f.told) { S.x = f.to.x + Math.sin(f.head) * f.room; S.z = f.to.z + Math.cos(f.head) * f.room }
+    const x = clamp(f.since / f.last), e = smooth(0, 1, x) * 0.6 + x * 0.4, way = flat(S.x - f.start.x, S.z - f.start.z); if (f.told) { S.x += Math.sin(f.head) * f.room; S.z += Math.cos(f.head) * f.room }
     _b.set(lerp(f.start.x, S.x, e), lerp(f.high0 + f.sole * this.s, S.y, smooth(0, 0.4, x)) + (0.02 + 0.09 * this.k * clamp(way / 0.8)) * Math.sin(Math.PI * Math.min(1, x ** 0.8)), lerp(f.start.z, S.z, e)); _b.y += this.under(f, _b, STEP); f.rest.clear(); wayDrawn(f.here, f.toes, _a)
     this.lay(f, _c.copy(f.up).lerp(f.then, e).normalize(), f.twist = f.stood ? wrapAngle(Math.atan2(_a.x, _a.z) - f.head) * (1 - e) : 0, 0.3 * Math.sin(Math.PI * x) * (1 - x) - 0.22 * smooth(0.5, 0.85, x) * (1 - smooth(0.9, 1, x)))
   }

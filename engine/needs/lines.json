@@ -62,6 +62,7 @@
   "char/motion/sets/toys": ["moveNamed()"],
   "char/motion/sets/blade": ["moveNamed()"],
   "char/motion/sets/fists": ["moveNamed()"],
+  "char/motion/sets/guard": ["moveNamed()"],
   "kit/toys": [".toy"],
   "kit/buddy": [".buddies"],
   "char/motion/habits": ["moveNamed()"],

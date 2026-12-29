@@ -6,13 +6,13 @@
 import type { Act, Stance } from './move'
 
 export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
-  dash: { ground: ['dash'], air: ['dash'], hold: ['dash'] },
+  dash: { ground: ['quick_step' /* with his guard up */, 'dash'], air: ['dash'], hold: ['dash'] },
   jump: {
     ground: ['through' /* a thin floor, in side views */, 'sideflip', 'backflip', 'long', 'pound_jump', 'triple', 'double', 'spin_jump', 'vault', 'hop_down', 'jump'],
     air: ['sideflip', 'long', 'triple', 'double', 'jump' /* these a moment after the edge */, 'spin_jump', 'wall_kick', 'air_jump', 'glide'], hold: ['kick_off', 'edge_leap', 'pull_up', 'leap_off'],
     water: ['climb_out', 'leap_out', 'kick_up'], down: ['roll_out', 'spring_up'],
   },
-  roll: { ground: ['dive', 'roll'], air: ['breakfall', 'dive'], down: ['roll_aside', 'roll_on', 'roll'] },
+  roll: { ground: ['sway' /* the same */, 'dive', 'roll'], air: ['breakfall', 'dive'], down: ['roll_aside', 'roll_on', 'roll'] },
   crouch: { ground: ['set_down' /* what he carries */, 'slide', 'lower', 'crouch'], air: ['pound'], hold: ['let_go'], water: ['sink'] },
   use: { ground: ['door', 'use'], air: ['use' /* what he carries is thrown */], hold: ['use'], water: ['use'] },
   attack: { ground: ['finish', 'thrust', 'dash_cut', 'rising_cut' /* and if it is none of these, the next blow of his combo */], air: ['plunge', 'air_cut'] },

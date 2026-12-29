@@ -4,7 +4,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import type { Game, Plugin } from '../game'
 import { Entity, standing, type EntityOptions, type Hurt } from '../core/entity'
 import { check, closest, fail, suggest, warn } from '../core/errors'
-import { clamp, toSpeed, wrapAngle, type Place, type Tint } from '../core/math'
+import { clamp, toSpeed, wrapAngle, type Place, type Tint, toVec } from '../core/math'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import type { MaterialLike } from '../render/materials'
 import type { CameraRig } from '../render/camera'
@@ -98,6 +98,8 @@ export class Character extends Entity {
   /** false: the player's sticks do not steer it. */ steers = true
   /** Seconds it cannot walk, during attacks and rolls. */ rooted = 0
   crouching = false; blocking = false
+  /** @internal What takeAim() was told: a place or somebody, or where he looks. */ _aims?: Place | true; /** @internal His brain has him keep his gun up. */ _levels = false
+  /** @internal Does his body show moves, guards and aims, and not only what play() plays? That hangs on his skeleton alone. */ _bodied = false
   /** Multiplies its speed. */ pace = 1
   /** What its head turns to. */ watching?: Place
   private resting = 'idle'
@@ -130,7 +132,7 @@ export class Character extends Entity {
     this.addBody(); this.skills = new Skills(this, o, `g.character('${model}')`)
     // Each half by itself: tests and tools still try what was before with { motion: 'before' }, 'rules' or 'look'.
     this._rules = renewed(g, 'rules') ? new Runner(this) : new WalkToday(this)
-    this._look = renewed(g, 'look') ? new Poser(this) : new ShowToday(this)
+    this._look = renewed(g, 'look') ? new Poser(this) : new ShowToday(this); this._bodied = !!this._look.knows
     this._legLength = this.legLength(); this._reach = this.hands(); if (this.clip('rope_hang')?.name.startsWith('made:')) this._strap = Math.min(1, this.eye * 1.36 / this.height) + 0.1
     if (o.hold) { const h = isHeld(o.hold) ? { right: o.hold } : check(o.hold, 'HoldOptions', 'g.character hold'); for (const [slot, what] of Object.entries(h)) if (what) this.hold(slot as any, what) }
     if (o.control) this.possess(o.control === true ? g.player : o.control, o.camera)
@@ -221,12 +223,12 @@ export class Character extends Entity {
     this.mood.show('talk', seconds); this.mood.level = level; const c = this.clip('talk'), going = this.anim.actions.find((a) => a.clip === c && !a.ending)
     if (c && !going && !this.busy && this.pacing < 0.5) { const loop = seconds > c.dur, { action } = this.play('talk', { upper: 0.8, loop }); if (loop) this.g.after(seconds, () => this.anim.stop(action, 0.3)) } return this
   }
-  /** What play() shows now, or that move if it still plays. */
-  playing(move?: string): string | undefined { const l = this.anim.actions; for (let i = l.length - 1; i >= 0; i--) { const a = l[i]; if (!a.ending && a.name && (!move || a.name === move)) return a.name } return undefined }
-  /** Ends what play() shows, or only that move. */
+  /** What play() or strike() shows now, or that move if it still lasts. */
+  playing(move?: string): string | undefined { const { stroke } = this._rules; if (stroke && (!move || move === stroke)) return stroke; const l = this.anim.actions; for (let i = l.length - 1; i >= 0; i--) { const a = l[i]; if (!a.ending && a.name && (!move || a.name === move)) return a.name } return undefined }
+  /** Ends what play() and strike() show, or only that move. */
   stop(move?: string | number, fade = 0.15) {
     if (typeof move === 'number') { fade = move; move = undefined } if (!(fade >= 0) || move !== undefined && typeof move !== 'string') fail(`${this.modelName}.stop() was given ${String(move ?? fade)}.`, "hero.stop() ends every move, hero.stop('dance') that one, hero.stop('dance', 0.4) in 0.4 seconds.")
-    if (move === undefined) this.anim.stop(undefined, fade); else for (const a of [...this.anim.actions]) if (a.name === move) this.anim.stop(a, fade)
+    if (move === undefined || move === this._rules.stroke) this._rules.calls?.(); if (move === undefined) this.anim.stop(undefined, fade); else for (const a of [...this.anim.actions]) if (a.name === move) this.anim.stop(a, fade)
   }
   /** Is a whole-body move playing? */
   get busy() { return !!this._rules.busy || this.anim.actions.some((a) => !a.ending && a.upper < 0.5 && !a.loop) }
@@ -369,6 +371,9 @@ export class Character extends Entity {
   get eyes() { const L = (this.peek ?? 0) * 0.42, p = this.parent ? this.place : this.pos; return new Vector3(p.x - Math.cos(this.yaw) * L, p.y + this.eye * (this.swimming ? 0.2 : this.crouching ? 0.65 : 1), p.z + Math.sin(this.yaw) * L) }
   /** The way it aims: along the camera for a player, ahead for others. */
   get aim() { if (this.player && !this.player.bot) { const { yaw, pitch } = this.player.input; return new Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)) } return this.forward }
+
+  /** Holds what is in his hands on somebody, on a place, or where he looks (true): a gun, a bow, a staff; with empty hands he draws an arm back to throw. takeAim(false) lowers it. A gun of hero.arm() comes up by itself with [aim] and with each shot. */
+  takeAim(at: Place | boolean = true) { if (at === false) { this._aims = undefined; return this } if (at !== true) toVec(at, _v, undefined, `${this.label}.takeAim`); this._aims = at; return this }
 
   // ---- harm ----
   private _last?: Hurt

@@ -152,6 +152,8 @@ export class Body implements Moving {
   /** What hero.do was given with the move that he makes: the bench to sit on. */ target?: Entity
   /** Where he sits or lies, seen from the place of his feet: see Cue.seat; yaw: the way he looks there, in the world. */ readonly seat = { up: 0.5, back: 0.24, aside: 0, lies: 0.24, turn: 0, yaw: 0, edge: 0.2, floor: 0.41, rise: 0, pillow: 0 }
   /** What his hands work on, and what they carry. */ work?: Work; load?: Burden; /** How somebody else carries him. */ rider?: Rider; /** With whom he makes a move that takes two. */ pair?: Pair
+  /** When what he aims with was let off, and how hard that throws it up; how far it is up. */ readonly sights = { shot: NEVER, power: 0, up: 0 }
+  /** When his guard took a blow last, from which side, and when it beat one aside, in seconds of the game. */ readonly ward = { hit: NEVER, side: 0, beat: NEVER }
   /** The blow that he strikes. */ stroke?: Stroke; /** The numbers of a move of his, as the game has set them; nothing if it is switched off. */ numbers: (name: string) => Record<string, number> | undefined = () => undefined
   /** Where he is led. */ lead?: Lead; /** What ails him. */ ail?: Ail; /** What he stands or sits on to get along. */ toy?: Toy
 

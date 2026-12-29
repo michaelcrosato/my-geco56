@@ -384,14 +384,16 @@ export const combatPlugin: Plugin = {
       })
       return true
     }
-    C.stun = function (this: Character, seconds = 1) { if (!this.alive) return; this.rooted = Math.max(this.rooted, seconds); if (this._fightT) { this._fightT.next = Math.max(this._fightT.next, this.g.time + seconds); this._fightT.broke++ } this._rules.calls?.(); this.blocking = false; this.emit('stun', seconds); if (!this.nerves) this.g.fx?.('dizzy', this, { on: this, seconds }); if (this.can('stun')) this.play('stun', { seconds }) }
+    C.stun = function (this: Character, seconds = 1) { if (!this.alive) return; this.rooted = Math.max(this.rooted, seconds); if (this._fightT) { this._fightT.next = Math.max(this._fightT.next, this.g.time + seconds); this._fightT.broke++ } const beaten = this._fightT?.stroke?.stopped; if (!beaten) this._rules.calls?.(); this.blocking = false; this.emit('stun', seconds); if (!this.nerves) this.g.fx?.('dizzy', this, { on: this, seconds }); if (!this.can('stun')) return
+      // His blow is beaten aside first, and then he sees stars.
+      if (beaten && this._rules.stroke) this.g.after(0.17, () => { if (this.alive) { this._rules.calls?.(); this.play('stun', { seconds: Math.max(0.2, seconds - 0.17) }) } }); else this.play('stun', { seconds }) }
     // Blocking and parrying
     C._beforeHurt = function (this: Character, info: Hurt) {
       const F = this.fight; if (!F || !this.blocking || !info.from) return; const at = standing(info.from), me = standing(this)
       if (Math.abs(angleTo(heading(this), yawOf(at.x - me.x, at.z - me.z))) > 1.4) return
       info.blocked = true; const T = this._fightT, by = (info.from as Character)._fightT?.stroke; if (by && info.move === by.name) by.stopped = true
-      if (this.g.time - T.blockAt <= F.parry) { info.amount = 0; (info.from as Character).stun?.(1.4); this.emit('parry', info.from); this.g.fx?.('parry', this.center.addScaledVector(this.forward, 0.6)); this.g.sfx?.('parry', { at: this }); (this.g as any).slowmo?.(0.3, 0.25); this.player?.camera.punch(8) }
-      else { if (this.maxStamina) { this.stamina -= info.amount * 1.1; T.rest = 0.6; if (this.stamina <= 0) { this.stamina = 0; this.blocking = false; this.stun(0.9); return } } info.amount *= 1 - F.block; this.g.fx?.('block', this.center.addScaledVector(this.forward, 0.6)); this.g.sfx?.('block', { at: this }); if (this.can('block_hit')) this.play('block_hit', { speed: 1.4 }) }
+      if (this.g.time - T.blockAt <= F.parry) { info.amount = 0; this._rules.wards?.(info, true); (info.from as Character).stun?.(1.4); this.emit('parry', info.from); this.g.fx?.('parry', this.center.addScaledVector(this.forward, 0.6)); this.g.sfx?.('parry', { at: this }); (this.g as any).slowmo?.(0.3, 0.25); this.player?.camera.punch(8) }
+      else { if (this.maxStamina) { this.stamina -= info.amount * 1.1; T.rest = 0.6; if (this.stamina <= 0) { this.stamina = 0; this.blocking = false; this.stun(0.9); return } } info.amount *= 1 - F.block; const shown = this._rules.wards?.(info, false); this.g.fx?.('block', this.center.addScaledVector(this.forward, 0.6)); this.g.sfx?.('block', { at: this }); if (!shown && this.can('block_hit')) this.play('block_hit', { speed: 1.4 }) }
     }
     const closestFoe = (c: Character, r: number, tag?: string) => { let best: Entity | undefined, bd = r; for (const e of g.entities) { if (!foe(c, e, tag)) continue; const at = standing(c), wide = openAt(e, at, _at), d = Math.hypot(_at.x - at.x, _at.z - at.z) - wide, off = Math.abs(angleTo(heading(c), yawOf(_at.x - at.x, _at.z - at.z))); const s = d + off * 0.6; if (s < bd) { bd = s; best = e } } return best }
     // What every hit looks like

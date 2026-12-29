@@ -3,6 +3,7 @@
 import type { Vector3 } from 'three'
 import type { Entity } from '../core/entity'
 import { clamp, type Place } from '../core/math'
+import { isBlow, shownAs } from '../char/motion/strokes'
 
 /** Made by g.creature. */
 const beast = (e: any): boolean => typeof e.charge === 'function' && typeof e.expression === 'function'
@@ -61,6 +62,7 @@ export function swing(e: any, o: Swing): number {
 }
 /** Keeps the gun up while it is on the alert: the arms aim, the legs go on walking. Pass in what it returned the last time. */
 export function level(e: any, on: boolean, was?: any): any {
+  if (e._bodied) { e._levels = on; return undefined }
   if (!on) { if (was && !was.ending) e.anim.stop(was, 0.25); return undefined }
   const kind = e.gun?.o?.kind, A = e.anim?.actions; if (!A || !kind || kind === 'melee' || !e.can || (was && !was.ending) || A.some((a: any) => !a.ending)) return was
   const move = kind === 'pistol' || kind === 'revolver' ? 'aim' : 'rifle_aim'; return e.can(move) ? e.play(move, { upper: 1, loop: true, fade: 0.15 }).action : undefined
@@ -79,7 +81,9 @@ export function ready(e: any, move: string, lands: number, rest = 0.4): boolean 
   if (typeof e.play !== 'function') { // a plain thing crouches, stretches and settles
     const s = e.scale.clone(), g = e.g; g.tween(e.scale, { x: s.x * 1.14, y: s.y * 0.8, z: s.z * 1.14 }, lands * 0.8, { ease: 'out' }); later(lands * 0.85, () => g.tween(e.scale, { x: s.x * 0.92, y: s.y * 1.14, z: s.z * 0.92 }, 0.1)); later(lands * 0.85 + 0.12, () => g.tween(e.scale, { x: s.x, y: s.y, z: s.z }, 0.2, { ease: 'back' })); return true
   }
-  if (!e.can(move)) return false; const t = e.timing(move), back = t.hit * 0.5, a = e.play(move, { speed: Math.min(1.6, back / (lands * 0.45)), fade: 0.12 }).action
+  if (!e.can(move)) return false
+  if (isBlow(move) && e.grounded) { const [shown, clip] = shownAs(e, move, !!e._chosen(move)); if (e._rules.strikes?.({ name: move, clip, lands, free: lands + rest, ends: lands + rest + 0.4, foe: e.brain?.target }, shown)) return true }
+  const t = e.timing(move), back = t.hit * 0.5, a = e.play(move, { speed: Math.min(1.6, back / (lands * 0.45)), fade: 0.12 }).action
   later(lands * 0.45, () => { if (!a.ending) a.speed = Math.max(0.05, t.hit * 0.14 / Math.max(0.05, lands * 0.55 - 0.13)) }); later(lands - 0.13, () => { if (!a.ending) a.speed = (t.hit - a.t) / 0.13 }); later(lands, () => { if (!a.ending) a.speed = Math.max(0.7, Math.min(1.6, (t.seconds - t.hit) / Math.max(0.3, rest + 0.15))) }); return true
 }
 /** Steps forward some metres at once, without a move of its own. */

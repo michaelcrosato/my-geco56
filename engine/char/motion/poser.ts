@@ -418,9 +418,24 @@ export class Poser implements Look {
   /** His speed on the last picture, and whether he went on his feet. */ private readonly rode = new Vector3(); private trod = false
   /** Who aims over his shoulder bends up and down with the view. */
   private aim(p: Pose, dt: number) {
-    const { c } = this, to = c.strafe && c.player && !this.at.look ? clamp(c.player.input.pitch, -0.9, 0.9) : 0; this.pitch = damp(this.pitch, to, 10, dt); if (Math.abs(this.pitch) < 1e-3) return
+    const { c } = this, A = this.at.aim; if (A && this.at.job?.name === 'aims') this.points(p, A, dt); else this.sighted = 0; const to = A ? 0 : c.strafe && c.player && !this.at.look ? clamp(c.player.input.pitch, -0.9, 0.9) : 0; this.pitch = damp(this.pitch, to, 10, dt); if (Math.abs(this.pitch) < 1e-3) return
     for (const i of AIMS) { const a = this.pitch / 6; p.turn(i, Math.sin(a), 0, 0, Math.cos(a)) }
   }
+  /** How far his arms have come onto the line on which he aims, and that line: radians to his left and up. */ private sighted = 0; private readonly line = [0, 0]; /** The bones of the back that he has. */ private spine?: number[]
+  /** What he holds comes onto its line. His feet and hips are where the rules have him, his chest gives a third of it at most, and his arms bring the rest, both as one, with his eyes behind them: his back is never wrung. */
+  private points(p: Pose, A: NonNullable<Cue['aim']>, dt: number) {
+    const { line } = this, turn = clamp(A.yaw, -0.7, 0.7), tip = clamp(A.pitch, -1.1, 1.1), fresh = !this.sighted, k = fresh ? 1 : 1 - Math.exp(-16 * dt); line[0] += (turn - line[0]) * k; line[1] += (tip - line[1]) * k; this.sighted = Math.max(1e-3, A.up)
+    const s = smooth(0, 1, A.up), kick = Math.min(1.6, A.power) * Math.exp(-A.kick / 0.075) * smooth(0, 0.02, A.kick), yaw = s * line[0], pitch = -s * line[1] - 0.09 * kick, bow = A.how === 'bow'
+    // An archer stands side on: he leans from his hips, and all of him above them goes along.
+    const chest = bow ? 1 : 0.28; const spine = this.spine ??= [B.spine, B.middle, B.chest].filter((i) => this.body.bones[i]); for (const i of spine) this.turnBy(p, i, yaw / spine.length, chest * pitch / spine.length)
+    this.turnBy(p, B.neck, 0, bow ? 0 : 0.3 * pitch); this.turnBy(p, B.head, 0, bow ? 0 : 0.4 * pitch - 0.03 * kick); const rest = (1 - chest) * pitch; if (Math.abs(rest) < 1e-3 && kick < 0.01) return
+    // Both hands go round one place between his shoulders, as they stand to each other: so they stay on what they hold.
+    const { P } = p, L = B.armL * 3, R = B.armR * 3, x = (P[L] + P[R]) / 2, y = (P[L + 1] + P[R + 1]) / 2, z = (P[L + 2] + P[R + 2]) / 2, sin = Math.sin(yaw), cos = Math.cos(yaw), q = _q.setFromAxisAngle(_v.set(cos, 0, -sin), rest), back = 0.035 * kick * p.size.hip
+    for (const i of [B.armL, B.armR]) {
+      const h = (i + 2) * 3, to = _w.set(P[h] - x, P[h + 1] - y, P[h + 2] - z).applyQuaternion(q); reach(p, i, to.x + x - back * sin, to.y + y, to.z + z - back * cos, i === B.armL ? 0.5 : -0.5, -1, -0.3); p.turn(i + 2, q.x, q.y, q.z, q.w)
+    }
+  }
+  private turnBy(p: Pose, i: number, yaw: number, pitch: number) { const q = _q.setFromAxisAngle(UP, yaw).multiply(_r.setFromAxisAngle(AXES.x, pitch)); p.turn(i, q.x, q.y, q.z, q.w) }
   /** Seconds since the turn onto the mattress or the start of getting up. */
   private reclining({ body }: Cue) {
     return body.name === 'stand_up' ? body.t : body.t - (body.move.beats?.down ?? 0.8) * body.stretch
@@ -938,7 +953,7 @@ export class Poser implements Look {
     const { fall } = this, rebound = n.body.name === 'pound_jump' && fall.flew.name === 'pound' || fall.late(n, k) < 0
     const falls = this.falls = !n.still && (n.on === 'ground' || n.on === 'down' || rebound) && fall.since(n, k) < 0
     q.tick = n.tick; q.still = n.still; q.on = falls || this.climb.drops && n.on === 'ground' ? 'air' : n.on; q.going = n.going && !falls; q.steps = n.steps; between(q.pos, b.pos, n.pos, k); between(q.vel, b.vel, n.vel, k); between(q.push, b.push, n.push, k); const turn = angleTo(b.yaw, n.yaw); q.yaw = Math.abs(turn) > AT_ONCE ? n.yaw : b.yaw + turn * k; q.turn = lerp(b.turn, n.turn, k); q.asked = lerp(b.asked, n.asked, k); q.tall = lerp(b.tall, n.tall, k); q.roof = n.roof
-    q.ledge = n.ledge; q.seat = n.seat; q.blow = n.blow; q.mate = n.mate; q.rider = n.rider; q.ail = n.ail; q.toy = n.toy
+    q.ledge = n.ledge; q.seat = n.seat; q.blow = n.blow; q.guard = n.guard; q.aim = n.aim; q.mate = n.mate; q.rider = n.rider; q.ail = n.ail; q.toy = n.toy
     const { music } = c.g as { music?: { beat: number; bpm: number } }, tune = q.tune ??= { at: 0, pace: 0 }, plays = music?.beat; tune.pace = plays ? music!.bpm / 60 : QUIET; tune.at = plays || (n.tick - 1 + k) * STEP * QUIET
     q.overhead = lerp(b.overhead ?? 0, n.overhead ?? 0, k)
     if (n.water) {

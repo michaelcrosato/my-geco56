@@ -78,7 +78,7 @@ export class Gun {
   readonly o: Full; loaded: number; spare: number
   /** Seconds until it can fire again. */ cool = 0
   /** Seconds left of reloading. */ reloading = 0
-  /** Current scatter from firing fast, 0..1. */ heat = 0
+  /** Current scatter from firing fast, 0..1. */ heat = 0; /** @internal When it was fired last, in seconds of the game. */ shotAt = -9
   readonly name: string
   constructor(readonly g: Game, readonly owner: Character, o: GunOptions, readonly view: Object3D) { this.o = { ...pickNamed(KINDS, o.kind ?? 'pistol', 'gun kind', 'hero.arm()'), ...o, kind: o.kind ?? 'pistol' } as Full; this.loaded = this.o.mag; this.spare = this.o.ammo; this.name = o.name ?? this.o.kind[0].toUpperCase() + this.o.kind.slice(1) }
   /** @internal */ get muzzle() { return MUZZLE[this.o.kind] ?? 0.5 }
@@ -86,7 +86,7 @@ export class Gun {
   fire(aim: Vector3, from: Vector3, aiming = false): boolean {
     const o = this.o, g = this.g, w = this.owner; if (this.cool > 0 || this.reloading > 0) return false
     if (o.mag > 0 && this.loaded <= 0) { this.cool = 0.25; g.sfx?.('gun_empty', { at: w, volume: 0.5 }); this.load(); return false }
-    this.cool = 1 / o.rate; if (o.mag > 0) this.loaded--
+    this.cool = 1 / o.rate; if (o.mag > 0) this.loaded--; if (o.kind !== 'melee') { this.shotAt = g.time; w._rules.fires?.(o.recoil) }
     const wide = (o.spread * (aiming ? 0.3 : 1) * (1 + this.heat * 1.6) * (w.pacing > 3 && !aiming ? 1.5 : 1)); this.heat = Math.min(1, this.heat + 0.12 * Math.max(0.4, o.recoil * 0.5))
     if (o.kind === 'melee') { w.strike({ damage: o.damage, range: o.range, arc: 1.4, push: o.push, at: 0.15, recover: 0.4, lunge: 0.3, sfx: o.sfx, hit: (e) => { w._fp?.stick(); o.hit?.(e, e.pos) } }); w.emit('fire', this); return true }
     for (let i = 0; i < o.pellets; i++) g.shoot({ from: w, pos: from, dir: aim, spread: wide, damage: o.damage, push: o.push / Math.sqrt(o.pellets), speed: o.speed ?? 0, range: o.range, blast: o.blast, color: o.color, life: o.speed ? o.range / o.speed : undefined, gravity: o.kind === 'launcher' ? 0.25 : o.kind === 'crossbow' ? 0.18 : 0, r: o.speed ? (o.kind === 'flame' ? 0.4 : 0.1) : 0.03, fx: o.kind === 'flame' ? 'fire_hit' : undefined, sfx: i ? false : o.sfx, hit: o.hit, model: undefined })
@@ -137,7 +137,7 @@ function heldBy(gun: Gun): Held {
 declare module '../char/character' {
   interface Character {
     /** The guns it carries, and the one in its hands. */ guns: Gun[]; gun?: Gun
-    /** Looking down the sights, 0..1. */ aiming: number
+    /** Looking down the sights, 0..1. */ aiming: number; /** @internal He goes sideways only as long as he aims. */ _sidles?: boolean
     /** Gives it a gun, which a player's fire, aim, reload, next and prev actions work. */ arm(o: GunOptions | GunKind): Gun
     /** Takes another of its guns in hand. */ draw(gun: Gun | number): void
     /** Gives it a torch that shines where it looks; the light action switches it. */ torch(o?: TorchOptions): Torch
@@ -195,15 +195,17 @@ export const shooterPlugin: Plugin = {
     g.on('view', (rig: CameraRig) => { for (const e of g.entities) { const f = (e as Character)._fp; if (f) f.root.visible = f.on && !g.replay?.playing && (e as Character).player?.camera === rig } })
     // Somebody takes over a character in the middle of a game, or leaves it to the computer.
     for (const what of ['join', 'leave']) g.on(what, (p: Player) => { const c = p.entity as Character | undefined; if (c instanceof Character && (c.gun || g.torches.has(c))) c._carry() })
-    g.on('fire', shows((c: Character, gun: Gun) => { if (!(gun instanceof Gun)) return; const f = c._fp?.on ? c._fp : undefined, o = gun.o; if (o.kind === 'melee') { f?.strike(); return } f?.fire(o.recoil, c.aiming); const p = f ? f.muzzle(new Vector3()) : c.part('right', new Vector3()).addScaledVector(c.aim, gun.muzzle); g.fx?.('muzzle', p, { dir: c.aim, color: o.color, scale: (0.6 + o.recoil * 0.2) * (f ? 0.42 : 1) }); if (!o.speed && !o.color && o.kind !== 'laser') g.fx?.('shell', p.clone().addScaledVector(c.aim, -gun.muzzle * 0.7), { dir: c.right, scale: f ? 0.45 : 1 }); if (!f && c.can('shoot')) c.play(['rifle', 'shotgun', 'sniper', 'smg'].includes(o.kind) ? 'rifle_shoot' : 'shoot', { upper: 1, speed: 1.4, fade: 0.05 }) }))
+    g.on('fire', shows((c: Character, gun: Gun) => { if (!(gun instanceof Gun)) return; const f = c._fp?.on ? c._fp : undefined, o = gun.o; if (o.kind === 'melee') { f?.strike(); return } f?.fire(o.recoil, c.aiming); const p = f ? f.muzzle(new Vector3()) : c.part('right', new Vector3()).addScaledVector(c.aim, gun.muzzle); g.fx?.('muzzle', p, { dir: c.aim, color: o.color, scale: (0.6 + o.recoil * 0.2) * (f ? 0.42 : 1) }); if (!o.speed && !o.color && o.kind !== 'laser') g.fx?.('shell', p.clone().addScaledVector(c.aim, -gun.muzzle * 0.7), { dir: c.right, scale: f ? 0.45 : 1 }); if (!f && !c._bodied /* else he holds it up and it jumps in his hands: fires() */ && c.can('shoot')) c.play(['rifle', 'shotgun', 'sniper', 'smg'].includes(o.kind) ? 'rifle_shoot' : 'shoot', { upper: 1, speed: 1.4, fade: 0.05 }) }))
   },
 }
+/** Whoever is seen from behind and has his gun up looks where the camera looks and goes sideways, as long as that lasts: nobody aims over his shoulder. */
+function sidles(c: Character, on: boolean) { if (on ? !c.strafe && c._bodied && c.player!.input.view === 'third' : c._sidles) { c.strafe = c._sidles = on } }
 /** What a player's buttons do with the light and the gun of their character on a step. */
 function arms(g: Game, p: Player, c: Character, dt: number) {
   const i = p.input, has = (a: string) => g.inputs.index.has(a), t = g.torches.get(c); i._own = true
   if (t && has('light') && i.pressed('light')) t.toggle(); if (has('inspect') && i.pressed('inspect')) c.inspect()
   if (c.gun && c.steers) {
-    const gun = c.gun, o = gun.o, aim = has('aim') && i.down('aim') && gun.reloading <= 0 && !c.sprinting; c.aiming = clamp(c.aiming + (aim ? dt : -dt) * 6.5); c.pace = aim ? 0.6 : 1
+    const gun = c.gun, o = gun.o, aim = has('aim') && i.down('aim') && gun.reloading <= 0 && !c.sprinting; c.aiming = clamp(c.aiming + (aim ? dt : -dt) * 6.5); c.pace = aim ? 0.6 : 1; sidles(c, aim || g.time - gun.shotAt < 0.8 && !c.sprinting)
     if (has('fire') && c.rooted <= 0 && (o.auto ? i.down('fire') : i.pressed('fire', 0.12))) { const eye = c.eyes, dir = c.aim; if (gun.fire(dir, eye.clone().addScaledVector(dir, 0.35), c.aiming > 0.5)) { p.camera.kick(0.017 * o.recoil * (c.aiming > 0.5 ? 0.7 : 1), (g.rng.next() - 0.5) * 0.008 * o.recoil); i.rumble(Math.min(1, 0.25 * o.recoil), 0.08) } }
     if (has('reload') && i.pressed('reload')) gun.load()
     const step = (has('next') && i.pressed('next') ? 1 : 0) - (has('prev') && i.pressed('prev') ? 1 : 0); if (step && c.guns.length > 1) c.draw(c.guns[(c.guns.indexOf(gun) + step + c.guns.length) % c.guns.length])
