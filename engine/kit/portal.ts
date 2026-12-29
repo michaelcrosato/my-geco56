@@ -9,12 +9,14 @@ import { clamp, toColor, toVec, type Place, type Tint } from '../core/math'
 import type { Game, Plugin } from '../game'
 import type { Paint } from '../gpu/draw'
 import { GLOBALS } from '../gpu/globals'
+import { Shader } from '../gpu/shader'
 import type { Player } from '../input/input'
 import { Gate, Gates } from '../physics/gates'
 import type { RayHit } from '../physics/physics'
 import type { CameraRig } from '../render/camera'
 import type { Eye } from '../render/eyes'
 import type { Pane } from '../render/panes'
+import { CASTS } from '../render/sun'
 import { HOLES, LV } from '../world/level/wgsl'
 import { clear, lacks, levels, over, roomOn, wallBy, type Lack, type Spot } from './hang'
 import { REACH } from './view'
@@ -117,6 +119,14 @@ function pierce(g: Game, eye?: Vector3) {
 }
 const portals = new WeakMap<Game, Portal[]>(), pulled = new WeakMap<Game, Map<Entity, { gate: Gate; t: number }>>(), shows = new WeakMap<Game, Straddle>(), gatesOf = (g: Game) => g.physics.gates
 
+/** What nobody sees: the light that goes into an opening does not go on behind it, through the hole that the shaders make in a wall. What comes from behind passes, as people do. */
+const STOP = /* wgsl */`#include object
+struct In { position: vec3f, slot: u32 }
+struct Vary { at: vec3f }
+@vertex fn corner(in: In) -> Vary { var v: Vary; v.at = place(thing(in.slot), in.position); let sun = abs(g.viewProj[0][3]) + abs(g.viewProj[1][3]) + abs(g.viewProj[2][3]) < 1e-6; v.clip = select(vec4f(2, 2, 2, 1), g.viewProj * vec4f(v.at, 1), dot(select(g.eye - v.at, -g.look, sun), m.front) > 0.0); return v; }
+@fragment fn paint(v: Vary) -> @location(0) vec4f { return vec4f(0); }`
+/** A hair behind the plane, where the light that comes out of it begins. */
+function stop({ mesh, front }: Pane): Mesh { const m = new Mesh(mesh.geometry, new Shader({ name: 'shadow of an opening', code: STOP, uniforms: { front: { value: front } } }) as unknown as Material); m.name = 'shadow of an opening'; m.position.z = -0.01; m.layers.set(CASTS); m.castShadow = true; m.userData.noCollide = true; return m }
 /** A rim round the opening, in the colour of its end. */
 function rim(g: Game, w: number, h: number, round: boolean, look: 'ring' | 'frame', tint: Tint): Object3D {
   const G = new Group(), add = (x: BufferGeometry, m: Material) => { const q = new Mesh(x, m); q.userData.noCollide = true; q.castShadow = look === 'frame'; q.receiveShadow = true; G.add(q) }, t = RIMS[look], d = look === 'ring' ? 0.05 : 0.2, m = look === 'ring' ? g.mat({ color: tint, glow: tint, power: 3.2, rough: 0.5 }) : g.mat({ color: '#5a5348', rough: 0.85 })
@@ -201,7 +211,7 @@ export const portalPlugin: Plugin = {
   install(g) {
     g.portal = (a, b, o = {}) => {
       check(o, 'PortalOptions', 'g.portal'); const [w, h] = o.size ?? [1.4, 2.3], look = o.look ?? 'ring', tints = (Array.isArray(o.color) ? o.color : [o.color ?? '#3aa0ff', o.color ?? '#ff8a2a']) as [Tint, Tint]; if (!(w > 0.3 && h > 0.3)) fail(`g.portal(): an opening of ${w} by ${h} metres is too small.`, 'size is [width, height] in metres: people want [1.4, 2.3], cars [4, 3].')
-      const G = g.physics.gates ??= new Gates(g), make = (tint: Tint) => { const pane = paneAt(g, 'door', w, h, !!o.round, { tint: toColor(tint).clone() }), body = new Group(); body.add(pane.mesh); if (look !== 'none') body.add(pane.rim = rim(g, w, h, !!o.round, look, tint)); pane.fine = o.fine ?? 1; const e = g.add(body, { pos: [0, -500, 0], tag: 'portal', body: 'none' }), p = new Portal(g, pane, e, [w, h], !!o.round, o); p.gate.walk = o.walk !== false; p.gate.open = false; G.all.push(p.gate); return p }
+      const G = g.physics.gates ??= new Gates(g), make = (tint: Tint) => { const pane = paneAt(g, 'door', w, h, !!o.round, { tint: toColor(tint).clone() }), body = new Group(); body.add(pane.mesh, stop(pane)); if (look !== 'none') body.add(pane.rim = rim(g, w, h, !!o.round, look, tint)); pane.fine = o.fine ?? 1; const e = g.add(body, { pos: [0, -500, 0], tag: 'portal', body: 'none' }), p = new Portal(g, pane, e, [w, h], !!o.round, o); p.gate.walk = o.walk !== false; p.gate.open = false; G.all.push(p.gate); return p }
       const A = make(tints[0]), B = make(tints[1]); A.other = B; B.other = A; A.gate.other = B.gate; B.gate.other = A.gate; let l = portals.get(g); if (!l) { portals.set(g, l = []); pulled.set(g, new Map()); shows.set(g, new Straddle(g, l)); g.render.bend = (rig, dt) => shows.get(g)?.bend(rig, dt) } l.push(A, B); A.settle(); B.settle(); if (a) A.put(a); if (b) B.put(b); return [A, B]
     }
     g.endless = (at) => {

@@ -36,13 +36,13 @@ export class Images {
     const outer = Math.min(1.5, l.cone / 2), off = Math.acos(clamp(q.dot(dir) / far, -1, 1)) / outer; const share = off >= 1 ? 0 : (l.beam ? off < 0.5 ? 1 : 0.3 * (1 - off) : 1 - off) * p.wide * p.tall * (d / far) / (1 + far * far); return share < (p.exit ? LEAST.door : LEAST.glass) ? 0 : share * l.power * l._f
   }
   frame() {
-    const { g, all } = this, R = g.render, { panes, lamps } = R, seen = new Set<string>(), name = R.quality.name as keyof typeof CAST; this.turn++
+    const { g, all } = this, R = g.render, { panes, lamps } = R, seen = new Set<string>(), name = R.quality.name as keyof typeof CAST; this.turn++; for (const l of lamps) l._in = false
     const open = panes.all.filter((p) => p.on && (p.kind === 'glass' || p.exit) && panes.there(p)); if (!open.length && !all.size) return
     // Cones: the strongest few.
     const cones: { p: Pane; l: Lamp; at: Vector3; dir: Vector3; worth: number }[] = []
     for (const l of lamps) if (l.enabled && l.cone > 0 && !l.out && l.power * l._f > 0.02) { const at = l.on ? l._w : l.pos, dir = l.on ? l._d : l.dir; for (const p of open) { const worth = this.meets(p, l, at, dir); if (worth) cones.push({ p, l, at, dir, worth }) } }
     cones.sort((a, b) => b.worth - a.worth); for (const { p, l, at, dir } of cones.slice(0, CAST[name] ?? 2)) {
-      const key = `${idOf(p)}/${idOf(l)}`, M = p.way(_m), x = p.exit ?? p; seen.add(key); const i = this.image(key); i.pos.copy(at).applyMatrix4(M); i.dir.copy(dir).transformDirection(M); i.color.copy(l.color); i.power = l.power; i._f = l._f; i.range = l.range; i.cone = l.cone; i.beam = l.beam; i.shadow = true; i._level = l._level
+      const key = `${idOf(p)}/${idOf(l)}`, M = p.way(_m), x = p.exit ?? p; seen.add(key); const i = this.image(key); i.pos.copy(at).applyMatrix4(M); i.dir.copy(dir).transformDirection(M); i.color.copy(l.color); i.power = l.power; i._f = l._f; i.range = l.range; i.cone = l.cone; i.beam = l.beam; i.shadow = true; i._level = l._level; if (p.exit && _a.subVectors(at, p.at).dot(p.front) < 0.1) l._in = true // nearer than its map of shadows begins: none of it goes past the opening
       if (!p.exit) i.color.multiply(p.tint).multiplyScalar(SILVER * (1 - 0.7 * p.age)); i.out = { at: x.at, right: x.right, up: x.up, front: x.front, half: [x.wide / 2, x.tall / 2], round: x.round, glass: !p.exit }
     }
     // All others that stand near an end of a portal, and the day.
