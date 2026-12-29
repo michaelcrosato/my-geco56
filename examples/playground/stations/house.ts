@@ -88,7 +88,7 @@ export const house: Station[] = [
   station({ id: 'proof', at: [-6.5, -26.5], face: BACK, from: [0.8, 7.2], post: [2.9, 5.5], sign: 'Do not stop', moves: ['jump', 'lever', 'door'], say: 'Over the raft, pull the lever in passing, and through the door before it shuts.', show: 'run 0.64, jump 0.25, until land, run 0.26, jump 0.25, until land, right+run 0.26, use, right+run 1.4, stop 0.5', ready: (g) => Math.abs(g.time % 7 - 1.75) < 0.7, // the raft is in the middle twice in seven seconds, and one of them suits
     build(y) {
       wall(y, [5.1, -7.6], [5.1, -4], [[-5.6, 1.2]]); const d = y.g.door({ at: y.to(5.1, 0, -5.6), rot: LEFT, look: 'wood', auto: false, seconds: 0.3 }); shuts(y, d, 2.2)
-      const e = lever(y, [3.5, 0, -6.6]); use(y, e, 'Pull', 'lever', () => { d.open(); ding(y, e) })
+      const e = lever(y, [3.5, 0, -6.2]); use(y, e, 'Pull', 'lever', () => { d.open(); ding(y, e) })
     } }),
 ]
 
@@ -128,11 +128,13 @@ function handles(y: Yard) {
     m.paint('#e8b23a', 'paint')
     m.lathe([[0.03, 0], [0.12, -0.05], [0.16, -0.24], [0.25, -0.34]]).at(0, 0, 0)
   }, { name: 'bell', ...none })
-  // Another pull adds to the swing wherever it is in its arc.
-  let swing = 0, speed = 0
+  // Another pull adds to the swing wherever it is in its arc. Whoever rings fast climbs a scale, and at the end of it sparks fly.
+  const TUNE = [0, 2, 4, 7, 9, 12]
+  let swing = 0, speed = 0, note = 0, rung = -9
   use(y, rope, 'Ring', 'cord', () => {
     speed = Math.min(6.4, speed + 5.8)
-    g.sfx('bell_ding', { at: bell, volume: 0.8, pitch: 0.6 })
+    note = g.time - rung < 1.1 ? Math.min(note + 1, TUNE.length - 1) : 0; rung = g.time
+    g.sfx('bell_ding', { at: bell, volume: 0.8, pitch: 0.6 * 2 ** (TUNE[note] / 12) }); if (note === TUNE.length - 1) g.fx('confetti', bell.pos, { amount: 0.5 })
   })
   bell.update = (dt) => {
     if (!speed && !swing) return
@@ -175,7 +177,7 @@ function jobs(y: Yard) {
     if (!who?.hold) continue; const tool = TOOLS[who.skills?.by?.job ?? ''], x = has.get(who); if (tool) { if (x?.tool !== tool) who.hold('right', tool); has.set(who, { tool, t: 0.7 }) } else if (x && (x.t -= dt) < 0) { has.delete(who); who.hold('right') }
   } })
   const job = (name: string, at: V3, size: V3, label: string, how: 'chop' | 'mine' | 'hammer', sound: string, fx: string) => {
-    const e = spot(y, name, at, size); g.use(e, { label, how, run: () => {} }); g.on('work', (by: unknown, x: unknown) => { if ((x ?? by) !== e) return; g.sfx(sound, { at: e, volume: 0.6 }); g.fx(fx, y.to(at[0], size[1], at[2]), { amount: 0.6 }) })
+    const e = spot(y, name, at, size); g.use(e, { label, how, run: () => {} }); g.on('work', (_by: unknown, x: unknown, hit?: Entity['pos']) => { if (x !== e) return; g.sfx(sound, { at: e, volume: 0.6 }); g.fx(fx, hit ?? y.to(at[0], size[1], at[2]), { amount: 0.6, ...(fx === 'debris' && { scale: 0.35 }) }) })
   }, round = (mat: 'oak' | 'rubble', r: number, h: number, [x, up, z]: V3) => y.shape(mat, new THREE.CylinderGeometry(r, r * 1.08, h, 14).translate(x, up, z))
   round('oak', 0.3, 0.9, [0, 0.45, -0.3]); round('rubble', 0.62, 0.7, [2.2, 0.35, -0.6]); round('rubble', 0.36, 0.45, [2.7, 0.22, -0.3]); round('oak', 0.28, 0.5, [-2.2, 0.25, -0.4]); y.block('stone', [-2.2, 0.58, -0.4], [0.3, 0.16, 0.2]).block('stone', [-2.2, 0.73, -0.4], [0.7, 0.16, 0.24], { round: 0.03 })
   job('trunk', [0, 0, -0.3], [0.6, 0.9, 0.6], 'Chop', 'chop', 'wood_chop_1', 'debris'); job('rock', [2.2, 0, -0.6], [1.2, 0.7, 1.2], 'Mine', 'mine', 'impact_stone', 'sparks'); job('anvil', [-2.2, 0, -0.4], [0.7, 0.81, 0.5], 'Hammer', 'hammer', 'impact_metal', 'sparks')

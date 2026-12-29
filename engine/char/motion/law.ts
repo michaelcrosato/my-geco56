@@ -9,7 +9,7 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   dash: { ground: ['dash'], air: ['dash'], hold: ['dash'] },
   jump: {
     ground: ['through' /* a thin floor, in side views */, 'sideflip', 'backflip', 'long', 'pound_jump', 'triple', 'double', 'spin_jump', 'vault', 'hop_down', 'jump'],
-    air: ['sideflip', 'long', 'triple', 'double', 'jump' /* these a moment after the edge */, 'spin_jump', 'wall_kick', 'air_jump', 'glide'], hold: ['kick_off', 'pull_up', 'leap_off'],
+    air: ['sideflip', 'long', 'triple', 'double', 'jump' /* these a moment after the edge */, 'spin_jump', 'wall_kick', 'air_jump', 'glide'], hold: ['kick_off', 'edge_leap', 'pull_up', 'leap_off'],
     water: ['climb_out', 'leap_out', 'kick_up'], down: ['roll_out', 'spring_up'],
   },
   roll: { ground: ['dive', 'roll'], air: ['breakfall', 'dive'], down: ['roll_aside', 'roll_on', 'roll'] },
@@ -18,7 +18,7 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   attack: { ground: ['finish', 'charge', 'dash_cut', 'rising_cut', 'cut'], air: ['plunge', 'air_cut'] },
   // The world may start a move only if that is quicker than not doing it, or if the stick asks for it. All else it wants is a habit.
   world: {
-    ground: ['land_roll', 'land_hard', 'stumble', 'slip', 'hot_foot', 'hill_slide', 'burst' /* a shut door, at a sprint */, 'vault' /* sprinting at it */, 'ladder', 'rope', 'climb' /* a wall made for it that he pushes against */, 'push' /* a crate that he runs against */, 'squeeze', 'sidle', 'whirl', 'skid', 'go'],
+    ground: ['land_roll', 'land_hard', 'stumble', 'slip', 'hot_foot', 'hill_slide', 'burst' /* a shut door, at a sprint */, 'vault' /* sprinting at it */, 'ladder', 'rope', 'climb' /* a wall made for it that he pushes against */, 'lower' /* over an edge with crouch held */, 'push' /* a crate that he runs against */, 'squeeze', 'sidle', 'whirl', 'skid', 'go'],
     air: ['tread', 'stomp', 'pull_up' /* a low lip */, 'hang', 'toes', 'ladder', 'rope', 'pole', 'bars', 'high_bar', 'rail', 'zip', 'climb', 'wall_run', 'two_steps', 'bonk', 'wall_slide', 'whirl', 'fall'],
     hold: ['grip_slip'], water: ['dive_in', 'swim'],
   },

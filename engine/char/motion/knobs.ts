@@ -94,7 +94,7 @@ function tipOf(o: Object3D, back: Matrix4) {
 }
 /** Metres from a place on a thing, on a way out of it over the ground, at which somebody of this width stands clear of it. All seen from the thing. */
 export function clearOf(e: Entity, at: V3, way: V3, wide: number): number {
-  const { min, max } = shapeOf(e).core; let far = Infinity; for (const k of ['x', 'z'] as const) { const a = min[k] - wide, b = max[k] + wide; if (at[k] <= a || at[k] >= b) return 0; if (Math.abs(way[k]) > 1e-3) far = Math.min(far, ((way[k] > 0 ? b : a) - at[k]) / way[k]) } return isFinite(far) ? far : 0
+  const { min, max } = shapeOf(e).core; if (Math.abs(way.y) > 0.3) return wide + Math.max(max.x - min.x, max.y - min.y, max.z - min.z) / 2 /* it has tipped over and lies on a side */; let far = Infinity; for (const k of ['x', 'z'] as const) { const a = min[k] - wide, b = max[k] + wide; if (at[k] <= a || at[k] >= b) return 0; if (Math.abs(way[k]) > 1e-3) far = Math.min(far, ((way[k] > 0 ? b : a) - at[k]) / way[k]) } return isFinite(far) ? far : 0
 }
 const pieceFor = (s: Shape, how: How): string | undefined => { for (const r of [how === 'cord' && CORD, PARTS[how], ALSO[how]]) if (r) for (const n of s.pieces.keys()) if (r.test(n.toLowerCase())) return n; return undefined }
 

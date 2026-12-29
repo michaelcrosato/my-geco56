@@ -5009,13 +5009,18 @@
     },
     {
      "name": "floor",
-     "sig": "floor: { host?: Entity; out: V3; push: V3; grade: number }",
-     "doc": "What he stands on: out of the ground, how it is pushed itself (m/s²), and how steep it is the way he goes (1: as high as far)."
+     "sig": "floor: { host?: Entity; out: V3; push: V3; grade: number; treads: number }",
+     "doc": "What he stands on: out of the ground, how it is pushed itself (m/s²), and how steep it is the way he goes (1: as high as far); on stairs how many treads he takes with one step."
     },
     {
      "name": "going",
      "sig": "going: boolean",
      "doc": "Goes on his own feet."
+    },
+    {
+     "name": "hit",
+     "sig": "hit: V3",
+     "doc": "Where the head of his tool meets what he works on."
     },
     {
      "name": "holds",
@@ -5524,7 +5529,7 @@
     {
      "name": "open",
      "sig": "open(by?: Entity): boolean",
-     "doc": "Opens it, away from whoever opens it. A locked door only rattles."
+     "doc": "Opens it, away from whoever opens it, or else from whoever is near. A locked door only rattles."
     },
     {
      "name": "swing",
@@ -23327,9 +23332,9 @@
      "doc": "How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue."
     },
     "climb": {
-     "type": "boolean",
+     "type": "boolean | ClimbOptions",
      "optional": true,
-     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. false: something to jump onto, nobody vaults over it."
+     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. { holds } says where hands and feet go. false: something to jump onto, nobody vaults over it."
     },
     "bounce": {
      "type": "number",
@@ -25083,6 +25088,16 @@
      "type": "LevelMapOptions",
      "optional": true,
      "doc": "Anything g.level() takes: at, around, cars (parked), traffic, seed …"
+    }
+   }
+  },
+  "ClimbOptions": {
+   "doc": "A side to climb up that has knobs to hold on to.",
+   "props": {
+    "holds": {
+     "type": "readonly (readonly [number, number, number])[]",
+     "optional": false,
+     "doc": "The upper edge of each knob, seen from the middle of the thing: [x, y, z]. Hands and feet take the one next to them, and the bare wall where there is none."
     }
    }
   },
@@ -29352,6 +29367,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Breathes, and gets his breath back after a run."
+    },
+    "hang": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Holds on somewhere and waits: shifts his weight from one leg to the other, looks about him, shakes out a hand."
     },
     "idle": {
      "type": "boolean",
@@ -34436,9 +34456,9 @@
      "from": "BodyOptions"
     },
     "climb": {
-     "type": "boolean",
+     "type": "boolean | ClimbOptions",
      "optional": true,
-     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. false: something to jump onto, nobody vaults over it.",
+     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. { holds } says where hands and feet go. false: something to jump onto, nobody vaults over it.",
      "from": "BodyOptions"
     },
     "bounce": {
@@ -37553,9 +37573,9 @@
      "from": "BodyOptions"
     },
     "climb": {
-     "type": "boolean",
+     "type": "boolean | ClimbOptions",
      "optional": true,
-     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. false: something to jump onto, nobody vaults over it.",
+     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. { holds } says where hands and feet go. false: something to jump onto, nobody vaults over it.",
      "from": "BodyOptions"
     },
     "bounce": {
@@ -41216,7 +41236,7 @@
     "run": {
      "type": "(who: any, self: any) => void",
      "optional": false,
-     "doc": "What happens."
+     "doc": "What happens. People reach for the thing first, and it happens when a hand is on it: hardly later than a quarter of a second where it is within reach, and at a run as they slap it in passing."
     }
    }
   },
@@ -41369,7 +41389,7 @@
      "doc": "Skid marks, smoke, sparks and flames. Default true."
     },
     "arms": {
-     "type": "ArmsKind | ArmsOptions | (ArmsKind | ArmsOptions)[]",
+     "type": "ArmsOptions | ArmsKind | (ArmsOptions | ArmsKind)[]",
      "optional": true,
      "doc": "Weapons it carries: 'pulse', { kind: 'cannon', damage: 8 }, or a list. The same as v.arm()."
     },
@@ -42433,7 +42453,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'swing' | 'wall' | 'glide' | 'pound' | 'slide' | 'swim' | 'hook' | 'rope' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
+   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'swing' | 'hang' | 'wall' | 'glide' | 'pound' | 'slide' | 'swim' | 'hook' | 'rope' | 'dash' | 'fall' | 'run' | 'crouch' | 'pull' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -42461,7 +42481,7 @@
    "doc": "Why a move ends."
   },
   "EngineKind": {
-   "is": "'car' | 'kart' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'spaceship' | 'sport' | 'prop' | 'jet' | 'electric'",
+   "is": "'car' | 'kart' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'sport' | 'prop' | 'jet' | 'electric' | 'spaceship'",
    "doc": ""
   },
   "EntityEvent": {
@@ -42537,7 +42557,7 @@
    "doc": ""
   },
   "Habit": {
-   "is": "'reach' | 'trail' | 'palms' | 'beam' | 'teeter' | 'flail' | 'ready' | 'look' | 'nod' | 'shoulder' | 'hill' | 'breath' | 'idle'",
+   "is": "'reach' | 'trail' | 'palms' | 'beam' | 'teeter' | 'flail' | 'ready' | 'look' | 'nod' | 'shoulder' | 'hill' | 'breath' | 'hang' | 'idle'",
    "doc": ""
   },
   "Hand": {
@@ -42609,7 +42629,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'mine' | 'plant' | 'toy' | 'temple' | 'crypt' | 'blocks' | 'asylum' | 'bunker' | 'outpost' | 'manor' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'mine' | 'plant' | 'toy' | 'temple' | 'crypt' | 'blocks' | 'spaceship' | 'asylum' | 'bunker' | 'outpost' | 'manor' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
   "LimbName": {
@@ -42937,7 +42957,7 @@
    "doc": "Recorded voices, by first name."
   },
   "WallName": {
-   "is": "'stone' | 'plaster' | 'boards' | 'planks' | 'logs' | 'timber' | 'brick' | 'blocks' | 'sandstone' | 'concrete' | 'iron' | 'panels' | 'hull'",
+   "is": "'stone' | 'blocks' | 'plaster' | 'boards' | 'planks' | 'logs' | 'timber' | 'brick' | 'sandstone' | 'concrete' | 'iron' | 'panels' | 'hull'",
    "doc": ""
   },
   "WaterKind": {

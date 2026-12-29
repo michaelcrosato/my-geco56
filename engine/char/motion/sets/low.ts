@@ -30,11 +30,14 @@ export const low: MoveSet = {
     },
     begin: (b: Body) => { b.along.copy(_a); b.thin(b.span / 2 - 0.03); if (!b.e.strafe) b.yaw = yawOf(_a.x, _a.z) + (b.phase < 0.5 ? -1 : 1) * Math.PI / 2; b.grip = undefined; b.mark = 0 },
     step: (b: Body) => {
-      const { along: d, vel: v, pos: p, pad } = b, y = p.y + 0.55 * b.h, x = d.z, z = -d.x, L = b.around.cast(p.x, y, p.z, x, 0, z, 0.9), l = L?.timeOfImpact ?? 9; if (L) b.out.set(L.normal.x, 0, L.normal.z).normalize(); const R = b.around.cast(p.x, y, p.z, -x, 0, -z, 0.9), r = R?.timeOfImpact ?? 9, wide = l + r, a = (pad.way.x * d.x + pad.way.z * d.z) * pad.push, on = Math.abs(a) > 0.15 ? a * b.n.pace * b.e.speed / 5.5 : 0
+      const { along: d, vel: v, pos: p, pad } = b, y = p.y + 0.55 * b.h, x = d.z, z = -d.x, L = b.around.cast(p.x, y, p.z, x, 0, z, 0.9), l = L?.timeOfImpact ?? 9; if (L) b.out.set(L.normal.x, 0, L.normal.z).normalize(); const R = b.around.cast(p.x, y, p.z, -x, 0, -z, 0.9), r = R?.timeOfImpact ?? 9, wide = l + r, a = (pad.way.x * d.x + pad.way.z * d.z) * pad.push; let on = Math.abs(a) > 0.15 ? a * b.n.pace * b.e.speed / 5.5 : 0, off = 0
+      const need = b.broad + 0.05, out = !!b.mark && wide > 2 * b.broad + 0.02
+      // Out of the gap, but another wall is right before him: he backs off it, for his shoulders need that much room before he can turn.
+      if (out) { const F = b.around.cast(p.x, y, p.z, d.x, 0, d.z, need)?.timeOfImpact, K = b.around.cast(p.x, y, p.z, -d.x, 0, -d.z, need)?.timeOfImpact; if (F !== undefined) { on = Math.min(on, 0); off = F - need } else if (K !== undefined) { on = Math.max(on, 0); off = need - K } }
       // Room for his shoulders again: he turns into the way he goes. Else he follows the wall, in the middle of the gap.
       if (wide > 2 * b.broad + 0.02 && (b.mark /* he has been in there */ || on <= 0 || b.t > 0.8) && b.around.wide(b.broad)) { if (on && !b.e.strafe) b.yaw = yawOf(d.x * on, d.z * on); return 'go' }
-      if (wide < 2 * b.broad + 0.3) { b.mark = 1; b.thin(wide / 2 - 0.03); const s = Math.sign(-b.out.z * d.x + b.out.x * d.z) || 1; d.x += (-b.out.z * s - d.x) * 0.2; d.z += (b.out.x * s - d.z) * 0.2; d.normalize() } const c = wide < 9 ? (l - r) / 2 : b.mark ? 0 : (b.to.x - p.x) * x + (b.to.z - p.z) * z
-      v.x = d.x * on + x * c * 9; v.z = d.z * on + z * c * 9; b.shift()
+      if (wide < 2 * b.broad + 0.3) { b.mark = 1; b.thin(wide / 2 - 0.03); const s = Math.sign(-b.out.z * d.x + b.out.x * d.z) || 1; d.x += (-b.out.z * s - d.x) * 0.2; d.z += (b.out.x * s - d.z) * 0.2; d.normalize() } const c = wide < 9 ? (l - r) / 2 : out ? l < need ? l - need : r < need ? need - r : 0 : (b.to.x - p.x) * x + (b.to.z - p.z) * z, back = on + off * 9
+      v.x = d.x * back + x * c * 9; v.z = d.z * back + z * c * 9; b.shift()
       // Reach towards the wall in front of the chest, even before both sides of the gap are within reach.
       const left = Math.sin(b.yaw) * x + Math.cos(b.yaw) * z > 0, wall = left ? L : R, face = _a.set(wall?.normal.x ?? 0, 0, wall?.normal.z ?? 0)
       if (face.lengthSq() < 0.01) face.set(left ? -x : x, 0, left ? -z : z)
