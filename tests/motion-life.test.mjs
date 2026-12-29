@@ -5,6 +5,7 @@ import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { bare } from '../tools/bare.mjs'
 import { film } from '../tools/strip.mjs'
+import { thumbs } from '../tools/thumbs.mjs'
 
 /** A lawn with somebody on it whom keys steer, and what stands there. */
 const lawn = (code = '', { who = 'adventurer_f', hero = '' } = {}) => bare(`g.plane({ size: [400, 0, 400], mat: 'olive' }); const hero: any = g.state.hero = g.character('${who}', { ${/\bpos:/.test(hero) ? '' : 'pos: [0, 0], '}skills: true, control: true, camera: { mode: 'third', yaw: 0 }, ${hero} })\n${code}`, { config: `controls: ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact']`, tool: { quality: 'high' } })
@@ -25,6 +26,17 @@ test('a wall: hands first, and no face in it, walking, running and sprinting, st
   console.log(say.join('\n')); assert.deepEqual(found, [])
 })
 
+test('walls and corners: whoever runs into one leans there and is still, however sharp the corner and a little off the straight too; he does not turn from the one wall to the other on every step, and gets out along either', async () => {
+  const D = Math.PI / 180, bad = []; for (const open of [60, 90, 120, 150, 180]) {
+    const wall = (s) => { const x = Math.sin(s * open / 2 * D), z = -Math.cos(open / 2 * D); return `g.box({ pos: [${4 * x - 0.2 * s * z * -1}, 1.5, ${6 + 4 * z + 0.2 * s * x}], size: [0.4, 3, 8.2], rot: ${Math.atan2(x, z)} })` }, s = await lawn(`${wall(1)}; ${wall(-1)}`), h = s.g.state.hero, bone = h.model.getObjectByName('head'), at = h.pos.clone()
+    for (const keys of ['run', 'walk', 'sprint']) for (const aside of [0, 4, 12]) {
+      h.vel.set(0, 0, 0); h.pos.set(0, 0, 0); h.yaw = 0; h._snap(); await film(s, `${keys} ${keys === 'walk' ? 2.6 : 1.2}, turn ${aside}, ${keys} 0.8`, { take: () => false }); let turns = 0, jump = 0, yaw = h.yaw, was; await film(s, `turn ${aside}, ${keys} 1`, { take: () => { if (Math.abs(h.yaw - yaw) > 0.3) turns++; yaw = h.yaw; const p = bone.getWorldPosition(at).clone(); if (was) jump = Math.max(jump, p.distanceTo(was)); was = p; return false } })
+      if (turns > 1 || jump > 0.05) bad.push(`${open} degrees, ${keys}, ${aside} aside: turns ${turns} times, his head goes ${(100 * jump).toFixed(0)} cm in a picture`)
+    }
+    h.pos.set(0, 0, 0); h._snap(); await film(s, `run 1.6, turn ${open / 2 + 150}, run 0.8`, { take: () => false }); if (Math.hypot(h.pos.x, h.pos.z - 6) < 2.5) bad.push(`${open} degrees: does not get out, ${h.pos.x.toFixed(1)}, ${h.pos.z.toFixed(1)}`); await done(s)
+  } assert.deepEqual(bad, [])
+})
+
 test('an edge: whoever stops with his toes over it fights for his balance, wherever they are, at every rate of pictures; and nobody does on a lawn', async () => {
   for (const fps of [30, 60, 144]) {
     const s = await lawn(`g.box({ pos: [0, 0.5, 0], size: [6, 1, 6] })`, { hero: 'pos: [0, 1, 0]' }), h = s.g.state.hero, T = () => h._look.habits.all.find((x) => x.name === 'teeter'), stops = []; let lawnish = 0
@@ -38,6 +50,16 @@ test('a beam: his way is bent back onto it while the stick points roughly along 
   const run = async (keys, roll) => { const s = await lawn(`const e = g.box({ pos: [0, 1.1, 10], size: [0.3, 0.2, 20.6], body: 'kinematic' }); e.update = () => { e.pos.x = ${roll} * Math.sin(g.time * 1.9) }`, { hero: 'pos: [0, 1.22, 0.4]' }), h = s.g.state.hero; let fell, waved = false; await film(s, keys, { take: (x) => { if (h.pos.y < 1) fell ??= x.t; waved ||= !!h._look.habits.all.find((q) => q.name === 'teeter')?.on; return false } }); const z = h.pos.z; await done(s); return { fell, waved, z } }
   for (const [keys, far] of [['turn 8, walk 7', 12], ['turn -20, walk 7', 12], ['turn 15, run 3', 14], ['turn -20, sprint 2', 13]]) for (const roll of [0, 0.13]) { const r = await run(keys, roll); assert.ok(r.fell === undefined && r.z > far, `${keys}, rolls ${roll}: ${JSON.stringify(r)}`) }
   const walks = await run('turn 45, walk 2', 0), runs = await run('turn 45, run 2', 0); assert.ok(walks.waved && walks.fell > 0.5 && walks.fell < 1.2, `at a walk: ${JSON.stringify(walks)}`); assert.ok(runs.fell < 0.5, `at a run he is over it: ${JSON.stringify(runs)}`)
+})
+
+test('small things do not shake him: past a post that he grazes, over a slit in a beam, off the end of a wall that his hand ran along and round the bend of a rail he goes on as he was', async () => {
+  // How far something is off for one picture, in metres: from the middle between the one before and the one after.
+  const off = (l) => l.reduce((most, p, i) => i > 1 && i < l.length - 1 ? Math.max(most, Math.hypot(...p.map((v, k) => v - (l[i - 1][k] + l[i + 1][k]) / 2))) : most, 0), bad = []
+  for (const keys of ['run 1.4', 'sprint 1.1']) for (const x of [0.38, 0.3, 0.2]) { const s = await lawn(`g.box({ pos: [${x}, 1, 5], size: [0.12, 2, 0.12] })`), h = s.g.state.hero; let yaw = 0; const { frames } = await film(s, keys, { take: () => { yaw = Math.max(yaw, Math.abs(h.yaw)); return false } }), head = off(frames.map((f) => [f.joints[2][0]])); if (h.pos.z < 6 || yaw > 0.35 || head > 0.055 /* he has to get round it */) bad.push(`${keys}, a post ${x} beside his middle: at ${h.pos.z.toFixed(1)}, turns ${(yaw * 57.3).toFixed(0)} degrees, his head jumps ${(head * 100).toFixed(1)} cm aside`); await done(s) }
+  for (const keys of ['walk 5', 'run 2.2']) { const s = await lawn(`for (const z of [3.7, 9.75]) g.box({ pos: [0, 1.1, z], size: [0.45, 0.2, 6] })`, { hero: 'pos: [0, 1.22, 1]' }), h = s.g.state.hero; let yaw = 0; await film(s, keys, { take: () => { yaw = Math.max(yaw, Math.abs(h.yaw)); return false } }); if (h.pos.y < 1 || h.pos.z < 8 || yaw > 0.01) bad.push(`${keys}, a slit in a beam: at ${h.pos.z.toFixed(1)}, turns ${(yaw * 57.3).toFixed(0)} degrees`); await done(s) }
+  for (const keys of ['run 2.6', 'sprint 2']) { const s = await lawn(`g.box({ pos: [0.9, 1.2, 5.5], size: [1, 2.4, 9] })`), back = []; await film(s, keys, { take: (f) => { if (f.at[2] > 9.7 && f.at[2] < 13) back.push(f.joints[3][2] - f.at[2]); return false } }); const turns = back.filter((z, i) => i > 1 && (z - back[i - 1]) * (back[i - 1] - back[i - 2]) < 0 && Math.abs(z - back[i - 1]) > 0.03).length; if (turns > 2) bad.push(`${keys}, off the end of a wall: his hand goes to and fro ${turns} times`); await done(s) }
+  { const s = await lawn(`g.rail([[0, 1.2, 2], [0, 1.2, 8], [3, 1.2, 12], [9, 1.2, 13], [12, 1.2, 9], [12, 1.2, 0]])`, { hero: 'pos: [0, 2.6, 3]' }), { frames } = await film(s, 'run 0.05, until rail, run 1.9', { take: () => false }), on = frames.filter((f) => f.move === 'rail').slice(20), head = off(on.map((f) => f.joints[2])); if (on.length < 80 || head > 0.025) bad.push(`round the bend of a rail for ${on.length} pictures: his head jumps ${(head * 100).toFixed(1)} cm`); await done(s) }
+  assert.deepEqual(bad, [])
 })
 
 test('a wind that is as strong as he is: he treads on the spot, leans into it, and has an arm before his eyes', async () => {
@@ -81,9 +103,31 @@ test('thrown or diving into water that he could stand in: he is not left lying o
   const POOLS = [[-20, 0.7], [0, 1.05], [20, 1.2]], s = await lawn(`for (const [x, level] of ${JSON.stringify(POOLS)}) { g.water({ level, kind: 'lake', area: { at: [x, 0], size: [16, 24] }, dig: false, plants: false }); g.box({ pos: [x, (level + 0.2) / 2, -8.5], size: [6, level + 0.2, 7] }) }`), h = s.g.state.hero, bone = h.model.getObjectByName('head'), at = h.pos.clone()
   for (const [x, level] of POOLS) for (const what of ['from behind', 'from the front', 'dive']) {
     const dives = what === 'dive', back = what === 'from behind' ? -1 : 1; h.vel.set(0, 0, 0); h.pos.set(x, dives ? level + 0.2 : 0, dives ? -11.6 : -2); h.yaw = 0; h._snap(); await film(s, dives ? 'stop 0.3, sprint 0.8' : 'stop 0.4', { take: () => false }); if (!dives) h.hurt(0, { weight: 1, push: 6, lift: 4, from: [x, 0, -2 + back], kind: 'fist' })
-    let under = 0, leap = 0, was; const moves = []; await film(s, dives ? 'sprint+roll 0.1, stop 2.6' : 'stop 2.4', { take: () => { const m = h.motion.name; if (moves.at(-1) !== m) moves.push(m); const { y } = bone.getWorldPosition(at); if (y < s.g.water.height(at.x, at.z)) under++; /* what falls into it makes real waves, and a trough first */ if (was !== undefined) leap = Math.max(leap, Math.abs(y - was)); was = y; return false } })
-    const say = `${what}, ${level} m deep: ${(under / 60).toFixed(2)} s under, ${(100 * leap).toFixed(0)} cm in one picture, ${moves}`; if (process.env.SAY) console.log(say); assert.ok(under / 60 < (dives && level > 1 ? 1.45 /* he asked for it: as long as in deep water */ : 1.02 /* falling flat he strikes a trough into the water, which closes over him */), say); assert.ok(leap < 0.27 /* a dive goes in at 8 m/s, turning, and a blow whips his head round; where he was put elsewhere it were 34 and more */, say); assert.match(moves.at(-1), /^(go|swim)$/, say); if (dives) assert.ok(moves.includes('dive'), say)
+    let under = 0, leap = 0, was; const moves = []; await film(s, dives ? 'sprint+roll 0.1, stop 2.6' : 'stop 2.4', { take: () => { const m = h.motion.name; if (moves.at(-1) !== m) moves.push(m); const { y } = bone.getWorldPosition(at); if (y + 0.1 /* his mouth: where he treads water the joint of his head is just under it */ < s.g.water.height(at.x, at.z) /* what falls into it makes real waves, and a trough first */) under++; if (was !== undefined) leap = Math.max(leap, Math.abs(y - was)); was = y; return false } })
+    const say = `${what}, ${level} m deep: ${(under / 60).toFixed(2)} s under, ${(100 * leap).toFixed(0)} cm in one picture, ${moves}`; if (process.env.SAY) console.log(say); assert.ok(under / 60 < (level < 1 ? 0.6 : 1.2 /* as long as in deep water: a header that he asked for, or his face in it until the smart is over */), say); assert.ok(leap < 0.27 /* a dive goes in at 8 m/s, turning, and a blow whips his head round; where he was put elsewhere it were 34 and more */, say); assert.match(moves.at(-1), /^(go|swim)$/, say); if (dives) assert.ok(moves.includes('dive'), say)
   } await done(s)
+})
+
+test('from his feet onto his chest and back: wading in, wading out and landing on a bank his hips never hop, on any body', async () => {
+  const bad = []; for (const who of ['adventurer_f', 'goblin', 'toy_knight']) {
+    const s = await lawn(`g.ramp({ pos: [0, 0.5, 13], size: [24, 5, 20], rot: Math.PI }); g.box({ pos: [0, 2.8, 0], size: [24, 0.4, 6.2] }); g.water({ level: 2.4, kind: 'lake', area: { at: [0, 16], size: [24, 26] }, dig: false, plants: false })`, { who, hero: 'pos: [0, 3, 0]' }), h = s.g.state.hero, hips = h.model.getObjectByName('pelvis') ?? h.model.getObjectByName('hips'), at = h.pos.clone()
+    for (const [name, z, yaw, keys] of [['in', 0, 0, 'walk 12'], ['in', 0, 0, 'run 6'], ['in', 0, 0, 'sprint 4'], ['out', 22, Math.PI, 'back+run 12'], ['out', 22, Math.PI, 'back+walk 20'], ['a leap onto the bank', 0, 0, 'run 0.5, jump 0.3, until swim, stop 1.5']]) {
+      h.vel.set(0, 0, 0); h.pos.set(0, z ? 2.3 : 3, z); h.yaw = yaw; h._snap(); await film(s, 'stop 0.5', { take: () => false }); let was, fast, worst = [0, ''], from = '', left = 40; const moves = new Set()
+      await film(s, keys, { take: () => { const { y } = hips.getWorldPosition(at), m = h.motion.name, v = was === undefined ? undefined : y - was; if (fast !== undefined && /swim|plunge/.test(from + m) && Math.abs(v - fast) > worst[0]) worst = [Math.abs(v - fast), `${from}>${m}`]; was = y; fast = v; from = m; moves.add(m); return moves.has('swim') && moves.has('go') && !--left } })
+      if (worst[0] > 0.075 || !moves.has('swim') || !moves.has('go')) bad.push(`${who} ${name}, ${keys}: ${(100 * worst[0]).toFixed(0)} cm at ${worst[1]}, ${[...moves]}`); if (process.env.SAY) console.log(who, name, keys, (100 * worst[0]).toFixed(1), worst[1], [...moves].join())
+    } await done(s)
+  } assert.deepEqual(bad, [])
+})
+
+test('animals and models of a game that fall into the water from a jetty go in to their eyes and no deeper, and soon lie as high as ever', async () => {
+  const s = await lawn(`g.water({ level: 4, kind: 'lake', area: { at: [0, 20], size: [40, 30] }, dig: false, plants: false }); g.state.all = [g.creature('fox', { pos: [0, 4.7, 20], tall: 1.3 }), g.model((m) => { m.ball(0.5).at(0, 0.5, 0); m.ball(0.3).at(0, 1.3, 0); m.part('leg_l', [0.2, 0.4, 0], () => m.capsule(0.1, 0.4).at(0.2, 0.2, 0)); m.part('leg_r', [-0.2, 0.4, 0], () => m.capsule(0.1, 0.4).at(-0.2, 0.2, 0)) }).put({ pos: [6, 4.7, 20], control: false, walk: 2 })]`)
+  for (const e of s.g.state.all) { let low = 9; for (let i = 0; i < 90; i++) { await s.tick(1); low = Math.min(low, e.pos.y + e.height - 4) } const now = e.pos.y + e.height - 4; assert.ok(low > -0.12 && low < 0.35 * e.height && now > 0.25 * e.height, `${e.label}: the top of it came to ${low.toFixed(2)} m over the water, and is at ${now.toFixed(2)}`) } await done(s)
+})
+
+test('a roll is a header where the water reaches his chest, and a roll where it reaches his knees', async () => {
+  const s = await lawn(`for (const [x, level] of [[0, 1.05], [20, 0.5]]) g.water({ level, kind: 'lake', area: { at: [x, 6], size: [16, 30] }, dig: false, plants: false })`), h = s.g.state.hero, out = []
+  for (const x of [0, 20]) { h.vel.set(0, 0, 0); h.pos.set(x, 0, 0); h.yaw = 0; h._snap(); await film(s, 'stop 0.5', { take: () => false }); const moves = []; await film(s, 'run 0.6, roll 0.1, run 1.4', { take: () => { const m = h.motion.name; if (moves.at(-1) !== m) moves.push(m); return false } }); out.push(moves.join()) }
+  assert.match(out[0], /^go,dive,(swim,)?dive_in/); assert.match(out[1], /^go,roll,go$/); await done(s)
 })
 
 test('one hears what the world does to him: a blow knocks the breath out of him, coals have him cry out again and again, and after a long dive he gasps for air', async () => {
@@ -120,6 +164,24 @@ test('planks: he gets out onto a raft wherever it meets him, also where a slit b
 
 test('a place that turns the view turns the way the stick goes with it, unless a hand has just turned that', async () => {
   const s = await lawn(`g.camera.hint({ at: [0, 1, 0], r: 6, yaw: 1.4 })`), rig = s.g.player.camera; await film(s, 'stop 3', { take: () => false }); assert.ok(Math.abs(rig.yaw - 1.4) < 0.1, `${rig.yaw}`); rig.yaw = 0; rig.idle = 0; await film(s, 'stop 0.6', { take: () => false }); assert.ok(rig.yaw < 0.05, `at once: ${rig.yaw}`); await done(s)
+})
+
+test('whoever holds the stick runs straight through a place that turns the view, and that turns back behind him; with another push he goes by the new view, and it stays', async () => {
+  for (const yaw of [Math.PI / 2, Math.PI, [Math.PI * 0.9, 0.2]]) {
+    const s = await lawn(`g.camera.hint({ at: [0, 1, 9], r: 4, yaw: ${JSON.stringify(yaw)} })`), h = s.g.state.hero, rig = s.g.player.camera, pad = await thumbs(s, 'pad'), go = async (y, n) => { for (let i = 0; i < n; i++) { pad.press({ move: [0, y] }); await s.tick(1); s.frame(1 / 60, 1) } }, to = Array.isArray(yaw) ? 0.2 : yaw
+    await go(0, 60); await go(1, 60); while (h.pos.z < 12.5) await go(1, 1); const there = Math.abs(rig.yaw); assert.ok(there > 0.6 * to, `it hardly turned: ${there}`); await go(1, 90); assert.ok(Math.abs(h.pos.x) < 0.05 && Math.abs(rig.yaw) < 0.05, `at ${h.pos.x}, the view at ${rig.yaw}`)
+    h.pos.set(0, 0, 6); h.vel.set(0, 0, 0); h.yaw = 0; h._snap(); await go(1, 30); await go(0, 90); const x = h.pos.x, z = h.pos.z; await go(1, 60); const way = Math.abs(Math.atan2(h.pos.x - x, h.pos.z - z)); assert.ok(Math.abs(way - to) < 0.25, `by the new view: ${way} and not ${to}`); await go(1, 60); assert.ok(Math.abs(Math.abs(rig.yaw) - to) < 0.3, `it stays: ${rig.yaw}`)
+    // Whoever is put elsewhere with the stick held goes by what he sees there.
+    h.pos.set(0, 0, 6); h._snap(); rig.yaw = 0; rig.cut(); await go(1, 30); h.pos.set(40, 0, 0); h.vel.set(0, 0, 0); h.yaw = 1; h._snap(); rig.yaw = 1; rig.cut(); await go(1, 60); const off = Math.atan2(h.pos.x - 40, h.pos.z) - 1; assert.ok(Math.abs(off) < 0.1, `after a cut: ${off}`); await done(s)
+  }
+})
+
+test('whoever looks up sees the sky for as long as he likes; out of the water he looks from below, and the eye goes under with a diver at once, but not for a header', async () => {
+  const look = async (s) => { const pad = await thumbs(s, 'pad'); for (let i = 0; i < 150; i++) { pad.press({ look: [0, i < 60 ? -0.7 : 0] }); await s.tick(1); s.frame(1 / 60, 1) } }
+  const s = await lawn(), { three: cam } = s.g.player.camera; await look(s); const up = Math.asin(cam.getWorldDirection(cam.position.clone()).y); assert.ok(up > 0.17, `he sees ${up.toFixed(2)} rad over the horizon`); await done(s)
+  const w = await lawn(`g.water({ level: 5, kind: 'lake', area: { at: [0, 20], size: [40, 60] }, dig: false, plants: false }); g.box({ pos: [0, 5, -14], size: [10, 3, 20] })`, { hero: 'pos: [0, 6.5, -14]' }), h = w.g.state.hero, rig = w.g.player.camera, eye = () => { const p = rig.three.position; return p.y - w.g.water.height(p.x, p.z) }
+  const dive = async (then) => { h.pos.set(0, 6.5, -11.5); h.vel.set(0, 0, 0); h.yaw = 0; h._snap(); rig.yaw = 0; rig.cut(); let i = 0, sank = 0, went = 0, times = 0, was = 1; await film(w, `sprint 0.83, roll 0.1, ${then}`, { take: () => { i++; const e = Math.sign(eye()); if (!sank && h.motion.name === 'sink') sank = i; if (e !== was) { times++; was = e; went ||= i } return false } }); return { late: went - sank, times } }
+  const header = await dive('stop 3'), deep = await dive('stop 0.66, hold crouch, stop 1.3, drop crouch, stop 3'); assert.equal(header.times, 0, JSON.stringify(header)); assert.ok(deep.times === 2 && deep.late < 24, JSON.stringify(deep)); await look(w); assert.ok(h.swimming && eye() < -0.25, `${h.motion.name}, the eye at ${eye()}`); await done(w)
 })
 
 test('a low jetty: whoever wades or swims in under it never comes up through it, but climbs onto it with his hands or is out again on the other side', async () => {

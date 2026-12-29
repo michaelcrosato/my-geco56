@@ -87,8 +87,9 @@ class Trail {
   put(f: Feels, s: Side, g: Grip) {
     const { reach: k, at, speed, cue } = f, n = this.out, way = this.way.copy(f.on).addScaledVector(n, -(f.on.x * n.x + f.on.z * n.z)).normalize(), sh = f.shoulder(s), lead = (sh.x - at.x) * way.x + (sh.z - at.z) * way.z, home = ease(this.gap / k) * k; g.palm = 'brush'
     if (this.rest) { if (!this.spot.y) this.spot.copy(f.palm(s)) } else if (this.gone && this.ahead > BEHIND * k && this.gone < 0.15) this.ahead -= speed * f.dt; else {
+      if (this.gone) this.gone = Math.max(this.gone, 0.15) /* his arm is long: from here on it comes along, instead of staying behind again on every second picture */
       // At a run the arm still swings a little.
-      const swing = 0.03 * k * clamp(speed / 6) * Math.cos(2 * Math.PI * cue.phase) * (s ? 1 : -1), to = home + swing + MEETS * k * (1 - smooth(0.2, 0.55, f.t)); this.ahead = f.t ? damp(this.ahead, to, 14, f.dt) : to
+      const swing = 0.03 * k * clamp(speed / 6) * Math.cos(2 * Math.PI * cue.phase) * (s ? 1 : -1), to = home + swing + MEETS * k * (1 - smooth(0.2, 0.55, f.t)); this.ahead = f.t ? damp(this.ahead, to, this.gone ? 8 : 14, f.dt) : to
     }
     if (!this.low && !this.rest) { g.kind = 'plane'; g.at.x = this.gap - this.off; g.at.y = this.up; g.at.z = this.ahead; g.host = moves(this.host) ? this.host : undefined; if (g.host) wayOn(g.host, n, g.out); else copy(g.out, n); return }
     g.kind = 'point'; g.host = undefined; copy(g.out, this.low ? this.top : n); if (this.rest) { copy(g.at, this.spot); return }

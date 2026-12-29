@@ -14,7 +14,7 @@ import { AT_ONCE, copy, show, type Note } from './cue'
 import { ask, DRIVE, hurry, LAME, limpOf, onTreads, paceOf, pushFor, tuned } from './drive'
 import type { Dash, Rules } from './halves'
 import { HELP, LAW, NAMES } from './law'
-import { allMoves, moveNamed, movesToCome, stanceOf, type Act, type End, type HeroMove, type LimbName, type Side, type Stance } from './move'
+import { allMoves, moveNamed, movesToCome, stanceOf, type Act, type End, type HeroMove, type LimbName, type Side, type Stance, type V3 } from './move'
 import { dashed, PEOPLE, struck, thrown } from './people'
 import './sets'
 import { barAhead } from './sets/climb'
@@ -346,9 +346,12 @@ export class Runner implements Rules, Maker {
     q.wet = on ? b.sunk : 0; const w = m.gust; q.wind.x = on ? w.x : 0; q.wind.z = on ? w.z : 0; if (on && (w.x || w.z)) { q.vel.x += w.x; q.vel.z += w.z; q.asked = Math.min(q.asked, Math.hypot(q.vel.x, q.vel.z) + 0.5) }
   }
   private guard = 0
+  /** Seconds for which it still counts that he has touched a wall. */ private graze = 0
   private floor(q: Note, on: boolean, s: number) {
     const { c } = this, m = this.b.m, f = q.floor, n = m.normal, was = this.carry, before = (c as unknown as Character).cues.before; f.host = on ? m.ground : undefined; copy(f.out, on ? n : UP); f.push.x = f.push.y = f.push.z = f.grade = f.treads = 0
     if (on) { const x = s > 0.3 ? c.vel.x / s : Math.sin(c.yaw), z = s > 0.3 ? c.vel.z / s : Math.cos(c.yaw); f.grade = -(n.x * x + n.z * z) / Math.max(0.2, n.y); if (this.b.flows && n.y > 0.996) { f.grade = this.b.grade; f.treads = this.b.treads } }
+    // He leans into what his feet do. What a wall takes from him is not that; and for a moment after it, in which he gets his course back, he leans to neither side, or he would lie down towards the post that he has just run into.
+    if (m.wall) this.graze = 0.2; else this.graze -= STEP; if (on && this.b.flows && this.graze > 0) { if (m.wall) spares(q.push, m.wallNormal.x, m.wallNormal.z, 0); if (m.nook) spares(q.push, m.nookNormal.x, m.nookNormal.z, 0); spares(q.push, Math.cos(q.yaw), -Math.sin(q.yaw)) }
     // Stepping onto something that moves is no push of the floor.
     if (on && before.on === 'ground' && before.floor.host === f.host) { f.push.x = (m.carry.x - was.x) / STEP; f.push.y = (m.carry.y - was.y) / STEP; f.push.z = (m.carry.z - was.z) / STEP } copy(was, m.carry)
   }
@@ -414,4 +417,5 @@ export class Runner implements Rules, Maker {
 /** Ways of going in which his feet push: they go round however slow he is. */ const LOW: Record<string, true> = { push: true, pull: true, drag: true }; /** And in short steps, so many times as quick. */ const QUICK = 1.45, /** In these his legs go as he goes. */ ON: Record<string, true> = { go: true, crouch: true, burst: true }
 /** Seconds that a press of the button for his hands waits until they are free. */ const LATE = 0.5
 /** What he held on to is no more. */ const gone = (b: Body) => { const h = b.grip?.host, e = h && 'matrix' in h ? h.e : h; return !!e && !e.alive }
+/** Takes out of a push what goes one way, if it is more than so much. */ const spares = (push: V3, x: number, z: number, least = -Infinity) => { const p = push.x * x + push.z * z; if (p > least) { push.x -= x * p; push.z -= z * p } }
 const WHERE: Record<Stance, string> = { ground: 'on the ground', air: 'in the air', hold: 'holding on to something', water: 'in the water', down: 'down' }
