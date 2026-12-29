@@ -11,6 +11,8 @@ import { RANGE, type Wakes } from './wakes'
 
 /** Cells along a side of the map of trails, and metres of one. A place in the world always lies on the same cell, so nothing is moved when the eye moves: what is further off than the map is wide lies on it anew. */
 const CELLS = 256, CELL = 2.5
+/** Cells along a side of a block: only blocks with foam in them are gone through. */
+const BLOCK = 16, BLOCKS = CELLS / BLOCK
 /** Metres of the square of it that is laid out around those who look, and in what steps that square follows them. */
 const SPAN = 480, STEP = 40
 /** Seconds until a trail is gone, seconds between two pictures of the map, m/s from which on a bow throws spray. */
@@ -28,7 +30,7 @@ function hullOf(e: Entity): Hull | undefined {
 }
 
 export class Sails {
-  /** How much foam lies on each cell: all of it, and what lies where there are no waves. */ private readonly foam = [new Float32Array(CELLS * CELLS), new Float32Array(CELLS * CELLS)]; private readonly data = new Uint8Array(CELLS * CELLS * 2); private readonly map: DataTexture
+  /** How much foam lies on each cell: all of it, and what lies where there are no waves. */ private readonly foam = [new Float32Array(CELLS * CELLS), new Float32Array(CELLS * CELLS)]; private readonly data = new Uint8Array(CELLS * CELLS * 2); private readonly map: DataTexture; /** In which blocks there is any. */ private readonly some = new Uint8Array(BLOCKS * BLOCKS)
   /** Lays the square before the shaders of water: ripples.ts gives it a layer of the sheet that they read. */ readonly paint: Shader; private readonly ships = new WeakMap<Entity, Ship>(); private live = false; private last?: Sheet; private due = 0; private stale = true; private x = 0; private z = 0
   constructor(readonly g: Game, private readonly wakes: Wakes) {
     const m = this.map = new DataTexture(this.data, CELLS, CELLS, RGFormat, UnsignedByteType); m.magFilter = m.minFilter = LinearFilter; m.wrapS = m.wrapT = RepeatWrapping; m.needsUpdate = true
@@ -55,11 +57,16 @@ export class Sails {
   /** Foam from one place to another, behind something so wide. */
   private stroke(F: Float32Array, x0: number, z0: number, x1: number, z1: number, { w, l, sin, cos }: Hull, much: number) {
     const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / CELL * 2), r = Math.max(w, CELL * 0.5) + CELL * 0.6; x0 -= sin * l * 0.7; x1 -= sin * l * 0.7; z0 -= cos * l * 0.7; z1 -= cos * l * 0.7
-    for (let k = 1; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) { const d = Math.hypot((i + 0.5) * CELL - x, (j + 0.5) * CELL - z), q = (j & CELLS - 1) * CELLS + (i & CELLS - 1), v = much * clamp((r - d) / (CELL * 0.8)); if (v > F[q]) F[q] = v } }
+    for (let k = 1; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) { const d = Math.hypot((i + 0.5) * CELL - x, (j + 0.5) * CELL - z), q = (j & CELLS - 1) * CELLS + (i & CELLS - 1), v = much * clamp((r - d) / (CELL * 0.8)); if (v > F[q]) { F[q] = v; this.some[((j & CELLS - 1) >> 4) * BLOCKS + ((i & CELLS - 1) >> 4)] = 1 } } }
   }
   /** Time goes on for all trails. */
   private fade(dt: number) {
-    const { data, foam: [A, B] } = this, less = dt / LIFE; let any = false; for (let i = 0, o = 0; i < A.length; i++, o += 2) { const a = A[i], b = B[i]; if (a > 0) { any = true; A[i] = a > less ? a - less : 0 } if (b > 0) B[i] = b > less ? b - less : 0; data[o] = A[i] * 255; data[o + 1] = B[i] * 255 } this.live = any; this.map.needsUpdate = true; this.stale = true
+    const { data, some, foam: [A, B] } = this, less = dt / LIFE; let all = false; for (let b = 0; b < some.length; b++) {
+      if (!some[b]) continue; let any = 0; const from = ((b / BLOCKS | 0) * CELLS + b % BLOCKS) * BLOCK
+      for (let y = 0; y < BLOCK; y++) for (let i = from + y * CELLS, end = i + BLOCK; i < end; i++) { const a = A[i] > less ? A[i] - less : 0, c = B[i] > less ? B[i] - less : 0; A[i] = a; B[i] = c; data[i * 2] = a * 255; data[i * 2 + 1] = c * 255; if (a > 0) any = 1 }
+      some[b] = any; all = true
+    }
+    this.live = all; if (all) this.map.needsUpdate = this.stale = true
   }
-  clear() { for (const f of this.foam) f.fill(0); this.data.fill(0); this.live = false; this.stale = true; this.map.needsUpdate = true }
+  clear() { for (const f of this.foam) f.fill(0); this.data.fill(0); this.some.fill(0); this.live = false; this.stale = true; this.map.needsUpdate = true }
 }

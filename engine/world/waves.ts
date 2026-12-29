@@ -19,8 +19,10 @@ const KEEP = 0.984, LEVELS = 0.996, SMALL = 0.05, STILLS = 0.96
 const TOPPLES = 0.43 * FALL
 /** Foam goes slowly at first, and the last of it in a moment. */
 const FROTH = 0.984, FADES = 0.0022, LAST = 0.022
-/** What moves less than this many metres is calm. A wave that high wakes the next tile. Both are more where the sea has waves of its own, by that share of their height: nobody sees the last ones there. */
+/** What moves less than this many metres is calm. A wave that high wakes the next tile. Both are more where the sea has waves of its own, by that share of their height, and far from those who play: nobody sees the last ones there. */
 const CALM = 0.01, WAKES = 0.02, UNSEEN = 0.05
+/** No crest that is lower than this topples, in metres. */
+const LOW = 0.06
 /** Cells along a side of a net with the rim it borrows from its neighbours. */
 const WIDE = Array.from({ length: NETS }, (_, l) => (SIDE >> l) + 2), nets = () => WIDE.map((w) => new Float32Array(w * w)), cells = () => new Float32Array(SIDE * SIDE)
 /** The eight tiles around one: x, z. The opposite of the k-th is the (7 - k)-th. */
@@ -32,19 +34,19 @@ interface Banks { open: Float32Array; whole: Float32Array[]; along: Float32Array
 export class Tile {
   /** Height of the water over its level: now, one moment ago and one ahead. */ e = cells(); was = cells(); next = cells(); /** How fast it rises. */ v = cells(); /** How much foam lies on it, in the same three moments. */ foam = cells(); froth = cells(); after = cells()
   /** What presses it down for the moment ahead, and how deep whatever floats there lies in it: ahead, now and a moment ago. Only where something does. */ press?: Float32Array; sinks?: Float32Array; sunk?: Float32Array; sank?: Float32Array; presses = false; pressed = false; bore = false
-  readonly H = nets(); readonly A = nets(); banks?: Banks; readonly near: (Tile | undefined)[] = []; /** Moments for which nothing has moved. */ still = 0; /** Hardly anything moves in it. */ small = false; /** How high the waves are that the sea has there by itself. */ rough = 0; /** Moments for which there may be foam on it yet. */ white = 0
+  readonly H = nets(); readonly A = nets(); banks?: Banks; readonly near: (Tile | undefined)[] = []; /** Moments for which nothing has moved. */ still = 0; /** Hardly anything moves in it. */ small = false; /** Nothing in it is high enough to break. */ low = false; /** How thick its foam is at most. */ froths = 0; /** How high the waves are that the sea has there by itself. */ rough = 0; /** Moments for which there may be foam on it yet. */ white = 0
   constructor(public x: number, public z: number) {}
 }
 const keyOf = (x: number, z: number) => (x + 32768) * 65536 + (z + 32768)
 
 export class Waves {
   readonly tiles: Tile[] = []; private at = new Map<number, Tile>(); private spare: Tile[] = []; /** Counts the moments. */ turn = 0
-  constructor(/** May there be waves in this tile? */ readonly may: (x: number, z: number) => boolean, /** Finds out where a new tile is open: fills in 0 to 1 for each of its cells, or says that all of it is. */ readonly survey: (x: number, z: number, open: Float32Array) => boolean, /** How high the sea's own waves are there. */ readonly rough: (x: number, z: number) => number = () => 0, readonly most = 144) {}
+  constructor(/** May there be waves in this tile? */ readonly may: (x: number, z: number) => boolean, /** Finds out where a new tile is open: fills in 0 to 1 for each of its cells, or says that all of it is. */ readonly survey: (x: number, z: number, open: Float32Array) => boolean, /** How high the sea's own waves are there. */ readonly rough: (x: number, z: number) => number = () => 0, /** How many times higher than close to those who play a wave has to be there to count. */ readonly far: (x: number, z: number) => number = () => 1, readonly most = 144) {}
   tile(x: number, z: number) { return this.at.get(keyOf(x, z)) }
   /** The tile there, woken if it slept. */
   wake(x: number, z: number): Tile | undefined {
     const key = keyOf(x, z), old = this.at.get(key); if (old) return old; if (this.tiles.length >= this.most || !this.may(x, z)) return
-    const t = this.spare.pop() ?? new Tile(x, z); t.x = x; t.z = z; for (const f of [t.e, t.was, t.next, t.v, t.foam, t.froth, t.after]) f.fill(0); t.presses = t.pressed = t.bore = t.small = false; t.still = t.white = 0; t.banks = undefined; this.at.set(key, t); this.tiles.push(t)
+    const t = this.spare.pop() ?? new Tile(x, z); t.x = x; t.z = z; for (const f of [t.e, t.was, t.next, t.v, t.foam, t.froth, t.after]) f.fill(0); t.presses = t.pressed = t.bore = t.small = t.low = false; t.still = t.white = t.froths = 0; t.banks = undefined; this.at.set(key, t); this.tiles.push(t)
     for (let k = 0; k < 8; k++) { const o = t.near[k] = this.at.get(keyOf(x + ROUND[k][0], z + ROUND[k][1])); if (o) o.near[7 - k] = t } this.look(t); return t
   }
   /** Looks again where a tile is open. A tide that has come up by a hand's breadth is no news. */
@@ -93,15 +95,16 @@ export class Waves {
     else if (n === 1) {
       for (let l = 1; l < NETS; l++) { for (const t of tiles) down(t, l); rims(tiles, 'H', l) }
       for (let l = NETS - 1; l > 0; l--) { for (const t of tiles) { pull(t, l); if (l < NETS - 1) up(t, l) } rims(tiles, 'A', l) }
-    } else for (let i = Math.floor(tiles.length * (n - 2) / (EVERY - 2)), end = Math.floor(tiles.length * (n - 1) / (EVERY - 2)); i < end; i++) { const t = tiles[i]; pull(t, 0); up(t, 0); turn(t) }
+    } else for (let i = Math.floor(tiles.length * (n - 2) / (EVERY - 2)), end = Math.floor(tiles.length * (n - 1) / (EVERY - 2)); i < end; i++) { const t = tiles[i]; if (t.banks) { pull(t, 0); up(t, 0) } turn(t) }
     if (n < EVERY - 1) return
-    for (let i = tiles.length - 1; i >= 0; i--) { const t = tiles[i], much = stirs(t), own = t.rough * UNSEEN; t.small = much < SMALL + 3 * own; if (much > CALM + own) t.still = 0; else if (++t.still > 6) this.drop(i) }
+    for (let i = tiles.length - 1; i >= 0; i--) { const t = tiles[i], much = stirs(t), own = t.rough * UNSEEN, k = this.far(t.x, t.z); t.small = much < (SMALL + 3 * own) * k; t.low = much < LOW; if (much > (CALM + own) * k || t.froths > 0.2) t.still = 0; else if (++t.still > 6) this.drop(i) }
     for (const t of [...tiles]) if (t.still === 0) this.grow(t)
   }
   /** A wave that comes to the rim of a tile wakes the next one. Where none may be it runs out. */
   private grow(t: Tile) {
+    const least = (WAKES + t.rough * UNSEEN * 2) * this.far(t.x, t.z)
     for (const [k, i0, di] of [[1, 0, 1], [6, SIDE * (SIDE - 1), 1], [3, 0, SIDE], [4, SIDE - 1, SIDE]] as const) {
-      if (t.near[k]) continue; let most = 0; for (let n = 0, i = i0; n < SIDE; n++, i += di) most = Math.max(most, Math.abs(t.next[i]), Math.abs(t.v[i]) * 0.25); if (most < WAKES + t.rough * UNSEEN * 2 || this.wake(t.x + ROUND[k][0], t.z + ROUND[k][1])) continue
+      if (t.near[k]) continue; let most = 0; for (let n = 0, i = i0; n < SIDE; n++, i += di) most = Math.max(most, Math.abs(t.next[i]), Math.abs(t.v[i]) * 0.25); if (most < least || this.wake(t.x + ROUND[k][0], t.z + ROUND[k][1])) continue
       const inwards = k === 1 ? SIDE : k === 6 ? -SIDE : k === 3 ? 1 : -1; for (let r = 0; r < 8; r++) { const keep = 0.72 + 0.035 * r; for (let n = 0, i = i0 + r * inwards; n < SIDE; n++, i += di) { t.next[i] *= keep; t.v[i] *= keep } }
     }
   }
@@ -147,7 +150,8 @@ function rim(F: Float32Array, w: number, of: (k: number) => Float32Array | undef
 function rims(tiles: Tile[], F: 'H' | 'A', l: number) { let near!: Tile['near']; const of = (k: number) => near[k]?.[F][l]; for (const t of tiles) { near = t.near; rim(t[F][l], WIDE[l], of, 0) } }
 /** How high the water stands and what presses on it, together: water flees from where that is most. */
 function weigh(t: Tile) {
-  const { e } = t, H = t.H[0], w = WIDE[0], P = t.presses ? t.press! : undefined; for (let y = 0, i = 0; y < SIDE; y++) for (let x = 0, j = (y + 1) * w + 1; x < SIDE; x++, i++, j++) H[j] = P ? e[i] + P[i] : e[i]
+  const { e } = t, H = t.H[0], w = WIDE[0], P = t.presses ? t.press! : undefined
+  if (P) for (let y = 0, i = 0; y < SIDE; y++) for (let x = 0, j = (y + 1) * w + 1; x < SIDE; x++, i++, j++) H[j] = e[i] + P[i]; else for (let y = 0, i = 0; y < SIDE; y++) for (let x = 0, j = (y + 1) * w + 1; x < SIDE; x++, i++, j++) H[j] = e[i]
 }
 /** The soft mean of four by four cells, on the net twice as wide: along the rows first, then across them. Only water counts. */
 function down(t: Tile, l: number) {
@@ -183,17 +187,28 @@ function up(t: Tile, l: number) {
     for (let q = at + 2; q < at + n + 2; q++, j += 2) { const c = 3 * C[q] + C[q + o]; A[j] += (3 * b + a) * 0.0625; A[j + 1] += (3 * b + c) * 0.0625; a = b; b = c }
   }
 }
+/** What draws at the cells of a row, in an open tile: pull() of the finest net and up() in one go, two cells at a time. That net has most of all cells, and so it is gone through only once. */
+function draws(t: Tile, y: number) {
+  const H = t.H[0], C = t.A[1], w = WIDE[0], W = WIDE[1], k = PULL[0], at = ((y >> 1) + 1) * W, o = y & 1 ? W : -W
+  let j = (y + 1) * w, b = H[j], c = H[j + 1], p = H[j - w] + H[j + w], q = H[j - w + 1] + H[j + w + 1], l = 3 * C[at] + C[at + o], m = 3 * C[at + 1] + C[at + 1 + o]
+  for (let x = 0, n = at + 2; x < SIDE; x += 2, j += 2, n++) {
+    const r = 3 * C[n] + C[n + o], d = H[j + 2], s = H[j - w + 2] + H[j + w + 2], f = H[j + 3], u = H[j - w + 3] + H[j + w + 3]
+    ROW[x] = k * (4 * (b + d + q) + p + s - 20 * c) + (3 * m + l) * 0.0625; ROW[x + 1] = k * (4 * (c + f + s) + q + u - 20 * d) + (3 * m + r) * 0.0625; b = d; c = f; p = s; q = u; l = m; m = r
+  }
+}
+const ROW = new Float64Array(SIDE)
 /** The step itself. */
 function turn(t: Tile) {
   const { e, next, v, after, banks } = t, A = t.A[0], w = WIDE[0], P = t.presses ? t.press : undefined, keep = banks?.keep, bears = banks?.bears, k = t.small ? STILLS / KEEP : 1, all = k * KEEP; let n = 0
-  if (t.white > 0) { const { foam } = t; let most = 0; for (let i = 0; i < foam.length; i++) { let m = foam[i] * FROTH - FADES; if (m < 0.4) m -= (0.4 - m) * LAST; if (m < 0) m = 0; else if (m > most) most = m; after[i] = m } if (most > 0) t.white = 3; else t.white-- }
-  for (let y = 0, i = 0; y < SIDE; y++) for (let x = 0, j = (y + 1) * w + 1; x < SIDE; x++, i++, j++) {
-    const f = A[j], h = e[i]; let r = (v[i] + f * DT) * (keep ? keep[i] * k : all)
+  if (t.white > 0) { const { foam } = t; let most = 0; for (let i = 0; i < foam.length; i++) { let m = foam[i] * FROTH - FADES; if (m < 0.4) m -= (0.4 - m) * LAST; if (m < 0) m = 0; else if (m > most) most = m; after[i] = m } t.froths = most; if (most > 0) t.white = 3; else t.white-- }
+  if (t.low && !banks && !P) { for (let y = 0, i = 0; y < SIDE; y++) { draws(t, y); for (let x = 0; x < SIDE; x++, i++) { const r = (v[i] + ROW[x] * DT) * all; v[i] = r; next[i] = e[i] * LEVELS + r * DT } } return }
+  for (let y = 0, i = 0; y < SIDE; y++) { if (banks) for (let x = 0, j = (y + 1) * w + 1; x < SIDE; x++, j++) ROW[x] = A[j]; else draws(t, y); for (let x = 0; x < SIDE; x++, i++) {
+    const f = ROW[x], h = e[i]; let r = (v[i] + f * DT) * (keep ? keep[i] * k : all)
     if (f < -TOPPLES && !(P && P[i])) { TOPS[n] = i; const white = FALLS[n++] = Math.min(1, (-f - TOPPLES) * 0.3); if (white * 0.8 > after[i]) { after[i] = white * 0.8; t.white = 3 } }
     if (h > 0.1 || h < -0.1) r *= 1 - Math.min(0.25, 0.035 * h * h) // the higher, the more is lost in eddies: in a basin a boat may race round for hours
     if (bears && h > bears[i]) { r -= (h - bears[i]) * 1.5; if (after[i] < 0.5) { after[i] = 0.5; t.white = 3 } } // too high for so little water: it falls over on the beach
     const to = h * LEVELS + r * DT; v[i] = r; next[i] = to > 3 ? 3 : to < -3 ? -3 : to
-  }
+  } }
   // Water falls no faster than anything else: such a crest breaks, and drags along the water beside it. What one cell gets the other gives, or a basin would fill up by and by.
   for (let k = 0; k < n; k++) { const i = TOPS[k], x = i % SIDE, c = FALLS[k] * 0.075; if (x) drags(v, next, i, i - 1, c, keep); if (x < SIDE - 1) drags(v, next, i, i + 1, c, keep); if (i >= SIDE) drags(v, next, i, i - SIDE, c, keep); if (i < SIDE * (SIDE - 1)) drags(v, next, i, i + SIDE, c, keep) }
   // Beside a wall the water stands as high as in front of it: so the curve through the cells does not sink towards it.
@@ -201,7 +216,7 @@ function turn(t: Tile) {
 }
 /** The cells of a tile in which a crest topples, and how much. */ const TOPS = new Int32Array(SIDE * SIDE), FALLS = new Float32Array(SIDE * SIDE)
 function drags(v: Float32Array, next: Float32Array, i: number, n: number, much: number, keep?: Float32Array) { if (keep && !(keep[n] > 0)) return; const d = (v[n] - v[i]) * much; v[i] += d; v[n] -= d; next[i] += d * DT; next[n] -= d * DT }
-/** How much the water moves in it, in metres: how high it stands, how fast it goes, how much foam there is. Every third cell is asked, for a wave is wider than that. */
-function stirs({ next, v, after }: Tile): number {
-  let a = 0, b = 0, c = 0; for (let i = 0; i < v.length; i += 3) { const h = Math.abs(next[i]), r = Math.abs(v[i]), m = after[i]; if (h > a) a = h; if (r > b) b = r; if (m > c) c = m } return Math.max(a, b * 0.25, c * 0.05)
+/** How much the water moves in it, in metres: how high it stands and how fast it goes. Every third cell is asked, for a wave is wider than that. */
+function stirs({ next, v }: Tile): number {
+  let a = 0, b = 0; for (let i = 0; i < v.length; i += 3) { const h = Math.abs(next[i]), r = Math.abs(v[i]); if (h > a) a = h; if (r > b) b = r } return Math.max(a, b * 0.25)
 }

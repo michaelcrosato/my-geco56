@@ -48,7 +48,7 @@ export function girthOf(b: Body): Girth {
 
 export class Wakes {
   readonly waves: Waves; private holds: Hold[] = []; /** @internal The oldest first. */ readonly blows: Blow[] = []; /** What has been pressed since the last picture: ripples.ts makes the smallest rings of it. */ readonly fresh: Hold[] = []; /** Steps since the last moment of the waves. */ private n = EVERY - 1; /** @internal Where those who play are. */ who: Vector3[] = []; private next = 0; /** Tiles in which something solid has moved. */ private readonly moved: Tile[] = []; private lies = new WeakMap<Entity, { x: number; y: number; z: number; /** How far the water carries it by now, 0 to 1. */ much: number }>()
-  constructor(readonly g: Game, readonly waters: Water[]) { this.waves = new Waves(this.may, this.survey, this.rough) }
+  constructor(readonly g: Game, readonly waters: Water[]) { this.waves = new Waves(this.may, this.survey, this.rough, this.far) }
   /** Metres that things have raised the water at a place, or lowered it. What floats there does not count the hole that it presses itself. */
   height(x: number, z: number, /** Gets how steeply the water rises along x and z there, and how fast it rises (y). */ out?: Vector3): number { return this.waves.height(x, z, (this.n + 1) / EVERY, out) }
   /** How far a picture is from the last moment to this one. */ share(alpha: number) { return clamp((this.n + alpha) / EVERY) }
@@ -110,6 +110,8 @@ export class Wakes {
   /** Waves are only near those who play. Where nobody does, wherever something happens. */
   private may = (x: number, z: number) => { const cx = (x + 0.5) * TILE, cz = (z + 0.5) * TILE; return !this.who.length || this.who.some((p) => (p.x - cx) ** 2 + (p.z - cz) ** 2 < RANGE * RANGE) }
 
+  /** Within 30 m of them everything counts, at the end of the range only what is three times as high. */
+  private far = (x: number, z: number) => { if (!this.who.length) return 1; const cx = (x + 0.5) * TILE, cz = (z + 0.5) * TILE; let d = Infinity; for (const p of this.who) d = Math.min(d, (p.x - cx) ** 2 + (p.z - cz) ** 2); return 1 + 2 * clamp((Math.sqrt(d) - 30) / (RANGE - 30)) }
   private rough = (tx: number, tz: number) => { const x = (tx + 0.5) * TILE, z = (tz + 0.5) * TILE; let most = 0; for (const w of this.waters) { const [a, b, c, d] = w.bounds; if (w.alive && x > a && z > b && x < c && z < d) most = Math.max(most, w.look.waves) } return most }
   /** Where the water of a tile is open: 1 where it is deep, less in the shallows, 0 on land and in walls. True if all of it is. */
   private survey = (tx: number, tz: number, open: Float32Array): boolean => {
