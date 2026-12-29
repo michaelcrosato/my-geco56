@@ -53,9 +53,10 @@ export function lumps(f: Figure, h: Head, list: Lump[], from: number): { blobs: 
   } } return { blobs, inks }
 }
 type Socket = { bone: string; pos: V3; rot: [number, number, number, number] }
+/** How a thing lies in a hand of the family, in the axes of its bone. */ export const GRIP: Socket['rot'] = [0, 0.7742, 0.633, 0]
 /** Where he holds and wears things, as the library's people say it of themselves: in the axes of a bone, for one whose bones are s times as large. The turns of hands, back and hips are those of the family. */
 export function socketsOf(f: Figure, h: Head, all: Blob[], s: number): Record<string, Socket> {
-  const { k, n } = f, F = f.frame, S = k * n.hands / s / 1.02, out: Record<string, Socket> = {}, R: Record<string, Socket['rot']> = { right: [0, 0.7742, 0.633, 0], left: [0, 0.7742, 0.633, 0], gun: [0.0066, -0.7695, -0.6381, -0.0249], long: [0.0743, -0.5557, -0.8281, 0], bow: [0, -0.7071, -0.7071, 0] }
+  const { k, n } = f, F = f.frame, S = k * n.hands / s / 1.02, out: Record<string, Socket> = {}, R: Record<string, Socket['rot']> = { right: GRIP, left: GRIP, gun: [0.0066, -0.7695, -0.6381, -0.0249], long: [0.0743, -0.5557, -0.8281, 0], bow: [0, -0.7071, -0.7071, 0] }
   for (const [name, rot] of Object.entries(R)) { const l = name === 'left' || name === 'bow'; out[name] = { bone: l ? 'hand_l' : 'hand_r', pos: [(l ? 0.0334 : -0.0334) * S, 0.0818 * S, 0], rot } } out.shield = { bone: 'lowerarm_l', pos: [-0.0541 * k * (0.5 + 0.5 * n.thick) / s, 0.2011 * k * n.arms / s, 0.0023], rot: [-0.4957, 0.5043, 0.4957, -0.5043] }
   // The rest stands upright on his body, on whatever he wears there.
   const put = (name: string, bone: string, p: V3, rot?: Socket['rot']) => { const j = F.list[F.no(bone)], q = j.way.clone().invert(); out[name] = { bone, pos: new Vector3(...sub(p, j.at.toArray() as V3)).applyQuaternion(q).divideScalar(s).toArray() as V3, rot: rot ?? j.lies.clone().invert().toArray() as Socket['rot'] } }, on = (from: V3, dir: V3): V3 | null => f.meet(all, from, dir), T = f.at('spine_03'), P = f.at('pelvis'), far = n.tall

@@ -1,7 +1,7 @@
 // Bodies of a game's own: g.body('baker', { build: 'dwarf' }, (b) => { b.wear('chef').wear('apron') }). A body is described in words (flesh/maker.ts), put
 // together from its parts (flesh/compose.ts), knitted into triangles on the skeleton of the library's people (flesh/knit.ts), and entered under its name, so that it
 // works wherever a name of the library does.
-import { BufferAttribute, BufferGeometry, Color, Matrix4, Object3D, Skeleton, SkinnedMesh, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { VOICE_NAMES } from '../audio/lines'
 import { check, closest, fail, suggest, within } from '../core/errors'
@@ -15,7 +15,7 @@ import { outline } from './flesh/knit'
 import { fleshMaterial } from './flesh/look'
 import { BodyMaker, SPANS, type FleshBuild, type FleshOptions, type Recipe } from './flesh/maker'
 import type { Features } from './flesh/mien'
-import { socketsOf } from './flesh/own'
+import { GRIP, socketsOf } from './flesh/own'
 import { Skin } from './flesh/skin'
 import type { Hangs } from './flesh/sway'
 import { library } from './motion/clips'
@@ -29,7 +29,7 @@ const kin = () => usual ??= new Object3D().add(bonesOf(new Frame(numbers(), turn
 function hangsOf({ frame, frame: { list }, drapes, props, wings, n, k, t, over, sleeves, shaft, skirt }: Figure, s: number): Hangs {
   const local = (bone: string, p: number[]) => { const on = list[frame.no(bone)]; return new Vector3(...p).sub(on.at).applyQuaternion(on.way.clone().invert()).divideScalar(s).toArray() }
   return {
-    skirt, k: n.tall / 1.78, s, big: [0.074 * t + over, Math.max(0.05 * t + over, shaft), 0.115 * k * (0.5 + 0.5 * n.thick) + over, 0.036 * t + sleeves], wings: wings.map((i) => list[i].name), props: props.map((p) => ({ a: p.a[0], from: local(...p.a), b: p.b[0], to: local(...p.b), r: p.r, s: p.s })),
+    skirt, grip: ['hand_l', 'hand_r'].flatMap((h) => new Vector3(0, 1, 0).applyQuaternion(new Quaternion(...GRIP)).applyQuaternion(list[frame.no(h)].lies).toArray()), k: n.tall / 1.78, s, big: [0.074 * t + over, Math.max(0.05 * t + over, shaft), 0.115 * k * (0.5 + 0.5 * n.thick) + over, 0.036 * t + sleeves], wings: wings.map((i) => list[i].name), props: props.map((p) => ({ a: p.a[0], from: local(...p.a), b: p.b[0], to: local(...p.b), r: p.r, s: p.s })),
     list: drapes.map((d) => ({ on: d.on, lies: list[frame.no(d.on)].lies.toArray(), cols: d.cols, rows: d.rows, closed: d.closed, pins: d.pins.map((i) => list[i].name), top: d.top.flatMap((p) => local(d.on, p)), stiff: d.stiff, legs: d.legs, back: d.back, deep: d.deep / s, ...(d.waist ? { waist: { on: d.waist.bone, share: d.waist.share, top: d.top.flatMap((p) => local(d.waist!.bone, p)) } } : {}) })),
   }
 }

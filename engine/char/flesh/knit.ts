@@ -48,7 +48,7 @@ const COARSE = [1, 1.9, 3.7], FEWER = [1, 0.4, 0.12]
 /** Nothing may be thinner than so many cells to each side, or some of it would fall between them. */ const LEAST = 0.8
 /** Metres away from the skin at which it is asked how much is in the way, and how much each counts. */ const SKY = [0.02, 0.4, 0.07, 0.36, 0.2, 0.3]
 /** How the fourth number of a colour says how much nearer than it is something counts, in metres up to a quarter of one: 1 not at all, from there down to 0.5 farther, and from 0.5 to 0 nearer. */
-const nearly = (m: number) => m <= 0 ? 1 - Math.min(0.5, -m * 2) : 0.5 - Math.min(0.5, m * 2) - 1e-4
+const nearly = (m: number) => m <= 0 ? 1 - Math.min(0.49 /* half would be read as nearer */, -m * 2) : 0.5 - Math.min(0.5, m * 2) - 1e-4
 const unit = (x: number) => x < 0 ? 0 : x > 1 ? 1 : x, ease = (x: number) => { x = unit(x); return x * x * (3 - 2 * x) }, dot = (a: V3, x: number, y: number, z: number) => a[0] * x + a[1] * y + a[2] * z
 
 /** Lists that grow. */
@@ -185,7 +185,7 @@ export function knit(plan: Plan, level: number): Knit {
         const w = to[v] = count++; add(1); const x = p.pos[v * 3], y = p.pos[v * 3 + 1], z = p.pos[v * 3 + 2], a = p.nor[v * 3], b = p.nor[v * 3 + 1], c = p.nor[v * 3 + 2]
         if (p.bones) { let left = 255; for (let q = 3; q >= 0; q--) { const s = q ? Math.min(left, Math.round(p.shares![v * 4 + q] * 255)) : left; bone.a[w * 4 + q] = p.bones[v * 4 + q]; wei.a[w * 4 + q] = s; left -= s } } else if (p.bone !== undefined) { bone.a[w * 4] = p.bone; wei.a[w * 4] = 255 } else { if (!p.root) weigher.at(f, blobs, all, x, y, z); weigher.write(bone.a, wei.a, w * 4) }
         if (p.lie) { L[0] = p.lie[v * 3]; L[1] = p.lie[v * 3 + 1]; L[2] = p.lie[v * 3 + 2] } put(w, p.mat ? { ...p, rough: p.mat[v * 3], metal: p.mat[v * 3 + 1], glow: p.mat[v * 3 + 2] } : p, p.girth ?? 0, p.region, x, y, z, a, b, c); const o = p.dim ? 0.25 + 0.75 * shade(x, y, z, a, b, c) : 1, q = p.col
-        region.a[w] = partOf(p.region, p.c[0] * (q ? q[v * 3] : 1), p.c[1] * (q ? q[v * 3 + 1] : 1), p.c[2] * (q ? q[v * 3 + 2] : 1)); paint(w, p.c[0] * o * (q ? q[v * 3] : 1), p.c[1] * o * (q ? q[v * 3 + 1] : 1), p.c[2] * o * (q ? q[v * 3 + 2] : 1), p.lining && v >= p.lining.from && v < p.lining.to ? -p.lining.deep : (p.near ?? 0) + under(x, y, (q) => pi < q.patches))
+        region.a[w] = partOf(p.region, p.c[0] * (q ? q[v * 3] : 1), p.c[1] * (q ? q[v * 3 + 1] : 1), p.c[2] * (q ? q[v * 3 + 2] : 1)); paint(w, p.c[0] * o * (q ? q[v * 3] : 1), p.c[1] * o * (q ? q[v * 3 + 1] : 1), p.c[2] * o * (q ? q[v * 3 + 2] : 1), p.lining && v >= p.lining.from && v < p.lining.to ? -p.lining.deep : (p.near ?? 0) + under(x, y, (q) => pi < q.patches) * (p.lining ? 2.4 /* a skirt under a coat swings by itself */ : 1))
       } idx.a[idx.n++] = to[v]
     }
   }
