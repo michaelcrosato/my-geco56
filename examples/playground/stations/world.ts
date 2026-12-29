@@ -69,7 +69,7 @@ export const world: Station[] = [
   // ---- what moves ----
   station({ id: 'belt', at: [-24, -2], from: [0, -4.6], with: 'ice', moves: ['go'], show: 'run 0.4, walk 1.3, run 1.9, stop 0.5, back+walk 1, stop 1',
     build: belt }),
-  station({ id: 'lift', at: [-10.8, -33.05], face: RIGHT, from: [2.5, 0], sign: 'Lift and wind', post: [2.4, 1.2], say: 'Jump while it rises, and you fly higher.', moves: ['go'], show: 'walk 1.15, stop 1.1, back+run 0.35, jump 0.3, until land, run 0.5, stop 0.6',
+  station({ id: 'lift', at: [-10.8, -33.05], face: RIGHT, from: [2.5, 0], sign: 'Lift and wind', post: [2.4, 1.2], say: 'Jump while it rises: you fly far into the water.', moves: ['jump', 'plunge_in'], show: 'walk 1.15, stop 0.8, left+run 0.3, jump 0.3, until swim, left+run 0.8, stop 0.6',
     build: lift }),
   station({ id: 'wind', at: [-6, -35], face: RIGHT, from: [6, 0], with: 'lift', say: 'Into the wind you get only with [sprint].', moves: ['go'], show: 'walk 0.8, run 2.2, sprint 2.4, stop 1.2', build: blower }),
 

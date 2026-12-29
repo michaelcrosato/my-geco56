@@ -43,7 +43,7 @@ Leaves between camera and player open, and for an `'iso'`, `'top'` or `'side'` c
 - low `bush bush_flower bush_dry hedge fern fern_big banana monstera agave heather reeds lily saguaro barrel_cactus shroom_red shroom_glow giant_shroom bulbs coil pod`
 - stone and wood `rock rock_big rock_tall rock_flat slab cliff spire stones crystal crystal_giant log stump`
 
-Heroes climb the trees; with `tag` each is an entity, to chop: `g.scatter('oak', { count: 20, tag: 'tree', hp: 30 })`.
+They are scenery that heroes climb; with `tag` each is an entity, to chop: `g.scatter('oak', { count: 20, tag: 'tree', hp: 30 })`.
 `g.grass({ at, r, kind: 'grass' | 'wheat' | 'daisy' | 'flower' | 'tulip' | 'lavender' | 'bell' | 'reed' | 'clover' })` grows a patch on any floor. Both have `remove()`; `trees.remove(at, r)` clears a circle.
 
 ## Water

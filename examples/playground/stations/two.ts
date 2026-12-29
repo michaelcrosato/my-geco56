@@ -14,7 +14,7 @@ const TURNS = ['High five', 'Hug', 'Shake hands', 'Carry'] as const
 export const two: Station[] = [
   station({ id: 'friend', at: [4.6, -4.2], face: BACK, from: [0, 2.9], post: [-1.3, 1.6], sign: 'A friend', moves: ['high_five', 'hug'], say: '[interact]: a high five, a hug. [crouch] sets him down.', show: 'run 0.3, stop 0.05, use, wait 1.4, use, wait 2.8, back+run 0.9, stop 0.3',
     build(y) { let n = 0; friend(y, 'ranger_m', 0, (who) => { y.g.use(who, { label: () => TURNS[n % TURNS.length], run: () => { n++; home(y, who) } }) }) } }),
-  station({ id: 'legup', at: [-9.4, 8.2], face: 0, from: [0, -3.4], post: [1.9, -2], sign: 'It takes two', moves: ['leg_up', 'climbs', 'boosted'], say: 'Too high for you alone: [interact], and push on.', show: 'run 0.4, stop 0.05, use, wait 0.9, run 1.2, stop 0.5, back+run 0.9, stop 0.3',
+  station({ id: 'legup', at: [8.2, 7.6], face: 0, from: [0, -3.4], post: [1.9, -2], sign: 'It takes two', moves: ['leg_up', 'climbs', 'boosted'], say: 'Too high for you alone: [interact], and push on.', show: 'run 0.4, stop 0.05, use, wait 0.9, run 1.2, stop 0.5, back+run 0.9, stop 0.3',
     build(y) {
       y.block('stone', [0, 1.6, 1.75], [3, 3.2, 2]).block('hands', [0, 3.21, 0.8], [3, 0.03, 0.14], { air: true }); friend(y, 'toy_knight', BACK, (who) => { y.g.use(who, { label: 'Leg up', run: () => {} }) })
     } }),
