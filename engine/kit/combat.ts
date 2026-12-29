@@ -14,7 +14,9 @@ import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
 import { heldObject, type Held } from '../char/held'
 import { ajar, guess, seenOf, type How, WHOLE } from '../char/motion/knobs'
+import { shownAs, timedBy, type Stroke } from '../char/motion/strokes'
 import type { Use } from '../char/motion/work'
+import { HELP } from '../char/motion/law'
 import type { Maker } from '../char/skills'
 import { installStatus, leave, type Leaves } from './status'
 import { locks } from './lock'
@@ -92,7 +94,7 @@ declare module '../char/character' {
     /** Swings a weapon or a fist. False: it is not ready. */
     strike(o?: StrikeOptions): boolean
     /** Cannot act for some seconds, seeing stars. */ stun(seconds?: number): void
-    /** @internal */ _fightT: { next: number; combo: number; comboAt: number; blockAt: number; rest: number; /** counts what stopped a swing */ broke: number }
+    /** @internal */ _fightT: { next: number; combo: number; comboAt: number; blockAt: number; rest: number; /** counts what stopped a swing */ broke: number; /** The blow that is on its way. */ stroke?: Stroke }
   }
 }
 const COMBO: StrikeOptions[] = [{ move: 'attack' }, { move: 'attack2' }, { move: 'attack3', damage: 16, push: 8, lunge: 1.2, arc: 2.2 }]
@@ -356,37 +358,38 @@ export const combatPlugin: Plugin = {
     C.strike = function (this: Character, o: StrikeOptions = {}) {
       check(o, 'StrikeOptions', `${this.label}.strike`); const g = this.g, T = this._fightT ??= { next: 0, combo: 0, comboAt: -9, blockAt: -9, rest: 0, broke: 0 }
       if (!this.alive || this.swimming || g.time < T.next || (o.cost && this.maxStamina && this.stamina < Math.min(o.cost, this.maxStamina * 0.2))) return false
-      const move = o.move ?? 'attack', t = this.timing(move), speed = o.speed ?? 1.25, lands = o.at ?? t.hit / speed, recover = o.recover ?? Math.min(t.seconds / speed, lands + 0.26), F = this.fight
+      const move = o.move ?? 'attack', t = this.timing(timedBy(this, move)), speed = o.speed ?? 1.25, lands = o.at ?? t.hit / speed, recover = o.recover ?? Math.min(t.seconds / speed, lands + 0.26), F = this.fight
       if (o.cost) { this.stamina = Math.max(0, this.stamina - o.cost); T.rest = 0.7 }
       T.next = g.time + recover; this.rooted = Math.max(this.rooted, recover); this.blocking = false
       const near = this.target?.alive ? this.target : F?.assist ? closestFoe(this, F.assist, o.tag) : undefined
       const here = standing(this), wide = near ? openAt(near, here, _at) : 0; if (near) this.face(_at); else if (this.player && !this.strafe && this.player.input.dir.lengthSq() > 0.1) this.yaw = yawOf(this.player.input.dir.x, this.player.input.dir.z)
       const lunge = o.lunge ?? 0.8, gap = near ? Math.hypot(_at.x - here.x, _at.z - here.z) - wide - this.radius - 0.35 : Infinity, go = Math.min(lunge, Math.max(0, gap)); if (go > 0.05) { const f = this.forward, v = go / Math.max(0.12, lands) * 1.2; this.vel.x = f.x * v; this.vel.z = f.z * v; (this as any).burst = { v: new Vector3(f.x * v, 0, f.z * v), t: 0, total: lands + 0.06, drag: 3 } }
-      if (this.can(move)) this.play(move, { speed, fade: 0.07 })
+      const far = go > 0.05 ? go : 0, [shown, clip] = shownAs(this, move, !!this._chosen(move)), stroke: Stroke = T.stroke = { name: move, clip, lands, free: recover, ends: Math.max(recover, t.seconds / speed), foe: near, to: { x: here.x + far * Math.sin(this.yaw), y: here.y, z: here.z + far * Math.cos(this.yaw) } }
+      if (this.can(clip) && !this._rules.strikes?.(stroke, shown)) this.play(clip, { speed, fade: 0.07 })
       g.sfx?.(o.sfx ?? 'whoosh', { at: this, volume: 0.45 }); if (o.trail !== false && (o.trail || !this.nerves?.beast)) (g as any).trail?.(this, { color: o.trail ?? '#ffffff', kind: 'swing', seconds: 0.22, reach: o.range ?? 2.1, delay: Math.max(0, lands - 0.12) })
       if (!this.player) (g as any)._strikes?.(this, near, lands)
       const broke = T.broke
       g.after(lands, () => {
         if (!this.alive || T.broke !== broke) return
-        const range = o.range ?? 2.1, half = (o.arc ?? 2) / 2, me = standing(this), yaw = heading(this); let any = false, fell = false
+        const range = o.range ?? 2.1, half = (o.arc ?? 2) / 2, me = standing(this), yaw = heading(this), { way: w } = stroke, way = w && { x: w[0] * Math.cos(yaw), y: w[1], z: -w[0] * Math.sin(yaw) }; let any = false, fell = false
         for (const e of g.entities) {
           if (!foe(this, e, o.tag)) continue; const r = openAt(e, me, _at), d = Math.hypot(_at.x - me.x, _at.z - me.z); if (d - r > range || Math.abs(_at.y - me.y) > Math.max(this.height, 2)) continue
           if (d > r + 0.4 && Math.abs(angleTo(yaw, yawOf(_at.x - me.x, _at.z - me.z))) > half + Math.asin(clamp(r / Math.max(d, r)))) continue
           const p = new Vector3(_at.x, me.y + this.height * 0.6, _at.z).lerp(_v.set(me.x, me.y + this.height * 0.6, me.z), clamp(r / Math.max(d, 0.1)))
-          const safe = e.safe > 0, dmg = e.hurt((o.damage ?? 10) * (F?.damage ?? 1), { from: this, push: o.push ?? 5, lift: o.lift, point: p, kind: o.kind ?? 'strike', move, leaves: nameOf(o.afflict) }); if (dmg > 0) { any = true; if (!e.alive) fell = true; if (o.fx !== false && !((e as any).player?.local && (e as any).player.camera?.mode === 'first')) g.fx?.(o.fx ?? bleeds(e) ?? (dmg >= 16 ? 'hit_crit' : this.holding('right') ? 'hit_slash' : 'hit_blunt'), p, { dir: this.forward }) }
-          if (safe) continue; o.hit?.(e, dmg); if (o.afflict && (dmg > 0 || o.damage === 0) && !(e as any).blocking) leave(e, o.afflict, this)
+          const safe = e.safe > 0, dmg = e.hurt((o.damage ?? 10) * (F?.damage ?? 1), { from: this, push: o.push ?? 5, lift: o.lift, point: p, kind: o.kind ?? 'strike', move, leaves: nameOf(o.afflict), way }); if (dmg > 0) { any = true; if (!e.alive) fell = true; if (o.fx !== false && !((e as any).player?.local && (e as any).player.camera?.mode === 'first')) g.fx?.(o.fx ?? bleeds(e) ?? (dmg >= 16 ? 'hit_crit' : this.holding('right') ? 'hit_slash' : 'hit_blunt'), p, { dir: this.forward }) }
+          if (safe) continue; stroke.met ??= e; o.hit?.(e, dmg); if (o.afflict && (dmg > 0 || o.damage === 0) && !(e as any).blocking) leave(e, o.afflict, this)
         }
         if (any && this.player) { const big = (o.damage ?? 10) >= 16; (g as any).hitstop?.(fell ? 0.11 : big ? 0.09 : 0.055); this.player.camera.shake(fell || big ? 0.35 : 0.2); if (fell) this.player.camera.punch(4); this.player.input.rumble(big ? 0.8 : 0.4, 0.12) }
         this.emit('strike', any)
       })
       return true
     }
-    C.stun = function (this: Character, seconds = 1) { if (!this.alive) return; this.rooted = Math.max(this.rooted, seconds); if (this._fightT) { this._fightT.next = Math.max(this._fightT.next, this.g.time + seconds); this._fightT.broke++ } this.blocking = false; this.emit('stun', seconds); if (!this.nerves) this.g.fx?.('dizzy', this, { on: this, seconds }); if (this.can('stun')) this.play('stun', { seconds }) }
+    C.stun = function (this: Character, seconds = 1) { if (!this.alive) return; this.rooted = Math.max(this.rooted, seconds); if (this._fightT) { this._fightT.next = Math.max(this._fightT.next, this.g.time + seconds); this._fightT.broke++ } this._rules.calls?.(); this.blocking = false; this.emit('stun', seconds); if (!this.nerves) this.g.fx?.('dizzy', this, { on: this, seconds }); if (this.can('stun')) this.play('stun', { seconds }) }
     // Blocking and parrying
     C._beforeHurt = function (this: Character, info: Hurt) {
       const F = this.fight; if (!F || !this.blocking || !info.from) return; const at = standing(info.from), me = standing(this)
       if (Math.abs(angleTo(heading(this), yawOf(at.x - me.x, at.z - me.z))) > 1.4) return
-      info.blocked = true; const T = this._fightT
+      info.blocked = true; const T = this._fightT, by = (info.from as Character)._fightT?.stroke; if (by && info.move === by.name) by.stopped = true
       if (this.g.time - T.blockAt <= F.parry) { info.amount = 0; (info.from as Character).stun?.(1.4); this.emit('parry', info.from); this.g.fx?.('parry', this.center.addScaledVector(this.forward, 0.6)); this.g.sfx?.('parry', { at: this }); (this.g as any).slowmo?.(0.3, 0.25); this.player?.camera.punch(8) }
       else { if (this.maxStamina) { this.stamina -= info.amount * 1.1; T.rest = 0.6; if (this.stamina <= 0) { this.stamina = 0; this.blocking = false; this.stun(0.9); return } } info.amount *= 1 - F.block; this.g.fx?.('block', this.center.addScaledVector(this.forward, 0.6)); this.g.sfx?.('block', { at: this }); if (this.can('block_hit')) this.play('block_hit', { speed: 1.4 }) }
     }
@@ -519,8 +522,13 @@ function fights(g: Game, e: Character, dt: number) {
   locks(g, p, e, dt)
   if (e.target) { e.watching = e.target; if (e.rooted <= 0 && !e.sprinting && e.grounded) { e.strafe = false; const d = e.target.pos; if (e.pacing < e.walkSpeed + 0.6 || e.blocking) e.face(d, 12, dt) } } else if (e.watching instanceof Entity && !e.watching.alive) e.watching = undefined
   if (has('block')) { const on = i.down('block') && e.rooted <= 0 && e.grounded; if (on && !e.blocking) T.blockAt = g.time; e.blocking = on }
-  if (has('attack') && i.pressed('attack', 0.22) && e.rooted < 0.12) { const c = e.fight.combo; T.combo = g.time - T.comboAt < 0.75 ? (T.combo + 1) % c.length : 0; if (e.strike({ cost: e.maxStamina ? 9 : 0, ...c[T.combo] })) T.comboAt = T.next }
-  else if (has('heavy') && i.pressed('heavy', 0.2) && e.rooted < 0.12) e.strike(e.fight.heavy)
+  // Whoever is played from behind has a press that comes too early wait until he can: for the next blow of a chain a little longer than for the first one. By the numbers of other views one in the last moment of a blow is lost.
+  const { flows } = e._rules, free = e.rooted < 0.12, can = !flows || free && g.time >= T.next, early = !flows ? 0.2 : g.time - T.next < 0.05 ? HELP.patient : HELP.early.attack
+  if (can && has('attack') && i.pressed('attack', flows ? early : 0.22) && free) {
+    const c = e.fight.combo, cost = e.maxStamina ? 9 : 0, own = flows ? e._rules.special?.() : false; if (own === true) T.combo = 0
+    else { T.combo = own ? 0 : g.time - T.comboAt < 0.75 ? (T.combo + 1) % c.length : 0; if (e.strike(own ? { cost, ...own } : { cost, ...c[T.combo] })) T.comboAt = T.next }
+  } else if (can && has('heavy') && i.pressed('heavy', early) && free) e.strike(e.fight.heavy)
+  else if (flows && can && has('attack') && g.time - T.comboAt < 0.5 && i.down('attack')) e._rules.charges?.()
   i._own = false
 }
 /** Whoever makes the moves of somebody who has hands: people whose limbs hold on to things. */

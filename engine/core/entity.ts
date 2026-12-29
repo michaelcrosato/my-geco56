@@ -44,7 +44,7 @@ export interface EntityOptions {
   sleeps?: boolean
 }
 
-export interface Hurt { amount: number; from?: Entity; dir?: Vector3; point?: Vector3; kind?: string; /** The move of a blow, such as 'heavy'. */ move?: string; /** What it leaves behind, such as 'burn'. */ leaves?: string; /** How hard it pushes, in metres per second. */ push?: number; crit?: boolean; blocked?: boolean; soft?: boolean; weight?: number }
+export interface Hurt { amount: number; from?: Entity; dir?: Vector3; point?: Vector3; kind?: string; /** The move of a blow, such as 'heavy'. */ move?: string; /** What it leaves behind, such as 'burn'. */ leaves?: string; /** Which way it went as it landed, in the world: whoever is hit gives way to that side. */ way?: { x: number; y: number; z: number }; /** How hard it pushes, in metres per second. */ push?: number; crit?: boolean; blocked?: boolean; soft?: boolean; weight?: number }
 export interface HurtOptions {
   /** Who did it. */
   from?: any
@@ -60,6 +60,8 @@ export interface HurtOptions {
   move?: string
   /** What the blow leaves behind, such as 'burn': shells that only fire breaks ask for it. */
   leaves?: string
+  /** Which way a blade or a fist went as it landed, in the world: whoever is hit gives way to that side. strike() knows it. */
+  way?: { x: number; y: number; z: number }
   crit?: boolean
   /** Hurt it even while it is protected or on the same team. */
   force?: boolean
@@ -222,7 +224,7 @@ export class Entity {
     if (!this.alive || this.maxHp <= 0 && !this._has('hurt') && !o.weight || this.g._alone) return 0
     if (!o.force && (this.safe > 0 || (o.from?.team && o.from.team === this.team))) return 0
     const dir = o.from ? _v.copy(this.parent ? this.place : this.pos).sub(toVec(o.from)).setY(0).clone().normalize() : undefined
-    const info: Hurt = { amount, from: o.from, dir, point: o.point, kind: o.kind, move: o.move, leaves: o.leaves, push: o.push, crit: o.crit, soft: o.soft, weight: o.weight }
+    const info: Hurt = { amount, from: o.from, dir, point: o.point, kind: o.kind, move: o.move, leaves: o.leaves, push: o.push, crit: o.crit, soft: o.soft, weight: o.weight, way: o.way }
     this._beforeHurt(info); this.emit('incoming', info)
     if (info.amount <= 0 && !info.blocked && !info.weight) return 0
     const last = this.lasts && this.hp - info.amount < 1; if (last) info.amount = Math.max(0, this.hp - 1)

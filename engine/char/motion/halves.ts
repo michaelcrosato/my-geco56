@@ -7,6 +7,7 @@ import type { Vector3 } from 'three'
 import type { Entity, Hurt } from '../../core/entity'
 import type { Game } from '../../game'
 import type { Cue, Note } from './cue'
+import type { Stroke } from './strokes'
 
 /** Is this half the new one? It is, unless a tool names those that are to be: { motion: 'rules' } draws the new rules with the look of before, and with 'before' neither half is new. */
 export const renewed = (g: Game, half: 'rules' | 'look') => (g.tool.motion ?? 'rules look').includes(half)
@@ -26,6 +27,9 @@ export interface Rules {
   /** Somebody threw him. */ thrown(v: Vector3): void
   /** A blow that he outlived. */ struck(info: Hurt): void
   /** Has all his jumps again. */ fresh(): void
+  /** Does he go by the numbers for whoever is played from behind? */ readonly flows?: boolean
+  /** He strikes: his body shows it by this move, or not. */ strikes?(o: Stroke, move: string): boolean; /** And it comes to nothing. */ calls?(): void
+  /** What [attack] is besides the next blow of his combo: what he strikes then; true: he is on his way already. */ special?(): Record<string, unknown> | boolean; /** Held on after a blow it gathers strength. */ charges?(): boolean
   // Moves by name: only the new rules know them.
   do?(move: string, at?: Entity): Promise<boolean>
   why?(move: string): string
@@ -38,6 +42,7 @@ export interface Rules {
 /** How much a frame does for him: everything (fingers, face, hair, habits), a good deal (22 bones, joins, springs, held feet), little (a clip and its join), or now and then a pose. */
 export type Care = 0 | 1 | 2 | 3
 export interface Look {
+  /** Does he show the moves of the rules, and not only what play() has him show? */ readonly knows?: boolean
   /** The first pose, when he has been made. */ begin(): void
   /** What a look counts in steps: today's mix of loops. */ count?(dt: number): void
   /** Where the drawn body stands and leans: on every frame, also when nobody sees him, because cameras and round shadows go by it. */ place?(dt: number): void

@@ -60,6 +60,8 @@
   "char/motion/sets/feelings": ["moveNamed()"],
   "char/motion/sets/ails": ["moveNamed()"],
   "char/motion/sets/toys": ["moveNamed()"],
+  "char/motion/sets/blade": ["moveNamed()"],
+  "char/motion/sets/fists": ["moveNamed()"],
   "kit/toys": [".toy"],
   "kit/buddy": [".buddies"],
   "char/motion/habits": ["moveNamed()"],

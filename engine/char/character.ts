@@ -201,6 +201,8 @@ export class Character extends Entity {
   }
   /** @internal A move that hero.do() asks for, and its recording is not in the build. */
   _misses(clip: string, move: string) { if (!this.clip(clip)) warn(...this.lacks(clip, `do('${move}')`)) }
+  /** @internal Has its game, or its model, chosen a recording of its own for this? */
+  _chosen(move: string) { return this.opts.moves?.[move] ?? this.g.assets.meta('model', this.modelName)?.instead?.[move] }
   /** Can it do this move? */
   can(move: string) { return !!this.clip(move) }
   /** Seconds a move takes, and the moment it strikes. */
@@ -319,7 +321,7 @@ export class Character extends Entity {
   /** @internal Puts any object in a hand. how says how it is held: gun, long, bow, shield, one, two. */
   _grip(slot: HoldPlace, mesh: Object3D, how: string | undefined, name: string): Object3D | undefined {
     const old = this.held.get(slot); if (old) { old.removeFromParent(); this.held.delete(slot) }
-    const item = new Object3D(); item.add(mesh)
+    const item = new Object3D(); item.add(mesh); item.userData.how = how
     const meta = this.g.assets.meta('model', this.modelName)!, at = slot === 'right' && (how === 'gun' || how === 'long') || slot === 'left' && (how === 'bow' || how === 'shield') ? how : slot, so = meta.sockets?.[at] ?? meta.sockets?.[slot] ?? this.spot(slot), B = this.rig.bones, i = so?.bone !== undefined ? this.rig.index.get(so.bone) ?? -1 : slot === 'right' ? B.handR : slot === 'left' ? B.handL : slot === 'head' ? B.head : B.chest
     if (i < 0) { warn(`${this.label} has no ${slot === 'back' ? 'back' : slot + ' hand'} to hold "${name}".`, 'Pick another character or leave it out.'); return }
     if (so?.pos) item.position.fromArray(so.pos); if (so?.rot) item.quaternion.fromArray(so.rot)

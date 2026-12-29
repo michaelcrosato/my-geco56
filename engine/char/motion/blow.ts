@@ -40,7 +40,7 @@ export class Blow {
   leads(out: Vector3, m: Showing, hit: V3, { at: e }: BodyPose) {
     const s = Math.hypot(e[4], e[5], e[6]) || 1, X = hit.x - e[12], Y = hit.y - e[13], Z = hit.z - e[14]
     out.set(0, (X * e[4] + Y * e[5] + Z * e[6]) / s / s - this.tip.y, Math.max(-NEARER, (X * e[8] + Y * e[9] + Z * e[10]) / s / s - this.tip.z)).clampLength(0, MOST * this.body.size.hip / 0.932)
-    out.multiplyScalar(m.beat === 'swing' ? smooth(COMES[0], COMES[1], m.u) : 1 - smooth(GOES[0], GOES[1], m.u))
+    return out.multiplyScalar(m.beat === 'swing' ? smooth(COMES[0], COMES[1], m.u) : 1 - smooth(GOES[0], GOES[1], m.u))
   }
   /** All corners of the tool that are far from the hand. */
   private weighs(tool: Object3D) {

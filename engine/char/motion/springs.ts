@@ -29,7 +29,7 @@ const KNOCKS: Record<string, (power: number, ahead: number, aside: number, speed
   pound: (_p, _a, _s, _v, o) => { o.down = 0.4; o.bend = 0.5; o.arms = 0.5 },
   rise: (p, _a, _s, _v, o) => { o.down = 0.12 * p; o.bend = 0.12 * p },
   // A blow takes the chest along, turns the side away that it meets, and buckles the knees a little.
-  hit: (p, a, s, _v, o) => { const k = Math.min(0.5, 0.14 + 0.9 * p); o.bend = a * k; o.aside = s * k; o.twist = 0.7 * s * k + 0.2 * k; o.down = 0.12 * k; o.arms = 0.6 * k },
+  hit: (p, a, s, v, o) => { const k = Math.min(0.5, 0.14 + 0.9 * p); o.bend = a * k; o.aside = s * k; o.twist = 0.7 * s * k + 0.2 * k; o.down = (0.12 + 0.05 * v) * k; o.arms = 0.6 * k },
   // His head stops, all else comes after it: chin down, shoulders up.
   bump: (p, _a, _s, _v, o) => { o.bend = 0.34 * p; o.down = 0.05 * p; o.tuck = 0.5 * p; o.arms = 0.3 * p },
   // His toes are held, all else goes on.
@@ -51,7 +51,7 @@ export class Springs {
   /** Where the six are, how fast they go, where head and arms have them, a moment later, and what is drawn of them. */ private readonly x = row(six()); private readonly v = row(six()); private readonly late = row(six()); private readonly drawn = row(six())
   private readonly kick = six(); private readonly kicks = row(six()); private heard = -1
   /** Radians he leans ahead and to his left. */ private ahead = 0; private side = 0
-  /** Fastest since he began to brake, and his speed on the last frame. */ private top = 0; private paced = 0; private readonly floor = new Vector3()
+  /** Fastest since he began to brake, and his speed on the last frame. */ private top = 0; private paced = 0; /** Which way that was: ahead and to his left, -1..1. */ private went = 1; private wide = 0; private readonly floor = new Vector3()
   /** Radians his hips are behind his heading, how fast that changes, and how many of them chest and head have taken up: their way ahead of the hips is a turn as well, and no leap. */ private behind = 0; private turning = 0; private led = 0; private yaw = NaN; private host: unknown = null; private hostYaw = 0
   /** How high the pose had his hips on the last frame, seconds since he went, and metres that they have yet to come up since he stopped. */ private high = NaN; private stopped = 9; private sits = 0
   /** Bones of the spine that this body has. */ private spine: number[] = []
@@ -69,7 +69,7 @@ export class Springs {
   /** A knock of some kind. from: the speed it met him with, m/s, in the world. */
   push(kind: string, power: number, from: V3) {
     const o = this.kick, s = Math.sin(this.yaw || 0), c = Math.cos(this.yaw || 0), far = flat(from.x, from.z) || 1, far2 = Math.min(1, far) / far; o.bend = o.aside = o.twist = o.down = o.tuck = o.arms = 0
-    KNOCKS[kind]?.(power, (from.x * s + from.z * c) * far2, (from.x * c - from.z * s) * far2, Math.abs(from.y), o); row(o, this.kicks); for (let i = 0; i < N; i++) this.v[i] += (i === DOWN && this.own < 1 ? 0 /* how low it goes is recorded */ : this.own) * this.kicks[i] / PEAK
+    KNOCKS[kind]?.(power, (from.x * s + from.z * c) * far2, (from.x * c - from.z * s) * far2, Math.abs(from.y), o); row(o, this.kicks); const own = kind === 'hit' ? Math.max(0.85, this.own) /* no recording knows where it came from */ : this.own; for (let i = 0; i < N; i++) this.v[i] += (i === DOWN && this.own < 1 ? 0 /* how low it goes is recorded */ : own) * this.kicks[i] / PEAK
   }
   /** Where the six are. */ get six(): Six { const x = this.x; return { bend: x[BEND], aside: x[ASIDE], twist: x[TWIST], down: x[DOWN], tuck: x[TUCK], arms: x[ARMS] } }
   clear() { this.sway.fill(0); this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.led = this.look = this.pitch = this.effort = this.sits = this.stoops = this.rests = this.hill = 0; this.yaw = this.high = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
@@ -149,7 +149,8 @@ export class Springs {
     // A floor that starts or stops under him takes the feet first.
     const jx = f.x - this.floor.x, jz = f.z - this.floor.z, jerk = flat(jx, jz); if (jerk > 3) this.push('brace', Math.min(0.3, 0.015 * jerk), _v.set(jx, 0, jz)); if (Math.abs(f.y - this.floor.y) > 2) this.push('rise', clamp(0.05 * (f.y - this.floor.y), -0.3, 0.9), _v.set(0, 0, 0)); this.floor.copy(f as Vector3)
     // His feet stop, his chest goes on: from the last two fifths of the braking, so that it is furthest when he stands.
-    if (!stands || now.asked > pace - 0.3 && pace > 0.3 || pace > this.top) this.top = pace; else if (this.top > 2) { const lost = Math.min(this.paced, 0.4 * this.top) - pace; if (lost > 0) { this.v[BEND] += 0.18 * own * (1 - 0.75 * this.caught) * lost / PEAK; this.v[DOWN] += 0.008 * own * lost / PEAK } } this.paced = pace
+    if (!stands || now.asked > pace - 0.3 && pace > 0.3 || pace > this.top) this.top = pace; else if (this.top > 2) { const lost = Math.min(this.paced, 0.4 * this.top) - pace; if (lost > 0) { const by = 0.18 * own * (1 - 0.75 * this.caught) * lost / PEAK; this.v[BEND] += by * this.went; this.v[ASIDE] += by * this.wide; this.v[DOWN] += 0.008 * own * lost / PEAK } } this.paced = pace
+    if (pace > 0.8) { this.went = (now.vel.x * s + now.vel.z * c) / pace; this.wide = (now.vel.x * c - now.vel.z * s) / pace }
   }
   /** Hands that take hold stop him and the rest swings on. Pressing up on
    * a ledge already carries the body over the lip in the pose itself. */

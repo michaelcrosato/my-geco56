@@ -18,6 +18,7 @@ import { seenOf } from './knobs'
 import { HELP, LAW, NAMES } from './law'
 import { allMoves, moveNamed, movesToCome, stanceOf, type Act, type End, type HeroMove, type LimbName, type Side, type Stance, type V3 } from './move'
 import { bodyOf, joins } from './pairs'
+import type { Stroke } from './strokes'
 import { dashed, PEOPLE, struck, thrown } from './people'
 import './sets'
 import { barAhead } from './sets/climb'
@@ -59,7 +60,7 @@ export class Runner implements Rules, Maker {
   spun = 0; private order?: Order; private blow = 0; private kicked?: Entity; private readonly from = { x: 0, y: 0, z: 0 }; /** Where he was when the last step ended. */ private readonly at = { x: 0, y: 0, z: 0 }
   constructor(readonly c: Nimble, readonly ways: Ways = PEOPLE, private readonly handling: 'flow' | 'crisp' | HandlingOptions | undefined = (c as Character).opts?.handling) {
     const b = this.b = new Body(c, ways); b.becomes = (name) => { const x = this.find(name); if (x && 'legs' in x.m) { this.passes(x); this.puts(x) } else this.to(x) }; if (handling && typeof handling === 'object') b.hand = tuned(handling)
-    c.skills.by = this; this.sort(); b.body.set(this.find('go')!); b.m.spares = (e, mass) => b.flows && !!c.skills.hands && mass >= EASY && crate(e); c.on('touch', (e: Entity) => { if (e) this.kicks(e) })
+    b.numbers = (n) => { const x = this.find(n); return x && c.skills.tells(n, x.m.of, b.flows) ? x.n : undefined }; c.skills.by = this; this.sort(); b.body.set(this.find('go')!); b.m.spares = (e, mass) => b.flows && !!c.skills.hands && mass >= EASY && crate(e); c.on('touch', (e: Entity) => { if (e) this.kicks(e) })
   }
 
   /** What is light flies off before whoever runs into it, for as long as he touches it: it never comes under his feet. */
@@ -98,7 +99,7 @@ export class Runner implements Rules, Maker {
     if (this.kicked) this.kicks(this.kicked)
     // Whoever was put somewhere else holds on to nothing there, and may take hold of what is; and a move that takes him from one place to another, over a fence say, is over. However deep he fell before, he does not land from it.
     if (Math.abs(c.pos.x - this.at.x) + Math.abs(c.pos.y - this.at.y) + Math.abs(c.pos.z - this.at.z) > Math.max(2, c.height)) { if (b.on === 'hold' && !b.rider /* he is where his bearer is */ || b.flows && !b.carried && S.state !== 'glide') this.to(undefined, true); b.lead = undefined; if (!this.gone) b.toy?.leaves(this.at); if (b.work) { b.work.called = true; this.puts() } if (b.flows) { b.again = 0; b.fell = Math.min(0, c.vel.y) } } this.gone = false
-    this.sort(); const { yaw } = c; b.moved = false; b.locked = c.rooted > 0 || b.flows && !!this.ways.held?.(b); this.wishes(); this.blows(); this.orders()
+    this.sort(); const { yaw } = c; b.moved = false; b.locked = c.rooted > 0 && !(b.flows && b.stroke && b.body.x.m.look.strikes && b.body.t > b.stroke.lands + 0.05) || b.flows && !!this.ways.held?.(b); this.wishes(); this.blows(); this.orders()
     // A rope comes before everything else: it hears its buttons, and does what it does while it has not got hold of him.
     const { tow } = S; if (tow && c.alive && !S.floats) { if (b.steered && tow.read(c.player!)) b.pad.eat('crouch'); if (!ROPED.has(S.state)) tow.step(STEP) }
     const air = !m.grounded && (m.air > 0.1 || m.free > 0), held = !b.locked || S.state !== ''
@@ -171,7 +172,7 @@ export class Runner implements Rules, Maker {
   /** The move that was asked for is over: did it run to its end? Whoever has gone up to somebody and now makes a move with him that has an end is done with that one. */
   private done(x: Entry, ok: boolean) { const o = this.order, l = this.b.body; if (!o?.on || o.x !== x) return; if (ok && 'legs' in x.m && !l.t && isFinite(l.seconds) && !RESTS.has(l.name)) o.x = l.x; else this.finish(ok) }
   /** With the whole body, or with the hands while the legs go on. */
-  private begins(x: Entry) { if ('legs' in x.m) this.puts(x); else this.to(x, true) }
+  private begins(x: Entry) { if (x.m.look.strikes) { if (!(this.c as unknown as Character).strike(this.gives(x))) this.finish(false) } else if ('legs' in x.m) this.puts(x); else this.to(x, true) }
 
   /** Each press that waits, in the order of the law: the first move that is switched on, has its hands and gives no reason against it begins, and eats it. held: nothing keeps him from it; legs: those that jump by themselves may. */
   private presses(held: boolean, legs: boolean) {
@@ -179,7 +180,7 @@ export class Runner implements Rules, Maker {
     for (const act of b.flows || S.state ? PRESSES : CROUCH_FIRST) {
       let taken = false
       if (!S.floats && p.waits(act)) {
-        if (held && this.open(b.body, act)) { for (const x of this.lists.on[act][b.on]) if (!this.against(x)) { p.eat(act); this.begins(x); began = !('legs' in x.m) && !RESTS.has(x.name); taken = true; break } if (!taken) p.spare(act) } else p.shuts(act)
+        if (held && this.open(b.body, act)) { for (const x of this.lists.on[act][b.on]) if (!x.m.look.strikes /* fights() asks for those: special() */ && !this.against(x)) { p.eat(act); this.frees(); this.begins(x); began = !('legs' in x.m) && !RESTS.has(x.name); taken = true; break } if (!taken) p.spare(act) } else p.shuts(act)
       }
       if (act === 'jump' && legs && !taken) this.ways.jump?.(b) // a walker by itself
       // Crouch and jump pressed together are one wish: no crash follows.
@@ -332,8 +333,8 @@ export class Runner implements Rules, Maker {
     const { b, c } = this, l = b.body, m = b.m, s = c.pacing, on = (m.grounded || !m.air /* he has not made a step yet: he stands */) && !c.parent, gone = !c.alive, move = gone ? DEAD : c.parent ? SEATED : l.shown, where = stanceOf(move)
     if ((c as any)._route) this.feet(); q.on = where === 'ground' && !on ? 'air' : where; q.going = b.going && (on || where === 'water'); q.phase = b.phase; q.steps = b.steps; q.tall = m.s.height / b.full; q.roof = on && b.m.grounded ? b.roof : Infinity; q.asked = c.parent || c._ice || gone ? 0 : c.skills.state || (c as any)._route ? s : b.asked
     const goes = l.name === 'go' || l.name === 'crouch', low = on && move === l.shown ? this.low() : undefined
-    if (b.toy?.n && !gone && !c.parent && where === 'air' && !low) show(q.body, 'rides_on', RIDES_ON, l.t, Infinity, 1); else show(q.body, gone ? 'dead' : c.parent ? 'carried' : low ? low === BELLY ? 'belly_down' : 'on_knees' : l.name, low ?? move, l.t, move === l.shown ? l.seconds : Infinity, goes ? b.phase < 0.5 ? 0 : 1 : l.side, move === l.shown ? l.stretch : 1); q.body.way = l.way; const rest = (c as any).rest as string | undefined; if (l.name === 'go' && !q.going && !gone && !c.parent && rest !== 'idle') q.body.clip = rest; else if (l.name === 'land_hard' && b.since('pound') < l.t + 1.5 * STEP) q.body.clip = 'pound_land'
-    if (b.busy) show(q.job = q.hands, b.job.name, b.job.shown, b.job.t, b.job.seconds, b.job.side); else if (c.blocking) show(q.job = q.hands, 'guard', GUARD, this.guard += STEP, Infinity, 0); else { this.guard = 0; q.job = undefined }
+    if (b.toy?.n && !gone && !c.parent && where === 'air' && !low) show(q.body, 'rides_on', RIDES_ON, l.t, Infinity, 1); else show(q.body, gone ? 'dead' : c.parent ? 'carried' : low ? low === BELLY ? 'belly_down' : 'on_knees' : l.name, low ?? move, l.t, move === l.shown ? l.seconds : Infinity, goes ? b.phase < 0.5 ? 0 : 1 : l.side, move === l.shown ? l.stretch : 1, move === l.shown ? l.times : undefined); q.body.way = l.way; q.blow = b.stroke; const rest = (c as any).rest as string | undefined; if (l.name === 'go' && !q.going && !gone && !c.parent && rest !== 'idle') q.body.clip = rest; else if (l.name === 'land_hard' && b.since('pound') < l.t + 1.5 * STEP) q.body.clip = 'pound_land'
+    if (b.busy) show(q.job = q.hands, b.job.name, b.job.shown, b.job.t, b.job.seconds, b.job.side, b.job.stretch, b.job.times); else if (c.blocking) show(q.job = q.hands, 'guard', GUARD, this.guard += STEP, Infinity, 0); else { this.guard = 0; q.job = undefined }
     this.floor(q, on, s); const due = !gone && b.due > 0, L = q.on === 'air' && !c.skills.state && !gone && !due ? b.around.landing() : null; if (L) { q.landing = q.end; q.end.t = L.t; q.end.y = L.at.y; q.end.speed = L.speed } else if (due) { q.landing = q.end; q.end.t = b.due; q.end.y = b.brim; q.end.speed = 0 } else if (l.name === 'climb_out' && !gone) { q.landing = q.end; q.end.t = Math.max(0, b.span - l.t); q.end.y = b.to.y; q.end.speed = 0 } else q.landing = null
     for (const k of LIMBS) q.holds[k] = b.holds[k] ?? b.load?.holds[k as 'handL'] ?? null; q.load = b.load; q.rider = b.rider; q.ail = b.ail; q.toy = b.toy; q.seat = b.seat; q.mate = b.pair?.tells(b, q.two)
     q.pickup = b.work?.pickup ? b.work.e : undefined; q.hit = b.work?.led ? b.work.hit : undefined
@@ -381,6 +382,26 @@ export class Runner implements Rules, Maker {
   }
   /** He has left the ground. If no move of his own did that, somebody has thrown him up, and he flies. */
   flies(how: string) { const { b } = this; b.rising = PRESSED.has(how); if (this.ways.jump) b.pad.eat('jump'); if (!b.leaping) this.to(this.find(FLIGHTS[how] ?? 'jump'), true, true) }
+  /** Does he go by the numbers for whoever is played from behind? */ get flows() { this.sort(); return this.b.flows }
+  /** What [attack] is besides the next blow of his combo: the first in the law that is switched on and has nothing against it. Gives what he strikes; true if he is on his way already, as in a plunge. */
+  special(): Record<string, unknown> | boolean {
+    this.sort(); const { b } = this; if (b.busy || b.load || b.pair) return false
+    for (const x of this.lists.on.attack[b.on]) if (!this.against(x)) { if (x.m.look.strikes) return this.gives(x); this.begins(x); return true } return false
+  }
+  /** What strike() is to do for such a move. hang: metres a second at which he goes up at least while he strikes in the air. */
+  private gives({ n: { hang = 0, ...o }, name }: Entry) { if (hang) this.c.vel.y = Math.max(this.c.vel.y, hang); return { ...o, move: name } }
+  /** Held on after a blow it gathers strength. */
+  charges(): boolean { this.sort(); const { b, c } = this, x = this.find('charge')!; if (b.busy && b.job.x === x) return true; if (!b.flows || b.on !== 'ground' || b.pad.since('attack') < 0.4 || !c.skills.tells('charge', 'attack') || !c.skills.tells('whirlwind', 'attack') || this.against(x)) return false; this.puts(x); return true }
+  /** A blow begins. With his whole body where he stands or goes; in the air, and in the middle of something else that his legs do, his trunk and his arms strike. False: he shows it as he shows any recording. */
+  strikes(o: Stroke, move: string): boolean {
+    this.sort(); const { b, c } = this, x = this.find(move); o.way = x?.m.look.strikes; if (!x || c.parent || c.swimming || b.load || b.pair || b.rider || !(c as unknown as Character)._look.knows) return false
+    if (b.busy) this.puts(undefined, true); const l = b.body, whole = b.on === 'ground' && b.m.grounded && !c.skills.state && (RESTS.has(l.name) || !!l.x.m.look.strikes || this.open(l, 'attack')); if (!whole && b.on !== 'air' && b.on !== 'ground') return false
+    b.found = o; if (whole) this.to(x, true); else { if (l.x.m.look.strikes) this.to(undefined, true); this.puts(x) } b.found = undefined; return true
+  }
+  /** What he strikes comes to nothing: a stun, a blow that was harder. */
+  calls() { const { b } = this; if (b.body.x.m.look.strikes) this.to(undefined, true); if (b.busy && b.job.x.m.look.strikes) this.puts(undefined, true) }
+  /** Once it has landed nothing holds whoever plays him to it but what he does next. */
+  private frees() { const { b, c } = this; if (!b.stroke) return; c.rooted = 0; (c as unknown as Character)._fightT.next = c.g.time }
   dash(o: Dash) {
     const { b } = this, own = b.body.name === 'roll' && !b.body.t, seconds = dashed(this.c as unknown as Character, o); if (!seconds) return false
     if (!own) this.to(o.move === 'roll' ? ROLLS : DASHES, true, true); b.body.stretch = seconds / 0.55; return true
@@ -418,7 +439,7 @@ export class Runner implements Rules, Maker {
   stop() { if (this.c.skills.state) this.to(undefined, true) }
   as(state: 'hook' | 'swing' | '') { this.sort(); this.to(state ? this.find(state === 'hook' ? 'hook' : 'hook_swing') : undefined, true) }
   /** Seconds in which his hands take hold of nothing. */ get again() { return this.b.again } set again(s: number) { this.b.again = s }
-  get busy() { const { b } = this, l = b.body; return b.flows && !RESTS.has(l.name) && stanceOf(l.x.m) === 'ground' && l.x.ends.length > 0 && !(l.x.m.open && l.past(l.x.m.open)) }
+  get busy() { const { b } = this, l = b.body; return b.stroke && l.x.m.look.strikes ? l.t < b.stroke.ends - 0.14 : b.flows && !RESTS.has(l.name) && stanceOf(l.x.m) === 'ground' && l.x.ends.length > 0 && !(l.x.m.open && l.past(l.x.m.open)) }
 
   // ---- moves by name ----
   get motion() { return this.b.body }

@@ -15,6 +15,7 @@ import type { Burden } from '../carry'
 import type { Toy } from '../toys'
 import type { Ail } from './ills'
 import type { Pair } from './pairs'
+import type { Stroke } from './strokes'
 import type { Work } from './work'
 
 /** A move as somebody has it: with his numbers, and with its moments counted from its beginning. */
@@ -33,16 +34,17 @@ export class Lane {
   /** The foot, the hand, the side of the wall or of the turn it goes by. */ side: Side = 0; /** The way he went as it began, in radians in the world. */ way = 0
   /** Which of its looks he shows. The move may choose another one as it begins. */ take = 0
   /** How much longer than written it takes: a pull over a low edge is quicker than over a high one. */ stretch = 1; private fresh = true
+  /** Where its moments end this time, in seconds from its beginning, if not where they are written: a blow lands when the game says so. */ times?: readonly number[]
   /** Seconds that a move of the hands counts for itself. Counters and places of Body belong to that of the body, which goes on beside it. */ own = 0
   /** Of the hands' own moves: what each limb is on. The body keeps its hands off that when it goes over to another move. */ readonly has: Record<LimbName, Grip | null> = { handL: null, handR: null, footL: null, footR: null }
   get name() { return this.x.name }
   /** It, as he shows it now. */ get shown(): HeroMove { return this.x.looks[this.take] ?? this.x.m }
   get beat() { return this.x.beats[this.i] ?? '' }
-  /** Seconds in all, Infinity when something else ends it. */ get seconds() { const { ends } = this.x; return ends.length ? ends[ends.length - 1] * this.stretch : Infinity }
-  set(x: Entry) { this.x = x; this.t = this.u = this.i = this.own = this.take = 0; this.struck = false; this.fresh = true; this.stretch = 1 }
+  /** Seconds in all, Infinity when something else ends it. */ get seconds() { const ends = this.times ?? this.x.ends; return ends.length ? ends[ends.length - 1] * this.stretch : Infinity }
+  set(x: Entry) { this.x = x; this.t = this.u = this.i = this.own = this.take = 0; this.struck = false; this.fresh = true; this.stretch = 1; this.times = undefined }
   /** Time goes on. True when its last moment is over. */
   tick(dt: number) {
-    const { ends } = this.x, k = this.stretch, t = this.t += dt; let i = 0; while (i < ends.length && t >= ends[i] * k) i++
+    const ends = this.times ?? this.x.ends, k = this.stretch, t = this.t += dt; let i = 0; while (i < ends.length && t >= ends[i] * k) i++
     const over = i > 0 && i === ends.length; if (over) i--; this.struck = this.fresh || i !== this.i; this.fresh = false; this.i = i
     if (ends.length) { const from = i ? ends[i - 1] * k : 0, last = ends[i] * k - from; this.u = last === Infinity ? 0 : Math.min(1, (t - from) / last) } return over
   }
@@ -150,6 +152,7 @@ export class Body implements Moving {
   /** What hero.do was given with the move that he makes: the bench to sit on. */ target?: Entity
   /** Where he sits or lies, seen from the place of his feet: see Cue.seat; yaw: the way he looks there, in the world. */ readonly seat = { up: 0.5, back: 0.24, aside: 0, lies: 0.24, turn: 0, yaw: 0, edge: 0.2, floor: 0.41, rise: 0, pillow: 0 }
   /** What his hands work on, and what they carry. */ work?: Work; load?: Burden; /** How somebody else carries him. */ rider?: Rider; /** With whom he makes a move that takes two. */ pair?: Pair
+  /** The blow that he strikes. */ stroke?: Stroke; /** The numbers of a move of his, as the game has set them; nothing if it is switched off. */ numbers: (name: string) => Record<string, number> | undefined = () => undefined
   /** Where he is led. */ lead?: Lead; /** What ails him. */ ail?: Ail; /** What he stands or sits on to get along. */ toy?: Toy
 
   /** Seconds that he still keeps his speed because one move led to the next, how many have in one go, and what he did last on the ground or in the air, with the step on which that ended. */ linked = 0; links = 0; readonly last = { name: '', at: NEVER }

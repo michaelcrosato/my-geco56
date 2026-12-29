@@ -5438,6 +5438,11 @@
      "doc": "Metres a second he wants to go."
     },
     {
+     "name": "blow",
+     "sig": "blow: Stroke",
+     "doc": "The blow that he strikes."
+    },
+    {
      "name": "body",
      "sig": "body: Showing",
      "doc": ""
@@ -10919,6 +10924,11 @@
      "doc": ""
     },
     {
+     "name": "way",
+     "sig": "way: { x: number; y: number; z: number }",
+     "doc": "Which way it went as it landed, in the world: whoever is hit gives way to that side."
+    },
+    {
      "name": "weight",
      "sig": "weight: number",
      "doc": ""
@@ -13272,6 +13282,11 @@
      "name": "stance",
      "sig": "stance: string",
      "doc": "A pose by hand from stances.ts, alone or over the clip for the parts it names."
+    },
+    {
+     "name": "strikes",
+     "sig": "strikes: readonly [aside: number, up: number]",
+     "doc": "This is a blow, and goes that way as it lands, to his left and up, -1..1: its recording goes by the seconds of the blow (Cue.blow) and meets what it is meant for (steel.ts), and whoever is hit gives way to that side."
     },
     {
      "name": "tilt",
@@ -18960,6 +18975,11 @@
      "doc": "Seconds it has lasted, and how many it takes in all: Infinity when something else ends it."
     },
     {
+     "name": "times",
+     "sig": "times: readonly number[]",
+     "doc": "Where its beats end this time, in seconds from its beginning, if not where they are written: see Lane.times."
+    },
+    {
      "name": "u",
      "sig": "u: number",
      "doc": ""
@@ -20104,6 +20124,62 @@
      "name": "width",
      "sig": "width: number",
      "doc": "Metres from edge to edge."
+    }
+   ]
+  },
+  "Stroke": {
+   "file": "engine/char/motion/strokes.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "clip",
+     "sig": "clip: string",
+     "doc": ""
+    },
+    {
+     "name": "ends",
+     "sig": "ends: number",
+     "doc": ""
+    },
+    {
+     "name": "foe",
+     "sig": "foe: Entity",
+     "doc": "Whom it is meant for."
+    },
+    {
+     "name": "free",
+     "sig": "free: number",
+     "doc": ""
+    },
+    {
+     "name": "lands",
+     "sig": "lands: number",
+     "doc": "Seconds from its beginning until it lands, until he may do something else, and until he stands as before."
+    },
+    {
+     "name": "met",
+     "sig": "met: Entity",
+     "doc": "What it has met, and whether that has stopped it, as a shield does."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": "What the game calls it, such as 'attack', and the recording that shows it."
+    },
+    {
+     "name": "stopped",
+     "sig": "stopped: boolean",
+     "doc": ""
+    },
+    {
+     "name": "to",
+     "sig": "to: V3",
+     "doc": "Where he will stand as it lands, if nothing holds him up."
+    },
+    {
+     "name": "way",
+     "sig": "way: readonly [aside: number, up: number]",
+     "doc": "Which way it goes as it lands, to his left and up, -1..1, if its move says so."
     }
    ]
   },
@@ -33785,6 +33861,11 @@
      "type": "string",
      "optional": true,
      "doc": "What the blow leaves behind, such as 'burn': shells that only fire breaks ask for it."
+    },
+    "way": {
+     "type": "{ x: number; y: number; z: number }",
+     "optional": true,
+     "doc": "Which way a blade or a fist went as it landed, in the world: whoever is hit gives way to that side. strike() knows it."
     },
     "crit": {
      "type": "boolean",

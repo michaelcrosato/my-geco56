@@ -15,7 +15,7 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   roll: { ground: ['dive', 'roll'], air: ['breakfall', 'dive'], down: ['roll_aside', 'roll_on', 'roll'] },
   crouch: { ground: ['set_down' /* what he carries */, 'slide', 'lower', 'crouch'], air: ['pound'], hold: ['let_go'], water: ['sink'] },
   use: { ground: ['door', 'use'], air: ['use' /* what he carries is thrown */], hold: ['use'], water: ['use'] },
-  attack: { ground: ['finish', 'charge', 'dash_cut', 'rising_cut', 'cut'], air: ['plunge', 'air_cut'] },
+  attack: { ground: ['finish', 'thrust', 'dash_cut', 'rising_cut' /* and if it is none of these, the next blow of his combo */], air: ['plunge', 'air_cut'] },
   // The world may start a move only if that is quicker than not doing it, or if the stick asks for it. All else it wants is a habit.
   world: {
     ground: ['rides' /* a board under his feet */, 'land_roll', 'land_hard', 'stumble', 'slip', 'hot_foot', 'hill_slide', 'burst' /* a shut door, at a sprint */, 'rebuff' /* a wall, at a sprint */, 'vault' /* sprinting at it */, 'ladder', 'rope', 'climb' /* a wall made for it that he pushes against */, 'lower' /* over an edge with crouch held */, 'push' /* a crate that he runs against */, 'squeeze', 'sidle', 'whirl', 'skid', 'go'],
@@ -28,7 +28,9 @@ const FOLLOW = ['belly', 'belly_up', 'stagger', 'knockdown', 'scramble', 'climb_
   'seated', 'lying', 'leaning', 'kneeling', 'stand_up', 'rises', 'chop', 'mine', 'hammer', 'dig', 'sweep', 'pour', 'plant', 'pluck', 'eat', 'drink', 'wave', 'nod', 'shake', 'point', 'beckon', 'shrug', 'give',
   // With somebody else (sets/two.ts): what one asks for, and what the two of them do then.
   'high_five', 'handshake', 'hug', 'help_up', 'carry', 'shoulder', 'lead', 'leg_up', 'boost', 'cups', 'hand_up', 'catch', 'pet', 'pets', 'petted', 'tackle', 'throw', 'fives', 'fived', 'shakes', 'shaken', 'hugs', 'hugged', 'helps_up', 'helped_up', 'hoists', 'borne', 'set_off', 'leads', 'led', 'climbs', 'boosts', 'boosted', 'reaches_down', 'pulls_up', 'pulled_up', 'tackles', 'tackled', 'throws', 'thrown_over', 'hauls', 'hauled',
-  'asleep', 'downed', 'comes_to', 'cower', 'dizzy', 'drunk', 'sick', 'ride', 'gets_off', 'fish', 'reels', 'saw', 'dance', 'sing', 'guitar', 'drums', 'cheer', 'clap', 'laugh', 'rage', 'weep', 'tremble', 'bow', 'salute', 'pray'] as const
+  'asleep', 'downed', 'comes_to', 'cower', 'dizzy', 'drunk', 'sick', 'ride', 'gets_off', 'fish', 'reels', 'saw', 'dance', 'sing', 'guitar', 'drums', 'cheer', 'clap', 'laugh', 'rage', 'weep', 'tremble', 'bow', 'salute', 'pray',
+  // Blows (sets/blade.ts, fists.ts): strike() asks for them.
+  'strikes', 'cut', 'backhand', 'cleave', 'smash', 'charge', 'whirlwind', 'plunge_hit', 'jab', 'cross', 'boot', 'haymaker', 'roundhouse'] as const
 /** Every move of the plan. */
 export const NAMES: readonly string[] = [...new Set([...Object.values(LAW).flatMap((on) => Object.values(on).flat()), ...FOLLOW])]
 
@@ -38,7 +40,7 @@ export const WORDS = {
   wall: 'slides down walls and jumps off them', ledge: 'hangs on edges, goes along them, pulls himself up', glide: 'sails under a cloth', pound: 'crashes down', slide: 'slides on his hip', stomp: 'treads on heads',
   tricks: 'double, triple and long jump, flips, a whirl', dive: 'dives, slides on his belly, rolls out of it', vault: 'over low things with a hand on top, and down from high ones', wallrun: 'runs along walls and two steps up them', climb: 'marked surfaces and poles', swing: 'monkey bars and high bars',
   low: 'crawls, squeezes and sidles where it is narrow', falls: 'stumbles, slips, is knocked down and gets up', swim: 'dives in and swims under water', hands: 'uses, carries, pushes, sits: with his hands on the thing',
-  attack: 'blows of what he holds',
+  attack: 'blows out of a sprint, a dash, a slide and a leap, a plunge, a whirl that he gathers strength for',
 } as const
 export type Word = keyof typeof WORDS
 

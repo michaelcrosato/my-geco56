@@ -10,6 +10,7 @@ import type { Toy } from '../toys'
 import type { Grip, HeroMove, LimbName, Side, Stance, V3 } from './move'
 import type { Ail } from './ills'
 import type { Mate } from './pairs'
+import type { Stroke } from './strokes'
 
 /** A move as it stands now. */
 export interface Showing {
@@ -17,6 +18,7 @@ export interface Showing {
   /** A clip in place of the move's own: how he stands about, what a game chose. */ clip?: string
   /** Seconds it has lasted, and how many it takes in all: Infinity when something else ends it. */ t: number; seconds: number
   /** Duration of a beat relative to its authored duration, even for a move with no fixed end. */ stretch: number
+  /** Where its beats end this time, in seconds from its beginning, if not where they are written: see Lane.times. */ times?: readonly number[]
   /** Its moment, and how far through that, 0..1. */ beat: string; u: number
   /** The foot, the hand, the side of the wall or of the turn it goes by. */ side: Side; /** The way he went as it began, in radians in the world. */ way: number
   /** Goes round and round. */ loop: boolean
@@ -51,6 +53,7 @@ export interface Cue {
   /** @internal Where the handle he is working goes between steps. */ part?: { until: number; show(alpha: number): void }
   /** @internal Small pickup or key to leave out of the head clearance probe. */ pickup?: Entity
   /** Where the head of his tool meets what he works on. */ hit?: V3
+  /** The blow that he strikes. */ blow?: Stroke
   /** Of a move that takes two: how tall the other one is, in his own heights, how far off, and how much higher he stands. */ mate?: Mate
   /** What he carries: it is drawn where his chest takes it (char/carry.ts). */ load?: Burden; /** How somebody carries him. */ rider?: Rider; /** What ails him. */ ail?: Ail; /** What he stands or sits on to get along: it is drawn under him (char/toys.ts). */ toy?: Toy
   /** Of moves with hips: 'seat': where his hips are on it, seen from his feet: metres over them, behind them and to his left; how far behind while he lies, and how far he is turned then. */ seat?: { up: number; back: number; aside: number; lies: number; turn: number
@@ -67,7 +70,7 @@ const _v = new Vector3(), NONE: HeroMove = { of: 'go', say: '', like: 'stand', l
 export class Note implements Cue {
   tick = -1; still = true; leaps = 0; on: Stance = 'ground'; pos = xyz(); yaw = 0; vel = xyz(); push = xyz(); turn = 0; asked = 0; tall = 1; roof = Infinity; going = false; phase = 0; steps = 0
   floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0, treads: 0 }; readonly wind = xyz(); wet = 0; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3; load?: Burden; rider?: Rider; ail?: Ail; toy?: Toy; seat?: Cue['seat']
-  pickup?: Entity; hit?: V3
+  pickup?: Entity; hit?: V3; blow?: Stroke
   part?: Cue['part']
   overhead = 0
   tune?: Cue['tune']; mate?: Mate; readonly two: Mate = { h: 1, off: 0, up: 0 }
@@ -115,8 +118,9 @@ export function fights(c: Cue) { const into = headwind(c), own = into + c.vel.x 
 export function after(q: Cue, n: number): Jolt | undefined { let j: Jolt | undefined; for (const x of q.jolts) if (x.n > n && (!j || x.n < j.n)) j = x; return j }
 
 /** Writes a move into its place in the cue. seconds may stretch its beats: a pull over a low edge is quicker than over a high one. */
-export function show(s: Showing, name: string, move: HeroMove, t: number, seconds: number, side: Side, stretch = 1) {
-  s.name = name; s.move = move; s.clip = undefined; s.t = t; s.seconds = seconds; s.stretch = stretch; s.side = side; s.loop = seconds === Infinity; s.beat = ''; s.u = s.loop ? 0 : Math.min(1, t / seconds); const beats = move.beats; if (!beats) return
+export function show(s: Showing, name: string, move: HeroMove, t: number, seconds: number, side: Side, stretch = 1, times?: readonly number[]) {
+  s.times = times; s.name = name; s.move = move; s.clip = undefined; s.t = t; s.seconds = seconds; s.stretch = stretch; s.side = side; s.loop = seconds === Infinity; s.beat = ''; s.u = s.loop ? 0 : Math.min(1, t / seconds); const beats = move.beats; if (!beats) return
+  if (times) { let i = 0, from = 0; for (const b in beats) { s.beat = b; if (t < times[i]) { s.u = times[i] === Infinity ? 0 : (t - from) / Math.max(1e-6, times[i] - from); return } from = times[i++] } s.u = 1; return }
   let all = 0; for (const k in beats) all += beats[k]; if (all > 0 && isFinite(all) && isFinite(seconds)) s.stretch = seconds / all; let from = 0
   for (const b in beats) { const last = beats[b] * s.stretch; s.beat = b; if (t < from + last) { s.u = last === Infinity ? 0 : (t - from) / last; return } from += last } s.u = 1
 }

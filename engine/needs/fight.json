@@ -1,0 +1,6 @@
+{
+  "moves": {
+    ":fight": ["punch", "punch2", "hook", "kick_side", "kick_spin"],
+    ":fight+:skills": ["dash_attack", "stab", "jump_attack", "kick"]
+  }
+}
