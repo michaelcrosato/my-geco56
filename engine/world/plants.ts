@@ -44,7 +44,7 @@ function poleOf(t: Taken): Bar {
   let i = 1, u = 0; const find = (y: number) => { i = 1; while (i < n && Y[i] < y) i++; u = clamp((y - Y[i - 1]) / (Y[i] - Y[i - 1])) }, mix = (a: number[]) => a[i - 1] + (a[i] - a[i - 1]) * u
   const trunk: Trunk = { leaf: of.leaf, thick(y) { find(y); return mix(R) }, at(y, out) { find(y); return out.set(mix(X), 0, mix(Z)) } }
   // What stands here is no entity: it only has a place, and is there until somebody fells it.
-  const _ob = new Object3D(), e = { _ob, pos: _ob.position.set(t.x, foot, t.z), quat: _ob.quaternion, scale: _ob.scale, yaw: 0, get alive() { return !t.gone } } as unknown as Entity
+  const _ob = new Object3D(), e = { _ob, pos: _ob.position.set(t.x, foot, t.z), quat: _ob.quaternion, scale: _ob.scale, yaw: 0, data: { surface: 'wood' }, get alive() { return !t.gone } } as unknown as Entity
   return Object.freeze({ e, kind: 'pole', long: of.tall * high - of.under, half: R[1], rise: 0, every: 0, trunk })
 }
 

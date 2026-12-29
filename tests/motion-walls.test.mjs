@@ -236,6 +236,8 @@ test('every tree is something to climb: at once from a leap, with hands on its b
     for (const m of ['hang', 'pull_up', 'two_steps', 'wall_slide']) assert.ok(!f.moves.includes(m), `${tree}: nobody hangs from the end of what stops people: ${said(f)}`)
     const top = f.at('pole_top').at(-1).pos[1]; assert.ok(Math.abs(top - (tall - 1)) < 0.05, `${tree}: he stands at ${top.toFixed(2)} m`); for (const limb of ['handL', 'handR']) assert.ok(held(f, 'pole', limb, 0.3) > 0.8, `${tree}: ${limb} is on it for ${held(f, 'pole', limb, 0.3)} of the time`); assert.ok(l.length > 20 && f.end.pos[1] < 0.1, `${tree}: ${l.length} pictures of ${said(f)}, at ${f.end.pos}`)
   }
+  // From its trunk over to a wall behind him that is made for climbing.
+  did(await film("g.scatter('oak', { count: 1, from: [0, 3.8], r: 0.01, scale: [1, 1] }); g.box({ pos: [0, 3, -1.6], size: [6, 6, 2], body: 'static', climb: true })", 'run 0.35, jump 0.3, until pole, run 0.8, back+run+jump 0.3, until climb, stop 0.3'), 'pole', 'leap_off', 'climb')
   // The same holds for a wood of kilometres, which nobody has planted: there a trunk is only solid while somebody is near.
   const s = await bare(`g.state.w = g.world({ biome: 'pinewood', size: 4000, seed: 'far', sky: false, ambience: false }); g.state.h = g.character('adventurer_f', { pos: [0, 0], control: true, skills: true })`, { config: "controls: ['jump', 'crouch', 'interact']" }), r = await (async ({ g }) => {
     const { w, h } = g.state, trees = []; w.soil.trunks(-150, -150, 150, 150, (x, y, z, r, tall) => { if (tall > 5 && r < 0.5 && Math.hypot(x, z) > 15) trees.push([x, y, z]) }); const [x, , z] = trees.sort((a, b) => Math.hypot(a[0], a[2]) - Math.hypot(b[0], b[2]))[0]
