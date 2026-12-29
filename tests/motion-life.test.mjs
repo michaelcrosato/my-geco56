@@ -87,6 +87,17 @@ test('thrown or diving into water that he could stand in: he is not left lying o
   } await done(s)
 })
 
+test('from his feet onto his chest and back: wading in, wading out and landing on a bank his hips never hop, on any body', async () => {
+  const bad = []; for (const who of ['adventurer_f', 'goblin', 'toy_knight']) {
+    const s = await lawn(`g.ramp({ pos: [0, 0.5, 13], size: [24, 5, 20], rot: Math.PI }); g.box({ pos: [0, 2.8, 0], size: [24, 0.4, 6.2] }); g.water({ level: 2.4, kind: 'lake', area: { at: [0, 16], size: [24, 26] }, dig: false, plants: false })`, { who, hero: 'pos: [0, 3, 0]' }), h = s.g.state.hero, hips = h.model.getObjectByName('pelvis') ?? h.model.getObjectByName('hips'), at = h.pos.clone()
+    for (const [name, z, yaw, keys] of [['in', 0, 0, 'walk 12'], ['in', 0, 0, 'run 6'], ['in', 0, 0, 'sprint 4'], ['out', 22, Math.PI, 'back+run 12'], ['out', 22, Math.PI, 'back+walk 20'], ['a leap onto the bank', 0, 0, 'run 0.5, jump 0.3, until swim, stop 1.5']]) {
+      h.vel.set(0, 0, 0); h.pos.set(0, z ? 2.3 : 3, z); h.yaw = yaw; h._snap(); await film(s, 'stop 0.5', { take: () => false }); let was, fast, worst = [0, ''], from = '', left = 40; const moves = new Set()
+      await film(s, keys, { take: () => { const { y } = hips.getWorldPosition(at), m = h.motion.name, v = was === undefined ? undefined : y - was; if (fast !== undefined && /swim|plunge/.test(from + m) && Math.abs(v - fast) > worst[0]) worst = [Math.abs(v - fast), `${from}>${m}`]; was = y; fast = v; from = m; moves.add(m); return moves.has('swim') && moves.has('go') && !--left } })
+      if (worst[0] > 0.075 || !moves.has('swim') || !moves.has('go')) bad.push(`${who} ${name}, ${keys}: ${(100 * worst[0]).toFixed(0)} cm at ${worst[1]}, ${[...moves]}`); if (process.env.SAY) console.log(who, name, keys, (100 * worst[0]).toFixed(1), worst[1], [...moves].join())
+    } await done(s)
+  } assert.deepEqual(bad, [])
+})
+
 test('one hears what the world does to him: a blow knocks the breath out of him, coals have him cry out again and again, and after a long dive he gasps for air', async () => {
   const hears = async (code, start, keys, at = [0, 0, 0]) => {
     const s = await lawn(code), h = s.g.state.hero, heard = [], { sfx } = s.g; h.pos.set(...at); h._snap(); await film(s, 'stop 0.3', { take: () => false }); s.g.sfx = function (n, o) { if (o?.bus === 'voice') heard.push(n); return sfx.apply(this, arguments) }; start?.(h); await film(s, keys, { take: () => false }); await done(s); return heard.join(' ')
