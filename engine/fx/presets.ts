@@ -52,6 +52,10 @@ const falling = (o: L): L => ({ shape: 'box', r: 7, h: 5, life: [4, 6], speed: 0
 
 /** Used by g.rush(). */
 export const RUSH: FxRecipeOptions = { layers: [{ sprite: 'spark', size: 0.045, stretch: 0.05, power: 1.1, lit: 1, color: '#ffffff', alpha: [0, 0.5, 0.6, 0], vary: 0.4, soft: 0 }] }
+/** Air that rushes past somebody who falls: short strokes that stand still while he goes by, from under his feet on. */
+export const PAST: FxRecipeOptions = { loop: true, follow: true, where: 'feet', layers: [{ sprite: 'spark', rate: 80, shape: 'ring', r: 1, h: -1.2, speed: 0, life: [0.12, 0.2], size: 0.075, vary: 0.4, turn: 'up', tall: 16, power: 1, lit: 1, color: '#ffffff', alpha: [0, 0.65, 0], soft: 0 }] }
+/** Where somebody will come down on water: rings that close around the place. */
+export const POOL: FxRecipeOptions = { loop: true, layers: [{ sprite: 'ring', rate: 2.6, even: true, turn: 'flat', life: 0.6, size: [2.8, 0.8], power: 0.9, lit: 1, color: '#ffffff', alpha: [0, 0.5, 0.35], add: 0.2, vary: 0, stick: 1, soft: 0 }] }
 
 /** What falls around everybody who looks, where the graphics card moves it: weather and motes of the sky (world/sky/weather.ts says how many). Their life is the time that each lies where it came down. */
 export const AIRS: Record<string, FxRecipeOptions> = {
