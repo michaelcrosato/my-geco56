@@ -103,7 +103,7 @@ export interface Placed { /** The place in the world. */ pos: [number, number, n
 /** What the whole run tells each of its pieces. */
 export interface Ground { m: Manner; /** Can one steer to any place? */ free: boolean; /** Is it seen from the side, so that nothing should stand to the right of it? */ open: boolean; v0: number; gifts: readonly string[]; /** Says what is wrong with the name of a model that is not there. */ knows(model: unknown, where: string): void; /** The size of a model of the game's own. */ box(model: RunnerModel | undefined): Box | undefined
   /** What the style has for a kind of thing. */ looks(kind: ThingKind, dice: number): RunnerModel | undefined; /** What makes sense for those who run here, and why the rest does not. */ can: ReadonlySet<ThingKind>; why: string; /** The name of the style. */ style: string; /** May the way turn corners? */ turns: boolean
-  /** Metres that decks are high here, that are free under what hangs, and that the smallest of those who run jumps over. */ deck: number; under: number; hop: number; /** What has been said already. */ told: Set<string> }
+  /** Metres that decks are high here, that are free under what hangs, and that the smallest of those who run jumps over. */ deck: number; under: number; hop: number; /** What rolls across is at most as thick: a log is as long along the way as it is high, and whoever is slow has to get over all of it. */ rolls: number; /** What has been said already. */ told: Set<string> }
 export const THINGS: Record<string, { h: number; long: number }> = { low: { h: 0.85, long: 0.35 }, high: { h: 0.45, long: 0.35 }, wall: { h: 2.6, long: 0.9 }, deck: { h: 2.6, long: 11 }, ramp: { h: 1.3, long: 5 }, rail: { h: 0.9, long: 16 }, comes: { h: 2.4, long: 4.5 }, rolls: { h: 0.9, long: 0.9 } }
 
 export class RunnerPiece {
@@ -142,7 +142,7 @@ export class RunnerPiece {
     if (free) for (const [x0, x1] of this.across(lanes, o.wide ?? 2.2)) spans.push({ x0, x1, lanes: [] })
     else for (const i of this.lanesOf(lanes, kind)) { const x = laneX(m, i), w = m.wide / 2 - 0.07, was = spans[spans.length - 1]; if (was && was.lanes[was.lanes.length - 1] === i - 1) { was.x1 = x + w; was.lanes.push(i) } else spans.push({ x0: x - w, x1: x + w, lanes: [i] }) }
     for (const a of spans) {
-      const t = new RunnerThing(kind, o); t.s = s; t.x = (a.x0 + a.x1) / 2; t.wide = a.x1 - a.x0; t.lanes = a.lanes; t.dice = this.rng.next(); t.look = o.model ?? g.looks(kind, t.dice); t.h = o.h ?? (kind === 'deck' ? g.deck : kind === 'low' || kind === 'rolls' || kind === 'rail' ? Math.min(d.h, g.hop) : d.h); t.long = said ?? usual; let y0 = 0; if (this.bare(t, at)) return out.length ? out : [t]
+      const t = new RunnerThing(kind, o); t.s = s; t.x = (a.x0 + a.x1) / 2; t.wide = a.x1 - a.x0; t.lanes = a.lanes; t.dice = this.rng.next(); t.look = o.model ?? g.looks(kind, t.dice); t.h = o.h ?? (kind === 'deck' ? g.deck : kind === 'rolls' ? Math.min(d.h, g.rolls) : kind === 'low' || kind === 'rail' ? Math.min(d.h, g.hop) : d.h); t.long = said ?? (kind === 'rolls' ? t.h : usual); let y0 = 0; if (this.bare(t, at)) return out.length ? out : [t]
       if (m.rows) {
         // Rows that lie one over the other are one box. There may be a window between two of them.
         const rows = [...o.rows !== undefined ? [o.rows].flat() : solid === 'low' ? [0] : solid === 'high' ? [m.rows - 1] : Array.from({ length: m.rows }, (_, i) => i)].sort((p, q) => p - q); t.rows = rows; const box = (from: number, to: number) => { y0 = from ? rowY(m, from) - m.high * 0.46 + 0.4 : -1; const y1 = rowY(m, to) + m.high * 0.46 + 0.4; return { kind: solid, s0: s, s1: s + t.long, x0: a.x0, x1: a.x1, y0, y1, of: t } }
@@ -150,7 +150,7 @@ export class RunnerPiece {
       }
       // What one sees is what one meets: a model of the game's own says how high and how long the thing is.
       const b = t.box = g.box(t.look); if (b) {
-        const f = t.fit = fitOf(kind, b, { span: t.wide, lanes: a.lanes.length, lane: m.wide - 0.14, h: o.h ?? (kind === 'deck' && !o.model ? g.deck : undefined), long: said, usual, under: g.under, hop: g.hop, side: 0 }); t.h = f.h; t.long = f.long; if (free && o.wide === undefined && lanes !== 'all') { t.wide = f.wide; a.x0 = t.x - f.wide / 2; a.x1 = t.x + f.wide / 2 }
+        const f = t.fit = fitOf(kind, b, { span: t.wide, lanes: a.lanes.length, lane: m.wide - 0.14, h: o.h ?? (kind === 'deck' && !o.model ? g.deck : undefined), long: said, usual, under: g.under, hop: kind === 'rolls' ? g.rolls : g.hop, side: 0 }); t.h = f.h; t.long = f.long; if (free && o.wide === undefined && lanes !== 'all') { t.wide = f.wide; a.x0 = t.x - f.wide / 2; a.x1 = t.x + f.wide / 2 }
         if (f.told) this.says(`g.runner: a model for p.${call}${o.model ? '' : ` (style things.${call})`} ${f.told[0]}.`, f.told[1])
       }
       if (solid === 'high') t.y = y0 = g.under; t.solids.push({ kind: solid, s0: s, s1: s + t.long, x0: a.x0, x1: a.x1, y0, y1: y0 + t.h, of: t }); this.adds(t); out.push(t); this.end = Math.max(this.end, s + t.long)
@@ -184,7 +184,7 @@ export class RunnerPiece {
     const { speed = 0.6, ...rest } = o, l = this.thing('comes', 'wall', at, lane, rest); for (const t of l) { t.speed = speed; for (const q of t.solids) q.s1 = q.s0 + t.long / (1 + speed) } return l[0]
   }
   /** Something low that rolls across the way from one side to the other just as one comes: it has to be jumped, in whatever lane. */
-  roller(at: number, from: 'left' | 'right' = this.rng.chance(0.5) ? 'left' : 'right', o: RunnerThingOptions = {}): RunnerThing { const t = this.thing('rolls', 'low', at, 'all', o)[0]; t.side = from === 'left' ? -1 : 1; t.speed = 1; return t }
+  roller(at: number, from?: 'left' | 'right' | RunnerThingOptions, o: RunnerThingOptions = {}): RunnerThing { if (typeof from === 'object') { o = from; from = undefined } from ??= this.rng.chance(0.5) ? 'left' : 'right'; const t = this.thing('rolls', 'low', at, 'all', o)[0]; t.side = from === 'left' ? -1 : 1; t.speed = 1; return t }
   /** Coins in a row. Without a lane they lie along the way that leads through, and so show it. */
   coins(at: number, lane?: RunnerLane, o: RunnerCoinsOptions = {}) {
     const s = this.place(at, 'coins'), { m, free } = this.g, over = (o.over ?? 12) * this.stretch, r: CoinRow = { s0: s, s1: s + over, y: o.y, count: o.count }; if (lane !== undefined) { if (free) r.x = this.across(lane, 0)[0][0]; else r.x = laneX(m, r.lane = this.lanesOf(lane, 'coins')[0]) } this.rows.push(r); this.end = Math.max(this.end, s + over)

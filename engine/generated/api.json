@@ -8964,6 +8964,11 @@
      "doc": "Is it seen from the side, so that nothing should stand to the right of it?"
     },
     {
+     "name": "rolls",
+     "sig": "rolls: number",
+     "doc": "What rolls across is at most as thick: a log is as long along the way as it is high, and whoever is slow has to get over all of it."
+    },
+    {
      "name": "style",
      "sig": "style: string",
      "doc": "The name of the style."
@@ -16188,7 +16193,7 @@
     },
     {
      "name": "roller",
-     "sig": "roller(at: number, from?: 'left' | 'right', o?: RunnerThingOptions): RunnerThing",
+     "sig": "roller(at: number, from?: 'left' | 'right' | RunnerThingOptions, o?: RunnerThingOptions): RunnerThing",
      "doc": "Something low that rolls across the way from one side to the other just as one comes: it has to be jumped, in whatever lane."
     },
     {

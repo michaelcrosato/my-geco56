@@ -75,9 +75,9 @@ export class RunnerState {
     if (!w.on) return; if (!this.astray && run.time > 0.5 && who.pos.distanceToSquared(w.at) > 4) { this.astray = true; warn(`g.runner: ${who.label} does not go along the way.`, 'Something else moves it on every step: leave its pos, vel and yaw alone while it runs, or let somebody else run.') } if (!this.alive) { this.ends(dt); return }
     const held = (who as { rooted?: number }).rooted ?? 0, wait = held > 0 || !!who._ice || run.waits; const i: Hands | undefined = p && !run.g.demo ? p.input : this.pilot && this.own; if (this.pilot && i && !wait) this.pilot.tick(i); if (i && !wait) this.hands(i)
     const k = run.share(this.s); this.manner(k); const back = Math.min(1, this.trip / BACK), top = run.speedAt(this.s) * (LEFT_OVER + (1 - LEFT_OVER) * back) * this.boost(); this.speed = wait ? 0 : this.speed < top ? Math.min(top, this.speed + Math.max(9, top * 0.9) * dt) : damp(this.speed, top, 6, dt); w.v = this.speed; this.s += this.speed * dt; this.points += this.speed * dt * run.times
-    const act = wait ? NONE : this.queue.shift() ?? NONE, before = legs.mode, n = run.field.look(this.was - 1, this.s + 1), { near } = run.field, lane = legs.lane, x = legs.x; if (act) { this.pressed = 0; this.last = act }
+    const act = wait ? NONE : this.queue.shift() ?? NONE, before = legs.mode, n = run.field.look(this.was - 1, this.s + 1), { near } = run.field, { lane, row, x } = legs; if (act) { this.pressed = 0; this.last = act }
     if (this.aloft > 0) this.sails(act, dt); else { step(legs, act, this.was, this.s, near, n, this.m, dt); if (legs.met) this.meets(legs.met, legs.how, x) }
-    if (this.alive) this.told(before, lane, act); this.passes(near, n); this.comes(); /* what was to happen here comes before what is picked up a little farther on */ this.takes(); if (run.o.chaser) this.chases(dt); this.place(dt); if (run.o.long && this.s >= run.o.long) this.finish('finish')
+    if (this.alive) this.told(before, lane, row, act); this.passes(near, n); this.comes(); /* what was to happen here comes before what is picked up a little farther on */ this.takes(); if (run.o.chaser) this.chases(dt); this.place(dt); if (run.o.long && this.s >= run.o.long) this.finish('finish')
   }
   /** What gifts make of his speed, all that his game does to it (who.mod), and being behind the others where all share one picture. */
   private boost() { return (this.aloft > 0 ? 1.5 : 1) * (1 + this.lag) * (this.shy > 0 ? 0.74 : 1) * this.who._slow }
@@ -129,8 +129,8 @@ export class RunnerState {
 
   // ---- what comes of it ----
   /** Tells what he has begun to do, for sounds, effects and whoever listens. */
-  private told(before: number, lane: number, act: number) {
-    const { legs: r, who, going: w } = this, m = r.mode; if (m === AIR && before !== AIR && r.vy > 1) { w.leaps++; who.emit('jump', before === WALL ? 'wall' : before === RAIL ? 'rail' : act === JUMP || r.wait === NONE && this.last === JUMP && this.pressed < 0.3 ? 'ground' : 'ramp') } else if (m === DUCK && before !== DUCK) who.emit(before === AIR ? 'rollon' : 'duck'); else if (m === RAIL && before !== RAIL) who.emit('grind'); else if (m === WALL && before !== WALL) who.emit('wallrun'); else if ((m === RUN || m === DUCK) && before === AIR) who.emit('touchdown', Math.min(1, w.vel.y / -14)); if (r.lane !== lane) who.emit('lane', r.lane - (this.m.lanes >> 1))
+  private told(before: number, lane: number, row: number, act: number) {
+    const { legs: r, who, going: w } = this, m = r.mode; if (m === AIR && before !== AIR && r.vy > 1) { w.leaps++; who.emit('jump', before === WALL ? 'wall' : before === RAIL ? 'rail' : act === JUMP || r.wait === NONE && this.last === JUMP && this.pressed < 0.3 ? 'ground' : 'ramp') } else if (m === DUCK && before !== DUCK) who.emit(before === AIR ? 'rollon' : 'duck'); else if (m === RAIL && before !== RAIL) who.emit('grind'); else if (m === WALL && before !== WALL) who.emit('wallrun'); else if ((m === RUN || m === DUCK) && before === AIR) who.emit('touchdown', Math.min(1, w.vel.y / -14)); if (r.lane !== lane) who.emit('lane', r.lane - (this.m.lanes >> 1)); if (r.row !== row) who.emit('row', r.row)
   }
   /** Out of the way of something at the last moment. */
   private passes(near: readonly Solid[], n: number) {
@@ -194,6 +194,8 @@ export class RunnerGame {
     const tall = who.map((e) => (e as { height?: number }).height ?? 1.78), most = Math.max(...tall), least = Math.min(...tall), to = (x: number) => Math.round(x * 20) / 20
     // What hangs does so low enough that the smallest of them has to slide, and high enough that the largest can; what is low can be jumped by the smallest.
     o.ground.under = to(Math.max(FEEL.low * most * 1.28, Math.min(1.12, least * 0.62))); o.ground.hop = to(Math.min(1.05, 0.62 * FEEL.rise * Math.sqrt(least / 1.78)))
+    // He is over it for a part of his jump only, and the slower he is the fewer metres that makes.
+    const v = o.speed[0], rise = FEEL.rise * Math.sqrt(least / 1.78); let thick = o.ground.hop; while (thick > 0.3 && thick > rise * (1 - (((thick + 0.47 + 0.17 * v) / v + 0.06) / FEEL.air[0]) ** 2) - 0.15) thick -= 0.05; o.ground.rolls = to(thick)
     this.layer = new Layer({ field: this.field, way: this.way, ground: o.ground, speed: (s) => this.speedAt(s), share: (s) => this.share(s), height: most, has: o.has, plans: o.plans, phrases: o.phrases, corners: o.corners, coins: o.options.coins !== false, gifts: o.options.gifts === false ? 0 : 13, seed: o.seed, clear: o.clear, long: o.long || Infinity })
     this.all = who.map((e, i) => new RunnerState(this, e, i)); const here = this.all.filter((w) => w.player?.local), people = here.filter((w) => !w.player!.bot); this.views = o.options.split && people.length > 1 ? people.slice(0, 4).map((w) => [w]) : [people.length ? people : [here[0] ?? this.all[0]]]
     this.grows(AHEAD); if (o.chaser) this.chaser = new Chaser(g, this, o.chaser)
