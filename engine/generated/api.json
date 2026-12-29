@@ -2923,6 +2923,117 @@
    ],
    "up": "Entity"
   },
+  "Burden": {
+   "file": "engine/char/carry.ts",
+   "doc": "What somebody carries, be it a thing (Load) or a person (Rider, borne.ts): what moves and looks ask of either.",
+   "members": [
+    {
+     "name": "again",
+     "sig": "again()",
+     "doc": ""
+    },
+    {
+     "name": "ahead",
+     "sig": "ahead: number",
+     "doc": ""
+    },
+    {
+     "name": "aheadOfTurn",
+     "sig": "aheadOfTurn: number",
+     "doc": ""
+    },
+    {
+     "name": "b",
+     "sig": "b: Body",
+     "doc": ""
+    },
+    {
+     "name": "bear",
+     "sig": "bear(p: Pose, breast: Vector3, alpha: number, off?: number)",
+     "doc": ""
+    },
+    {
+     "name": "down",
+     "sig": "down(seconds: number)",
+     "doc": ""
+    },
+    {
+     "name": "e",
+     "sig": "e: Entity",
+     "doc": ""
+    },
+    {
+     "name": "half",
+     "sig": "half: number",
+     "doc": ""
+    },
+    {
+     "name": "hold",
+     "sig": "hold: string",
+     "doc": ""
+    },
+    {
+     "name": "holds",
+     "sig": "holds: Partial<Record<LimbName, Hold>>",
+     "doc": ""
+    },
+    {
+     "name": "lets",
+     "sig": "lets(v?: Vector3)",
+     "doc": ""
+    },
+    {
+     "name": "limbs",
+     "sig": "limbs: LimbName[]",
+     "doc": ""
+    },
+    {
+     "name": "lost",
+     "sig": "lost: boolean",
+     "doc": ""
+    },
+    {
+     "name": "placed",
+     "sig": "placed: boolean",
+     "doc": "It is in its place before the cues are written, and not after that."
+    },
+    {
+     "name": "size",
+     "sig": "size: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "step",
+     "sig": "step()",
+     "doc": ""
+    },
+    {
+     "name": "swings",
+     "sig": "swings(seconds: number)",
+     "doc": ""
+    },
+    {
+     "name": "throwable",
+     "sig": "throwable: boolean",
+     "doc": ""
+    },
+    {
+     "name": "throws",
+     "sig": "throws()",
+     "doc": ""
+    },
+    {
+     "name": "under",
+     "sig": "under: Partial<Record<LimbName, Grip>>",
+     "doc": ""
+    },
+    {
+     "name": "winds",
+     "sig": "winds(seconds: number)",
+     "doc": ""
+    }
+   ]
+  },
   "CameraRig": {
    "file": "engine/render/camera.ts",
    "doc": "A camera that knows how to follow, frame, shake and cut.",
@@ -5054,6 +5165,11 @@
    "doc": "",
    "members": [
     {
+     "name": "ail",
+     "sig": "ail: Ail",
+     "doc": "What ails him."
+    },
+    {
      "name": "asked",
      "sig": "asked: number",
      "doc": "Metres a second he wants to go."
@@ -5105,13 +5221,18 @@
     },
     {
      "name": "load",
-     "sig": "load: Load",
+     "sig": "load: Burden",
      "doc": "What he carries: it is drawn where his chest takes it (char/carry.ts)."
     },
     {
      "name": "look",
      "sig": "look: V3",
      "doc": "What he looks at."
+    },
+    {
+     "name": "mate",
+     "sig": "mate: Mate",
+     "doc": "Of a move that takes two: how tall the other one is, in his own heights, how far off, and how much higher he stands."
     },
     {
      "name": "on",
@@ -5144,6 +5265,11 @@
      "doc": "What changes his speed, m/s²."
     },
     {
+     "name": "rider",
+     "sig": "rider: Rider",
+     "doc": "How somebody carries him."
+    },
+    {
      "name": "roof",
      "sig": "roof: number",
      "doc": "How low it is over him and just ahead: metres over his feet. Infinity where he does not have to mind his head."
@@ -5172,6 +5298,16 @@
      "name": "tick",
      "sig": "tick: number",
      "doc": ""
+    },
+    {
+     "name": "toy",
+     "sig": "toy: Toy",
+     "doc": "What he stands or sits on to get along: it is drawn under him (char/toys.ts)."
+    },
+    {
+     "name": "tune",
+     "sig": "tune: { at: number; pace: number }",
+     "doc": "For who dances: beats since the music began, and how many a second. Where nothing plays, a clock of its own."
     },
     {
      "name": "turn",
@@ -8228,6 +8364,12 @@
      "file": "engine/kit/town.ts"
     },
     {
+     "name": "toy",
+     "sig": "toy(kind: ToyKind, o?: ToyOptions): Prop",
+     "doc": "Something to play with: 'board', 'skates' or 'sledge' to ride on, 'guitar' or 'drum' to make music. It lies there until somebody uses it: g.toy('board', { pos: [2, 0] }). By code: hero.do('ride', board), hero.do('gets_off'), hero.do('guitar', guitar).",
+     "file": "engine/kit/toys.ts"
+    },
+    {
      "name": "track",
      "sig": "track(o?: TrackOptions): Track",
      "doc": "A race track with road, kerbs, barriers, arch and crowd: g.track({ style: 'beach' }) invents one; give points for your own. It cuts into g.world()'s hills and bridges itself.",
@@ -11264,107 +11406,6 @@
    ],
    "up": "ChartNote"
   },
-  "Load": {
-   "file": "engine/char/carry.ts",
-   "doc": "What somebody has in his hands, or in one of them.",
-   "members": [
-    {
-     "name": "ahead",
-     "sig": "ahead: number",
-     "doc": "Metres that its middle is ahead of his."
-    },
-    {
-     "name": "b",
-     "sig": "b: Body",
-     "doc": ""
-    },
-    {
-     "name": "bear",
-     "sig": "bear(p: Pose, breast: Vector3, alpha: number, off?: number)",
-     "doc": "Draws it where his chest takes it, before the hands go to it. breast is where his chest is at rest. off is the turn still to settle."
-    },
-    {
-     "name": "down",
-     "sig": "down(seconds: number)",
-     "doc": "Sends it to the floor before him, or onto what stands there."
-    },
-    {
-     "name": "e",
-     "sig": "e: Entity",
-     "doc": ""
-    },
-    {
-     "name": "goes",
-     "sig": "goes(to: Vector3, seconds: number, on?: number)",
-     "doc": "Sends it on its way there; seconds. on: how much it goes along with him then."
-    },
-    {
-     "name": "half",
-     "sig": "half: number",
-     "doc": ""
-    },
-    {
-     "name": "hold",
-     "sig": "hold: 'one' | 'front' | 'over'",
-     "doc": ""
-    },
-    {
-     "name": "holds",
-     "sig": "holds: Partial<Record<LimbName, Hold>>",
-     "doc": ""
-    },
-    {
-     "name": "home",
-     "sig": "home(to?: Vector3): Vector3",
-     "doc": "Where it is carried, seen from him."
-    },
-    {
-     "name": "lets",
-     "sig": "lets(v?: Vector3)",
-     "doc": "It leaves his hands, at this speed."
-    },
-    {
-     "name": "limbs",
-     "sig": "limbs: LimbName[]",
-     "doc": ""
-    },
-    {
-     "name": "lost",
-     "sig": "lost: boolean",
-     "doc": "Does he let go of it by himself: did it break, does he swim, roll or hang?"
-    },
-    {
-     "name": "size",
-     "sig": "size: Vector3",
-     "doc": ""
-    },
-    {
-     "name": "step",
-     "sig": "step()",
-     "doc": "One step, when he has gone his way."
-    },
-    {
-     "name": "swings",
-     "sig": "swings(seconds: number)",
-     "doc": "The launch point stays on the same line however far the arm drew back. The load leaves the chest turn as it leaves his hands."
-    },
-    {
-     "name": "throwable",
-     "sig": "throwable: boolean",
-     "doc": ""
-    },
-    {
-     "name": "throws",
-     "sig": "throws()",
-     "doc": "Flat out of his hands and up a little, and on with him."
-    },
-    {
-     "name": "winds",
-     "sig": "winds(seconds: number)",
-     "doc": "Wind up beside the shoulder in one hand, draw in for a chest pass in two, or take it overhead if it is there already."
-    }
-   ]
-  },
   "LoadingNews": {
    "file": "engine/core/board.ts",
    "doc": "What the event 'geco-loading' on #geco tells a loading screen of your own, as its detail.",
@@ -11716,6 +11757,27 @@
      "name": "wins",
      "sig": "wins(p: Player): number",
      "doc": "Rounds won by a player, or by their team."
+    }
+   ]
+  },
+  "Mate": {
+   "file": "engine/char/motion/pairs.ts",
+   "doc": "How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, how far away, and how much higher he stands, in metres.",
+   "members": [
+    {
+     "name": "h",
+     "sig": "h: number",
+     "doc": ""
+    },
+    {
+     "name": "off",
+     "sig": "off: number",
+     "doc": ""
+    },
+    {
+     "name": "up",
+     "sig": "up: number",
+     "doc": ""
     }
    ]
   },
@@ -12897,6 +12959,52 @@
     }
    ],
    "up": "Entity"
+  },
+  "Numbers": {
+   "file": "engine/char/toys.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "brake",
+     "sig": "brake: number",
+     "doc": ""
+    },
+    {
+     "name": "drag",
+     "sig": "drag: number",
+     "doc": ""
+    },
+    {
+     "name": "every",
+     "sig": "every: number",
+     "doc": ""
+    },
+    {
+     "name": "high",
+     "sig": "high: number",
+     "doc": "Metres from the ground to his soles, for somebody 1.78 m tall."
+    },
+    {
+     "name": "loss",
+     "sig": "loss: number",
+     "doc": "m/s it loses each second, and the part of that which grows with its speed."
+    },
+    {
+     "name": "push",
+     "sig": "push: number",
+     "doc": "m/s that one push of his foot adds, seconds from one to the next, and up to how many of his runs they take him."
+    },
+    {
+     "name": "top",
+     "sig": "top: number",
+     "doc": ""
+    },
+    {
+     "name": "turn",
+     "sig": "turn: readonly [number, number]",
+     "doc": "Radians a second that it turns, slowly and at a gallop, and how hard it brakes."
+    }
+   ]
   },
   "OpenScreen": {
    "file": "engine/ui/screen.ts",
@@ -15873,6 +15981,132 @@
     {
      "name": "why",
      "sig": "why: 'late' | 'let go' | 'avoid'",
+     "doc": ""
+    }
+   ]
+  },
+  "Rider": {
+   "file": "engine/char/borne.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "ahead",
+     "sig": "ahead: number",
+     "doc": ""
+    },
+    {
+     "name": "aheadOfTurn",
+     "sig": "aheadOfTurn: 0",
+     "doc": ""
+    },
+    {
+     "name": "b",
+     "sig": "b: Body",
+     "doc": ""
+    },
+    {
+     "name": "down",
+     "sig": "down(seconds: number)",
+     "doc": "Sets him on his feet, or lays him down."
+    },
+    {
+     "name": "e",
+     "sig": "e: Nimble",
+     "doc": ""
+    },
+    {
+     "name": "half",
+     "sig": "half: number",
+     "doc": ""
+    },
+    {
+     "name": "holds",
+     "sig": "holds: Burden['holds']",
+     "doc": ""
+    },
+    {
+     "name": "lets",
+     "sig": "lets(v?: Vector3)",
+     "doc": "He leaves the arms: on his feet, lying as before, or flying at this speed."
+    },
+    {
+     "name": "lifts",
+     "sig": "lifts(seconds: number)",
+     "doc": "Off the ground, and up to where he is carried."
+    },
+    {
+     "name": "limbs",
+     "sig": "limbs: LimbName[]",
+     "doc": ""
+    },
+    {
+     "name": "limp",
+     "sig": "limp: boolean",
+     "doc": ""
+    },
+    {
+     "name": "lost",
+     "sig": "lost: boolean",
+     "doc": "Does his bearer let go of him by himself?"
+    },
+    {
+     "name": "m",
+     "sig": "m: Body",
+     "doc": ""
+    },
+    {
+     "name": "placed",
+     "sig": "placed: true",
+     "doc": ""
+    },
+    {
+     "name": "side",
+     "sig": "side: 1 | -1",
+     "doc": "Where his bearer goes to pick him up: which side of him, 1 is his right one."
+    },
+    {
+     "name": "size",
+     "sig": "size: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "step",
+     "sig": "step()",
+     "doc": "One step, when both have gone their way."
+    },
+    {
+     "name": "swings",
+     "sig": "swings(seconds: number)",
+     "doc": ""
+    },
+    {
+     "name": "throwable",
+     "sig": "throwable: boolean",
+     "doc": ""
+    },
+    {
+     "name": "throws",
+     "sig": "throws()",
+     "doc": ""
+    },
+    {
+     "name": "under",
+     "sig": "under: Burden['under']",
+     "doc": ""
+    },
+    {
+     "name": "up",
+     "sig": "up: boolean",
+     "doc": "He is off the ground."
+    },
+    {
+     "name": "was",
+     "sig": "was: string",
+     "doc": "What he did when he was picked up, and whether he is of no help."
+    },
+    {
+     "name": "winds",
+     "sig": "winds(seconds: number)",
      "doc": ""
     }
    ]
@@ -19932,6 +20166,77 @@
     }
    ]
   },
+  "Toy": {
+   "file": "engine/char/toys.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "e",
+     "sig": "e: Entity",
+     "doc": ""
+    },
+    {
+     "name": "kind",
+     "sig": "kind: Ride | Plays",
+     "doc": ""
+    },
+    {
+     "name": "lean",
+     "sig": "lean: number",
+     "doc": "Radians that he leans into a curve, and how low he crouches on it, 0..1: for the picture, written by the rules."
+    },
+    {
+     "name": "leaves",
+     "sig": "leaves()",
+     "doc": "He is off it, and it stands where he was."
+    },
+    {
+     "name": "lies",
+     "sig": "lies()",
+     "doc": "Puts it down where it is: a guitar on its back, a drum on its foot."
+    },
+    {
+     "name": "n",
+     "sig": "n: Numbers",
+     "doc": "By which numbers it rolls. An instrument has none."
+    },
+    {
+     "name": "rider",
+     "sig": "rider: Body",
+     "doc": "Who is on it."
+    },
+    {
+     "name": "rolls",
+     "sig": "rolls(b: Body): boolean",
+     "doc": "One step of his way on the ground. brakes: he does."
+    },
+    {
+     "name": "slow",
+     "sig": "slow: boolean",
+     "doc": "Wants he to go on, slower than a push would take him?"
+    },
+    {
+     "name": "sounds",
+     "sig": "sounds: (by: Entity, n: number) => void",
+     "doc": "What is heard of an instrument, on every half beat."
+    },
+    {
+     "name": "step",
+     "sig": "step()",
+     "doc": "By the rules it is where he is."
+    },
+    {
+     "name": "takes",
+     "sig": "takes(b: Body)",
+     "doc": "He steps on it."
+    },
+    {
+     "name": "tuck",
+     "sig": "tuck: number",
+     "doc": ""
+    }
+   ]
+  },
   "Track": {
    "file": "engine/world/track.ts",
    "doc": "",
@@ -20808,7 +21113,7 @@
     {
      "name": "board",
      "sig": "board(who: Entity, pull?: () => void): Promise<boolean>",
-     "doc": "Has somebody get in by the door: he goes there, opens it, sits down and shuts it, in a second and a half. Whoever sat there leaves; pull is called when he is dragged out. car.enter(who) puts him in at once. Can be awaited: true when he sits."
+     "doc": "Has somebody get in by the door: he goes there, opens it, sits down and shuts it, in a second and a half. Whoever sits there is dragged out; pull is called then. car.enter(who) puts him in at once. Can be awaited: true when he sits."
     },
     {
      "name": "boost",
@@ -22505,7 +22810,7 @@
     "seconds": {
      "type": "number",
      "optional": true,
-     "doc": "How long it lasts. Default burn 3, poison 6, slow 2.5, freeze 1.6, stun 1.2."
+     "doc": "How long it lasts. Default burn 3, poison 6, slow 2.5, freeze 1.6, stun 1.2, dizzy 5, drunk 12, sleep 8, fear 4."
     },
     "damage": {
      "type": "number",
@@ -22520,7 +22825,7 @@
     "from": {
      "type": "any",
      "optional": true,
-     "doc": "Who did it: their own team is spared."
+     "doc": "Who did it: their own team is spared, and whoever is afraid runs from there."
     }
    }
   },
@@ -24776,14 +25081,14 @@
      "doc": "Said on the prompt. Default 'Lift'."
     },
     "hold": {
-     "type": "'front' | 'one' | 'over'",
+     "type": "'back' | 'front' | 'shoulder' | 'one' | 'over' | 'arms'",
      "optional": true,
-     "doc": "How people carry it: in 'one' hand, before them ('front') or 'over' their head. Default by its size."
+     "doc": "How people carry it: in 'one' hand, before them ('front') or 'over' their head; and somebody else on the 'back', in the 'arms' or over the 'shoulder'. Default by its size, and by whether he can hold on."
     },
     "throw": {
      "type": "number",
      "optional": true,
-     "doc": "Metres per second it is thrown forward. Default 10. 0 puts it down."
+     "doc": "Metres per second it is thrown forward. Default 10; people are set down, unless you say how fast they fly. 0 puts it down."
     },
     "damage": {
      "type": "number",
@@ -24793,7 +25098,7 @@
     "pace": {
      "type": "number",
      "optional": true,
-     "doc": "Speed of whoever carries it, 0..1. Default 0.8."
+     "doc": "Speed of whoever carries it, 0..1. Default 0.8, and for somebody else by how heavy he is."
     },
     "lift": {
      "type": "(who: any, self: any) => void",
@@ -25717,7 +26022,7 @@
      "doc": ""
     },
     "tail": {
-     "type": "'none' | 'puff' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'none' | 'puff' | 'fish' | 'cat' | 'cow' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": ""
     },
@@ -26136,7 +26441,7 @@
      "from": "CreatureLookOptions"
     },
     "tail": {
-     "type": "'none' | 'puff' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'none' | 'puff' | 'fish' | 'cat' | 'cow' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -34224,7 +34529,7 @@
      "from": "CreatureLookOptions"
     },
     "tail": {
-     "type": "'none' | 'puff' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'none' | 'puff' | 'fish' | 'cat' | 'cow' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -40907,6 +41212,349 @@
     }
    }
   },
+  "ToyOptions": {
+   "doc": "",
+   "props": {
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Its paint. Default red for what rolls, honey for a guitar."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Said on the prompt. Default 'Ride' or 'Play'."
+    },
+    "model": {
+     "type": "Sculpture",
+     "optional": true,
+     "doc": "A model of your own in its place: the way it goes is +Z, and it stands on y = 0. A guitar's neck points up, its strings to +Z."
+    },
+    "tune": {
+     "type": "false | readonly string[]",
+     "optional": true,
+     "doc": "What a guitar or a drum plays, a note on every half beat, over and over: ['C4', 'E4', 'G4', '']. false: it is silent."
+    },
+    "mat": {
+     "type": "MaterialLike",
+     "optional": true,
+     "doc": "Recolours or replaces the surface.",
+     "from": "PropOptions"
+    },
+    "shadow": {
+     "type": "boolean | 'drop'",
+     "optional": true,
+     "doc": "Casts a shadow. Default true. 'drop' adds a soft round one straight below, for what flies, falls or hovers.",
+     "from": "PropOptions"
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Makes it this many metres tall, whatever the model's own size.",
+     "from": "PropOptions"
+    },
+    "far": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from which on it is not drawn: for small things that nobody misses from afar. Default 400.",
+     "from": "PropOptions"
+    },
+    "lit": {
+     "type": "boolean | Tint",
+     "optional": true,
+     "doc": "Lights the lamp, candle or torch: true, or a colour. Its place comes from the model.",
+     "from": "PropOptions"
+    },
+    "accent": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "",
+     "from": "PropOptions"
+    },
+    "wear": {
+     "type": "number",
+     "optional": true,
+     "doc": "Rust, dirt and dents of a realistic vehicle: 0 is new, 0.5 in daily use, 1 a hulk.",
+     "from": "PropOptions"
+    },
+    "lights": {
+     "type": "boolean | MotorLights",
+     "optional": true,
+     "doc": "Lamps of a realistic vehicle: true for head and tail lights, or { head, tail, hazard, alarm … }.",
+     "from": "PropOptions"
+    },
+    "wreck": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A burnt-out vehicle without its glass.",
+     "from": "PropOptions"
+    },
+    "pos": {
+     "type": "Place",
+     "optional": true,
+     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it. Left out: characters, creatures, vehicles and library props rest on the ground at the origin, shapes and models of your own sit at 0, 0, 0.",
+     "from": "EntityOptions"
+    },
+    "rot": {
+     "type": "number | [number, number, number]",
+     "optional": true,
+     "doc": "Turn around the up axis in radians, or [x, y, z] in radians. Use deg(90) for degrees.",
+     "from": "EntityOptions"
+    },
+    "scale": {
+     "type": "number | [number, number, number]",
+     "optional": true,
+     "doc": "One number, or [x, y, z].",
+     "from": "EntityOptions"
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "Names to find it by: g.all('enemy'). One name or a list.",
+     "from": "EntityOptions"
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown to players, in prompts and boss bars.",
+     "from": "EntityOptions"
+    },
+    "voice": {
+     "type": "VoiceName | VoiceKind | (string & {}) | CastOptions | false",
+     "optional": true,
+     "doc": "How it speaks: a recorded voice by first name ('nova', 'george' …), or { voice, as, pace, pitch } (docs: story).",
+     "from": "EntityOptions"
+    },
+    "hp": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health. Things with health can be hurt and die.",
+     "from": "EntityOptions"
+    },
+    "lasts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "No blow kills it: it stays at 1 health and tells 'beaten' once. For a boss who has something to say at the end, and for training dummies. e.die() still ends it.",
+     "from": "EntityOptions"
+    },
+    "team": {
+     "type": "string",
+     "optional": true,
+     "doc": "Things on the same team do not hurt each other.",
+     "from": "EntityOptions"
+    },
+    "data": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Your own values, reachable as entity.data.",
+     "from": "EntityOptions"
+    },
+    "update": {
+     "type": "(dt: number, self: any) => void",
+     "optional": true,
+     "doc": "Runs on every step (60 per second) while it is alive.",
+     "from": "EntityOptions"
+    },
+    "touch": {
+     "type": "(other: any, self: any) => void",
+     "optional": true,
+     "doc": "Another entity began touching this one.",
+     "from": "EntityOptions"
+    },
+    "hurt": {
+     "type": "(info: Hurt, self: any) => void",
+     "optional": true,
+     "doc": "It lost health.",
+     "from": "EntityOptions"
+    },
+    "death": {
+     "type": "(info: Hurt, self: any) => void",
+     "optional": true,
+     "doc": "Its health ran out. Runs once, just before it is removed or falls.",
+     "from": "EntityOptions"
+    },
+    "life": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it removes itself.",
+     "from": "EntityOptions"
+    },
+    "brain": {
+     "type": "BrainKind | BrainOptions",
+     "optional": true,
+     "doc": "Gives it a mind: 'melee', 'ranged', 'guard', 'animal', 'villager', 'boss' … or options. See: docs ai",
+     "from": "EntityOptions"
+    },
+    "body": {
+     "type": "'none' | 'static' | 'dynamic' | 'kinematic' | 'sensor'",
+     "optional": true,
+     "doc": "'static' never moves, 'dynamic' falls and gets pushed, 'kinematic' is moved by your code and pushes others, 'sensor' only reports touches, 'none' is not there at all.",
+     "from": "BodyOptions"
+    },
+    "shape": {
+     "type": "BodyShape",
+     "optional": true,
+     "doc": "The shape used for collisions. 'auto' picks a good one from the model, 'none' is nothing solid.",
+     "from": "BodyOptions"
+    },
+    "mass": {
+     "type": "number",
+     "optional": true,
+     "doc": "Kilograms. Default comes from the size.",
+     "from": "BodyOptions"
+    },
+    "friction": {
+     "type": "number",
+     "optional": true,
+     "doc": "For things that lie on others or slide along them: 0 is ice, 1 is rubber. Default 0.7. What feet do on it: see grip.",
+     "from": "BodyOptions"
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue.",
+     "from": "BodyOptions"
+    },
+    "climb": {
+     "type": "boolean | ClimbOptions",
+     "optional": true,
+     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. { holds } says where hands and feet go. false: something to jump onto, nobody vaults over it.",
+     "from": "BodyOptions"
+    },
+    "bounce": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 does not bounce, 1 keeps all its speed. Default 0.1.",
+     "from": "BodyOptions"
+    },
+    "drag": {
+     "type": "number",
+     "optional": true,
+     "doc": "Slows movement, like thick air. Default 0.05.",
+     "from": "BodyOptions"
+    },
+    "spinDrag": {
+     "type": "number",
+     "optional": true,
+     "doc": "Slows spinning. Default 0.3.",
+     "from": "BodyOptions"
+    },
+    "gravity": {
+     "type": "number",
+     "optional": true,
+     "doc": "Multiplies gravity. 0 floats.",
+     "from": "BodyOptions"
+    },
+    "upright": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Keeps it upright: never tips or spins.",
+     "from": "BodyOptions"
+    },
+    "fast": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "For small quick things that would pass through walls.",
+     "from": "BodyOptions"
+    },
+    "ghost": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Passes through characters.",
+     "from": "BodyOptions"
+    },
+    "control": {
+     "type": "boolean | Player",
+     "optional": true,
+     "doc": "true: the player at this device steers it. Or pass one of g.players. false: it has legs, and your code steers it with move(dir) and jump().",
+     "from": "HeroOptions"
+    },
+    "camera": {
+     "type": "false | CameraOptions | CameraMode",
+     "optional": true,
+     "doc": "How the camera follows it when a player steers it. Default 'third'. false leaves the camera alone.",
+     "from": "HeroOptions"
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Running speed in metres per second. Default 5.5.",
+     "from": "HeroOptions"
+    },
+    "walk": {
+     "type": "number",
+     "optional": true,
+     "doc": "Walking speed, used for a half-pushed stick. Default 2.",
+     "from": "HeroOptions"
+    },
+    "sprint": {
+     "type": "number",
+     "optional": true,
+     "doc": "Speed while the sprint action is held. Default 1.5 times speed.",
+     "from": "HeroOptions"
+    },
+    "jump": {
+     "type": "number",
+     "optional": true,
+     "doc": "Jump height in metres. Default 1.5. 0 for no jumping.",
+     "from": "HeroOptions"
+    },
+    "jumps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Jumps before it must land again. 2 is a double jump.",
+     "from": "HeroOptions"
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "How quickly it turns to the way it walks. Default 14.",
+     "from": "HeroOptions"
+    },
+    "strafe": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Always faces where the camera looks and steps sideways, as in shooters.",
+     "from": "HeroOptions"
+    },
+    "handling": {
+     "type": "'flow' | 'crisp' | HandlingOptions",
+     "optional": true,
+     "doc": "How it answers the stick. 'flow': gathers speed, turns in arcs, skids when it is thrown about, keeps its speed in the air; the default for whoever a player steers in third person. 'crisp': there at once; the default for all others: strafing, first person, seen from the side or from above, not played. Numbers tune 'flow': { gather: 30, turn: 10 }.",
+     "from": "HeroOptions"
+    },
+    "skills": {
+     "type": "boolean | Skill[] | SkillsOptions",
+     "optional": true,
+     "doc": "What it can do: true for everything, or words: ['wall', 'tricks', 'dive'], or an object: { all: true, glide: false, slide: { grip: 4 } }. Change it while playing: hero.skills.glide = true.",
+     "from": "HeroOptions"
+    },
+    "plane": {
+     "type": "false | 'x' | 'z'",
+     "optional": true,
+     "doc": "Moves only along x or z, as in side-scrollers. Default 'x' with camera: 'side', where false gives it depth.",
+     "from": "HeroOptions"
+    },
+    "dashes": {
+     "type": "number",
+     "optional": true,
+     "doc": "Dashes before it must land again. Default 1.",
+     "from": "HeroOptions"
+    },
+    "radius": {
+     "type": "number",
+     "optional": true,
+     "doc": "Half its width for collisions, in metres.",
+     "from": "HeroOptions"
+    },
+    "step": {
+     "type": "number",
+     "optional": true,
+     "doc": "Highest step it walks up. Default 0.4.",
+     "from": "HeroOptions"
+    }
+   }
+  },
   "TrackOptions": {
    "doc": "",
    "props": {
@@ -42678,6 +43326,10 @@
    "is": "'jump' | 'attack' | 'dash' | 'crouch' | 'use' | 'world' | 'roll'",
    "doc": "world: nobody pressed anything."
   },
+  "Ail": {
+   "is": "'poison' | 'slow' | 'dizzy' | 'drunk' | 'fear'",
+   "doc": ""
+  },
   "Aim": {
    "is": "'reach' | 'hold' | 'boss' | 'escort' | 'last' | 'break' | 'beat' | 'protect'",
    "doc": ""
@@ -42727,7 +43379,7 @@
    "doc": ""
   },
   "BattleState": {
-   "is": "'burn' | 'poison' | 'slow' | 'freeze' | 'stun' | 'guard' | 'sleep' | 'strong' | 'root' | 'mark' | 'blind' | 'taunt' | 'haste' | 'hidden'",
+   "is": "'burn' | 'poison' | 'slow' | 'freeze' | 'stun' | 'sleep' | 'guard' | 'strong' | 'root' | 'mark' | 'blind' | 'taunt' | 'haste' | 'hidden'",
    "doc": ""
   },
   "BattleWorld": {
@@ -42778,6 +43430,10 @@
    "is": "'fighter' | 'runner' | 'racer' | 'shooter' | 'collector' | 'brawler' | 'follower' | 'driver'",
    "doc": ""
   },
+  "Both": {
+   "is": "'throw' | 'shoulder' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'pet' | 'tackle'",
+   "doc": "What takes two: each is a move of that name with somebody (sets/two.ts), and these words on a prompt speak of it."
+  },
   "BrainKind": {
    "is": "'drone' | 'melee' | 'ranged' | 'charger' | 'swarm' | 'zombie' | 'ambusher' | 'guard' | 'sniper' | 'healer' | 'coward' | 'flyer' | 'hunter' | 'stalker' | 'turret' | 'animal' | 'villager' | 'companion' | 'boss' | 'wander' | 'flee' | 'fighter' | 'bomber' | 'wingman' | 'escort' | 'cruiser'",
    "doc": ""
@@ -42827,7 +43483,7 @@
    "doc": ""
   },
   "CreatureKind": {
-   "is": "'robot' | 'ghost' | 'alien' | 'slime' | 'stalker' | 'panda' | 'pig' | 'cat' | 'dog' | 'bear' | 'rabbit' | 'frog' | 'penguin' | 'chick' | 'cow' | 'fox' | 'koala' | 'tiger' | 'elephant' | 'sheep' | 'mouse' | 'monkey' | 'duck' | 'owl' | 'monster' | 'mushroom' | 'cactus' | 'bee' | 'crab' | 'dragon' | 'fish' | 'octopus' | 'snowman' | 'pumpkin' | 'dinosaur' | 'unicorn' | 'lion' | 'wolf' | 'horse' | 'deer' | 'raccoon' | 'squirrel' | 'hedgehog' | 'turtle' | 'giraffe' | 'shark' | 'bat' | 'spider' | 'ladybug' | 'imp' | 'golem' | 'shade' | 'lurker' | 'strawberry' | 'carrot' | 'egg'",
+   "is": "'robot' | 'ghost' | 'alien' | 'slime' | 'stalker' | 'fish' | 'panda' | 'pig' | 'cat' | 'dog' | 'bear' | 'rabbit' | 'frog' | 'penguin' | 'chick' | 'cow' | 'fox' | 'koala' | 'tiger' | 'elephant' | 'sheep' | 'mouse' | 'monkey' | 'duck' | 'owl' | 'monster' | 'mushroom' | 'cactus' | 'bee' | 'crab' | 'dragon' | 'octopus' | 'snowman' | 'pumpkin' | 'dinosaur' | 'unicorn' | 'lion' | 'wolf' | 'horse' | 'deer' | 'raccoon' | 'squirrel' | 'hedgehog' | 'turtle' | 'giraffe' | 'shark' | 'bat' | 'spider' | 'ladybug' | 'imp' | 'golem' | 'shade' | 'lurker' | 'strawberry' | 'carrot' | 'egg'",
    "doc": ""
   },
   "Crime": {
@@ -42931,7 +43587,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'muzzle' | 'feathers' | 'drip' | 'bow' | 'fire' | 'sleep' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'smoulder' | 'singe' | 'steam' | 'exhaust' | 'boost' | 'paddle' | 'spray' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'ripple' | 'bubbles' | 'trickle' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'dizzy' | 'sleep' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'boost' | 'muzzle' | 'feathers' | 'drip' | 'bow' | 'fire' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'smoulder' | 'singe' | 'steam' | 'exhaust' | 'paddle' | 'spray' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'ripple' | 'bubbles' | 'trickle' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -42975,7 +43631,7 @@
    "doc": "A library model by its name, one of g.model, or a three.js object: its origin is the grip, a blade points up."
   },
   "HoldLook": {
-   "is": "'none' | 'ice' | 'web' | 'vines' | 'fire' | 'sleep'",
+   "is": "'none' | 'ice' | 'sleep' | 'web' | 'vines' | 'fire'",
    "doc": ""
   },
   "HoleTop": {
@@ -42987,7 +43643,7 @@
    "doc": ""
   },
   "How": {
-   "is": "'key' | 'plate' | 'lie' | 'look' | 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'touch' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give'",
+   "is": "'key' | 'throw' | 'saw' | 'plate' | 'lie' | 'look' | 'shoulder' | 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'touch' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'pet' | 'tackle' | 'ride' | 'guitar' | 'drums' | 'fish'",
    "doc": "How hands work a thing; each is a move of that name (sets/hands.ts). What a game does not say is guessed from the thing and from the words on its prompt."
   },
   "HubGenre": {
@@ -43115,11 +43771,11 @@
    "doc": ""
   },
   "Palm": {
-   "is": "'fist' | 'bar' | 'flat' | 'hook' | 'point' | 'clip' | 'loose' | 'brush'",
-   "doc": "brush: only the fingers lie on it, bent back a little, as on something one runs along."
+   "is": "'fist' | 'bar' | 'flat' | 'hook' | 'point' | 'clip' | 'loose' | 'brush' | 'clasp'",
+   "doc": "brush: only the fingers lie on it, bent back a little, as on something one runs along. clasp: closed round another hand."
   },
   "PathName": {
-   "is": "'echo' | 'rain' | 'salvo' | 'hunters' | 'shaker' | 'cluster' | 'rift' | 'glacier' | 'floe' | 'harpoon' | 'lance' | 'thunder' | 'coil' | 'tar' | 'bearers' | 'furnace' | 'toll' | 'yard' | 'drums' | 'lookout'",
+   "is": "'echo' | 'rain' | 'drums' | 'salvo' | 'hunters' | 'shaker' | 'cluster' | 'rift' | 'glacier' | 'floe' | 'harpoon' | 'lance' | 'thunder' | 'coil' | 'tar' | 'bearers' | 'furnace' | 'toll' | 'yard' | 'lookout'",
    "doc": ""
   },
   "PerilKind": {
@@ -43133,6 +43789,10 @@
   "Place": {
    "is": "[number, number, number] | [number, number] | { x: number; y: number; z: number } | { pos: Vector3 }",
    "doc": "A place: [x, y, z], [x, z] (on the ground), a Vector3, or anything with a pos."
+  },
+  "Plays": {
+   "is": "'drum' | 'guitar'",
+   "doc": "What he has in his hands to make music with."
   },
   "PorchName": {
    "is": "'none' | 'porch' | 'hood' | 'portico'",
@@ -43156,6 +43816,10 @@
   },
   "RhythmLook": {
    "is": "'ring' | 'road' | 'fall'",
+   "doc": ""
+  },
+  "Ride": {
+   "is": "'board' | 'skates' | 'sledge'",
    "doc": ""
   },
   "Road": {
@@ -43267,7 +43931,7 @@
    "doc": ""
   },
   "StatusName": {
-   "is": "'burn' | 'poison' | 'slow' | 'freeze' | 'stun'",
+   "is": "'burn' | 'poison' | 'slow' | 'freeze' | 'stun' | 'dizzy' | 'drunk' | 'sleep' | 'fear'",
    "doc": ""
   },
   "Steered": {
@@ -43316,6 +43980,10 @@
   },
   "TownOrder": {
    "is": "{ do: 'build'; kind: string; cells: [number, number][]; turn?: number } | { do: 'erase'; cells: [number, number][] } | { do: 'raise'; id: number } | { do: 'undo' | 'redo' } | { do: 'speed'; n: number } | { do: 'choice'; id: string } | { do: 'goal' }",
+   "doc": ""
+  },
+  "ToyKind": {
+   "is": "'drum' | 'guitar' | 'board' | 'skates' | 'sledge'",
    "doc": ""
   },
   "TrackStyle": {
@@ -43573,7 +44241,7 @@
    "doc": ""
   },
   "letGo": {
-   "sig": "letGo(s: Seat): void",
+   "sig": "letGo(s: Entity & { rider?: Entity; player?: Player; leave(): Entity; control(p: false): unknown }): void",
    "doc": "Whoever dies in it falls out beside it, and whoever is no longer in the world leaves it empty. Either way nobody steers it any more."
   },
   "loose": {

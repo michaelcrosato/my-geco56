@@ -10,7 +10,11 @@ import { Grasp } from './holding'
 import { DRIVE, leggy, slide, travel } from './drive'
 import { stanceOf, type Grip, type HeroJob, type HeroMove, type LimbName, type Moving, type Side, type Stance, type V3 } from './move'
 import { Pad } from './wishes'
-import type { Load } from '../carry'
+import type { Rider } from '../borne'
+import type { Burden } from '../carry'
+import type { Toy } from '../toys'
+import type { Ail } from './ills'
+import type { Pair } from './pairs'
 import type { Work } from './work'
 
 /** A move as somebody has it: with his numbers, and with its moments counted from its beginning. */
@@ -72,7 +76,7 @@ export interface Lead {
   /** He goes there though the stick is still pushed, as long as that does not point away. */ sure?: boolean
   /** The stick is held, and was held that way as he pressed: only another push of it calls him off. */ way?: V3; /** Seconds that it has been pushed another way. */ other?: number
   /** And he stops there. */ stops?: boolean; /** He only bends his way so far to one side: which. */ bends?: number; /** He is about to run past it: he brakes and turns back. */ back?: boolean
-  /** The place moves with this, which was there on the step before. */ on?: Entity; was?: V3
+  /** The place moves with this, which was there on the step before. */ on?: Entity; was?: V3; /** Hand in hand with him: always as fast as he is. */ along?: Body
   /** The nearest that he has come to it, and seconds since then. */ least?: number; idle?: number
   /** Something stands in his way: on which side he goes round it, 0 if there is no way round; and seconds that he has done so. */ round?: number; rounds?: number
 }
@@ -109,7 +113,7 @@ export class Body implements Moving {
   since(move: string) { return this.body.name === move || this.job.name === move ? 0 : (this.e.g.clock.tick - (this.ended.get(move) ?? NEVER)) * STEP }
   once(name = (this.asking ?? this.now.x).name) { return (this.begun.get(name) ?? NEVER) < this.touched }
   /** How often he has made a move that has several looks: they come by turns. */ private readonly made = new Map<string, number>()
-  turnOf({ name, looks }: Entry) { if (looks.length < 2) return 0; const n = this.made.get(name) ?? 0; this.made.set(name, n + 1); return n % looks.length }
+  turnOf({ name, looks }: { readonly name: string; readonly looks: readonly unknown[] }) { if (looks.length < 2) return 0; const n = this.made.get(name) ?? 0; this.made.set(name, n + 1); return n % looks.length }
   noted(name: string, end: boolean) { (end ? this.ended : this.begun).set(name, this.e.g.clock.tick) }
 
   // ---- how he is steered on this step ----
@@ -145,8 +149,8 @@ export class Body implements Moving {
   /** What a move has found when it was asked, for its begin: never look for a thing twice. */ found?: unknown
   /** What hero.do was given with the move that he makes: the bench to sit on. */ target?: Entity
   /** Where he sits or lies, seen from the place of his feet: see Cue.seat; yaw: the way he looks there, in the world. */ readonly seat = { up: 0.5, back: 0.24, aside: 0, lies: 0.24, turn: 0, yaw: 0, edge: 0.2, floor: 0.41, rise: 0, pillow: 0 }
-  /** What his hands work on, and what they carry. */ work?: Work; load?: Load
-  /** Where he is led. */ lead?: Lead
+  /** What his hands work on, and what they carry. */ work?: Work; load?: Burden; /** How somebody else carries him. */ rider?: Rider; /** With whom he makes a move that takes two. */ pair?: Pair
+  /** Where he is led. */ lead?: Lead; /** What ails him. */ ail?: Ail; /** What he stands or sits on to get along. */ toy?: Toy
 
   /** Seconds that he still keeps his speed because one move led to the next, how many have in one go, and what he did last on the ground or in the air, with the step on which that ended. */ linked = 0; links = 0; readonly last = { name: '', at: NEVER }
 

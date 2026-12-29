@@ -18,14 +18,17 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   attack: { ground: ['finish', 'charge', 'dash_cut', 'rising_cut', 'cut'], air: ['plunge', 'air_cut'] },
   // The world may start a move only if that is quicker than not doing it, or if the stick asks for it. All else it wants is a habit.
   world: {
-    ground: ['land_roll', 'land_hard', 'stumble', 'slip', 'hot_foot', 'hill_slide', 'burst' /* a shut door, at a sprint */, 'rebuff' /* a wall, at a sprint */, 'vault' /* sprinting at it */, 'ladder', 'rope', 'climb' /* a wall made for it that he pushes against */, 'lower' /* over an edge with crouch held */, 'push' /* a crate that he runs against */, 'squeeze', 'sidle', 'whirl', 'skid', 'go'],
+    ground: ['rides' /* a board under his feet */, 'land_roll', 'land_hard', 'stumble', 'slip', 'hot_foot', 'hill_slide', 'burst' /* a shut door, at a sprint */, 'rebuff' /* a wall, at a sprint */, 'vault' /* sprinting at it */, 'ladder', 'rope', 'climb' /* a wall made for it that he pushes against */, 'lower' /* over an edge with crouch held */, 'push' /* a crate that he runs against */, 'squeeze', 'sidle', 'whirl', 'skid', 'go'],
     air: ['tread', 'stomp', 'pull_up' /* a low lip */, 'hang', 'toes', 'ladder', 'rope', 'pole', 'bars', 'high_bar', 'rail', 'zip', 'climb', 'wall_run', 'two_steps', 'bonk', 'wall_slide', 'whirl', 'fall'],
     hold: ['grip_slip'], water: ['dive_in', 'ladder' /* that he swims against */, 'swim'],
   },
 }
 /** Moves that no list asks for: others lead to them, a blow does, or the game itself (hero.do). Sets may bring more such moves; one that says what starts it has to stand in a list above. */
 const FOLLOW = ['belly', 'belly_up', 'stagger', 'knockdown', 'scramble', 'climb_leap', 'pole_top', 'hook', 'hook_swing', 'startle', 'look_back', 'touch', 'button', 'lever', 'valve', 'crank', 'pump', 'key', 'cord', 'plate', 'gate', 'drawer', 'chest', 'take', 'put', 'work', 'read', 'look', 'knock', 'talk', 'lift', 'toss', 'pull', 'drag', 'sit', 'lie', 'lean', 'kneel',
-  'seated', 'lying', 'leaning', 'kneeling', 'stand_up', 'rises', 'chop', 'mine', 'hammer', 'dig', 'sweep', 'pour', 'plant', 'pluck', 'eat', 'drink', 'wave', 'nod', 'shake', 'point', 'beckon', 'shrug', 'give'] as const
+  'seated', 'lying', 'leaning', 'kneeling', 'stand_up', 'rises', 'chop', 'mine', 'hammer', 'dig', 'sweep', 'pour', 'plant', 'pluck', 'eat', 'drink', 'wave', 'nod', 'shake', 'point', 'beckon', 'shrug', 'give',
+  // With somebody else (sets/two.ts): what one asks for, and what the two of them do then.
+  'high_five', 'handshake', 'hug', 'help_up', 'carry', 'shoulder', 'lead', 'leg_up', 'boost', 'cups', 'hand_up', 'catch', 'pet', 'pets', 'petted', 'tackle', 'throw', 'fives', 'fived', 'shakes', 'shaken', 'hugs', 'hugged', 'helps_up', 'helped_up', 'hoists', 'borne', 'set_off', 'leads', 'led', 'climbs', 'boosts', 'boosted', 'reaches_down', 'pulls_up', 'pulled_up', 'tackles', 'tackled', 'throws', 'thrown_over', 'hauls', 'hauled',
+  'asleep', 'downed', 'comes_to', 'cower', 'dizzy', 'drunk', 'sick', 'ride', 'gets_off', 'saw', 'dance', 'sing', 'guitar', 'drums', 'cheer', 'clap', 'laugh', 'rage', 'weep', 'tremble', 'bow', 'salute', 'pray'] as const
 /** Every move of the plan. */
 export const NAMES: readonly string[] = [...new Set([...Object.values(LAW).flatMap((on) => Object.values(on).flat()), ...FOLLOW])]
 

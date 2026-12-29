@@ -5,7 +5,7 @@
 //     --every 3        steps from one figure to the next           --from 0.5 --to 1.2   only this time
 //     --fps 144        pictures a second, --slow 0.3 slow motion   --size 74             pixels for a metre
 //     --view side,front,back,top                                   --turn                looks at him from his own side, however he turns; water is a blue line
-//     --code "g.box({ pos: [0, 0.5, 6], size: [4, 1, 1] })"        what stands there; the hero is hero. What is near him is drawn, half to be seen through; --empty leaves it out
+//     --code "g.box({ pos: [0, 0.5, 6], size: [4, 1, 1] })"        what stands there; the hero is hero. What is near him is drawn, half to be seen through, people whole, their left limbs green and the right ones orange; --empty leaves it out
 //     --hero "skills: true"   --clips "vault, wave"                his options, and clips that no word of the code brings along
 //     --by pad         a controller presses it, or two thumbs (touch), or keys and mouse (keys): all that lies between hand and rules is in it
 //     --motion look    only this half is the new one ('before': none)   --out strip.png
@@ -24,7 +24,7 @@ import { ROOT, UsageError } from './build.mjs'
 import { thumbs } from './thumbs.mjs'
 
 // ---- drawing ----
-const FINE = 2, LIGHT = [-0.42, 0.72, 0.55], BLUE = [92, 134, 214], RED = [222, 98, 78], CLAY = [176, 172, 164], SKIN = [232, 196, 164], THING = [120, 116, 110], INK = { footL: '#2a62d8', footR: '#d8452a', handL: '#8fb0f0', handR: '#f0a08f' }
+const FINE = 2, LIGHT = [-0.42, 0.72, 0.55], BLUE = [92, 134, 214], RED = [222, 98, 78], CLAY = [176, 172, 164], SKIN = [232, 196, 164], THING = [120, 116, 110], GREEN = [86, 164, 112], ORANGE = [226, 152, 62], SLATE = [140, 156, 178], INK = { footL: '#2a62d8', footR: '#d8452a', handL: '#8fb0f0', handR: '#f0a08f' }
 /** A sheet of paper on which bodies are drawn without perspective, with outlines, and over them lines and words. */
 class Sheet {
   constructor(w, h) { this.w = w = Math.ceil(w); this.h = h = Math.ceil(h); this.W = w * FINE; this.H = h * FINE; const n = this.W * this.H; this.rgb = new Uint8Array(n * 3).fill(244); this.far = new Float32Array(n).fill(-1e9); this.part = new Uint16Array(n); this.under = ''; this.over = ''; this.bodies = 0 }
@@ -38,7 +38,7 @@ class Sheet {
       const lit = (i) => 0.5 + 0.5 * Math.max(0, N[i * 3] * LIGHT[0] + N[i * 3 + 1] * LIGHT[1] + N[i * 3 + 2] * LIGHT[2]) + 0.12 * N[i * 3 + 1], la = lit(a), lb = lit(b), lc = lit(c), za = P[a * 3 + 2], zb = P[b * 3 + 2], zc = P[c * 3 + 2], k = 1 / area
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         if (veil && (x ^ y) & 1) continue; const px = x + 0.5, py = y + 0.5, u = ((bx - px) * (cy - py) - (by - py) * (cx - px)) * k, v = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) * k, w = 1 - u - v; if (u < 0 || v < 0 || w < 0) continue
-        const z = u * za + v * zb + w * zc, o = y * W + x; if (z <= far[o]) continue; far[o] = z; parts[o] = body * 8 + part[a] + 1; const l = u * la + v * lb + w * lc; for (let j = 0; j < 3; j++) rgb[o * 3 + j] = Math.min(255, (u * C[a * 3 + j] + v * C[b * 3 + j] + w * C[c * 3 + j]) * l)
+        const z = u * za + v * zb + w * zc, o = y * W + x; if (z <= far[o]) continue; far[o] = z; parts[o] = body * 16 + part[a] + 1; const l = u * la + v * lb + w * lc; for (let j = 0; j < 3; j++) rgb[o * 3 + j] = Math.min(255, (u * C[a * 3 + j] + v * C[b * 3 + j] + w * C[c * 3 + j]) * l)
       }
     }
   }
@@ -70,6 +70,13 @@ export function bodyOf(h, level = 1) {
     out.push({ P, N, C, part, I: g.index ? g.index.array : Uint32Array.from({ length: n }, (_, i) => i) })
   }); return out
 }
+/** Everybody else who is near him, in colours of their own. */
+export function othersOf(g, h, far = 3) {
+  const out = [], at = h._ob.position; for (const e of g.entities) {
+    if (e === h || !e.levels?.length || !e._ob.visible) continue; const [x, y, z] = [e._ob.position.x - at.x, e._ob.position.y - at.y, e._ob.position.z - at.z]; if (Math.hypot(x, z) > far) continue
+    for (const m of bodyOf(e)) { for (let i = 0; i < m.P.length; i += 3) { m.P[i] += x; m.P[i + 1] += y; m.P[i + 2] += z; const k = m.part[i / 3]; m.C.set(k === 0 || k === 2 ? GREEN : k === 1 || k === 3 ? ORANGE : k === 5 ? SLATE : m.C.subarray(i, i + 3), i); m.part[i / 3] += 7 } out.push(m) }
+  } return out
+}
 /** What stands near him, as it is drawn: meshes of their own, and what pools and batches draw. */
 export function thingsOf(g, h, far = 2.2) {
   const out = [], at = h._ob.position, near = (e) => Math.hypot(e[12] - at.x, e[14] - at.z) < far + 2, put = (geo, e, from = 0, count = geo.index ? geo.index.count : geo.attributes.position.count) => {
@@ -87,7 +94,7 @@ const VIEWS = { side: [[0, 1], [-1, 0]], front: [[1, 0], [0, 1]], back: [[-1, 0]
 const turned = ([a, b], yaw) => [a * Math.cos(yaw) + b * Math.sin(yaw), b * Math.cos(yaw) - a * Math.sin(yaw)]
 /** Draws such a body with his feet at x, y of the sheet. yaw: turns the eye with him. up: metres that he is over the line. */
 function figure(sheet, body, view, x, y, px, yaw = 0, up = 0, wide = 1e4) {
-  const [r, e] = VIEWS[view].map((v) => turned(v, yaw)), top = view === 'top', id = sheet.bodies++ % 8000, side = turned([-1, 0], yaw)
+  const [r, e] = VIEWS[view].map((v) => turned(v, yaw)), top = view === 'top', id = sheet.bodies++ % 4000, side = turned([-1, 0], yaw)
   for (const { P, N, C, part, I, veil } of body) {
     const n = P.length / 3, Q = new Float32Array(n * 3), M = new Float32Array(n * 3)
     for (let i = 0; i < n * 3; i += 3) { const X = P[i], Y = P[i + 1] + up, Z = P[i + 2]; Q[i] = x + (X * r[0] + Z * r[1]) * px; M[i] = N[i] * r[0] + N[i + 2] * r[1]; if (top) { Q[i + 1] = y + (X * side[0] + Z * side[1]) * px; Q[i + 2] = Y; M[i + 1] = -(N[i] * side[0] + N[i + 2] * side[1]); M[i + 2] = N[i + 1] } else { Q[i + 1] = y - Y * px; Q[i + 2] = X * e[0] + Z * e[1]; M[i + 1] = N[i + 1]; M[i + 2] = N[i] * e[0] + N[i + 2] * e[1] } }
@@ -124,7 +131,7 @@ export async function film(s, text, { fps = 60, slow = 1, take = () => false, ne
   let push = 0, ahead = 0, way = 0, sprint = false, late = phase / 60, first = true; const hand = by && await thumbs(s, by), says = (o) => hand ? hand.press(o) : i.set(o)
   const shoot = () => {
     s.frame(1 / fps, late / STEP); h._ob.updateWorldMatrix(true, true); const q = h.cues.now, L = h._look.seen, at = h._ob.position.toArray(), f = { t: g.time + late - (first ? 0 : STEP), at, yaw: Math.atan2(2 * (h._ob.quaternion.x * h._ob.quaternion.z + h._ob.quaternion.w * h._ob.quaternion.y), 1 - 2 * (h._ob.quaternion.x ** 2 + h._ob.quaternion.y ** 2)), v: Math.hypot(h.vel.x, h.vel.z), on: q.on, move: h.motion.name, beat: h.motion.beat, job: q.job ? `${q.job.name}${q.job.beat ? `:${q.job.beat}` : ''}` : '', plays: h.anim.actions.filter((a) => !a.ending).map((a) => a.clip.name.replace(/.*\//, '')).join(' '), joints: bones.map((b) => { const m = b.matrixWorld.elements; return [m[12], m[13], m[14]] }), held: L ? { ...L.held } : {}, slip: L?.slip ?? 0, under: L?.under ?? 0, /* How high the place is where he is drawn, and what he is on there: a fall goes on in the picture until he is down. */ high: h.pivot.matrixWorld.elements[13], shows: h._look.at?.on ?? q.on }; first = false
-    if (take(f, frames.length)) { f.body = bodyOf(h); if (things) f.body.push(...thingsOf(g, h)); f.near = near?.(f) } frames.push(f)
+    if (take(f, frames.length)) { f.body = bodyOf(h); if (things) f.body.push(...othersOf(g, h), ...thingsOf(g, h)); f.near = near?.(f) } frames.push(f)
   }; shoot()
   for (const p of parse(text)) {
     if (p.push !== undefined) { push = p.push; sprint = p.sprint } if (p.way !== undefined) way = p.way; if (p.ahead !== undefined) ahead = p.ahead; for (const k of p.hold) held.add(k); for (const k of p.drop) held.delete(k)

@@ -28,6 +28,7 @@ import { B, bear, Build, type BodyPose, flatten, norm, PARTS, Pose, reach, roll,
 import type { Runner } from './runner'
 import { ShowToday } from './show-today'
 import { Springs } from './springs'
+import { Tool, type Works } from './tool'
 import { Hands, Posture, SHUFFLE, STANCES, strike } from './stances'
 import { Traces } from './traces'
 
@@ -187,7 +188,7 @@ export class Poser implements Look {
     // Placement resets the pivot even on a redraw of the same moment.
     if (this.spins(before, now)) { const o = c._ob.quaternion; c.pivot.rotation.y = angleTo(Math.atan2(2 * (o.x * o.z + o.w * o.y), 1 - 2 * (o.x * o.x + o.y * o.y)), now.yaw) }
     // Where no time has passed nothing has changed, unless a hand has set the moment of a move: that is shown at once.
-    if (dt < 1e-6 && !join.fresh) { if (!this.leaps(0)) { now.load?.again(); return } this.snap() } this.drawn = t; if (join.fresh) dt = STEP
+    if (dt < 1e-6 && !join.fresh) { if (!this.leaps(0)) { now.load?.again(); now.toy?.again(); return } this.snap() } this.drawn = t; if (join.fresh) dt = STEP
     // A heading that leaps is there at once, and his body comes round to it the shorter way.
     const { spun } = this; if (spun) { this.spun = 0; join.round.turned(spun, now.job?.name === 'toss' ? 0.2 : roundIn(wrapAngle(spun - join.round.off), clamp(now.asked / c.speed))); springs.turned(spun) }
     // The grips change at once. His chest and gaze follow over a few frames.
@@ -329,7 +330,8 @@ export class Poser implements Look {
       this.slopeTime = -1
       if (q.going) for (const [i] of TOES) flatten(p.G, i, 0, 1, 0, (p.P[3 * i + 1] - body.toe) / body.front)
     }
-    body.write(p)
+    body.write(p); now.toy?.show(p, q)
+    const works = now.job && BOTH_HANDS[now.job.name]; if (works || this.tool?.on) (this.tool ??= new Tool(c)).frame(works, p, now.hit)
     if (this.cape) this.cape.frame(p, body, q, c, dt, care)
     if (this.mantle) this.mantle.frame(p, body, q, c, limbs, dt, care)
     if (care < 1) {
@@ -343,6 +345,7 @@ export class Poser implements Look {
     const S = this.seen, L = limbs.all, l = limbs.seen; S.leap = join.speed; S.slip = l.slip; S.under = l.under; S.short = l.short; S.held.handL = L.handL.held; S.held.handR = L.handR.held; S.held.footL = L.footL.held; S.held.footR = L.footR.held
   }
 
+  private tool?: Tool
   /** The foot on which he has just come down, if he leaps again at once: it stays where it is until that leg is straight. */ private pusher?: LimbName
   private pushes(p: Pose, now: Cue, alpha: number) {
     const { fall, limbs, body: { size } } = this, t = fall.late(now, alpha), on = t >= 0, was = this.pusher; if (!on && !was) return; const e = p.at, scale = Math.hypot(e[4], e[5], e[6])
@@ -654,7 +657,10 @@ export class Poser implements Look {
     else if (!hit && !riding && q.on !== 'air' && Math.min(P[3 * B.handL + 1], P[3 * B.handR + 1]) > floor + fingers + palm && Math.min(P[10], P[16] - 0.1 * h) > floor + 0.5 * h && (q.going || Math.min(P[KNEES[0]], P[KNEES[1]]) > floor + 0.2 * h)) return
     let deep = 0
     for (const [a, aside] of LIMBS) {
-      const j = (a + 1) * 3, e = j + 3, arm = a < B.thighL, ball = arm ? -h : below(floor, sx, sz, P, e + 3) + toe
+      const j = (a + 1) * 3, e = j + 3, arm = a < B.thighL
+      // Over an edge a hand may be lower than what he lies on: it holds on to something down there.
+      if (arm && q.on === 'down' && this.limbs.all[a === B.armL ? 'handL' : 'handR'].grip && below(floor, sx, sz, P, e) > 0.08 * h) continue
+      const ball = arm ? -h : below(floor, sx, sz, P, e + 3) + toe
       // The tangent to a bank can pass through a raised arm well above
       // the bank itself. It is not taking any weight there.
       if (riding && arm && Math.abs(sx) > 0.14 && P[e + 1] > P[1]) continue
@@ -919,7 +925,8 @@ export class Poser implements Look {
     const { fall } = this, rebound = n.body.name === 'pound_jump' && fall.flew.name === 'pound' || fall.late(n, k) < 0
     const falls = this.falls = !n.still && (n.on === 'ground' || n.on === 'down' || rebound) && fall.since(n, k) < 0
     q.tick = n.tick; q.still = n.still; q.on = falls || this.climb.drops && n.on === 'ground' ? 'air' : n.on; q.going = n.going && !falls; q.steps = n.steps; between(q.pos, b.pos, n.pos, k); between(q.vel, b.vel, n.vel, k); between(q.push, b.push, n.push, k); const turn = angleTo(b.yaw, n.yaw); q.yaw = Math.abs(turn) > AT_ONCE ? n.yaw : b.yaw + turn * k; q.turn = lerp(b.turn, n.turn, k); q.asked = lerp(b.asked, n.asked, k); q.tall = lerp(b.tall, n.tall, k); q.roof = n.roof
-    q.ledge = n.ledge; q.seat = n.seat
+    q.ledge = n.ledge; q.seat = n.seat; q.mate = n.mate; q.rider = n.rider; q.ail = n.ail; q.toy = n.toy
+    const { music } = c.g as { music?: { beat: number; bpm: number } }, tune = q.tune ??= { at: 0, pace: 0 }, plays = music?.beat; tune.pace = plays ? music!.bpm / 60 : QUIET; tune.at = plays || (n.tick - 1 + k) * STEP * QUIET
     q.overhead = lerp(b.overhead ?? 0, n.overhead ?? 0, k)
     if (n.water) {
       const to = n.water, from = b.water ?? to; q.water = q.pool
@@ -1276,6 +1283,8 @@ function midway(m: Showing, flown: number): number {
   const t = m.move.look.turn; if (!t || t.axis !== 'x') return 0; const { rounds, from = 0, by = 0.85, even } = t, u = m.beat ? m.beat === firstOf(m.move.beats!) ? m.u : 1 : m.seconds === Infinity ? Math.min(1, flown) : clamp(m.t / m.seconds), x = clamp((u - from) / (by - from)), all = rounds * (even ? x : x * x * (3 - 2 * x)), rest = all - Math.trunc(all + 1e-3 * Math.sign(all)); return Math.abs(rest) < 0.02 ? 0 : 2 * Math.PI * rest
 }
 const saying = (face: MoveLook['face'], c: Cue) => typeof face === 'function' ? face(c) : face
+/** Work for which a tool lies in both hands, or along its cut. */ const BOTH_HANDS: Record<string, Works | undefined> = { sweep: 'sweep', saw: 'saw' }
+/** Beats a second for who dances without music. */ const QUIET = 1.9
 const lands = (b: Cue, n: Cue) => b.on === 'air' && (n.on === 'ground' || n.on === 'down') && stanceOf(b.body.move) === 'air' && b.body.t > 0.1
 /** Has he let go of the button on this step, so that he no longer rises as he did? */
 const cut = (b: Cue, n: Cue) => b.vel.y - n.vel.y > 1.5 && n.vel.y > 0

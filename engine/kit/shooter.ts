@@ -9,7 +9,7 @@ import { finishSculpt, Maker, Sculpture } from '../render/sculpt'
 import type { Player } from '../input/input'
 import type { CameraRig } from '../render/camera'
 import type { SleeveOptions } from './arms'
-import { FirstPerson, type Held } from './view'
+import { FirstPerson, type Gesture, type Held } from './view'
 import { Torch, type TorchOptions } from './torch'
 import { deedsFrame, deedsReady, deedsStart, deedsTick, installDeeds } from './deeds'
 
@@ -166,7 +166,7 @@ export const shooterPlugin: Plugin = {
     }
     C.inspect = function (this: Character) { this._fp?.inspect() }
     C.sleeves = function (this: Character, arms: SleeveOptions) { this._arms = check(arms, 'SleeveOptions', `${this.label}.sleeves`); this._carry() }
-    C.reach = function (this: Character, at: Entity | Vector3, way: 'push' | 'take' | 'climb' = 'take') { if (seeing(this)) { if (!this._fp) this._carry(); this._fp!.reach(at instanceof Entity ? at.pos.clone().setY(at.pos.y + Math.min(1.1, (at as any).height ?? 0.9)) : at, way, way === 'take' && at instanceof Entity ? small(at) : undefined) } }
+    C.reach = function (this: Character, at: Entity | Vector3, way: Gesture = 'take') { if (seeing(this)) { if (!this._fp) this._carry(); this._fp!.reach(at instanceof Entity ? at.pos.clone().setY(at.pos.y + Math.min(1.1, (at as any).height ?? 0.9)) : at, way, way === 'take' && at instanceof Entity ? small(at) : way === 'give' ? this.holding('right')?.clone() : undefined) } }
     // Whoever looks through its eyes sees its hands; everybody else sees the gun in the hand of the model.
     C._carry = function (this: Character) {
       const gun = this.gun, t = g.torches.get(this), first = seeing(this), f = first ? this._fp ??= new FirstPerson(g, this) : this._fp; if (f) { f.on = first; if (first) { f.take(gun && heldBy(gun), this._arms); f.shine(t && gun?.view !== t.body && (!gun || gun.o.kind !== 'launcher') ? t.body : undefined); if (f.root.parent !== g.scene) g.scene.add(f.root) } else f.root.removeFromParent() }

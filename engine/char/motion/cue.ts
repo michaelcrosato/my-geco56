@@ -4,8 +4,12 @@ import { Vector3 } from 'three'
 import type { Entity } from '../../core/entity'
 import { clamp, smooth, toVec, type Place } from '../../core/math'
 import type { Action } from '../anim'
-import type { Load } from '../carry'
+import type { Rider } from '../borne'
+import type { Burden } from '../carry'
+import type { Toy } from '../toys'
 import type { Grip, HeroMove, LimbName, Side, Stance, V3 } from './move'
+import type { Ail } from './ills'
+import type { Mate } from './pairs'
 
 /** A move as it stands now. */
 export interface Showing {
@@ -43,10 +47,12 @@ export interface Cue {
   /** The last four, in no order: see after(). */ jolts: readonly Jolt[]
   /** Where this flight ends, or the pull over an edge: in how many seconds, how high, how fast he falls then. */ landing: { t: number; y: number; speed: number } | null
   /** What he looks at. */ look?: V3
+  /** For who dances: beats since the music began, and how many a second. Where nothing plays, a clock of its own. */ tune?: { at: number; pace: number }
   /** @internal Where the handle he is working goes between steps. */ part?: { until: number; show(alpha: number): void }
   /** @internal Small pickup or key to leave out of the head clearance probe. */ pickup?: Entity
   /** Where the head of his tool meets what he works on. */ hit?: V3
-  /** What he carries: it is drawn where his chest takes it (char/carry.ts). */ load?: Load
+  /** Of a move that takes two: how tall the other one is, in his own heights, how far off, and how much higher he stands. */ mate?: Mate
+  /** What he carries: it is drawn where his chest takes it (char/carry.ts). */ load?: Burden; /** How somebody carries him. */ rider?: Rider; /** What ails him. */ ail?: Ail; /** What he stands or sits on to get along: it is drawn under him (char/toys.ts). */ toy?: Toy
   /** Of moves with hips: 'seat': where his hips are on it, seen from his feet: metres over them, behind them and to his left; how far behind while he lies, and how far he is turned then. */ seat?: { up: number; back: number; aside: number; lies: number; turn: number
     /** To the near edge and up to the seat, measured from his feet. */
     edge?: number; floor?: number
@@ -60,10 +66,11 @@ const _v = new Vector3(), NONE: HeroMove = { of: 'go', say: '', like: 'stand', l
 /** The record as rules write it: with room of its own for what is not always there, so that no step makes anything anew. */
 export class Note implements Cue {
   tick = -1; still = true; on: Stance = 'ground'; pos = xyz(); yaw = 0; vel = xyz(); push = xyz(); turn = 0; asked = 0; tall = 1; roof = Infinity; going = false; phase = 0; steps = 0
-  floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0 }; readonly wind = xyz(); wet = 0; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3; load?: Load; seat?: Cue['seat']
+  floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0 }; readonly wind = xyz(); wet = 0; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3; load?: Burden; rider?: Rider; ail?: Ail; toy?: Toy; seat?: Cue['seat']
   pickup?: Entity; hit?: V3
   part?: Cue['part']
   overhead = 0
+  tune?: Cue['tune']; mate?: Mate; readonly two: Mate = { h: 1, off: 0, up: 0 }
   ledge?: Cue['ledge']; readonly lip = { rise: 0, gap: 0 }
   water?: Cue['water']; readonly pool = { bed: 0, depth: 0, room: 0 }
   /** To be put into job, landing and look. */ readonly hands = showing(); readonly end = { t: 0, y: 0, speed: 0 }; readonly eyes = xyz()

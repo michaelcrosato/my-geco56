@@ -26,6 +26,9 @@ import { Cues } from './motion/cue'
 import { renewed, type Look, type Rules } from './motion/halves'
 import { chosen, type Habit, type HabitsOptions } from './motion/habits'
 import { careFor, Poser } from './motion/poser'
+import { stepRiders } from './borne'
+import { stepToys } from './toys'
+import { paired, stepPairs } from './motion/pairs'
 import { Runner } from './motion/runner'
 import { ShowToday } from './motion/show-today'
 import { WalkToday } from './motion/walk-today'
@@ -255,7 +258,7 @@ export class Character extends Entity {
   /** @internal When everybody has moved: writes down what a look may know, also of those who are carried. */ _tell() { this._rules.tell(this.cues.next(this, this.lifted > 9)) }
   /** Does deep water carry it? Jump leaps out of it. */ swimming = false
   /** @internal keeps bodies from standing inside each other */ _apart(o: Character) {
-    if (!this.weight || !o.weight) return
+    if (!this.weight || !o.weight || paired(this, o)) return
     const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, foes = !this.player && !o.player && this.alive && o.alive && !!(this as any).brain && !!(o as any).brain && /^real_/.test(this.modelName), r = (this.radius + o.radius) * (foes ? 1.5 : 0.94) /* long arms need room */, d2 = dx * dx + dz * dz
     if (d2 >= r * r || !this.weight || !o.weight || Math.abs(this.pos.y - o.pos.y) > Math.max(this.height, o.height) * 0.8) return
     const d = Math.sqrt(d2) || 1e-3, push = (r - d) * (foes ? 0.08 : 0.35), a = this.weight, b = o.weight, k = b / (a + b), x = d2 < 1e-8 ? 1 : dx / d, z = d2 < 1e-8 ? 0 : dz / d
@@ -379,7 +382,7 @@ export const characterPlugin: Plugin = {
       if (typeof model !== 'string') fail('g.character() needs a model name first.', model && typeof model === 'object' ? 'What g.model made plays by its own call: robot.put({ pos: [0, 0], control: true }). A creature by its description: g.creature({ … }).' : "Example: g.character('ranger_f', { pos: [0, 0], control: true }). Search names with: ./geco find --kind character")
       check(o, 'CharacterOptions', `g.character('${model}')`); return g._make(() => new Character(g, model, o))
     }
-    ;(this as Plugin).postTick = (gg) => { apart(gg); const list = gg.entities; for (let i = 0; i < list.length; i++) { const e = list[i]; if (e instanceof Character) e._tell() } }
+    ;(this as Plugin).postTick = (gg) => { stepRiders(gg); stepToys(gg); stepPairs(gg); apart(gg); const list = gg.entities; for (let i = 0; i < list.length; i++) { const e = list[i]; if (e instanceof Character) e._tell() } }
     const apart = (gg: Game) => {
       const list = gg.entities.filter((e) => e instanceof Character && e.alive && !e.parent) as Character[]
       if (list.length < 2) return

@@ -2102,7 +2102,7 @@ export class Limbs {
     // A small body passes over a ledge in just a few frames. Change from
     // hanging to pressing quickly enough that the wrist can follow the elbow.
     const short = this.k < 0.77 && h.grip!.kind === 'line' && (palm === 'hook' && Math.abs(n.y) < 0.5 || palm === 'flat' && n.y > 0.7)
-    const tool = h.grip!.kind === 'point' && !h.grip!.lift && (palm === 'bar' || palm === 'flat')
+    const tool = h.grip!.kind === 'point' && !h.grip!.lift && (palm === 'bar' || palm === 'flat' || palm === 'clasp')
     const overhead = palm === 'bar' && h.grip!.kind === 'line' && n.y < -0.7
     const rate = h.grip!.lift ? 20 : tool ? 17 : short || overhead ? 18 : 6
     // For a flat palm behind the shoulder, let the elbow find its side
