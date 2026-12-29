@@ -86,6 +86,11 @@ export function brieflyOnce(notes) {
   const kinds = new Map(); for (const n of new Set(notes)) { const [what, fix = ''] = n.split('\n  Fix: '), l = kinds.get(fix || what) ?? []; l.push(what); kinds.set(fix || what, l) }
   return [...kinds].map(([fix, l]) => l.slice(0, 3).join('\nnote: ') + (l.length > 3 ? `\nnote: … and ${l.length - 3} more of this kind.` : '') + (fix === l[0] ? '' : `\n  Fix: ${fix}`))
 }
+/** Kills whoever is played. Gives a name if ten seconds later the round still goes on, nobody has come back and nothing is asked. */
+const DIES = String(async (t) => {
+  const { g } = t, me = g.player.entity; if (!me?.alive || !(me.maxHp > 0) || !isFinite(me.maxHp) || g.over) return; const start = g.sceneName, n = g.clock.tick; me.hp = 0; me.die(); if (me.alive) return
+  for (let i = 0; i < 20; i++) { await t.wait(0.5); if (g.over || g.sceneName !== start || g.clock.tick < n || g.ui.busy || g.players.some((p) => p.entity?.alive)) return } return me.name || 'The hero'
+})
 /**
  * What nobody looks at: a phone that somebody puts down for a minute and on which they then play round after round, to see what each leaves behind; then every level and mode of the menu, which has to begin at least.
  * Gives { played, first, rounds, found, levels: { of, begun }, problems }. seconds: how long levels are begun, limit: how long each step of all this may take, both in real time.
@@ -104,7 +109,10 @@ export async function unseenPlay(b, flags = {}, { scene = 'play', params = {}, h
     const levels = await s.page.evaluate(LEVELS), t0 = Date.now(); x.levels.of = levels.length; for (const l of levels) {
       if (Date.now() - t0 > seconds * 1000) break; const run = say(l.params), gone = over(`In ${run}, the game`, await go(`await t.start(${JSON.stringify(l.scene)}, ${JSON.stringify(l.params)}); await t.wait(0.5)`))
       x.problems.push(...(await told()).map((p) => ({ ...p, run }))); if (gone) break; x.levels.begun++
-    } return { ...x, problems: [...x.problems, ...ends] }
+    }
+    // Whoever plays dies: does anything come of it?
+    if (!ends.length && !hands) { const r = await s.pilot(`async (t) => { window.__gecoDead = undefined; await t.start(${JSON.stringify(scene)}, ${JSON.stringify(params)}); await t.wait(1); window.__gecoDead = await (${DIES})(t) }`, { limit }); if (!r.error && !s.dead) x.dead = await s.page.evaluate(() => window.__gecoDead); x.problems.push(...await told()) }
+    return { ...x, problems: [...x.problems, ...ends] }
   } finally { await s.close() }
 }
 /** ./geco check: everything at once. */
@@ -158,6 +166,7 @@ export async function check(args, flags) {
   const f = idle.first ?? { over: null, bad: [] }, slow = [f.hurt && `is hurt after ${f.hurt.time.toFixed(0)} s${f.hurt.by ? ` (${f.hurt.by})` : ''}`, f.over !== null && `has lost after ${f.over.toFixed(0)} s`, ...f.bad.map((x) => `reads "${x.text}" after ${x.time.toFixed(0)} s`)].filter(Boolean)
   if (f.over !== null && f.over < 15 || f.hurt && f.hurt.time < 5) note(`A player who only looks around ${slow.slice(0, 2).join(' and ')}.`, 'Let nothing hurt, end or run out before the first lesson has been done once: start waves and clocks from it.')
   if (f.won !== undefined) note(`A player who does nothing wins after ${f.won.toFixed(0)} s.`, 'Let g.win() wait for something that only the player can do. A round that ends by the clock may give no stars for it: g.win({ stars: 0 }).')
+  if (idle.dead) note(`${idle.dead} can die, and nothing follows: ten seconds later the round still goes on, and no button does anything.`, "Say what comes then: hero.on('death', () => g.lose()), or bring him back: hero.on('death', async () => { await g.wait(2); g.respawn(hero) }).")
   const none = { calls: 0, tris: 0, entities: 0, ms: 0 }, most = (l) => audits.filter((x) => x[0] === l && x[1] === 'play').map((x) => x[2]).reduce((m, a) => a.calls > m.calls ? a : m, none), desk = most('computer'), pocket = most('phone')
   if (pocket.calls > 260) note(`${pocket.calls} draw calls on a phone.`, 'Aim for under 200. Use g.prop and g.scatter for repeated things (they are drawn together), and fewer different people at once.'); if (pocket.tris > 1.2e6) note(`${(pocket.tris / 1e6).toFixed(1)} million triangles on a phone.`, 'Aim for under a million. Use fewer or simpler models, or a smaller world.')
   if (desk.ms > 7) note(`One step of the game takes ${desk.ms.toFixed(1)} ms; it must stay well under 16.`, 'Look for loops over all entities inside loops over all entities; use g.near and g.nearest.')

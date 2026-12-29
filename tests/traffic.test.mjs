@@ -10,14 +10,14 @@ import { pilotCode } from '../tools/session.mjs'
 import { play } from './harness.mjs'
 import './part.mjs'
 
-const ROOT = path.resolve(import.meta.dirname, '..'), { Net, Flow, Folk, Car, Person, Rng } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild({ stdin: { contents: "export * from './net'; export * from './flow'; export * from './folk'; export { Rng } from '../../core/math'", resolveDir: path.join(ROOT, 'engine/kit/traffic'), loader: 'ts' }, bundle: true, format: 'esm', write: false, nodePaths: [path.join(ROOT, 'node_modules')], logLevel: 'error' })).outputFiles[0].contents).toString('base64'))
+const ROOT = path.resolve(import.meta.dirname, '..'), { Net, Flow, Folk, Car, Passer, Rng } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild({ stdin: { contents: "export * from './net'; export * from './flow'; export * from './folk'; export { Rng } from '../../core/math'", resolveDir: path.join(ROOT, 'engine/kit/traffic'), loader: 'ts' }, bundle: true, format: 'esm', write: false, nodePaths: [path.join(ROOT, 'node_modules')], logLevel: 'error' })).outputFiles[0].contents).toString('base64'))
 /** Streets on a grid, as a city has them: from kerb to kerb, a pavement, room to park. */
 const grid = (xs, zs, o = {}) => { const s = { width: 12, walk: 3, park: 2.4, kerb: 0.14, ...o }; return [...xs.map((x) => ({ ...s, pts: [{ x, y: 0, z: zs[0] }, { x, y: 0, z: zs.at(-1) }] })), ...zs.map((z) => ({ ...s, pts: [{ x: xs[0], y: 0, z }, { x: xs.at(-1), y: 0, z }] }))] }
 const TOWN = grid([0, 45, 90, 135], [0, 42, 88, 130]), CAR = { len: 4.8, wide: 1.94, base: 2.8, top: 14, pull: 2.6 }, BUS = { len: 10.7, wide: 2.5, base: 5.9, top: 10, pull: 1.2 }, DT = 1 / 60
 function life(streets, { cars = 0, people = 0, seed = 'a', lights, left } = {}) {
   const net = new Net(streets, left ? -1 : 1, { limit: 11, lights }), rng = new Rng(seed), flow = new Flow(net, rng), folk = new Folk(net, rng), road = net.lanes.filter((l) => !l.turn && l.len > 9), ways = net.walks.filter((w) => !w.over)
   for (let t = 0; flow.cars.length < cars && t < 9000; t++) { const l = rng.pick(road), f = flow.cars.length % 17 === 5 && Flow.fits(BUS, l) ? BUS : CAR; if (Flow.fits(f, l)) flow.put(new Car(0, f, rng.range(0.85, 1.15)), l, rng.range(3, l.len - 3)) } assert.equal(flow.cars.length, cars, 'all cars find a place')
-  for (let i = 0; i < people; i++) { const w = rng.pick(ways); folk.put(new Person(0, rng.range(1.1, 1.7), rng.range(0.7, 1.3)), w, rng.range(0, w.len), rng.chance(0.5) ? 1 : -1) } return { net, flow, folk, step: (threats = []) => { folk.astray((p, x, y, z, r, vx, vz) => flow.block(p, x, y, z, r, vx, vz)); flow.step(DT); folk.step(DT, threats, () => true) } }
+  for (let i = 0; i < people; i++) { const w = rng.pick(ways); folk.put(new Passer(0, rng.range(1.1, 1.7), rng.range(0.7, 1.3)), w, rng.range(0, w.len), rng.chance(0.5) ? 1 : -1) } return { net, flow, folk, step: (threats = []) => { folk.astray((p, x, y, z, r, vx, vz) => flow.block(p, x, y, z, r, vx, vz)); flow.step(DT); folk.step(DT, threats, () => true) } }
 }
 /** Is a place inside a car, or do two cars touch? */
 const inside = (c, x, z, more = 0) => { const dx = x - c.x, dz = z - c.z, s = Math.sin(c.yaw), k = Math.cos(c.yaw); return Math.abs(dx * s + dz * k) < c.half + more && Math.abs(dx * k - dz * s) < c.frame.wide / 2 + more }

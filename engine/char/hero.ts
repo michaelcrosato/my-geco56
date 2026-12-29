@@ -38,12 +38,12 @@ export class Hero extends Prop {
   /** Metres from its feet to its top, and from its middle to its side. */ readonly height: number; readonly radius: number
   /** Running speed. */ speed: number; walkSpeed: number; sprintSpeed: number
   /** Metres it jumps, and how often before it must land. */ jumpHeight: number; jumps: number
-  /** Multiplies its speed, for mud, haste or heavy loads. */ pace = 1
+  /** Multiplies its speed. */ pace = 1
   /** Seconds it cannot walk. */ rooted = 0
   strafe: boolean; turnRate: number; crouching = false; sprinting = false
   /** Who steers it. */ player?: Player
   /** Set false to stop the engine from steering it by the player's controls. */ steers = true
-  /** Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true. */ readonly skills: Skills
+  /** Its moves of platform games: hero.skills.glide = true. */ readonly skills: Skills
   /** How hard it is to push aside. A grown person is 1. */ weight: number
   /** How much it squashes, stretches, leans and bobs by itself: 1 is normal, 0 leaves all of that to you. */ lively = 1
   /** @internal */ readonly wish = new Vector3(); readonly _reach = 1; readonly walker: Walker; readonly model: Object3D

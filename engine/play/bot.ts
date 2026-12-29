@@ -190,10 +190,10 @@ export class Bot {
       if (wheel) { const stop = ['brake', 'drift'].find((x) => g.inputs.index.has(x)); for (let i = 0; i < 12 && Math.abs(h.speed ?? 0) > 1; i++) { if (stop) this.hold(stop); this.move(0, 0); await this.pass(0.1) } this.release() } if (u && seated) return
       if (u) { await this.look(thing); await this.handle(u); await this.pass(0.6); count(1); return }
       // It is there, and the game still asks for it: that may take a while, or has to be done on foot.
-      for (let t = 0; t < 2 && this.asks(() => 0)?.key === ask.key; t += 0.2) await this.pass(0.2); count(0.3); if (seated && ++this.sat > 2) { this.sat = 0; await alight() }
+      for (let t = 0; t < 2 && this.asks(() => 0)?.key === ask.key; t += 0.2) await this.pass(0.2); count(0.3); if (this.satAt !== ask.key) { this.satAt = ask.key; this.sat = 0 } if (seated && ++this.sat > 2) { this.sat = 0; await alight() }
     }; return q
   }
-  /** How often it has sat in a car at a place, and nothing came of it. */ private sat = 0
+  /** How often it has sat in a car at a place, and nothing came of it. */ private sat = 0; private satAt = ''
   /** Presses what uses a thing, or holds it as long as that takes. */
   private async handle(u: Use) { const act = u.o.action ?? 'interact'; if (u.o.hold) { this.hold(act); await this.pass(u.o.hold + 0.3); this.release(act) } else { this.press(act); await this.pass(0.25) } }
   /** Uses buttons as a lesson asks for it: so many times, or held for so long. */

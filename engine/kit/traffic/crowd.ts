@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Extras, type Extra } from '../../char/extras'
 import { GLOBALS } from '../../gpu/globals'
 import { Stand } from '../../render/stand'
-import type { Mood, Person } from './folk'
+import type { Mood, Passer } from './folk'
 
 /** A figure of the library, how many of a hundred look like that, and how it walks. */
 export interface Figure { model: string; often: number; walk: string[]; run: string; tops?: Tint[]; legs?: Tint[]; hair?: Tint[]; /** Of a cap or a pack. */ gear?: Tint[]; /** Default all; a figure that is painted dark cannot be made very pale. */ skins?: Tint[] }
@@ -29,16 +29,16 @@ export const ALL_MOVES = [...new Set([...Object.values(MOVES).flat(), ...FIGURES
 
 /** Somebody at a wheel: where the car is, and where in it the seat is. */
 export interface Seat { key: object; dress: Dress; x: number; y: number; z: number; yaw: number; pitch: number; steer: number; at: [number, number, number]; /** He only rides along, on the seat beside. */ rides?: boolean }
-interface Seen { who: Person; dress: Dress; body?: Extra; mood?: Mood; walks: string; /** Its umbrella, how far it is open, and where the hand is. */ roof?: number; open: number; hand?: [number, number, number]; /** Its telephone. */ cell?: number }
+interface Seen { who: Passer; dress: Dress; body?: Extra; mood?: Mood; walks: string; /** Its umbrella, how far it is open, and where the hand is. */ roof?: number; open: number; hand?: [number, number, number]; /** Its telephone. */ cell?: number }
 export class Crowd {
-  readonly extras: Extras; private seen = new Map<Person, Seen>(); private drivers = new Map<object, { body: Extra; hips: [number, number, number]; there: number }>(); private turn = 0
+  readonly extras: Extras; private seen = new Map<Passer, Seen>(); private drivers = new Map<object, { body: Extra; hips: [number, number, number]; there: number }>(); private turn = 0
   private brollies?: { stand: Stand; mat: MeshStandardMaterial }; private spare: number[] = []; private cells?: { stand: Stand; mat: MeshStandardMaterial }; private idle: number[] = []
   /** Which of the figures drawn stands for which: weak devices draw five instead of nine, for each is a few draw calls. */ private as: number[]
   constructor(readonly g: Game, readonly figures: Figure[], readonly most: number) { const few = g.render.quality.name === 'low' ? [0, 1, 0, 1, 4, 5, 0, 1, 8] : figures.map((_, i) => i), used = [...new Set(few)]; this.as = few.map((k) => used.indexOf(k)); this.extras = new Extras(g, used.map((k) => figures[k].model), most, ALL_MOVES) }
   /** For g.prepare: umbrellas, too, before it rains. */ ready() { this.brollies ??= brolly(this.g, this.extras.root); this.cells ??= cell(this.g, this.extras.root) }
-  /** Shows exactly these. */ keep(all: Map<Person, Dress>) { for (const who of this.seen.keys()) if (!all.has(who)) this.remove(who); for (const [who, d] of all) if (!this.seen.has(who)) this.add(who, d, this.turn > 0 && !who.data.robbed) }
-  add(who: Person, dress: Dress, fades = false) { const f = this.figures[dress.kind], body = this.extras.add(this.as[dress.kind], dress); if (body) { body.scale = dress.scale; if (fades) body.there = 0 } this.seen.set(who, { who, dress, body, open: 0, walks: dress.style > 0.93 ? 'walk_phone' : f.walk[Math.floor(dress.style * 97) % f.walk.length] }) }
-  remove(who: Person) { const s = this.seen.get(who); if (!s) return; if (s.body) this.extras.remove(s.body); this.shut(s); this.hangs(s); this.seen.delete(who) }
+  /** Shows exactly these. */ keep(all: Map<Passer, Dress>) { for (const who of this.seen.keys()) if (!all.has(who)) this.remove(who); for (const [who, d] of all) if (!this.seen.has(who)) this.add(who, d, this.turn > 0 && !who.data.robbed) }
+  add(who: Passer, dress: Dress, fades = false) { const f = this.figures[dress.kind], body = this.extras.add(this.as[dress.kind], dress); if (body) { body.scale = dress.scale; if (fades) body.there = 0 } this.seen.set(who, { who, dress, body, open: 0, walks: dress.style > 0.93 ? 'walk_phone' : f.walk[Math.floor(dress.style * 97) % f.walk.length] }) }
+  remove(who: Passer) { const s = this.seen.get(who); if (!s) return; if (s.body) this.extras.remove(s.body); this.shut(s); this.hangs(s); this.seen.delete(who) }
   private hangs(s: Seen) { if (s.cell === undefined) return; this.cells!.stand.set(s.cell, _m.makeScale(0, 0, 0)); this.idle.push(s.cell); s.cell = undefined }
   /** Whoever telephones has something at his ear. */
   private calls(s: Seen) {

@@ -10,7 +10,7 @@ import type { Player } from '../input/input'
 import { signed, t } from '../ui/lines'
 import { styles } from '../ui/mirror'
 import { trafficOf, type Traffic } from './traffic'
-import type { Person } from './traffic/folk'
+import type { Passer } from './traffic/folk'
 import type { Loose } from './traffic/near'
 import { Chauffeur } from './traffic/chauffeur'
 import { doorOf } from './garage/board'
@@ -53,10 +53,10 @@ const UP = 0.55, DARK = 2.3, FREE = 2.75
 const _p = new Vector3(), _q = new Vector3(), _r = new Vector3()
 
 export class Wanted {
-  /** @internal */ readonly suspects: Suspect[] = []; /** @internal */ readonly units: Unit[] = []; /** Somebody who has seen it is on the phone. */ private calls: { who: Person; of: Suspect; worth: number; at: Vector3; t: number }[] = []; private shot = -9; private hit = -9
+  /** @internal */ readonly suspects: Suspect[] = []; /** @internal */ readonly units: Unit[] = []; /** Somebody who has seen it is on the phone. */ private calls: { who: Passer; of: Suspect; worth: number; at: Vector3; t: number }[] = []; private shot = -9; private hit = -9
   constructor(readonly g: Game, readonly o: WantedOptions) {
     const by = (e: any): Player | undefined => { const x = e?.player ? e : e?.rider ?? e; return x && g.players.find((p) => p.entity && (p.entity === x || p.entity === e || seatOf(x) === p.entity)) }
-    g.on('theft', (i: { who: Entity; car: Vehicle }) => { const p = by(i.who); if (p) this.crime(p, 'theft', i.car.pos) }); g.on('struck', (i: { by: Entity; person: Person }) => { const p = by(i.by); if (p) this.crime(p, 'struck', _p.set(i.person.x, i.person.y, i.person.z)) }); g.on('death', 'pedestrian', (e: Entity, h: any) => { const p = by(h?.from); if (p) this.crime(p, 'death', e.pos) })
+    g.on('theft', (i: { who: Entity; car: Vehicle }) => { const p = by(i.who); if (p) this.crime(p, 'theft', i.car.pos) }); g.on('struck', (i: { by: Entity; person: Passer }) => { const p = by(i.by); if (p) this.crime(p, 'struck', _p.set(i.person.x, i.person.y, i.person.z)) }); g.on('death', 'pedestrian', (e: Entity, h: any) => { const p = by(h?.from); if (p) this.crime(p, 'death', e.pos) })
     g.on('redlight', (i: { who?: Entity; car: Vehicle }) => { const p = by(i.car); if (p) this.crime(p, 'red', i.car.pos) })
     g.on('crashed', (i: { car: Vehicle; by?: Entity; speed: number }) => { const p = i.by && by(i.by); if (!p || i.car === seatOf(p.entity!) || g.time - this.hit < 1.5) return; const what = i.car.is('police') ? 'police' : 'crash'; if (i.speed > (what === 'police' ? 4 : 6)) { this.hit = g.time; this.crime(p, what, i.car.pos) } })
     g.on('noise', (_at: unknown, loud: number, e?: Entity) => { const p = e && by(e); if (!p) return; if (loud >= 20 && g.time - this.shot > 1.5) { this.shot = g.time; this.crime(p, 'shot', e.place) } else { const s = this.find(p); if (s && s.heat >= 1 && !s.seen && this.units.some((u) => u.v.dist(e) < loud * 1.6)) { s.last.copy(e.place); s.lost = Math.min(s.lost, 3) } } })
@@ -73,7 +73,7 @@ export class Wanted {
   /** Somebody has done something. It only counts if the police see it, or somebody who does calls them. worth: stars, for a deed of your own. */
   crime(p: Player, what: Crime | number, at: Vector3 = p.entity!.place) {
     const worth = typeof what === 'number' ? what : this.o.crimes?.[what] ?? WORTH[what], s = this.of(p), T = trafficOf(this.g); if (!(worth > 0) || !T || this.g.over || s.taken !== undefined) return; if (s.heat >= 1 && s.lost < 2 || this.eyes(T).some((e) => e.distanceTo(at) < 55 && this.clear(e, at))) { this.add(s, worth, p.entity!.place); return }
-    if (PETTY.has(what)) return; let who: Person | undefined, best = 24; for (const x of T.folk.people) { const d = Math.hypot(x.x - at.x, x.z - at.z); if (d < best && d > 3 && x.mood !== 'down' && x.mood !== 'dead' && !this.calls.some((c) => c.who === x)) { best = d; who = x } } if (who) this.calls.push({ who, of: s, worth, at: at.clone(), t: 4 })
+    if (PETTY.has(what)) return; let who: Passer | undefined, best = 24; for (const x of T.folk.people) { const d = Math.hypot(x.x - at.x, x.z - at.z); if (d < best && d > 3 && x.mood !== 'down' && x.mood !== 'dead' && !this.calls.some((c) => c.who === x)) { best = d; who = x } } if (who) this.calls.push({ who, of: s, worth, at: at.clone(), t: 4 })
   }
   /** Gives stars, or takes them. */
   private add(s: Suspect, worth: number, at: Vector3) { if (s.taken !== undefined) return; const was = Math.floor(s.heat), most = this.o.most ?? 5; s.heat = Math.min(most, Math.max(s.heat + worth, worth >= 0.5 ? 1 : 0)); s.last.copy(at); s.lost = 0; s.came = false; s.car = seatOf(s.player.entity!) ?? (s.player.entity instanceof Vehicle ? s.player.entity : undefined); if (Math.floor(s.heat) !== was) { this.g.sfx?.('siren_police', { volume: 0.25 }); this.g.emit('wanted', s.player, Math.floor(s.heat)) } }

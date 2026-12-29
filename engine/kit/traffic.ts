@@ -8,7 +8,7 @@ import { Rng, toVec, type Place } from '../core/math'
 import { Crowd, dressFor, FIGURES, type Dress, type Seat } from './traffic/crowd'
 import { coatFor, Fleet, frameOf, KINDS, type Coat, type Kind, type Shown } from './traffic/fleet'
 import { Car, Flow, type Frame } from './traffic/flow'
-import { Folk, Person, type Word } from './traffic/folk'
+import { Folk, Passer, type Word } from './traffic/folk'
 import { Auto, Near, type Loose, type Parked } from './traffic/near'
 import { Net, type Arm, type Lane, type Street, type Walk } from './traffic/net'
 import { Signs } from './traffic/signs'
@@ -54,7 +54,7 @@ const _v = new Vector3(), _w = new Vector3(), at0 = { x: 0, y: 0, z: 0, dx: 0, d
 
 export class Traffic {
   /** @internal */ readonly net: Net; /** @internal */ readonly flow: Flow; /** @internal */ readonly folk: Folk; /** @internal */ readonly rng: Rng; /** @internal */ readonly kinds: Kind[] = KINDS; private frames: Frame[]; private road: Lane[]; private ways: Walk[]; /** @internal */ readonly near: Near; /** Cars at the kerb. */ readonly parked: Parked[] = []
-  private coats = new Map<Car, Coat>(); /** @internal */ readonly wears = new Map<Person, Dress>(); private drivers = new Map<Car, Dress>(); /** @internal Who sits in cars that have left their lane. */ readonly wheel = new Map<Vehicle, Dress>()
+  private coats = new Map<Car, Coat>(); /** @internal */ readonly wears = new Map<Passer, Dress>(); private drivers = new Map<Car, Dress>(); /** @internal Who sits in cars that have left their lane. */ readonly wheel = new Map<Vehicle, Dress>()
   /** What has happened since the last picture: for ears and eyes. */ private words: Word[] = []; private horns: Flow['news'] = []
   /** It has been seen once: from now on whoever comes fades in. */ private begun = false; /** It knows where the players are. */ private met = false
   private fleet?: Fleet; private crowd?: Crowd; /** Their masts are in the way of whoever drives: there from the first step on. */ private signs: Signs; private talk = new Talk(this); private shown = new Map<Car | Parked, Shown>(); private want: { cars: number; people: number }
@@ -66,7 +66,7 @@ export class Traffic {
     this.signs = new Signs(g, net); if (o.take && !g.inputs.index.has('interact')) warn('take: true lets nobody take a car, for there is no button for it.', 'Add interact to the controls, or take them all from one place: game({ controls: cityControls() }).')
   }
   /** All cars that drive just now. */ get cars(): readonly Car[] { return this.flow.cars }
-  /** Everybody on the pavements. */ get people(): readonly Person[] { return this.folk.people }
+  /** Everybody on the pavements. */ get people(): readonly Passer[] { return this.folk.people }
   /** Is it dark enough for lamps? */ get dark() { const h = this.g.sky?.now?.hour ?? 12; return h < 6.5 || h > 18.8 }
 
   // ---- what others of the traffic ask ----
@@ -74,12 +74,12 @@ export class Traffic {
   /** @internal */ coat(c: Car) { return this.coats.get(c) }
   /** @internal */ driver(c: Car) { return this.drivers.get(c) }
   /** @internal It is no part of the sums any more. */ forget(c: Car | Parked) { if (c instanceof Car) { this.flow.drop(c); this.coats.delete(c); this.drivers.delete(c) } else { const i = this.parked.indexOf(c); if (i >= 0) this.parked.splice(i, 1); const l = c.lane.kerb, k = l.findIndex((s) => s.who === c); if (k >= 0) l.splice(k, 1) } const s = this.shown.get(c); if (s) { this.fleet!.remove(s); this.shown.delete(c) } }
-  /** @internal Somebody is not on the pavement any more. */ lose(p: Person) { this.folk.drop(p); this.wears.delete(p) }
-  /** @internal Which figure somebody is. */ look(p: Person) { const d = this.wears.get(p); return d && FIGURES[d.kind].model }
+  /** @internal Somebody is not on the pavement any more. */ lose(p: Passer) { this.folk.drop(p); this.wears.delete(p) }
+  /** @internal Which figure somebody is. */ look(p: Passer) { const d = this.wears.get(p); return d && FIGURES[d.kind].model }
   /** @internal A vehicle is one of the many again: it stays where it was drawn, and glides into its lane. */ take(c: Car, coat: Coat, dress: Dress) { this.coats.set(c, coat); this.drivers.set(c, dress) }
   /** @internal One more car of a kind, with somebody at the wheel. */ make(kind: number) { const { rng } = this; return { car: new Car(kind, this.frames[kind], rng.range(0.86, 1.14)), coat: coatFor(KINDS, kind, rng), dress: this.dress(KINDS[kind].role) } }
   /** @internal A place on a road that no player sees, so far from a place. */ spot(at: Vector3, from: number, to: number) { for (let i = 0; i < 24; i++) { const lane = this.rng.pick(this.road), s = this.rng.range(5, Math.max(5, lane.len - 6)), q = lane.path.at(s, at0), d = Math.hypot(q.x - at.x, q.z - at.z); if (d > from && d < to && this.fresh(q.x, q.y, q.z, 'cars')) return { lane, s } } }
-  /** @internal Somebody gets out onto the road. */ enter(d: Dress, x: number, y: number, z: number, yaw: number) { const w = new Person(0, 1.4, this.rng.range(0.7, 1.3)); if (this.folk.land(w, x, y, z, yaw)) this.wears.set(w, d); else w.out = true; return w }
+  /** @internal Somebody gets out onto the road. */ enter(d: Dress, x: number, y: number, z: number, yaw: number) { const w = new Passer(0, 1.4, this.rng.range(0.7, 1.3)); if (this.folk.land(w, x, y, z, yaw)) this.wears.set(w, d); else w.out = true; return w }
   /** @internal The same dirt in the same places as when it was one of many. */ dressUp(v: Vehicle, coat: Coat) { const u = v.rig.motor?.skin.u; if (!u) return; const p = u.uPaint.value, f = (x: number) => (x - Math.floor(x)) * 5; u.uSeed.value.set(f(p.r * 37.3 + p.b * 11.9), f(p.g * 37.3 + coat.wear * 11.9)) }
   /** @internal */ offers(e: Auto | Vehicle) { if (!this.o.take || !this.g.inputs.index.has('interact')) return; this.g.use(e, { label: t`Take the car`, r: 2.4, how: false, when: (who: Entity) => !who.parent && !(who instanceof Vehicle) && !(e as Vehicle).rider && !(e as Vehicle)._boards && Math.abs(e.speed) < 3, run: (who: Entity) => { void this.near.take(e, who) } }) }
   /** @internal */ alarm(v: Vehicle) { v.data.$alarm = this.g.time + 9; v.lights({ hazard: true }) }
@@ -111,7 +111,7 @@ export class Traffic {
   private roll(l: { often: number }[], most = Infinity) { let sum = 0; for (const [i, k] of l.entries()) if (i <= most) sum += k.often; let r = this.rng.next() * sum; for (const [i, k] of l.entries()) if (i <= most && (r -= k.often) <= 0) return i; return 0 }
   private dress(role?: Kind['role']) { return dressFor(FIGURES, role === 'police' ? FIGURES.length - 1 : this.roll(FIGURES), this.rng) }
   /** Clothes for somebody in the street: nobody near wears the same. */
-  private clothe(p: Person) { const by = this.folk.people.filter((o) => o !== p && Math.hypot(o.x - p.x, o.z - p.z) < 25), like = (d: Dress) => by.some((o) => { const w = this.wears.get(o); return w && w.top === d.top && (w.kind === d.kind || Math.hypot(o.x - p.x, o.z - p.z) < 9) }); let d = this.dress(); for (let i = 0; i < 6 && like(d); i++) d = this.dress(); this.wears.set(p, d) }
+  private clothe(p: Passer) { const by = this.folk.people.filter((o) => o !== p && Math.hypot(o.x - p.x, o.z - p.z) < 25), like = (d: Dress) => by.some((o) => { const w = this.wears.get(o); return w && w.top === d.top && (w.kind === d.kind || Math.hypot(o.x - p.x, o.z - p.z) < 9) }); let d = this.dress(); for (let i = 0; i < 6 && like(d); i++) d = this.dress(); this.wears.set(p, d) }
   // Can a player see this place? As far as houses are in the way; the same for everybody.
   /** @internal */ hidden(x: number, y: number, z: number) { const { physics } = this.g; return this.near.eyes.every((e) => !physics.clear(_v.set(e.x, e.y + 1.7, e.z), _w.set(x, y + 1.2, z))) }
   /** Is nothing there that a game has put there: a car, somebody? */
@@ -129,10 +129,10 @@ export class Traffic {
     for (let i = 0, n = all ? cars * 30 : 6; i < n && flow.cars.length < cars; i++) { const k = this.roll(KINDS), l = rng.pick(road), f = this.frames[k], s = rng.range(f.len / 2 + 0.5, l.len - f.len / 2 - 0.5), q = l.path.at(s, at0); if (!Flow.fits(f, l) || !all && !this.fresh(q.x, q.y, q.z, 'cars') || !this.free(q.x, q.z)) continue; const c = this.make(k); if (flow.put(c.car, l, s)) this.take(c.car, c.coat, c.dress) }
     // Most of them are where somebody sees them: in the streets round a player they walk closer together than three streets away. Whoever is missing there comes from far away.
     const far = (w: Walk) => { const a = w.path.at(w.len / 2, at0); return near.dist(a.x, a.z) }, close = near.eyes.length ? ways.filter((w) => far(w) < BUSY) : [], full = Math.min(people * 0.5, sum(close) / 5), few = () => { let n = 0; for (const p of folk.people) if (near.dist(p.x, p.z) < BUSY) n++; return n < full }
-    if (!all && folk.people.length >= people && close.length && few()) { let last: Person | undefined, most = SOON.people + BUSY; for (const p of folk.people) { const d = near.dist(p.x, p.z); if (d > most && !p.lead && p.calm && (d > FAIR.people || this.hidden(p.x, p.y, p.z))) { most = d; last = p } } if (last) this.lose(last) }
+    if (!all && folk.people.length >= people && close.length && few()) { let last: Passer | undefined, most = SOON.people + BUSY; for (const p of folk.people) { const d = near.dist(p.x, p.z); if (d > most && !p.lead && p.calm && (d > FAIR.people || this.hidden(p.x, p.y, p.z))) { most = d; last = p } } if (last) this.lose(last) }
     for (let i = 0, n = all ? people * 2 : 6; i < n && folk.people.length < people; i++) {
-      const w = rng.pick(close.length && few() ? close : ways), s = rng.range(0, w.len), q = w.path.at(s, at0); if (!all && !this.fresh(q.x, q.y, q.z, 'people')) continue; const pace = rng.range(1.15, 1.65), p = folk.put(new Person(0, pace, rng.range(0.7, 1.3)), w, s, rng.chance(0.5) ? 1 : -1); this.clothe(p)
-      if (rng.chance(0.24) && folk.people.length < people) { const o = new Person(0, pace, p.nerve); folk.put(o, w, s, p.dir); folk.pair(o, p, 0.68); this.clothe(o) }
+      const w = rng.pick(close.length && few() ? close : ways), s = rng.range(0, w.len), q = w.path.at(s, at0); if (!all && !this.fresh(q.x, q.y, q.z, 'people')) continue; const pace = rng.range(1.15, 1.65), p = folk.put(new Passer(0, pace, rng.range(0.7, 1.3)), w, s, rng.chance(0.5) ? 1 : -1); this.clothe(p)
+      if (rng.chance(0.24) && folk.people.length < people) { const o = new Passer(0, pace, p.nerve); folk.put(o, w, s, p.dir); folk.pair(o, p, 0.68); this.clothe(o) }
     }
   }
 
@@ -189,7 +189,7 @@ export const trafficPlugin: Plugin = {
     // At the wheel through the streets, as a person would: one car more, with an eye on the others. Where it is led it stops.
     const hands = new WeakMap<Player, { v: Vehicle; pilot: Chauffeur }>(); g._drives = (a, e, to) => {
       if (!(e instanceof Vehicle) || e.flies || e.kind === 'boat' || !trafficOf(g)) return false; const p = a.player; let h = hands.get(p); if (h?.v !== e) { h?.pilot.leave(); hands.set(p, h = { v: e, pilot: new Chauffeur(g, e, (c) => { const has = (x: string) => g.inputs.index.has(x), hold = [c.gas > 0.1 && has('gas') ? 'gas' : '', c.brake > 0.1 && has('brake') ? 'brake' : ''].filter(Boolean); p.input.set({ move: [Math.sign(c.steer) * Math.abs(c.steer) ** 0.8, has('gas') ? 0 : c.gas - c.brake], hold }) }) }) }
-      h.pilot.step(1 / 60, to, { flees: !!p.data.$stars }); return true
+      h.pilot.step(1 / 60, to, { flees: !!p.data.$stars }); return h.pilot.there ? 'there' : true
     }
     teach('driver', (a, o) => {
       const e = a.e, to = typeof o.to === 'function' ? o.to() : o.to ?? g.guide.of(a.player)?.at(a.player), at = to && toVec(to, new Vector3()); if (!(e instanceof Vehicle)) { if (at) a.legs.goTo(at, { near: 1 }); else a.legs.wander(20); return }

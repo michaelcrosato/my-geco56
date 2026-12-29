@@ -3292,7 +3292,7 @@
   },
   "Car": {
    "file": "engine/kit/traffic/flow.ts",
-   "doc": "",
+   "doc": "A car on the road, as city.traffic.cars holds them. Read what you like: only data is yours to change. As soon as somebody runs into it or takes it, a g.vehicle stands there instead.",
    "members": [
     {
      "name": "a",
@@ -3432,7 +3432,7 @@
     {
      "name": "x",
      "sig": "x: number",
-     "doc": ""
+     "doc": "Where it is."
     },
     {
      "name": "x0",
@@ -3452,7 +3452,7 @@
     {
      "name": "yaw",
      "sig": "yaw: number",
-     "doc": ""
+     "doc": "Which way it looks."
     },
     {
      "name": "yaw0",
@@ -3770,7 +3770,7 @@
     {
      "name": "arm",
      "sig": "arm(o: GunOptions | GunKind): Gun",
-     "doc": "Gives it a gun. A player's fire, aim, reload, next and prev actions then work by themselves."
+     "doc": "Gives it a gun, which a player's fire, aim, reload, next and prev actions work."
     },
     {
      "name": "blocking",
@@ -3806,6 +3806,11 @@
      "name": "dash",
      "sig": "dash(o?: { dir?: { x: number; z: number }; speed?: number; seconds?: number; move?: string; safe?: number; drag?: number }): boolean",
      "doc": "A dash, or a roll that cannot be hurt."
+    },
+    {
+     "name": "do",
+     "sig": "do(move: string, at?: Entity | LevelThing): Promise<boolean>",
+     "doc": "Does a move as a player would, not only for the eye: hero.do('sit', bench)."
     },
     {
      "name": "doing",
@@ -3920,7 +3925,7 @@
     {
      "name": "pace",
      "sig": "pace: number",
-     "doc": "Multiplies its speed, for mud, haste or heavy loads."
+     "doc": "Multiplies its speed."
     },
     {
      "name": "pacing",
@@ -3935,7 +3940,7 @@
     {
      "name": "peek",
      "sig": "peek: number",
-     "doc": "Leaning round a corner, -1 left to 1 right. The actions lean_left and lean_right do it."
+     "doc": "Leaning round a corner, -1 left to 1 right: actions lean_left, lean_right."
     },
     {
      "name": "play",
@@ -3970,7 +3975,7 @@
     {
      "name": "reach",
      "sig": "reach(at: Entity | Vector3, way?: 'push' | 'take' | 'climb')",
-     "doc": "Stretches out a free hand, in first person. Things made with g.use do it by themselves."
+     "doc": "Stretches out a free hand, in first person; g.use does it by itself."
     },
     {
      "name": "rest",
@@ -3990,7 +3995,7 @@
     {
      "name": "skills",
      "sig": "skills: Skills",
-     "doc": "Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true."
+     "doc": "Its moves of platform games: hero.skills.glide = true."
     },
     {
      "name": "sleeves",
@@ -4020,12 +4025,12 @@
     {
      "name": "statue",
      "sig": "statue(o?: StatueOptions): this",
-     "doc": "Comes only while nobody looks, else stands frozen in one of ten poses: it.statue({ damage: 35 }). No brain."
+     "doc": "Comes only while nobody looks, else frozen in a pose: it.statue({ damage: 35 }). No brain."
     },
     {
      "name": "steers",
      "sig": "steers: boolean",
-     "doc": "Set false to stop the engine from steering it by the player's sticks."
+     "doc": "false: the player's sticks do not steer it."
     },
     {
      "name": "stop",
@@ -4055,7 +4060,7 @@
     {
      "name": "talk",
      "sig": "talk(seconds?: number, level?: () => number): this",
-     "doc": "Moves its mouth as if talking, and its hands if they are free. level: how far that is open, 0 to 1."
+     "doc": "Moves its mouth, and free hands, as if talking. level: how far that is open, 0 to 1."
     },
     {
      "name": "target",
@@ -4078,6 +4083,11 @@
      "doc": ""
     },
     {
+     "name": "vehicle",
+     "sig": "vehicle: Vehicle",
+     "doc": "What it drives or rides."
+    },
+    {
      "name": "walkSpeed",
      "sig": "walkSpeed: number",
      "doc": ""
@@ -4090,7 +4100,7 @@
     {
      "name": "wear",
      "sig": "wear(part: string | number, on?: boolean): this",
-     "doc": "Shows or hides a named part of the model, such as a cape or helmet."
+     "doc": "Shows or hides a named part, such as a cape or helmet."
     },
     {
      "name": "weight",
@@ -4751,7 +4761,7 @@
     {
      "name": "pace",
      "sig": "pace: number",
-     "doc": "Multiplies its speed, for mud, haste or heavy loads."
+     "doc": "Multiplies its speed."
     },
     {
      "name": "pacing",
@@ -9157,7 +9167,7 @@
     {
      "name": "pace",
      "sig": "pace: number",
-     "doc": "Multiplies its speed, for mud, haste or heavy loads."
+     "doc": "Multiplies its speed."
     },
     {
      "name": "pacing",
@@ -9197,7 +9207,7 @@
     {
      "name": "skills",
      "sig": "skills: Skills",
-     "doc": "Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true."
+     "doc": "Its moves of platform games: hero.skills.glide = true."
     },
     {
      "name": "speed",
@@ -12715,6 +12725,227 @@
     {
      "name": "screen",
      "sig": "screen: Matrix4",
+     "doc": ""
+    }
+   ]
+  },
+  "Passer": {
+   "file": "engine/kit/traffic/folk.ts",
+   "doc": "Somebody on the pavement, as city.traffic.people holds them. Read what you like: only data is yours to change.",
+   "members": [
+    {
+     "name": "aside",
+     "sig": "aside: number",
+     "doc": ""
+    },
+    {
+     "name": "beside",
+     "sig": "beside: number",
+     "doc": ""
+    },
+    {
+     "name": "by",
+     "sig": "by: unknown",
+     "doc": "Whom it is angry with."
+    },
+    {
+     "name": "calm",
+     "sig": "calm: boolean",
+     "doc": ""
+    },
+    {
+     "name": "data",
+     "sig": "data: Record<string, unknown>",
+     "doc": "Yours to use."
+    },
+    {
+     "name": "dir",
+     "sig": "dir: 1 | -1",
+     "doc": ""
+    },
+    {
+     "name": "ex",
+     "sig": "ex: number",
+     "doc": "What it looks at."
+    },
+    {
+     "name": "ez",
+     "sig": "ez: number",
+     "doc": ""
+    },
+    {
+     "name": "fear",
+     "sig": "fear: number",
+     "doc": "Seconds for which it still runs away, and from where."
+    },
+    {
+     "name": "fresh",
+     "sig": "fresh: boolean",
+     "doc": ""
+    },
+    {
+     "name": "fx",
+     "sig": "fx: number",
+     "doc": ""
+    },
+    {
+     "name": "fz",
+     "sig": "fz: number",
+     "doc": ""
+    },
+    {
+     "name": "gone",
+     "sig": "gone: number",
+     "doc": "Metres it has gone: its feet go by it."
+    },
+    {
+     "name": "id",
+     "sig": "id: number",
+     "doc": "Its number in this scene, the same on every machine."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: number",
+     "doc": "Which of the figures."
+    },
+    {
+     "name": "lead",
+     "sig": "lead: Passer",
+     "doc": "Who walks beside whom."
+    },
+    {
+     "name": "long",
+     "sig": "long: number",
+     "doc": ""
+    },
+    {
+     "name": "mood",
+     "sig": "mood: 'down' | 'walk' | 'leap' | 'phone' | 'dead' | 'wait' | 'window' | 'rise' | 'chat' | 'stare' | 'angry' | 'cower'",
+     "doc": "What it does just now."
+    },
+    {
+     "name": "nerve",
+     "sig": "nerve: number",
+     "doc": ""
+    },
+    {
+     "name": "out",
+     "sig": "out: boolean",
+     "doc": "It is not there any more."
+    },
+    {
+     "name": "ox",
+     "sig": "ox: number",
+     "doc": "Metres it is away from its walk, and how fast it flies while it leaps or falls."
+    },
+    {
+     "name": "oy",
+     "sig": "oy: number",
+     "doc": ""
+    },
+    {
+     "name": "oz",
+     "sig": "oz: number",
+     "doc": ""
+    },
+    {
+     "name": "pace",
+     "sig": "pace: number",
+     "doc": "Metres per second when nothing hurries it, and how easily it is frightened: 1 is average."
+    },
+    {
+     "name": "s",
+     "sig": "s: number",
+     "doc": "Metres from the beginning of the walk, and which way along it."
+    },
+    {
+     "name": "safe",
+     "sig": "safe: number",
+     "doc": "So long nothing else can happen to it."
+    },
+    {
+     "name": "shut",
+     "sig": "shut: number",
+     "doc": ""
+    },
+    {
+     "name": "side",
+     "sig": "side: number",
+     "doc": "Metres to the right of the middle of the walk, seen from its beginning, and where it wants to be."
+    },
+    {
+     "name": "slot",
+     "sig": "slot: number",
+     "doc": "Its place among those who wait at the kerb, and seconds that a car has stood in its way."
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": "Seconds in this mood, and how many of them there will be."
+    },
+    {
+     "name": "thin",
+     "sig": "thin: boolean",
+     "doc": "Nothing touches it: it is getting into a car."
+    },
+    {
+     "name": "v",
+     "sig": "v: number",
+     "doc": "Metres per second."
+    },
+    {
+     "name": "vx",
+     "sig": "vx: number",
+     "doc": ""
+    },
+    {
+     "name": "vy",
+     "sig": "vy: number",
+     "doc": ""
+    },
+    {
+     "name": "vz",
+     "sig": "vz: number",
+     "doc": ""
+    },
+    {
+     "name": "x",
+     "sig": "x: number",
+     "doc": "Where it is."
+    },
+    {
+     "name": "x0",
+     "sig": "x0: number",
+     "doc": ""
+    },
+    {
+     "name": "y",
+     "sig": "y: number",
+     "doc": ""
+    },
+    {
+     "name": "y0",
+     "sig": "y0: number",
+     "doc": ""
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "Which way it looks."
+    },
+    {
+     "name": "yaw0",
+     "sig": "yaw0: number",
+     "doc": ""
+    },
+    {
+     "name": "z",
+     "sig": "z: number",
+     "doc": ""
+    },
+    {
+     "name": "z0",
+     "sig": "z0: number",
      "doc": ""
     }
    ]
@@ -18896,7 +19127,7 @@
     },
     {
      "name": "people",
-     "sig": "people: readonly Person[]",
+     "sig": "people: readonly Passer[]",
      "doc": "Everybody on the pavements."
     },
     {

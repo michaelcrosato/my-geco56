@@ -4,14 +4,14 @@ import { say, texts } from '../../ui/lines'
 import type { Traffic } from '../traffic'
 import type { Fleet, Shown } from './fleet'
 import type { Flow } from './flow'
-import type { Person, Word } from './folk'
+import type { Passer, Word } from './folk'
 
 const CALLS = texts({ /* what people in the street call after a reckless driver, short and funny, max 26 */ hey: 'Hey! Watch it!', mad: 'Are you out of your mind?', walk: 'People walk here!', brake: 'It has brakes, you know!', licence: 'Who gave you a licence?', coffee: 'My coffee!', shoes: 'New shoes!', police: "I'm calling the police!", lane: 'That is a pavement!', grandma: 'My gran drives better!' })
 const HURT = texts({ /* what somebody says who was pulled out of his car or knocked over, max 26 */ car: 'My car!', stop: 'Stop! Thief!', back: 'My back …', why: 'What was that for?', plate: 'I have your number!' })
 const HER = /_f/, MOTOR: Record<string, string> = { bus: 'truck', police: 'sport' }
 interface Loop { set(rpm: number, load?: number): void; stop(fade?: number): void; volume: number }
 export class Talk {
-  private last = -9; private motors = new Map<Shown, { run: Loop; rpm: number }>(); private steps = new Map<Person, number>(); private bad = 0; /** The cars one hears, chosen anew a few times a second. */ private close: Shown[] = []; private heard = 0
+  private last = -9; private motors = new Map<Shown, { run: Loop; rpm: number }>(); private steps = new Map<Passer, number>(); private bad = 0; /** The cars one hears, chosen anew a few times a second. */ private close: Shown[] = []; private heard = 0
   constructor(readonly T: Traffic) {}
   private get g() { return this.T.g as any }
   /** Metres to the nearest ear. */

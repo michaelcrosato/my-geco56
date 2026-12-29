@@ -57,6 +57,10 @@ test('what breaks while nobody plays, in a later round or in another level is an
   // Rounds of a moment: a loop is told from slow work by the clock.
   const idle = errors(await look('  g.after(5, () => { for (let i = 1; i > 0; i = i % 9 + 1); })', '', { limit: 2 })); assert.equal(idle.length, 1); assert.match(idle[0].text, /^While nobody touches anything, the game stopped at .*main\.ts:4 [\s\S]*an endless loop/)
 })
+test('somebody who can die and after whose death nothing follows is named; who comes back, and a round that is lost, are not', async () => {
+  const dead = async (more) => (await unseenPlay(await buildGame(findGame(make(game(`  g.plane({ size: 30 }); const hero = g.box({ pos: [0, 1, 0], hp: 20, name: 'Block' }); g.player.entity = hero\n${more}`)))), {}, { seconds: 1 })).dead
+  assert.equal(await dead(''), 'Block'); assert.equal(await dead("  hero.on('death', () => g.lose())"), undefined); assert.equal(await dead("  hero.on('death', async () => { await g.wait(3); const h = g.box({ pos: [0, 1, 0], hp: 20 }); g.player.entity = h })"), undefined)
+})
 test('what a game loads from beside its page or from the network is named, with the way to pack it', async () => {
   await assert.rejects(buildGame(findGame(make("import { game } from 'geco'\nimport * as C from 'https://geco.invalid/cannon.js'\ngame({ title: 'Far', play() { void C } })\n"))), /main\.ts:2.*takes no code from the network/)
   const s = await openGame(await buildGame(findGame(make(game("  new THREE.TextureLoader().load('textures/old wood.png'); new Image().src = 'https://geco.invalid/a.png?x=1'").replace('{ game }', '{ game, THREE }')))), { sees: false, tool: { scene: 'play' } }); let l = []

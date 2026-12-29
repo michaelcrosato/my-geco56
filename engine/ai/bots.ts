@@ -148,7 +148,7 @@ export class Autopilot {
       const e = this.e, t = this.task!; if (!e.alive) return t.done(false, 'the character died on the way')
       if (creep) { const r = creep.tick(dt); if (r) { t.done(r === 'there', 'there is no way to it'); if (r === 'there' && this.has('crouch')) this.hold(['crouch']); /* it stays low */ return } this.see(dt); return }
       if (this.dodge()) { this.dodged = true; return } if (o.fight) { const foe = this.nuisance(); if (foe) { this.fight(foe, dt); this.dodged = true; return } } if (this.dodged) { this.dodged = false; this.hold([]); this.player.input.set({ dir: { x: 0, z: 0 } }); trip = null }
-      if (this.driving(e, to)) { if (e.dist(to, !!e.flies) <= Math.max(near, e.flies ? 14 : 2.5) + (to instanceof Entity ? (to as any).half?.length?.() ?? 0 : 0)) t.done(true); return }
+      const drives = this.driving(e, to); if (drives) { if (drives === 'there' || e.dist(to, !!e.flies) <= Math.max(near, e.flies ? 14 : 2.5) + (to instanceof Entity ? (to as any).half?.length?.() ?? 0 : 0)) t.done(true); return }
       const d = Math.hypot(toVec(to, _v, (x, z) => this.g.groundAt(x, z)).x - e.pos.x, _v.z - e.pos.z); if ((use ? Math.min(d, gapTo(e, to as Entity)) /* a car is used from its side */ : d) <= near && Math.abs(_v.y - e.pos.y) < 2.2 && !(use && walled(this.g, e, to as Entity))) return t.done(true)
       if (wait > 0) { wait -= dt; return }
       if (this.rope(to, dt, !trip || trip.done)) { trip = null; return }
@@ -202,8 +202,8 @@ export class Autopilot {
     } return { at: set ? out : p, most }
   }
   /** Cars and boats: steers with the wheel. */
-  private driving(e: any, to: Place): boolean {
-    if (typeof e.drive !== 'function') return false; if (this.g._drives?.(this, e, toVec(to, new Vector3(), () => e.pos.y))) return true; if (e._press) {
+  private driving(e: any, to: Place): boolean | 'there' {
+    if (typeof e.drive !== 'function') return false; const road = this.g._drives?.(this, e, toVec(to, new Vector3(), () => e.pos.y)); if (road) return road; if (e._press) {
       const at = toVec(to, new Vector3(), () => e.pos.y), d = e.dist(at, !!e.flies), v = Math.hypot(e.vel.x, e.vel.z), W = this.wheel; let gas = d < 12 && v > Math.max(4, d) ? 0 : 1
       // Nobody knows its rules, so nobody knows how it turns: back a little where it can, then past what is in the way, the next time on the other side.
       W.still = v < 0.7 && W.back <= 0 && !e.flies && !e.held ? W.still + 1 / 60 : 0; if (W.still > 1) { W.still = 0; W.back = 2.4; W.side = -W.side } else W.back -= 1 / 60
@@ -277,7 +277,7 @@ const BOTS: Partial<Record<BotKind, Think>> & Pick<Record<BotKind, Think>, 'figh
 /** @internal A kit brings a kind of its own. */
 export const teach = (kind: BotKind, think: Think) => { BOTS[kind] = think }
 declare module '../game' {
-  interface Game { /** @internal where there is traffic, whoever drives by computer takes part in it */ _drives?(a: Autopilot, e: Entity, to?: Vector3): boolean }
+  interface Game { /** @internal where there is traffic, whoever drives by computer takes part in it */ _drives?(a: Autopilot, e: Entity, to?: Vector3): boolean | 'there' }
   interface Game {
     /** Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer, driver (through the streets of a city); or your own function, which calls p.input.set({ … }). */
     bot(player: Player, how: BotKind | ((p: Player, pilot: Autopilot, dt: number) => void), o?: BotOptions): Autopilot

@@ -14,7 +14,7 @@ import type { Dress } from './crowd'
 import type { Coat, Kind } from './fleet'
 import { Chauffeur } from './chauffeur'
 import { Car, type Frame } from './flow'
-import type { Person, Threat } from './folk'
+import type { Passer, Threat } from './folk'
 import type { Lane } from './net'
 
 /** A car that stands at the kerb. */
@@ -37,7 +37,7 @@ export class Auto extends Entity {
 /** Somebody on the pavement whom one can touch. */
 export class Walker extends Entity {
   /** @internal */ override get _soft() { return true }
-  constructor(readonly T: Traffic, readonly of: Person) { super(T.g, { pos: [of.x, of.y, of.z], rot: of.yaw, tag: 'pedestrian', name: t`Passer-by` /* somebody in the street, max 14 */, hp: T.o.mortal ? 40 : undefined }); this.body = new Body(T.g.physics, this, { body: 'kinematic' }, [T.g.physics.R.ColliderDesc.capsule(0.55, 0.27).setTranslation(0, 0.84, 0)]) }
+  constructor(readonly T: Traffic, readonly of: Passer) { super(T.g, { pos: [of.x, of.y, of.z], rot: of.yaw, tag: 'pedestrian', name: t`Passer-by` /* somebody in the street, max 14 */, hp: T.o.mortal ? 40 : undefined }); this.body = new Body(T.g.physics, this, { body: 'kinematic' }, [T.g.physics.R.ColliderDesc.capsule(0.55, 0.27).setTranslation(0, 0.84, 0)]) }
   goesOn() { const { of: p } = this; this.pos.set(p.x, p.y, p.z); this.yaw = p.yaw }
   override hurt(amount: number, o: HurtOptions = {}) {
     const { T, of: p } = this, from = o.from as Entity | undefined, at = from?.place ?? this.pos, dx = this.pos.x - at.x, dz = this.pos.z - at.z, d = Math.hypot(dx, dz) || 1, hard = Math.max(o.push ?? 0, amount * 0.25), done = this.maxHp ? super.hurt(amount, o) : 0
@@ -51,11 +51,11 @@ export function touch(ax: number, az: number, ay: number, al: number, aw: number
   return Math.abs(dx * s + dz * c) < al + bl * f + bw * n + more && Math.abs(dx * c - dz * s) < aw + bl * n + bw * f + more && Math.abs(dx * t + dz * k) < bl + al * f + aw * n + more && Math.abs(dx * k - dz * t) < bw + al * n + aw * f + more
 }
 /** A car that has left its lane: struck, taken or abandoned. */
-export interface Loose { v: Vehicle; coat: Coat; frame: Frame; /** Who sits at the wheel and is none of the players. */ dress?: Dress; /** He has got out and stands beside it, and what he looks like. */ out?: { who: Person; dress: Dress; /** How far he is in again, 0 to 1. */ in: number }; t: number; /** Seconds it has not got on. */ still: number; state: 'hit' | 'back' | 'left' | 'ours'; by?: Entity; hard: number; /** When its last crash was told, and how hard that was. */ told: number; worst: number; pilot?: Chauffeur }
+export interface Loose { v: Vehicle; coat: Coat; frame: Frame; /** Who sits at the wheel and is none of the players. */ dress?: Dress; /** He has got out and stands beside it, and what he looks like. */ out?: { who: Passer; dress: Dress; /** How far he is in again, 0 to 1. */ in: number }; t: number; /** Seconds it has not got on. */ still: number; state: 'hit' | 'back' | 'left' | 'ours'; by?: Entity; hard: number; /** When its last crash was told, and how hard that was. */ told: number; worst: number; pilot?: Chauffeur }
 
 const _p = new Vector3(), _q = new Quaternion()
 export class Near {
-  readonly autos = new Map<Car | Parked, Auto>(); readonly walkers = new Map<Person, Walker>(); readonly loose: Loose[] = []; readonly threats: Threat[] = []; /** Where the players are, and those of them on foot. */ readonly eyes: Vector3[] = []; private spares: Vector3[] = []; private struck = new Map<Entity, number>(); private seen: Entity[] = []
+  readonly autos = new Map<Car | Parked, Auto>(); readonly walkers = new Map<Passer, Walker>(); readonly loose: Loose[] = []; readonly threats: Threat[] = []; /** Where the players are, and those of them on foot. */ readonly eyes: Vector3[] = []; private spares: Vector3[] = []; private struck = new Map<Entity, number>(); private seen: Entity[] = []
   constructor(readonly T: Traffic) {}
   private far(x: number, z: number) { let d = Infinity; for (const e of this.eyes) d = Math.min(d, (e.x - x) ** 2 + (e.z - z) ** 2); return d }
   /** Metres to the nearest player. */ dist(x: number, z: number) { return Math.sqrt(this.far(x, z)) }
