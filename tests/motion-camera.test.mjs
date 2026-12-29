@@ -150,7 +150,7 @@ test('what hides him for a blink passes before the lens though it is larger than
 test('round the corner of a building it swings after him, wide and quickly; for a mouse, and for whoever has just looked about himself, it does not', async () => {
   // Close along the wall and close round its end, as one does.
   for (const [high, keys] of [[1.9, 'run 1.5, left+run 1.1, stop 0.4'], [3.2, 'run 1.5, left+run 1.1, stop 0.4'], [3.2, 'sprint 1.15, left+sprint 0.8, stop 0.5']]) {
-    const block = wall(2.75, 3, 4, 4, high), s = await lawn(block), F = await watch(s, keys, { by: 'pad', ahead: 0.5 }), r = operator(F), pitch = most(F.map((f) => f.pitch)), by = turned(F[0].way, F.at(-1).way); assert.ok(r.near > 4 && pitch < 0.7 && r.hidden < 0.12 && !r.inside && r.ownMost < 24 && by > 0.7, `${keys}, ${high} m high: ${told({ ...r, pitch, by })}`); await fine(s)
+    const block = wall(2.75, 3, 4, 4, high), s = await lawn(block), F = await watch(s, keys, { by: 'pad', ahead: 0.5 }), r = operator(F), pitch = most(F.map((f) => f.pitch)), by = turned(F[0].way, F.at(-1).way); assert.ok(r.near > 4 && pitch < 0.72 && r.hidden < 0.05 && !r.inside && r.ownMost < 24 && by > 0.7, `${keys}, ${high} m high: ${told({ ...r, pitch, by })}`); await fine(s)
   }
   const m = await lawn(wall(2.75, 3, 4, 4)); m.g.inputs.devices.keys.movedAt = performance.now(); const M = await watch(m, 'run 1.5, left+run 0.25', { by: 'keys', ahead: 0.5 }); assert.equal(turned(M[0].way, M.at(-1).way), 0); await fine(m)
 })

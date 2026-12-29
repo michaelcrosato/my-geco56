@@ -35,7 +35,7 @@ export const OPERATOR = {
   /** Seconds that a post may stand between the two, or a wall that it is going up to look over. */ patience: [0.5, 0.6],
   /** Radians that it looks down by itself without a second thought. What is steeper has to be worth it, until it has been squeezed for so many seconds, as in a pit or in a lane; and so many later it goes straight above him if that helps. */ steep: [0.8, 0.5, 0.9],
   /** Radians a second that it rises or sinks at most to look past something: while he is on his feet, and while he hangs, swims or flies. */ rise: [1.6, 2.6],
-  /** Radians a second it turns out of a corner, with some room and with next to none, once it has found nothing better for so many seconds; at once if no height is of any use, but not for a mouse. */ corner: [1, 1.8, 0.35], /** And at most, where it swings round a corner after him. */ wide: 3,
+  /** Radians a second it turns out of a corner, with some room and with next to none, once it has found nothing better for so many seconds; at once if no height is of any use, but not for a mouse. */ corner: [1, 1.8, 0.35], /** And at most, where it swings round a corner after him. */ wide: 2.5,
 }
 /** What the view needs from somebody, whoever he is: a character, a creature, a model of a game's own. */
 type Walks = Entity & { eye?: number; height?: number; radius?: number; speed?: number; sprintSpeed?: number; swimming?: boolean; crouching?: boolean; model?: { visible: boolean }; mover?: { grounded: boolean; s: { height: number } }; player?: any; motion?: { name: string; t: number }; skills?: { state: string }; cues?: any; pivot?: any; runner?: any }
@@ -109,7 +109,7 @@ export class Behind {
     const moved = this.catching || far > (0.03 + 26 * dt) ** 2
     this.catching = false
     // On the far side of a wall it finds no way round: when it has not come nearer for a moment it is on this side all the same.
-    const left = Math.sqrt(far), gains = left < this.left - 0.3 * by; this.left = left; this.stuck = !rig.fresh && moved && left > by && !this.open_(previous, p) && !this.open_(this.chest, previous) ? gains ? this.stuck : this.stuck + dt : 0; if (this.stuck > 0.12) { previous.copy(p); this.stuck = 0; return true }
+    const left = Math.sqrt(far), gains = left < this.left - 0.3 * by; this.left = left; this.stuck = !rig.fresh && moved && left > by && !this.open_(previous, p) && !this.open_(this.chest, previous) ? gains ? this.stuck : this.stuck + dt : 0; if (this.stuck > 0.06) { previous.copy(p); this.stuck = 0; return true }
     if (!rig.fresh && moved && dt > 0 && far > by * by && far < 64) {
       step.setLength(by)
       const next = _a.copy(previous).add(step)
@@ -348,16 +348,16 @@ export class Behind {
     this.first = moves ? this.sees(soon, mid, way, base) : this.dist; this.second = moves ? this.sees(later, next, way, base) : this.dist; this.ahead = Math.min(this.first, this.second)
   }
   /** How far it sees him in a moment, and a moment later. */ private first = 0; private second = 0; /** What is between them, or will be, is gone again at once. */ private passing = false; /** Where it looks when it has swung round a corner after him, as long as it does. */ private swing = NaN
-  /** Is what hides him now, or will in a moment, so soon gone again that nobody misses him, if the view comes round by so many radians meanwhile? Then it passes before the lens, however large it is, if the eye does not go through it. A thing that he runs into he will slip past. */
-  private passes(d: number, f0: number, own: Vector3, v: Vector3, way: number, up: number, round = 0): boolean {
-    const { first, second, seat: S } = this, all = d - 0.01, near = Math.min(f0, first, second); if (near > 0.7 * d /* a little closer up will do */) return false
+  /** Is what hides him now, or will in a moment, so soon gone again that nobody misses him, if the view comes round by so many radians meanwhile? Then it passes before the lens, however large it is, if the eye does not go through it. A thing that he runs into he will slip past. Gives how long that takes, in looks, or Infinity. */
+  private passes(d: number, f0: number, own: Vector3, v: Vector3, way: number, up: number, round = 0): number {
+    const { first, second, seat: S } = this, all = d - 0.01, near = Math.min(f0, first, second); if (near > 0.7 * d /* a little closer up will do */) return Infinity
     // Looks ahead, a seventh of a second apart: hidden from which on, and until which?
     const from = f0 < all ? 0 : first < all ? 1 : 2, most = OPERATOR.blink[near < 1.5 ? 1 : 0], out = _e.copy(this.towards(way, up)).multiplyScalar(d), eye = _p.copy(S).add(out)
     const fast = Math.hypot(v.x, v.z), far = fast * 0.6, on = this.reach(own, _k.set(v.x / fast, 0, v.z / fast), far), walled = on < far - 0.05 && ![0.9, -0.9].some((k) => this.rig.g.physics.room(_q.set(own.x + v.z / fast * k, own.y, own.z - v.x / fast * k), _k.set(v.x / fast, 0, v.z / fast), this.thin, far, this.who) >= far - 0.01)
     for (let i = 1, t = 0.15; this.wait + (i - from) * 0.15 < most + 0.01; i++, t += 0.15) {
-      const m = walled ? Math.min(t, on / fast) : t, him = _b.set(own.x + v.x * m, own.y, own.z + v.z * m), seat = _a.copy(S).sub(own).add(him), by = Math.sign(round) * Math.min(Math.abs(round), OPERATOR.wide * Math.max(0, t - 0.07)); if (round) out.copy(this.towards(way + by, up)).multiplyScalar(d); if (!this.open_(eye, _q.copy(seat).add(out))) return false; eye.copy(_q)
-      if (i > from && (!round && (i === 1 && first >= all || i === 2 && second >= all) || this.sees(seat, him, way + by, up) >= all)) return true
-    } return false
+      const m = walled ? Math.min(t, on / fast) : t, him = _b.set(own.x + v.x * m, own.y, own.z + v.z * m), seat = _a.copy(S).sub(own).add(him), by = Math.sign(round) * Math.min(Math.abs(round), OPERATOR.wide * Math.max(0, t - 0.07)); if (round) out.copy(this.towards(way + by, up)).multiplyScalar(d); if (!this.open_(eye, _q.copy(seat).add(out))) return Infinity; eye.copy(_q)
+      if (i > from && (!round && (i === 1 && first >= all || i === 2 && second >= all) || this.sees(seat, him, way + by, up) >= all)) return i - from
+    } return Infinity
   }
   /** Under a lintel or a beam that would come between it looks through below, if it finds a place there and gets to it: so many radians lower. */
   private under(way: number, base: number): number {
@@ -373,11 +373,12 @@ export class Behind {
     this.short(S, way, _s); if (fresh) this.past.copy(_s); else this.past.lerp(_s, 1 - Math.exp(-(_s.lengthSq() > this.past.lengthSq() ? 12 : 5) * dt)); this.shift(S, this.past)
     // In the open every second look ahead is enough.
     const { soon, later, mid, next } = this, looks = fresh || this.calm < 0.3 || (this.odd = !this.odd); if (looks) this.foresee(own, T, way, base); const { moves } = this
-    let up = Math.min(STEEP, base + over.x), d = this.share * dist, f0 = this.sees(S, own, way, up); const turns = o.turn !== false && !rig.locked; this.steepest(dt, d); const comes = turns && rig.idle > 0.5 /* it may come round by itself */
+    let up = Math.min(STEEP, base + over.x), d = this.share * dist, f0 = this.sees(S, own, way, up); const turns = o.turn !== false && !rig.locked; this.steepest(dt, d); const comes = turns && rig.idle > 0.5 /* it may come round by itself */, quick = comes && moves && this.own(T) > 0 /* at once, but not for a mouse */
     if (looks) {
-      const may = !fresh && moves && !this.clings && up < OPERATOR.steep[0] /* from higher up it is on its way down */ && (this.on !== 'air' || this.y > this.level - 0.2 /* whoever falls over an edge is gone behind it */); this.swing = NaN; this.passing = may && this.passes(d, f0, own, v, way, up)
-      // Round a corner it swings after him, wide and quickly.
-      if (may && !this.passing && comes && this.free > OPERATOR.after[0] && this.own(T) && Math.hypot(v.x, v.z) > 1.5) { const off = angleTo(way, Math.atan2(v.x, v.z)); if (Math.abs(off) > 0.3 && this.passes(d, f0, own, v, way, up, clamp(off, -1.9, 1.9))) { this.passing = true; this.swing = wrapAngle(way + clamp(off, -1.9, 1.9)) } }
+      const may = !fresh && moves && !this.clings && up < OPERATOR.steep[0] /* from higher up it is on its way down */ && (this.on !== 'air' || this.y > this.level - 0.2 /* whoever falls over an edge is gone behind it */); let soonest = may ? this.passes(d, f0, own, v, way, up) : Infinity; this.swing = NaN
+      // Round a corner it swings after him, wide and quickly, if that shows him sooner.
+      if (may && soonest + this.wait / 0.15 > 1 && quick && this.free > OPERATOR.after[0] && Math.hypot(v.x, v.z) > 1.5) { const off = clamp(angleTo(way, Math.atan2(v.x, v.z)), -1.9, 1.9), round = Math.abs(off) > 0.3 ? this.passes(d, f0, own, v, way, up, off) : Infinity; if (round < soonest + this.wait / 0.15 /* so long already */) { soonest = round; this.swing = wrapAngle(way + off) } }
+      this.passing = soonest < Infinity
     }
 
     // ---- squeezed, it looks for a better place: higher up, and where that is not enough round to the side, while the player does not turn the view ----
@@ -390,7 +391,7 @@ export class Behind {
     }
     // Back to where it was, if nothing stands in that way: the roof of a tunnel that he has just left.
     if (this.calm > (this.shuttles ? 1.2 : 0.35) && this.up) { const some = Math.min(d - 0.05, dist * 0.7); if (this.clear(S, way, base + over.x * 0.3) < some || this.clear(S, way, base + over.x * 0.65) < some) this.calm = 0.2; else { this.up = 0; this.worth = 1 } }
-    this.poor = tight && this.worth < (comes && moves ? 0.65 : 0.45) ? this.poor + dt : tight && this.up > 0.7 ? this.poor + dt * 0.3 /* from straight above one sees little */ : 0; if (!this.poor) { this.goal = NaN; this.j = 0 } else if (comes && this.poor > (this.worth < 0.3 && this.own(T) ? 0 : OPERATOR.corner[2])) for (let n = 0; n < 5 && !this.rounder(soon, way, base, T, Math.hypot(v.x, v.z)); n++);
+    this.poor = tight && this.worth < (quick ? 0.65 : 0.45) ? this.poor + dt : tight && this.up > 0.7 ? this.poor + dt * 0.3 /* from straight above one sees little */ : 0; if (!this.poor) { this.goal = NaN; this.j = 0 } else if (comes && this.poor > (quick && this.worth < 0.3 ? 0 : OPERATOR.corner[2])) for (let n = 0; n < 5 && !this.rounder(soon, way, base, T, Math.hypot(v.x, v.z)); n++);
     // Over a bank it looks straight down into the water while there is still room.
     if (tight && this.up > 0.3 && this.on === 'water' && this.clear(S, way, STEEP) > 1.6) this.up = STEEP - base
     const go = this.up - over.x; if (looks || tight) { const m = moves && !this.clings /* he is still there */; this.half = m ? this.sees(soon, mid, way + this.spin * 0.15, Math.min(STEEP, up + go * 0.4)) : f0; this.whole = m ? this.sees(later, next, way + this.spin * 0.3, Math.min(STEEP, up + go * 0.8)) : f0; this.wide = dist - 0.001 }
