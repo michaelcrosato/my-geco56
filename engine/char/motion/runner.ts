@@ -322,7 +322,7 @@ export class Runner implements Rules, Maker {
   move(dir: { x: number; z: number }, run: boolean) { const w = this.c.wish; w.set(dir.x, 0, dir.z); if (w.lengthSq() > 1) w.normalize(); this.b.runs = run }
   leap(height: number, how: string) {
     if (height <= 0) return false; const { b } = this, c = this.c as unknown as Character, m = b.m
-    c.vel.y = m.rise(height) + clamp(m.carry.y, 0, 8); m.free = 0.12; m.grounded = false; b.off = 1; this.flies(how); c.cues.jolt('jump', 0.3, 0, c.vel.y); c.emit('jump', how); if (how !== 'stomp') c.g.sfx?.('jump', { at: c, volume: 0.5, ...(CHIRP[how] && { pitch: CHIRP[how], vary: 0.1 }) }); if (b.flows) prompt(b, how); return true
+    c.vel.y = m.rise(height) + clamp(m.carry.y, 0, 8); m.free = 0.12; m.grounded = false; b.off = 1; if (b.flows && b.leaping && how !== 'air') b.armed = false /* a press that came a little early was for this leap, not for the cloth */; this.flies(how); c.cues.jolt('jump', 0.3, 0, c.vel.y); c.emit('jump', how); if (how !== 'stomp') c.g.sfx?.('jump', { at: c, volume: 0.5, ...(CHIRP[how] && { pitch: CHIRP[how], vary: 0.1 }) }); if (b.flows) prompt(b, how); return true
   }
   /** He has left the ground. If no move of his own did that, somebody has thrown him up, and he flies. */
   flies(how: string) { const { b } = this; b.rising = PRESSED.has(how); if (this.ways.jump) b.pad.eat('jump'); if (!b.leaping) this.to(this.find(FLIGHTS[how] ?? 'jump'), true, true) }

@@ -14,7 +14,9 @@ import type { Grip, HeroMove, LimbName, MoveSet, Palm, Side, V3, Wall } from '..
 const _a = new Vector3(), TWO = [1, -1], HANDS = ['handL', 'handR'] as const, FEET = ['footL', 'footR'] as const
 /** Is there a wall to jump off beside him? One that he has just left counts for a moment. Its direction goes to b.out. */
 function wallBeside(b: Body): boolean {
-  const e = b.e, k = b.plane, w = e.wish; if (e.g.time - b.besideAt < HELP.wall[1]) { b.out.copy(b.beside); return true }
+  const { e, m, plane: k } = b, w = e.wish; if (e.g.time - b.besideAt < HELP.wall[1]) { b.out.copy(b.beside); return true }
+  // Whoever brushes along one has it beside him, wherever the stick points.
+  if (b.flows && m.wall && Math.abs(m.wallNormal.y) < 0.3) { b.out.copy(m.wallNormal).setY(0).normalize(); return true }
   const y = e.pos.y + b.h * 0.45, r = b.r + 0.22, some = w.lengthSq() > 0.1
   for (const s of TWO) {
     const x = k === 'z' ? 0 : k ? s : some ? w.x * s : Math.sin(e.yaw), z = k === 'z' ? s : k ? 0 : some ? w.z * s : Math.cos(e.yaw), l = Math.hypot(x, z), h = b.around.cast(e.pos.x, y, e.pos.z, x / l, 0, z / l, r)
@@ -23,6 +25,7 @@ function wallBeside(b: Body): boolean {
 }
 /** Is he about to touch a wall that he can kick off? A press waits for it. */
 export function wallSoon(b: Body) { const [early] = HELP.wall; if (!b.e.skills.wall || b.pad.since('jump') > early - STEP) return false; const w = b.around.ahead(early); return !!w && w.gap < b.r + 0.22 + b.speed * early && w.top > b.h * 0.8 }
+/** Whoever falls faster than this, m/s, no longer runs along a wall, however he comes at it: it catches him. */ const DROPS = 7
 /** Off the wall that b.out points away from, with a share of the speed he had along it. The same one again throws him only half as high. The foot already coming forward goes to the wall at knee height, before the body gets out of reach. */
 export function kick(b: Body) {
   const e = b.e, n = b.out, v = b.vel, again = b.same.dot(n) > 0.9, along = (v.x * n.z - v.z * n.x) * (b.since('wall_run') < 0.2 ? 0.8 : 0.5); b.same.copy(n); e._fresh(); b.dashes = e.skills.dashes; b.sailed = 0
@@ -50,10 +53,13 @@ function beside(b: Body, s: Side): boolean {
 /** What he has for a run along a wall: his speed, and most of what the wall took as he bumped into it. Whoever comes more along it than at it loses nothing; from straighter on his feet have to turn him first. */
 function brings(b: Body, n: V3): number { const v = b.vel, into = Math.max(0, -(v.x * n.x + v.z * n.z)), on = Math.sqrt(Math.max(0, b.speed ** 2 - into ** 2)); return Math.min(Math.hypot(on, b.m.wall ? b.met : into), 1.3 * on) }
 
+/** Is he in the middle of a somersault? Nobody finds a foothold like that. */
+function tumbles(b: Body): boolean { const { rise, look: { turn } } = b.body.shown; return !!rise && turn?.axis === 'x' && b.body.t < 0.75 * (turn.by ?? 1) * 2 * Math.sqrt(2 * b.e.jumpHeight * rise / b.m.pull(1, false)) }
+
 export const wall: MoveSet = {
   wall_slide: { of: 'wall', like: 'wall', on: 'air', say: text`Push into a wall while you fall.`, hands: 1, starts: { world: 'air' }, cut: { dash: 0, jump: 0, roll: false, crouch: false, world: false },
     when: (b: Body) => {
-      const m = b.m, n = m.wallNormal, e = b.e, a = b.around, p = e.pos, r = b.r + 0.25; if (b.again > 0 || !m.wall || e.wish.dot(n) >= -0.3) return 'he does not push into a wall'; if (b.vel.y >= 0.5 || m.air <= 0.12) return 'he does not fall yet'; if (b.flows && b.speed > 0.5 * b.run && e.wish.dot(n) > -0.72) return 'he flies along it'
+      const m = b.m, n = m.wallNormal, e = b.e, a = b.around, p = e.pos, r = b.r + 0.25; if (b.again > 0 || !m.wall || e.wish.dot(n) >= -0.3) return 'he does not push into a wall'; if (b.vel.y >= 0.5 || m.air <= 0.12) return 'he does not fall yet'; if (b.flows && tumbles(b)) return 'he is head over heels'; if (b.flows && b.vel.y > -DROPS && b.speed > 0.5 * b.run && e.wish.dot(n) > -0.72) return 'he flies along it'
       const h = a.cast(p.x, p.y + b.h * 0.75, p.z, -n.x, 0, -n.z, r), l = a.cast(p.x, p.y + b.h * 0.25, p.z, -n.x, 0, -n.z, r); b.found = h && a.owner(h); return !h || !l ? 'the wall is too small' : a.owner(h)?.is('slippery') ? 'the wall is slippery' : undefined
     },
     begin: (b: Body) => {
@@ -74,7 +80,7 @@ export const wall: MoveSet = {
   wall_kick: { of: 'wall', like: 'jump', say: text`[jump] at a wall.`, starts: { jump: 'air' }, tap: true, air: 0.5, when: (b: Body) => b.again > 0 || b.m.air <= 0.1 ? 'he has only just left the ground' : wallBeside(b) ? undefined : 'no wall within reach', begin: kick, step: pushed, look: { effort: 'hah', face: strains, stance: 'push_off', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   // Along a wall with what he has, a little up and down again, his feet on it and the near hand too.
   wall_run: { of: 'wallrun', like: 'run', on: 'air', say: text`Jump along a wall at a run, and lean the stick against it. [jump] throws you off.`, hands: 1, starts: { world: 'air' }, cut: { world: false }, nums: { seconds: 0.9 },
-    when: (b: Body) => b.again > 0 || b.off < 0.05 ? 'he has only just left the ground' : Math.hypot(b.speed, b.m.wall ? b.met : 0) < 0.85 * b.run ? 'too slow' : b.vel.y < -7 ? 'he falls too fast' : b.pad.push < 0.5 || Math.abs(b.pad.turn) > 1.2 ? 'the stick does not go his way' : !beside(b, 0) && !beside(b, 1) ? 'no wall beside him that the stick leans on' : brings(b, (b.found as Wall).out) < 0.85 * b.run ? 'too slow' : undefined,
+    when: (b: Body) => b.again > 0 || b.off < 0.05 ? 'he has only just left the ground' : b.flows && tumbles(b) ? 'he is head over heels' : Math.hypot(b.speed, b.m.wall ? b.met : 0) < 0.85 * b.run ? 'too slow' : b.vel.y < -DROPS ? 'he falls too fast' : b.pad.push < 0.5 || Math.abs(b.pad.turn) > 1.2 ? 'the stick does not go his way' : !beside(b, 0) && !beside(b, 1) ? 'no wall beside him that the stick leans on' : brings(b, (b.found as Wall).out) < 0.85 * b.run ? 'too slow' : undefined,
     begin: (b: Body) => {
       const w = b.found as Wall & { out: Vector3 }, v = b.vel, s = brings(b, w.out); b.out.copy(w.out); rideOn(b, w.host); const n = b.out, way = Math.sign(v.x * n.z - v.z * n.x) || 1; b.along.set(n.z * way, 0, -n.x * way); b.ran.copy(n); v.x = b.along.x * s; v.z = b.along.z * s; v.y = clamp(v.y, 2.9, 3.7); b.mark = s; b.yaw = yawOf(v.x, v.z)
       b.hold(HANDS[near(b)], slides(b, w.host, 'flat', b.h * b.e._reach * 0.6, 0.12, w.gap), 0.12); b.e.g.sfx?.('skid', { at: b.e, volume: 0.15 }); b.moved = true
@@ -90,7 +96,7 @@ export const wall: MoveSet = {
   // Straight at a wall: two steps up it, for what is a little too high.
   two_steps: { of: 'wallrun', like: 'jump', on: 'air', say: text`Jump straight at a high wall, at a run.`, starts: { world: 'air' }, cut: { world: 'up', jump: 0 }, beats: { one: 0.11, two: 0.11, up: 0.24 }, then: { time: 'fall' },
     when: (b: Body) => {
-      if (!b.once()) return 'once in a flight'; if (b.again > 0 || b.off < 0.05 || b.vel.y < -3) return 'he does not rise'; const w = b.around.ahead(0.06), v = b.vel; if (!w || w.gap > b.r + 0.1 + b.speed * 0.03 || w.top < b.h * 1.2) return 'no high wall right before him'; if (w.top < b.h * HELP.lip[1] + Math.max(0, v.y) ** 2 / (2 * b.m.pull(1, false))) return 'its top is within reach without it'
+      if (!b.once()) return 'once in a flight'; if (b.flows && tumbles(b)) return 'he is head over heels'; if (b.again > 0 || b.off < 0.05 || b.vel.y < -3) return 'he does not rise'; const w = b.around.ahead(0.06), v = b.vel; if (!w || w.gap > b.r + 0.1 + b.speed * 0.03 || w.top < b.h * (b.flows ? HELP.lip[1] /* what hands do not reach */ : 1.2)) return 'no high wall right before him'; if (w.top < b.h * HELP.lip[1] + Math.max(0, v.y) ** 2 / (2 * b.m.pull(1, false))) return 'its top is within reach without it'
       const { way, push } = b.pad, into = b.m.wall ? b.met : -(v.x * w.out.x + v.z * w.out.z); if (into < 0.72 * b.run || push < 0.5 || way.x * w.out.x + way.z * w.out.z > -0.8 || w.host?.is('slippery')) return 'he does not run straight at it'; b.found = w; return b.around.deep() > b.h ? 'he is too high already' : undefined
     },
     begin: (b: Body) => { const w = b.found as Wall & { out: Vector3 }; b.out.copy(w.out); rideOn(b, w.host); b.yaw = yawOf(-b.out.x, -b.out.z); b.moved = true; b.stick = 0 },
