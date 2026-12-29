@@ -7,5 +7,6 @@ import { house } from './house'
 import { world } from './world'
 import { habits } from './habits'
 import { sets } from './sets'
+import { two } from './two'
 
-export const STATIONS: Station[] = [...lawn, ...air, ...walls, ...house, ...world, ...habits, ...sets]
+export const STATIONS: Station[] = [...lawn, ...air, ...walls, ...house, ...world, ...habits, ...sets, ...two]

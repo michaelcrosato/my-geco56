@@ -8,6 +8,9 @@ import type { Table } from './clips'
 import type { Cue } from './cue'
 import type { Palm, Rungs } from './move'
 import { B, blend, mul, reach, type BodyPose, type Pose } from './pose'
+import { AILING } from './ailing'
+import { ASTRIDE } from './astride'
+import { TOGETHER } from './together'
 
 const HIPS = 0, BODY = 1, CHEST = 2, HEAD = 3, HAND = 4, ARM = 6, FOOT = 8, SOLE = 10, ELBOW = 12, KNEE = 14, PALM = 16, WHOLE = 18, ABOUT = 19, FINGERS = 20, FIELDS = 22
 /** What a stance says. It is filled in anew on every frame; what it leaves out stays as the clip under it has it, or at rest. */
@@ -159,17 +162,17 @@ const under = new Float32Array(88), SPINE = [0, 1, 2, 3, 4, 5], ALL = Array.from
 function turned(G: Float32Array, i: number, x: number, y: number, z: number) { const o = i * 4, a = G[o], b = G[o + 1], c = G[o + 2], w = G[o + 3], tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x); _v[0] = x + w * tx + b * tz - c * ty; _v[1] = y + w * ty + c * tx - a * tz; _v[2] = z + w * tz + a * ty - b * tx }
 
 /** From one number to another; and how far a stretch of the way through a move is done, softly. */
-const mix = (a: number, b: number, k: number) => a + (b - a) * k, part = (u: number, from: number, to: number) => smooth((u - from) / (to - from))
+export const mix = (a: number, b: number, k: number) => a + (b - a) * k, part = (u: number, from: number, to: number) => smooth((u - from) / (to - from))
 /** An arm by angles: how far it is swung ahead from hanging down, half a turn is straight up, how far out to its side, and how long it is, 1 stretched. */
 const armL = (s: Posture, ahead: number, out: number, long = 0.95) => s.armL(Math.sin(out) * long, -Math.cos(ahead) * Math.cos(out) * long, Math.sin(ahead) * Math.cos(out) * long)
 const armR = (s: Posture, ahead: number, out: number, long = 0.95) => s.armR(-Math.sin(out) * long, -Math.cos(ahead) * Math.cos(out) * long, Math.sin(ahead) * Math.cos(out) * long)
 /** His pace: 0 on the spot, 1 at a run, more at a sprint. */
 const pace = (s: Posture, b: BodyPose['size']) => Math.min(1.5, s.swift / (5.7 * Math.sqrt(b.hip)))
-const TAU = Math.PI * 2, clamp = (x: number) => within(x, -1, 1), smooth = (x: number) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x) }, wave = (t: number, seconds: number, late = 0) => Math.sin((t / seconds + late) * TAU)
+const TAU = Math.PI * 2, clamp = (x: number) => within(x, -1, 1); export const smooth = (x: number) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x) }, wave = (t: number, seconds: number, late = 0) => Math.sin((t / seconds + late) * TAU)
 /** How far through a flight he is, 0..1. */
 const flown = (c: Cue) => { const t = c.body.t, L = c.landing; return L ? t / Math.max(0.05, t + L.t) : Math.min(0.9, Math.max(0, 0.5 - c.vel.y / 14)) }
 /** Flat on his back with his head behind him, flat on his face with his head ahead, and on his seat. */
-const onBack: Stance = (s, b) => {
+export const onBack: Stance = (s, b) => {
   const T = b.shoulder - b.hip, h = 0.13 * b.hip; s.hips(0, h - b.hip, 0).body(-1.56, 0, 0).chest(-1.5, 0, 0).head(-1.3, 0, 0); s.handL(2.6 * b.wide, 0.04 * b.hip, -T + 0.55 * b.handL).handR(-2.9 * b.wide, 0.04 * b.hip, -T + 0.2 * b.handR).elbowL(1, 0.3, 0).elbowR(-1, 0.3, 0)
   s.footL(0.75 * b.wide, 0, 0.93 * b.footL).soleL(-0.9, 0.2).kneeL(0.3, 1, 0.1).footR(-0.8 * b.wide, 0, 0.66 * b.footR).soleR(-0.25, -0.15).kneeR(-0.2, 1, 0.3)
 }, onFace: Stance = (s, b) => {
@@ -332,6 +335,7 @@ const BRACED: Film = [
 ]
 
 export const STANCES: Record<string, Stance> = {
+  ...TOGETHER, ...AILING, ...ASTRIDE,
   // ---- on the ground ----
   /** Leans back against his own speed: hips low and behind, one leg stretched ahead, the free arm out. */
   skid: (s, b, c) => {
@@ -949,6 +953,11 @@ export const STANCES: Record<string, Stance> = {
   /** Something on a flat hand, held out. */
   give: (s, _b, c) => { const t = c.job?.t ?? 0.5, k = smooth(t / 0.24) * smooth((0.73 - t) / 0.2); s.share(k).armR(0.04, -0.22, 0.84).palmR(0, 1, 0.1).elbowR(-0.5, -1, 0) },
   /** Both hands on a broom, a rake, a mop: it goes from one side to the other, and his weight goes with it. */
+  /** Bent over the board, his weight on the hand that holds it, the other shoulder going with the saw. */
+  saws: (s, b, c) => {
+    const m = c.job ?? c.body, k = m.beat === 'swing' ? 0.5 - 0.5 * Math.cos(Math.PI * m.u) : 0.5 + 0.5 * Math.cos(Math.PI * m.u), h = b.hip; s.hips(0, -0.14 * h, -0.16 * h).body(0.62 + 0.05 * k, -0.1).chest(0.86 + 0.07 * k, -0.24 + 0.36 * k).head(0.5, 0.1)
+    s.armR(-0.15, -0.55, 0.3 + 0.35 * k).elbowR(-0.7, 0.4, -0.9).armL(0.15, -0.6, 0.55).elbowL(1, 0.2, -0.3); s.footL(0.8 * b.wide, 0, 0.3 * h).soleL(0, 0.15).kneeL(0.25, 0, 1).footR(-0.9 * b.wide, 0, -0.3 * h).soleR(0.1, -0.35).kneeR(-0.3, 0, 1)
+  },
   sweep: (s, b, c) => {
     const w = Math.cos((c.job?.u ?? 0) * Math.PI + (c.job?.beat === 'back' ? Math.PI : 0)), x = 0.34 * b.hip * w, h = b.hip
     s.hips(0.04 * h * w, -0.07 * h, -0.05 * h).body(0.2, 0.24 * w).chest(0.36, 0.6 * w).head(0.55, 0.3 * w); s.handL(0.1 * h + x * 0.4, b.shoulder - 0.13 * h, 0.34 * h).handR(-0.05 * h + x, 0.95 * h, 0.5 * h).elbowL(1, -0.6, -0.2).elbowR(-1, -0.6, -0.2); s.footL(0.62 * b.wide, 0, 0.2 * h).footR(-0.7 * b.wide, 0, -0.16 * h).soleR(0, -0.35)
@@ -960,7 +969,7 @@ interface Hand { bend: readonly [number, number, number]; more?: number; spread?
 /** Shapes of a hand. They lie over the clips, which nearly all have fists. */
 export const PALMS: Record<Exclude<Palm, 'clip'>, Hand> = {
   loose: { bend: [0.24, 0.3, 0.1], more: 0.07, spread: 0.012, thumb: [0.06, 0.22] }, flat: { bend: [0.02, 0.05, 0.03], spread: 0.09, thumb: [0.05, -0.25] }, brush: { bend: [-0.24, 0.06, 0.04], more: 0.03, spread: 0.11, thumb: [-0.12, -0.2] },
-  hook: { bend: [0.35, 1.25, 0.75], thumb: [0.35, 0.15] }, bar: { bend: [1.05, 1.15, 0.7], thumb: [0.75, 0.55] }, fist: { bend: [1.35, 1.45, 0.95], thumb: [0.7, 0.7] }, point: { bend: [1.3, 1.4, 0.9], thumb: [0.6, 0.6], but: true },
+  clasp: { bend: [0.55, 0.75, 0.4], spread: 0.03, thumb: [0.45, 0.1] }, hook: { bend: [0.35, 1.25, 0.75], thumb: [0.35, 0.15] }, bar: { bend: [1.05, 1.15, 0.7], thumb: [0.75, 0.55] }, fist: { bend: [1.35, 1.45, 0.95], thumb: [0.7, 0.7] }, point: { bend: [1.3, 1.4, 0.9], thumb: [0.6, 0.6], but: true },
 }
 const FIST = PALMS.fist, JOINTS = 15, _a = new Quaternion(), _b = new Quaternion()
 /** The fingers of both hands. They change their shape softly, and when they have it nobody touches them again. */
