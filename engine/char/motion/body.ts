@@ -7,7 +7,7 @@ import type { Bar, Climbable, Nimble, Track } from '../skills'
 import { Senses } from './around'
 import type { Cues, Hold } from './cue'
 import { Grasp } from './holding'
-import { DRIVE, slide, travel } from './drive'
+import { DRIVE, leggy, slide, travel } from './drive'
 import { stanceOf, type Grip, type HeroJob, type HeroMove, type LimbName, type Moving, type Side, type Stance, type V3 } from './move'
 import { Pad } from './wishes'
 import type { Load } from '../carry'
@@ -61,7 +61,7 @@ export interface Ways {
   /** A foot has come down: b.print. */ trod(b: Body): void
   /** A knock that is only seen. */ jolt(b: Body, kind: string, power: number, x: number, y: number, z: number): void
   /** Rolls by today's numbers. */ roll(b: Body): void
-  /** What is seen of a roll, of a jump in the air, of a crash. */ rolls?(b: Body): void; again?(b: Body): void; slam?(b: Body): void
+  /** What is seen and heard of a stop at so many m/s, of a roll, of a jump in the air, of a crash. */ brakes?(b: Body, speed: number): void; rolls?(b: Body): void; /** One move on the ground has led to the next in time, so many in one go. */ links?(b: Body, n: number): void; again?(b: Body): void; slam?(b: Body): void
   /** Its own legs jump, by today's numbers; what is heard of a jump of its own. */ jump?(b: Body): void; leapt?(b: Body): void
   /** Other buttons of its player, after the presses of moves. busy: a move has its body. */ acts?(b: Body, busy: boolean): void
 }
@@ -78,6 +78,7 @@ export class Body implements Moving {
   get pos() { return this.e.pos } get vel() { return this.e.vel }
   get yaw() { return this.e.yaw } set yaw(v: number) { this.e.yaw = v }
   get h() { return this.e.height } get r() { return this.e.radius }
+  get leggy() { return leggy(this.e) }
   /** How high his shoulders are, in metres, as far as rules know: toys have them at half their height. */ get shoulder() { return this.e._reach * this.h - this.arm }
   /** @internal A low shoulder and short reach relative to the full height, as on the toy rigs. */
   get shortArms() { return this.e._reach <= 0.9 }
@@ -134,8 +135,10 @@ export class Body implements Moving {
   /** What his hands work on, and what they carry. */ work?: Work; load?: Load
   /** Where he goes by himself while the stick rests: the last steps to a thing that he uses. Which way he looks there, and for how many seconds he tries. */ lead?: { x: number; z: number; yaw: number; t: number; /** He goes there though the stick is still pushed, as long as that does not point away. */ sure?: boolean; /** The place moves with this, which was there on the step before. */ on?: Entity; was?: V3 }
 
+  /** Seconds that he still keeps his speed because one move led to the next, how many have in one go, and what he did last on the ground or in the air, with the step on which that ended. */ linked = 0; links = 0; readonly last = { name: '', at: NEVER }
+
   // ---- his feet ----
-  /** The speed by which they go, m/s: hurry() in drive.ts. */ quick = 0
+  /** The speed by which they go, m/s: hurry() in drive.ts. */ quick = 0; /** He has let go of the stick. */ stops = true
   /** How steep it is where he goes, also on stairs; the length of a tread there, the way he goes, 0 where there are none; and of the flight that he is on the stairs so far, the metres from the first to the last of them, and those since. */ grade = 0; tread = 0; /** How much he limps, 0..1. */ limp = 0; /** Seconds that he has fought for his balance at the edge of a beam. */ wavers = 0; readonly flight = { n: 0, long: 0, since: 9, rise: 0 }
   /** Goes on them; through two steps: 0 the left foot comes down, .5 the right; and how many have come down. */ going = false; phase = 0; steps = 0; /** Where the last one is. */ readonly print: Print = { foot: 0, x: 0, y: 0, z: 0, yaw: 0 }
 
@@ -165,10 +168,10 @@ export class Body implements Moving {
     const to = Math.max(s.radius * 2.02, full * share); if (to > s.height + 1e-6 && this.around.low(to)) return true; this.shrinks(); s.height = to; return true
   }
   private shrinks() { const s = this.m.s; if (this.upright) return; this.upright = s.height; this.wide = s.radius; this.over = s.step }
-  /** Takes up this share of his height, if there is room to be so tall. Down on his belly he is narrower too, and climbs lower steps; whoever gets up close to a wall is pushed off it by what he was narrower. */
+  /** Takes up this share of his height, if there is room to be so tall. Down on his belly he is narrower too, and climbs only lower steps; whoever gets up close to a wall is pushed off it by what he was narrower. */
   fit(share: number) {
     const s = this.m.s; if (share >= 1 && !this.upright) return; this.shrinks(); const to = this.upright * share, r = Math.min(this.wide, to / 2.02); if (to > s.height + 1e-6 && !this.around.room(to, Math.min(r, s.radius))) return
-    if (share >= 1) this.stand(); else { s.height = to; s.radius = r; s.step = Math.min(this.over, to * 0.45) }
+    if (share >= 1) this.stand(); else { s.height = to; s.radius = r; s.step = share > 0.45 /* bent or rolled up, but on his feet: he goes up what he goes up else */ ? this.over : Math.min(this.over, to * 0.45) }
   }
   /** As narrow as that, and as tall as he is: sideways through a gap, or with his back to a wall. duck(1) ends it. */ thin(r: number) { this.shrinks(); this.m.s.radius = Math.min(this.wide, r) }
   /** Half his width as he usually goes. */ get broad() { return this.upright ? this.wide : this.m.s.radius }

@@ -210,9 +210,17 @@ export class CameraRig {
   turn(dx: number, dy: number) {
     if (this.t < this.wake) return // the mouse is still on its way from the button that began the game
     if (this.o.turn ?? DEFAULTS[this.mode].turn) {
-      this.yaw = wrapAngle(this.yaw - dx); const lim = this.o.pitchLimits ?? (this.mode === 'first' ? [-1.45, 1.45] : [-0.55, 1.3])
+      this.yaw = wrapAngle(this.yaw - dx); if (this.swung) this.swung.yaw -= dx; const lim = this.o.pitchLimits ?? (this.mode === 'first' ? [-1.45, 1.45] : [-0.55, 1.3])
       this.pitch = clamp(this.pitch + dy, lim[0], lim[1]); if (dx || dy) this.idle = 0
     }
+  }
+  /** Puts the view behind whom it follows, looking the way they go or look. In third person players do it with a click of the right stick, X, the middle mouse button or two quick taps where they look, as far as the game has nothing else for those. */
+  recenter() { const T = this.target; if (this.mode === 'third' && T instanceof Entity && !this.locked) { this.behind.recenter(T); this.swung = { yaw: this.yaw } } }
+  /** @internal The view as it stood when that was asked for, and where the stick was held then. */ private swung?: { yaw: number; way?: number }
+  /** @internal The stick of whoever plays, to the right and ahead. One that was held when the view was put behind him goes on meaning the same way in the world, until it is let go or clearly turned: else he would turn about at that moment. */
+  meant(m: { x: number; y: number }) {
+    const h = this.swung; if (!h) return; const l = Math.hypot(m.x, m.y), a = Math.atan2(m.x, m.y); h.way ??= a
+    if (l < 0.3 || Math.abs(angleTo(h.way, a)) > 0.7) { this.swung = undefined; return } const b = a + angleTo(h.yaw, this.yaw); m.x = Math.sin(b) * l; m.y = Math.cos(b) * l
   }
   /** Slides a view that looks at a place (not at an entity) across the ground, in metres. The input system does this when pan is on. */
   pan(dx: number, dz: number) {

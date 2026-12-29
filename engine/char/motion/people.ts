@@ -6,11 +6,12 @@ import type { Hurt } from '../../core/entity'
 import { clamp, dampAngle, smooth, yawOf } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { Character } from '../character'
-import { sound } from './airs'
+import { chimes, sound } from './airs'
 import type { Body, Ways } from './body'
 import { carry, DRIVE } from './drive'
 import type { Dash } from './halves'
 import { HELP } from './law'
+import { heard, scuff, underfoot } from './small'
 
 const _v = new Vector3()
 
@@ -92,8 +93,10 @@ function trod(b: Body) {
     // At a crawl one hand goes in ahead of him, and behind him his feet beat the water.
     if (b.flows && b.asked >= 2 && sea.top - p.y < 0.3 * k && sea.depth > 0.85 * b.h) { const x = Math.sin(yaw) * k, z = Math.cos(yaw) * k, a = b.print.foot ? -0.26 : 0.26; e.g.fx?.('paddle', [p.x + x + z * a, sea.top, p.z + z - x * a], { scale: k }); e.g.fx?.('paddle', [p.x - x, sea.top, p.z - z], { scale: 0.75 * k }) } return
   }
-  const c = b.e as Character, g = c.g, s = c.pacing, surface = (b.m.ground?.data.surface as string) ?? g.surfaceAt?.(c.pos.x, c.pos.z) ?? 'stone', me = g.player?.entity; c.emit('step', surface, c, b.print); c.nerves?.tread(clamp(s / 3, 0.5, 1))
-  if (c.player || me && c.dist(me) < 14) g.sfx?.('footstep_' + surface, { at: c, volume: (c.crouching ? 0.12 : c.sprinting ? 0.5 : 0.32) * clamp(s / 1.6, 0.3, 1) }); if (c.player) { const { x, y, z } = b.print, pool = s > 1.5 ? pools(b, x, z) : undefined; if (pool !== undefined && pool > y) g.fx?.('paddle', [x, pool, z], { scale: (0.6 + s / 10) * c.height / 1.78 }); else if (s > 5) g.fx?.('step', c.pos, { amount: 0.6 }) }
+  const c = b.e as Character, g = c.g, s = c.pacing, surface = underfoot(b); c.emit('step', surface, c, b.print); c.nerves?.tread(clamp(s / 3, 0.5, 1))
+  // Short legs take more steps than others, and lighter ones.
+  const light = b.leggy / c.height; if (heard(b)) g.sfx?.('footstep_' + surface, { at: c, volume: (c.crouching ? 0.12 : c.sprinting ? 0.5 : 0.32) * clamp(s / 1.6, 0.3, 1) * (0.5 + 0.5 * light), ...(light < 0.9 && { pitch: 1.3 - 0.3 * light }) })
+  if (c.player) { const { x, y, z } = b.print, pool = s > 1.5 ? pools(b, x, z) : undefined; if (pool !== undefined && pool > y) g.fx?.('paddle', [x, pool, z], { scale: (0.6 + s / 10) * c.height / 1.78 }); else if (s > 5) g.fx?.('step', c.pos, { amount: 0.6 * light }) }
   // Whatever burns his soles hisses under each of them.
   if (c.player && b.m.ground?.is('hot')) { g.sfx?.(SIZZLE, { at: c, volume: 0.6 }); g.fx?.('singe', [b.print.x, b.print.y, b.print.z], { scale: c.height / 1.78, sfx: false }) }
   if (c.player && b.since('swim') < 3) g.fx?.('drip', c.pos, { scale: 0.6, sfx: false }) // whoever has just swum leaves a trail
@@ -110,6 +113,8 @@ export const PEOPLE: Ways = {
   // Both palms slap on it, one right after the other.
   meets: (b, speed) => { const c = b.e as Character, k = clamp(speed / 8.25); if (!b.flows || !c.player || speed < 0.6 * b.run) return; c.g.sfx?.(PALMS, { at: c, volume: 0.3 + 0.6 * k, pitch: 1.1 - 0.25 * k }); if (k > 0.9) sound(b, 'land', 0.4, 0.8); c.player.camera.shake(0.14 * k * k); c.player.input.rumble(0.15 + 0.4 * k * k, 0.07 + 0.05 * k) },
   roll: (b) => { const c = b.e as Character; c.dash({ move: 'roll', seconds: 0.55, speed: Math.max(7.5, c.speed * 1.45), safe: 0.4, drag: 1.1 }) },
+  links: chimes,
+  brakes: (b, s) => { scuff(b, 0.8 * s / b.sprint); if ((b.e as Character).player) (b.e as Character).g.fx?.('step', b.pos, { amount: 0.9 * b.leggy / b.h }) },
   rolls: (b) => { sound(b, 'tumble', 0.45); (b.e as Character).g.fx?.('step', b.pos, { amount: 1.4 }) },
   slam: (b) => { const c = b.e as Character; c.cues.jolt('pound', 1.3, 0, 30); if (!b.flows) c.play('pound_land', { fade: 0.03 }) /* else his landing shows it */ },
   again: (b) => { const c = b.e as Character; if (c.can('roll')) c.play('roll', { seconds: 0.5, fade: 0.08 }) },

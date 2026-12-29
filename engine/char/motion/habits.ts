@@ -75,28 +75,37 @@ export interface HeroHabit {
 
 const HANDS: readonly LimbName[] = ['handL', 'handR'], TAU = Math.PI * 2, wave = (t: number, seconds: number, late = 0) => Math.sin((t / seconds + late) * TAU)
 
-/** Both palms on a wall that he runs into: there before he is, so that his arms catch him; and as long as he pushes. On the last metre he comes upright, or he would have his head in it. */
+/** Both palms on a wall that he runs into: there before he is, so that his arms catch him; and as long as he pushes. On the last metre he comes upright, or he would have his head in it. On a beam that he does not fit under as well: then he looks what is behind it. */
 const palms: HeroHabit = {
-  say: text`Run straight at a wall.`, limb: 'arms', after: 0.05, out: 0.13, back: 0.22, patience: 0.1, mind: () => ({ at: new Vector3(), out: new Vector3(), high: 0, gap: 9 }),
+  say: text`Run straight at a wall.`, limb: 'arms', after: 0.05, out: 0.13, back: 0.22, patience: 0.1, mind: () => ({ at: new Vector3(), out: new Vector3(), high: 0, beam: 0, gap: 9 }),
   want: (f, _s, on) => {
     const { cue, size, reach: k, on: d, at, speed, mind: m } = f, asks = cue.asked > (on ? 0.3 : 0.8); if (cue.on !== 'ground' || cue.job /* a door, say */ || cue.tall < 0.9 || !asks && speed < 1.5) return false
-    const y = 0.58 * size.shoulder, near = f.wide + 0.3 * k, w = f.ray(at.x, at.y + y, at.z, d.x, 0, d.z, near + 0.2 * speed); if (!w || Math.abs(w.out.y) > 0.3) return false; const { out } = w, face = -(d.x * out.x + d.z * out.z), gap = (at.x - w.at.x) * out.x + (at.z - w.at.z) * out.z; if (face < (on ? 0.7 : 0.82)) return false
+    const y = 0.58 * size.shoulder, near = f.wide + 0.3 * k, far = near + 0.2 * speed; let w = f.ray(at.x, at.y + y, at.z, d.x, 0, d.z, far), beam = 0
+    if (!w && (on ? m.beam : cue.roof === Infinity)) for (const b of BEAM) {
+      // Long enough for both hands: a post with a button on it is none.
+      const h = at.y + b * size.shoulder, x = size.wide + 0.05 * k, there = (o: number) => f.ray(at.x + f.left.x * o, h, at.z + f.left.z * o, d.x, 0, d.z, far); if (there(x) && there(-x) && (w = there(0))) { beam = b * size.shoulder; break }
+    }
+    if (!w || Math.abs(w.out.y) > 0.3) return false; m.beam = beam; const { out } = w, face = -(d.x * out.x + d.z * out.z), gap = (at.x - w.at.x) * out.x + (at.z - w.at.z) * out.z; if (face < (on ? 0.7 : 0.82)) return false
     m.at.copy(w.at); m.out.set(out.x, 0, out.z).normalize(); if (gap > near && speed < 1) return
     // Steps are no wall: the lowest of them stands nearer than what is higher up.
-    if (!on) { const low = f.ray(at.x, at.y + 0.2 * k, at.z, d.x, 0, d.z, gap / face + 0.1); if (low && (at.x - low.at.x) * m.out.x + (at.z - low.at.z) * m.out.z < gap - 0.12) return }
+    if (!on && !beam) { const low = f.ray(at.x, at.y + 0.2 * k, at.z, d.x, 0, d.z, gap / face + 0.1); if (low && (at.x - low.at.x) * m.out.x + (at.z - low.at.z) * m.out.z < gap - 0.12) return }
     // A low wall takes the hands on its edge.
-    if (!on) { const h = 1.05 * size.shoulder, t = f.ray(m.at.x - m.out.x * 0.05, at.y + h, m.at.z - m.out.z * 0.05, 0, -1, 0, h - y); m.high = t && t.out.y > 0.8 ? t.at.y - at.y : 0
+    if (beam) m.high = 0; else if (!on) { const h = 1.05 * size.shoulder, t = f.ray(m.at.x - m.out.x * 0.05, at.y + h, m.at.z - m.out.z * 0.05, 0, -1, 0, h - y); m.high = t && t.out.y > 0.8 ? t.at.y - at.y : 0
       // A tall step can be at chest height for a toy. Keep the hands
       // free if the controller will walk straight up onto it.
       if (m.high && at.y + m.high <= cue.pos.y + f.who.mover.s.step + 0.015) return false
     }
     return m
   },
-  at: (f, s, m, g) => { const { at, reach: k, size } = f, n = m.out, gap = (at.x - m.at.x) * n.x + (at.z - m.at.z) * n.z, low = m.high > 0, x = (s ? -1 : 1) * (size.wide + 0.05 * k), y = low ? m.high : (0.9 + (s ? 0.03 : 0)) * size.shoulder, z = low ? gap + 0.05 * k : gap; g.kind = 'point'; g.palm = 'flat'; if (low) { g.out.x = g.out.z = 0; g.out.y = 1 } else copy(g.out, n); g.at.x = at.x - n.x * z - n.z * x; g.at.y = at.y + y; g.at.z = at.z - n.z * z + n.x * x },
+  at: (f, s, m, g) => { const { at, reach: k, size } = f, n = m.out, gap = (at.x - m.at.x) * n.x + (at.z - m.at.z) * n.z, low = m.high > 0, x = (s ? -1 : 1) * (size.wide + 0.05 * k), y = low ? m.high : m.beam || (0.9 + (s ? 0.03 : 0)) * size.shoulder, z = low ? gap + 0.05 * k : gap; g.kind = 'point'; g.palm = 'flat'; if (low) { g.out.x = g.out.z = 0; g.out.y = 1 } else copy(g.out, n); g.at.x = at.x - n.x * z - n.z * x; g.at.y = at.y + y; g.at.z = at.z - n.z * z + n.x * x },
   // The faster he comes, the sooner: where he is a moment later his face has to be before the wall.
-  pose: ({ at, speed, reach: k, mind: m }, p) => { const gap = m.gap = (at.x - m.at.x) * m.out.x + (at.z - m.at.z) * m.out.z; p.begin(false).chest(speed < 1 ? 0.12 : 0.02).head(0.04); return smooth(1.05, 0.5, (gap - 0.045 * speed) / k) },
-  lay: (f, _s, share, add) => { const push = f.speed < 1 ? 1 : 0; add.bend += 0.05 * push * share; add.down += 0.05 * push * share },
+  pose: ({ at, speed, reach: k, mind: m }, p) => { const gap = m.gap = (at.x - m.at.x) * m.out.x + (at.z - m.at.z) * m.out.z; p.begin(false).chest(speed < 1 ? 0.12 : 0.02).head(0.04); return m.beam ? 0 : smooth(1.05, 0.5, (gap - 0.045 * speed) / k) },
+  lay: (f, _s, share, add) => {
+    const { at, on, mind: { beam } } = f, k = share * (f.speed < 1 ? 1 : beam ? 0.4 : 0); if (!beam) { add.bend += 0.05 * k; add.down += 0.05 * k; return }
+    add.bend += 0.46 * k; add.down += 0.21 * k; f.gaze(at.x + on.x * 2.5, at.y + 0.3 * f.k, at.z + on.z * 2.5, share)
+  },
 }
+/** How high he looks for a beam, in heights of his shoulders. */ const BEAM = [0.8, 0.92, 0.7]
 /** His hands go up to an edge before the rules have him on it: the same test, so many seconds ahead, and nearer where that is inside the wall already. */
 const reach: HeroHabit = {
   say: text`Jump at an edge.`, limb: 'arms', air: true, out: 0.15, back: 0.16, patience: 0.05, mind: () => ({ at: new Vector3(), out: new Vector3(), goes: false, grip: null as Grip | null }),
@@ -264,7 +273,7 @@ export class Habits implements Feels {
   private readonly bearing: Bearing; /** He sits on the ground, or sleeps there. */ private get sits() { return ((this.gesture?.mind as { heavy?: number } | undefined)?.heavy ?? 1) > 1 }
   private ends(x: Doing) { x.on = false; if (x.t < 0.8 && x.h.limb === 'arm') x.shy = Math.min(4, x.shy + 1); if (x.h.at) for (let i = 0; i < 2; i++) if (x.arms >> i & 1) { const l = this.limbs.all[HANDS[i]]; if (l.grip === x.grips[i] && !this.cue.holds[HANDS[i]] /* a rule takes over from there */) l.drop(x.h.back) } x.h.hush?.(x.mind) }
   /** The wall that he runs into or leans on, seen from him: his knees and his feet stay before it. */
-  get facing(): Grip | undefined { const x = this.wall ??= this.all.find((y) => y.h === palms), m = x?.mind as { out: Vector3; gap: number } | undefined, g = this.face; if (!x?.share || !m) return undefined; g.at.x = m.gap; copy(g.out, m.out); return g }
+  get facing(): Grip | undefined { const x = this.wall ??= this.all.find((y) => y.h === palms), m = x?.mind as { out: Vector3; gap: number; beam: number } | undefined, g = this.face; if (!x?.share || !m || m.beam /* his feet go under it */) return undefined; g.at.x = m.gap; copy(g.out, m.out); return g }
   private wall?: Doing; private readonly face: Grip = { kind: 'plane', at: { x: 9, y: 0, z: 0 }, out: { x: 0, y: 0, z: 1 }, palm: 'flat' }
   /** Does any of them last? */ get busy() { for (const x of this.all) if (x.on) return true; return false }
   clear() { this.stood = 0; this.gesture = undefined; for (const x of this.all) { if (x.on) this.ends(x); x.missed = -1; x.share = x.ripe = 0 } }

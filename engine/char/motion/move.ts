@@ -113,7 +113,7 @@ export interface HeroMove {
   /** Share of his height he takes up. */ tall?: number; /** Hands it needs. */ hands?: 0 | 1 | 2
   /** How high his hips are over his place when he does not stand: from, to, in shares of his height, within so many seconds. There the water takes him that he falls into. */ middle?: [from: number, to: number, seconds: number]
   /** Seconds in which blows miss. */ safe?: [from: number, to: number]
-  /** He goes on his feet, or on his knees, with steps of so many metres for somebody 1.78 m tall; true: as he does at that speed anyway; a function gives them for m/s. A stance finds in c.phase where he is between two of them. */ stride?: number | true | ((v: number) => number); /** His feet go on as if he went at so many m/s at least, also on the spot. */ treads?: number
+  /** He goes on his feet, or on his knees, with steps of so many metres for somebody 1.78 m tall; true: as he does at that speed anyway; a function gives them for m/s, and for how much of the usual share of him is legs, 0..1. A stance finds in c.phase where he is between two of them. */ stride?: number | true | ((v: number, legs: number) => number); /** His feet go on as if he went at so many m/s at least, also on the spot. */ treads?: number
   /** Its numbers, tuned with skills: { slide: { grip: 4 } }; a plain number sets the first. */ nums?: Record<string, number>
   /** Its moments in order, in seconds. The last may be Infinity. */ beats?: Record<string, number>
   /** From this beat on he is as free as on the ground; with the stick held he is running. Left out: a flight at once, others at their end. */ open?: string

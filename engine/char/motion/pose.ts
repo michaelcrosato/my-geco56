@@ -432,13 +432,17 @@ function arc(ax: number, ay: number, az: number, bx: number, by: number, bz: num
 
 /**
  * The chest stands as its own clip has it, whatever the hips under it do: the difference is spread over the spine. under: the turn of the hips in the clip that the trunk comes from.
- * lean: radians that it is bent ahead beyond that, while his arms hang and his head looks as they did; sway: the share of its leaning to the sides that is left.
+ * lean: radians that it is bent ahead beyond that, while his arms hang and his head looks as they did; sway: the share of its leaning to the sides that is left;
+ * twist: radians that his shoulders come round to his left, while he looks where he looked; tip: that all of him over his hips leans to his right, his head half as far.
  */
-export function bear(p: Pose, under: ArrayLike<number>, lean = 0, sway = 1) {
+export function bear(p: Pose, under: ArrayLike<number>, lean = 0, sway = 1, twist = 0, tip = 0) {
   const { q } = p; _s[0] = _a[0] = q[0]; _s[1] = _a[1] = q[1]; _s[2] = _a[2] = q[2]; _s[3] = _a[3] = q[3]; for (let j = 0; j < 4; j++) _c[j] = under[j]
   if (sway < 1) { for (let j = 0; j < 4; j++) _t[j] = under[j]; for (let i = 1; i < 4; i++) mul(_t, 0, q, i, _t, 0); const [x, y, z, w] = _t; roll(_c, 0, 0, (1 - sway) * Math.atan2(2 * (x * y - w * z), 1 - 2 * (x * x + z * z))) } if (lean) { roll(_a, 0, lean, 0); roll(_c, 0, lean, 0); roll(q, B.armL, -lean, 0); roll(q, B.armR, -lean, 0); roll(q, B.neck, -lean / 2, 0); roll(q, B.head, -lean / 2, 0) }
-  for (let i = 1; i < 4; i++) { mul(_a, 0, q, i, _a, 0); mul(_c, 0, q, i, _c, 0); blend(_a, 0, _c, 0, i / 3, _t, 0); from(_s, 0, _t, 0, q, i); _s.set(_t) }
+  for (let i = 1; i < 4; i++) { mul(_a, 0, q, i, _a, 0); mul(_c, 0, q, i, _c, 0); blend(_a, 0, _c, 0, i / 3, _t, 0); if (twist) about(_t, 1, twist * i / 3); if (tip) about(_t, 2, tip * i / 3); from(_s, 0, _t, 0, q, i); _s.set(_t) }
+  if (twist || tip) for (const i of [B.neck, B.head]) { mul(_s, 0, q, i, _t, 0); about(_t, 1, -twist / 2); about(_t, 2, -tip / 4); from(_s, 0, _t, 0, q, i); _s.set(_t) }
 }
+/** Turns a turn that stands by itself about an axis of the world: 1 upright, 2 ahead. */
+export function about(t: Float32Array, axis: 1 | 2, a: number) { _r[0] = _r[1] = _r[2] = 0; _r[axis] = Math.sin(a / 2); _r[3] = Math.cos(a / 2); mul(_r, 0, t, 0, t, 0) }
 /** Turns a bone, seen from what it hangs on, by so many radians ahead (x) or to its right side (z). */
 export function roll(q: Float32Array, i: number, x: number, z: number) { const a = x || z; _r[0] = x ? Math.sin(a / 2) : 0; _r[1] = 0; _r[2] = x ? 0 : Math.sin(a / 2); _r[3] = Math.cos(a / 2); mul(_r, 0, q, i, q, i) } const _r = new Float32Array(4)
 /** The four pictures around a moment, and how much each counts: a curve through all of them, without a kink, so that a clip of 30 pictures a second goes evenly at 144 and in slow motion. */

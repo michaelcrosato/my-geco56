@@ -1021,7 +1021,7 @@ export class Limbs {
     this.read(f, p); f.heed(now.holds[f.name], now, dt); if (f.grip) { this.named(f, p, dt, now.body.move.look.stance === 'clamber'); return } if (f.had && (f.on || f.age > 1 && f.rest.x.lengthSq() < 1e-4 && (mode !== FREE || Math.abs(_lastSole.dot(f.turn)) > 0.999))) f.had = null; this.stand = this.both + (f.side ? -this.lame : this.lame); const { k, s } = this, round = (this.phase + f.side * (0.5 - this.lame)) % 1, turn = mode === GAIT && round < this.stand, u = turn ? 0 : mode === GAIT ? (round - this.stand) / (1 - this.stand) : 1, left = ((turn && !f.gone ? 0 : 1) - round) / Math.max(0.5, this.pace)
     if (mode !== f.mode) {
       // After a flight the ground he left no longer counts. At rest one foot must come down at once.
-      if (f.mode === FREE) { f.due = mode === GAIT && this.feet[1 - f.side].on ? 0 : 0.12; f.stood = false }
+      if (f.mode === FREE) { f.due = f.age < 0 /* he has only just been made */ || mode === GAIT && this.feet[1 - f.side].on ? 0 : 0.12; f.stood = false }
       else if (mode === STAND && !f.on && !this.feet[1 - f.side].on) f.due = 0.12
       if (f.mode === SLIDE) {
         f.rough = false
@@ -1033,8 +1033,8 @@ export class Limbs {
       // Feet that are over his head when he leaps out of a roll have nothing to hold them back.
       const over = f.mode === SLIDE && mode === FREE && f.low > 0.15 * k
       f.mode = mode; f.age = over ? -1 : Math.min(f.age, 0); f.gone = f.asks = f.told = false; f.free = !f.on
-      // Who sets off slowly already has one foot down that would come down a moment later.
-      f.early = f.on && mode === GAIT && u > 0.6 && flat(now.vel.x, now.vel.z) * this.stand < 0.5 * k * this.pace
+      // Who sets off slowly already has one foot down that would come down a moment later, hardly further on.
+      f.early = f.on && mode === GAIT && u > 0.6 && flat(now.vel.x, now.vel.z) * Math.max(this.stand / this.pace, 1.4 * left) < 0.57 * this.leg * s
     }
     f.due -= dt; if (turn) f.early = false; else f.gone = false
     // As the pose has it; on the ground y counts from the ground that is there, wherever the foot is. In the air there is none.

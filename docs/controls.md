@@ -32,7 +32,7 @@ game({ title: 'Duel', controls: { attack: true, jump: true, dash: true }, play(g
 
 ## The camera decides what looking means
 
-- `'third'`, `'first'`: mouse, right stick or right thumb turn the view. `pointer.ground` is where the crosshair meets the world, `pointer.over` the entity there.
+- `'third'`, `'first'`: mouse, right stick or right thumb turn the view; in third person a click of that stick, X or two taps put it behind the hero, unless the game uses them. `pointer.ground` is where the crosshair meets the world, `pointer.over` the entity there.
 - `'top'`, `'iso'`: they aim around the hero. For twin-stick shooting: `if (p.active) hero.face(p.ground); else if (i.dir.lengthSq()) hero.face(hero.pos.clone().add(i.dir))`.
 - `controls: { tapToWalk: true, … }`, for `'iso'`, `'top'` and `'side'`: a tap or click walks there, uses a thing, attacks a foe. Attack moves from the mouse to a key.
 - `controls: { pointer: true }`: point, tap, drag, pinch. No stick on touch. Controllers get a cursor, unless your code reads `i.move` to step from thing to thing, as `g.grid` and `g.picker` do; then `confirm` chooses.
