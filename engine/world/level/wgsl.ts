@@ -24,6 +24,7 @@ export const LV = {
   /** Faint light that is always there, so that a dark room still has walls, doors and people in it; it grows as the power goes. */ night: { value: new Color() },
   /** Colour that light leans to where no lamp reaches, and how far. */ lean: { value: new Vector4(1, 1, 1, 0) },
   /** How worn the place is, how mouldy, how much power is on, and which of the plans seen from above is that of this eye. */ wear: { value: new Vector4(0, 0, 1, 0) },
+  /** Openings in its walls that lead elsewhere (kit/portal.ts), three rows each: the middle and half the width; the way to the right and half the height; the way it looks, and 1 for a square one, 2 for a round one, 0 for none. What is on the wall there makes way: panels, mouldings. */ holes: { value: Array.from({ length: 12 }, () => new Vector4()) },
   /** The people nearest to the camera: feet x, y, z and radius. */ body: { value: Array.from({ length: 8 }, () => new Vector4()) },
   /** One texture for everything flat. For each storey a plan: distance to walls, distance to low things, their height, 1 indoors and a half under the sky. Below that the lamps of each cell, then the lamps; last the plans seen from above, one for each eye that looks from there (cut.ts). */ planMap: { value: one() as Texture },
   /** The light that has bounced: for red, green and blue how much there is and where it comes from, one block above the other. */ softMap: { value: null as Data3DTexture | null, as: 'block' as const },
@@ -145,6 +146,12 @@ fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
   let bump = max(abs(dpdx((*s).normal)), abs(dpdy((*s).normal))); if (lv.here < 0.5) { return r; }
   let plan = lvAt(at.xz + n.xz * 0.3, f).a; r.tall = select(lv.much.w, plan - 1.0, plan > 1.0);
 #if LV_CUT
+#if BATCH && !PEOPLE // walls and what is on them, not who stands in the opening
+  for (var i = 0; i < 12 && lv.holes[i + 2].w > 0.5; i += 3) {
+    let q = at - lv.holes[i].xyz; if (abs(dot(q, lv.holes[i + 2].xyz) - 0.02) > 0.32) { continue; } let r = lv.holes[i + 1].xyz; let e = abs(vec2f(dot(q, r), dot(q, cross(lv.holes[i + 2].xyz, r)))) / (vec2f(lv.holes[i].w, lv.holes[i + 1].w) - 0.004);
+    if (select(max(e.x, e.y), length(e), lv.holes[i + 2].w > 1.5) < 1.0) { discard; }
+  }
+#endif
   if (lv.cut.x > 0.5) {
     let h = at.y - lv.cut.z; r.gone = h > lv.cutTop.w; let u = (at.xz - lv.box.xy) * lv.box.z / lv.grid.xy; var wall = false;
     if (all(u > vec2f(0)) && all(u < vec2f(1))) {
@@ -177,7 +184,7 @@ fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
   return r;
 }
 /// What walls and furniture leave of the light of a lamp that the game itself has put up.
-fn lvShade(r: LvRoom, l: Lamp, at: vec3f, dir: vec3f) -> f32 { if (!r.inside || l.shade >= 0.0) { return 1.0; } let d = l.at - r.at; let D = length(d); return lvClear(r.at, d / D, D, r.storey, 0.1, r.px) * mix(1.0, r.crease, 0.6); }
+fn lvShade(r: LvRoom, l: Lamp, at: vec3f, dir: vec3f) -> f32 { if (!r.inside || l.shade >= 0.0) { return 1.0; } let d = l.at - r.at; let D = length(d); let far = select(D, max(D * (1.0 - l.deep / max(dot(d, l.dir), l.deep)) - 0.15, 0.05), l.kind > 3.5) /* through an opening: what lies behind that is elsewhere */; return lvClear(r.at, d / D, far, r.storey, 0.1, r.px) * mix(1.0, r.crease, 0.6); }
 /// The lamps of the level, and the sun in its windows.
 fn lvLamps(r: LvRoom, s: Surface, p: Spot, f0: vec3f, dull: ptr<function, vec3f>, shiny: ptr<function, vec3f>) {
   if (!r.inside || lv.much.z < 0.5) { return; }

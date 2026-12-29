@@ -42,12 +42,22 @@ export class Gates {
     WAY.gate = undefined; WAY.d = max; for (const x of this.all) if (x.open) { const into = -dir.dot(x.front), d = into > 1e-6 ? x.before(from) / into : -1; if (d < 0 || d > WAY.d) continue; if (x.holds(_c.copy(from).addScaledVector(dir, d))) { WAY.d = d; WAY.gate = x } }
     return WAY.gate ? WAY as { d: number; gate: Gate } : undefined
   }
+  /** Through which opening a camera looks at its hero: it does so until it has come through itself, even where the straight line would pass beside the hole. */ readonly held = new Map<Entity, Gate>()
+  /** The point of an opening, a hand's breadth inside its rim, that is nearest to where a line from a to b meets its plane; nothing where it does not, or too far beside it. */
+  inside(x: Gate, a: Vector3, b: Vector3, to: Vector3): Vector3 | undefined {
+    const u = x.before(a), v = x.before(b); if (!(u > 0.02 && v < -0.02)) return; to.lerpVectors(a, b, u / (u - v)); const p = x.across(to), q = x.above(to), k = x.round ? 0.7 : 1, w = Math.max(0.05, x.half[0] - 0.2) * k, h = Math.max(0.05, x.half[1] - 0.2) * k, dp = clamp(p, -w, w) - p, dq = clamp(q, -h, h) - q
+    return Math.hypot(dp, dq) > 2.5 ? undefined : to.addScaledVector(x.right, dp).addScaledVector(x.up, dq)
+  }
+  /** The upright opening just behind which a place is, where whoever stands in it has a foot or a hand: that place is before the other one. */
+  within(p: Vector3, deep = 1.2): Gate | undefined { for (const x of this.all) if (x.open && x.walk && !x.flat && !x.other.flat) { const d = x.before(p); if (d < 0 && d > -deep && x.holds(p)) return x } }
   /** Does all of something solid lie behind an opening? Then it is the wall in which that hangs, or what comes after it. */
   behind(x: Gate, c: RAPIER.Collider): boolean {
     let m = this.far.get(c), v = m?.get(x); if (v !== undefined) return v; const s = c.shape as any, t = c.translation() as Vector3, q = _q.copy(c.rotation() as Quaternion); let most = x.before(_a.copy(t)); if (s.indices || s.heights) most = 0 /* a net of triangles is all round: whoever stands in the opening has the ground before it */
     else if (s.vertices) { most = -Infinity; for (let i = 0; i < s.vertices.length; i += 3) most = Math.max(most, x.before(_a.set(s.vertices[i], s.vertices[i + 1], s.vertices[i + 2]).applyQuaternion(q).add(t))) } else { const h = s.halfExtents ?? { x: s.radius ?? 0, y: (s.halfHeight ?? 0) + (s.radius ?? 0), z: s.radius ?? 0 }; for (const k of ['x', 'y', 'z'] as const) most += Math.abs(_a.set(+(k === 'x'), +(k === 'y'), +(k === 'z')).applyQuaternion(q).dot(x.front)) * h[k] }
     v = most < 0.07; if (!c.parent() || c.parent()!.isFixed()) { if (!m) this.far.set(c, m = new Map()); m.set(x, v); this.asked.add(c) } return v
   }
+  /** Does somebody stand before an opening, and is this what lies behind it? Then it is no wall to him: he walks on, and leans on nothing. */
+  lets(e: Walker, c: RAPIER.Collider): boolean { for (const x of this.all) if (x.open && x.walk) { const at = middle(e, e.pos, _b), d = x.before(at); if (d > -0.6 && d < 3 && x.holds(at, 0.1) && this.behind(x, c)) return true } return false }
   /** The opening in which somebody upright stands, or into which he comes with this step. */
   round(e: Walker, r: number, h: number, step: Vector3): Gate | undefined {
     for (const x of this.all) if (x.open && x.walk) {

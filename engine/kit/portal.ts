@@ -4,7 +4,7 @@ import { BoxGeometry, BufferGeometry, Group, Material, Matrix4, Mesh, type Objec
 import { Twins } from '../char/creature-draw'
 import { Entity } from '../core/entity'
 import { check, fail, guard } from '../core/errors'
-import { clamp, toColor, toVec, type Place, type Tint } from '../core/math'
+import { toColor, toVec, type Place, type Tint } from '../core/math'
 import type { Game, Plugin } from '../game'
 import type { Player } from '../input/input'
 import { Gate, Gates } from '../physics/gates'
@@ -13,6 +13,7 @@ import type { CameraRig } from '../render/camera'
 import type { Eye } from '../render/eyes'
 import type { Pane } from '../render/panes'
 import type { Lamp } from '../render/renderer'
+import { LV } from '../world/level/wgsl'
 import { paneAt, Shows } from './views'
 
 export interface PortalPlace {
@@ -56,6 +57,7 @@ export class Portal extends Shows {
   constructor(g: Game, pane: Pane, readonly body: Entity, /** Metres wide and high. */ readonly size: [number, number], round: boolean, /** @internal */ readonly o: PortalOptions) { super(g, pane, body, true); this.gate = new Gate(size[0], size[1], round) }
   /** Is it somewhere, and does it lead somewhere? Set false to shut it: then it is a wall of its colour. */
   get open() { return this.gate.open } set open(v: boolean) { this.want = v; this.other.want = v; this.settle(); this.other.settle() } private want = true
+  /** @internal */ get placed() { return this.set && this.alive }
   /** The middle of the opening. */ get pos() { return this.body.pos }
   /** Puts it somewhere: a place, a place with yaw and pitch, or what a ray has hit, where it hangs flat on that. up: which way is up on a floor, such as hero.forward. Where a wall is too small for it nothing happens and the answer is false. */
   put(to: PortalPlace | Place | RayHit | undefined, up?: Vector3): boolean {
@@ -75,13 +77,17 @@ export class Portal extends Shows {
   }
   /** Tells everybody where it is, and whether it leads anywhere. */
   settle() {
-    const { gate, other, pane, body, g } = this; gate.put(body.pos, body.quat); const on = this.set && !!other?.set && this.want && this.alive && other.alive; gate.open = on; pane.exit = on ? other.pane : undefined; body._ob.visible = this.set; gatesOf(g)?.moved(gate); this.way?.remove(); this.way = undefined
+    const { gate, other, pane, body, g } = this; gate.put(body.pos, body.quat); const on = this.set && !!other?.set && this.want && this.alive && other.alive; gate.open = on; pane.exit = on ? other.pane : undefined; body._ob.visible = this.set; pierce(g); gatesOf(g)?.moved(gate); this.way?.remove(); this.way = undefined
     if (on && gate.walk && other && !other.way && !gate.flat && !other.gate.flat) { // walkers know the way: up to the one, and on from before the other
       const foot = (x: Gate) => { const p = x.at.clone().addScaledVector(x.front, 0.75); p.y -= x.half[1] - 0.05; const y = g.groundAt(p.x, p.z); return p.y - y < 0.6 && p.y > y - 0.4 ? p.setY(y) : undefined }, a = foot(gate), b = foot(other.gate); if (a && b) this.way = g.nav?.link(a, b, { cost: 0.6, use: (e, to) => pulled.get(g)!.set(e, { gate: to.distanceToSquared(b) < 0.1 ? gate : other.gate, t: 0 }) })
     }
   }
-  /** @internal */ follow() { const { gate, body } = this; if (!gate.at.equals(body.pos) || !gate.quat.equals(body.quat)) { gate.put(body.pos, body.quat); gatesOf(this.g)?.moved(gate) } }
-  override remove() { if (!this.alive) return; const { other, g } = this; super.remove(); this.way?.remove(); const l = gatesOf(g)?.all, i = l?.indexOf(this.gate) ?? -1; if (i >= 0) l!.splice(i, 1); const all = portals.get(g), k = all?.indexOf(this) ?? -1; if (k >= 0) all!.splice(k, 1); if (other.alive) other.remove() }
+  /** @internal */ follow() { const { gate, body } = this; if (!gate.at.equals(body.pos) || !gate.quat.equals(body.quat)) { gate.put(body.pos, body.quat); gatesOf(this.g)?.moved(gate); pierce(this.g) } }
+  override remove() { if (!this.alive) return; const { other, g } = this; super.remove(); this.way?.remove(); const l = gatesOf(g)?.all, i = l?.indexOf(this.gate) ?? -1; if (i >= 0) l!.splice(i, 1); const all = portals.get(g), k = all?.indexOf(this) ?? -1; if (k >= 0) all!.splice(k, 1); pierce(g); if (other.alive) other.remove() }
+}
+/** The walls of levels have panels and mouldings that nobody walks into: where there is an opening they make way. */
+function pierce(g: Game) {
+  const H = LV.holes.value, l = (portals.get(g) ?? []).filter((p) => p.placed).slice(0, 4); l.forEach(({ gate: x, o }, i) => { const rim = { ring: 0.045, frame: 0.12, none: 0 }[o.look ?? 'ring']; H[i * 3].set(x.at.x, x.at.y, x.at.z, x.half[0] + rim); H[i * 3 + 1].set(x.right.x, x.right.y, x.right.z, x.half[1] + rim); H[i * 3 + 2].set(x.front.x, x.front.y, x.front.z, x.round ? 2 : 1) }); for (let i = l.length; i < 4; i++) H[i * 3 + 2].w = 0
 }
 const portals = new WeakMap<Game, Portal[]>(), pulled = new WeakMap<Game, Map<Entity, { gate: Gate; t: number }>>(), shows = new WeakMap<Game, Straddle>(), gatesOf = (g: Game) => g.physics.gates
 
@@ -130,17 +136,14 @@ class Straddle {
    * and goes back to its place when it has come through itself: so there is no cut.
    */
   bend(rig: CameraRig, dt: number) {
-    const { g, all } = this, T = rig.target, { three: c } = rig, G = gatesOf(g); if (!G || rig.inShot) return; const p = c.position.clone(), q = c.quaternion.clone(); let bent = false; const over = (x: Gate) => { x.place(p); x.turn(q); bent = true }
+    const { g, all } = this, T = rig.target, { three: c } = rig, G = gatesOf(g); if (!G || rig.inShot) return; const p = c.position.clone(), q = c.quaternion.clone(); let bent = false; const image = rig.image.identity(), over = (x: Gate) => { x.place(p); x.turn(q); bent = true; image.premultiply(this.through(all.find((o) => o.gate === x)!)) }
     let s = this.eyes.get(rig); if (!s) this.eyes.set(rig, s = { p: p.clone(), off: new Vector3(), seen: false })
     if (T instanceof Entity && rig.mode !== 'free') {
       const h = _a.copy(T.drawnAt); h.y += ((T as { height?: number }).height ?? 1) * 0.55; const inside = all.find((o) => o.gate.open && o.gate.walk && o.gate.before(h) < 0 && o.gate.before(h) > -1.2 && o.gate.holds(h, 0.1))?.gate // he is drawn a little behind the opening through which he comes
       const { off } = s, aside = () => { const was = _b.subVectors(p, h).normalize().clone(); p.add(off); q.premultiply(_q.setFromUnitVectors(was, _b.subVectors(p, h).normalize())); bent = true }, first = G.cross(h, _b.subVectors(p, h).normalize(), p.distanceTo(h))?.gate
       if (first?.walk) { s.gate = first; off.multiplyScalar(Math.exp(-8 * dt)); if (off.lengthSq() > 1e-5) aside() } else {
-        const x = s.gate, a = x ? x.before(h) : 0, b = x ? x.before(p) : 0; if (x?.open && rig.mode !== 'first' && a > 0.02 && b < -0.02) {
-          const at = _c.copy(h).lerp(p, a / (a - b)), u = x.across(at), v = x.above(at), [w, t] = x.half, r = x.round ? 0.7 : 1, du = clamp(u, -(w - 0.2) * r, (w - 0.2) * r) - u, dv = clamp(v, -(t - 0.2) * r, (t - 0.2) * r) - v
-          if (Math.hypot(du, dv) < 2.5) { off.copy(x.right).multiplyScalar(du).addScaledVector(x.up, dv).multiplyScalar((a - b) / a); aside() } else s.gate = undefined
-        } else { s.gate = undefined; off.multiplyScalar(Math.exp(-5 * dt)); if (off.lengthSq() > 1e-5) aside() }
-      }
+        const x = s.gate, at = x?.open && rig.mode !== 'first' ? G.inside(x, h, p, _c) : undefined; if (at) { const a = x!.before(h); off.copy(at).sub(h).multiplyScalar((a - x!.before(p)) / a).add(h).sub(p); aside() } else { s.gate = undefined; off.multiplyScalar(Math.exp(-5 * dt)); if (off.lengthSq() > 1e-5) aside() }
+      } if (s.gate) G.held.set(T, s.gate); else G.held.delete(T)
       if (inside) { inside.place(h); over(inside) } for (let i = 0; i < 4; i++) { const d = _b.subVectors(p, h), l = d.length(); if (l < 1e-4) break; const k = G.cross(h, d.divideScalar(l), l); if (!k || !k.gate.walk) break; const { gate, d: far } = k; h.addScaledVector(d, far + 1e-4); gate.place(h); over(gate) }
     }
     let near = rig.mode === 'first' ? 0.05 : 0.1; for (const { gate: x, pane } of all) if (pane.exit) { const d = x.before(p); if (d >= 0 && d < 0.4 && x.holds(p, 0.4)) near = Math.min(near, Math.max(0.004, d * 0.35)) } // so near nothing of the pane may be cut off
@@ -180,11 +183,11 @@ export const portalPlugin: Plugin = {
   postTick(g) {
     const l = portals.get(g), G = g.physics.gates; if (!l?.length || !G) return
     for (const [e, x, turn] of G.pass()) {
-      const p = l.find((q) => q.gate === x)!; (e as { player?: Player }).player?.input._turned(turn); pulled.get(g)!.delete(e); for (const rig of g.render?.rigs ?? []) if (rig.target === e && !rig.inShot) { rig.through(x); shows.get(g)!.passed(rig, x) } e.emit('portal', p); const s = p.o.sfx ?? (g.assets.has('sfx', 'whoosh_1') ? 'whoosh_1' : false); if (s && e.vel.lengthSq() > 0.2) guard('g.portal sfx', () => g.sfx?.(s, { at: p.other, volume: 0.35, pitch: 0.8 }))
+      const p = l.find((q) => q.gate === x)!; (e as { player?: Player }).player?.input._turned(turn); (e as { _through?(x: Gate, turn: number): void })._through?.(x, turn); pulled.get(g)!.delete(e); for (const rig of g.render?.rigs ?? []) if (rig.target === e && !rig.inShot) { rig.through(x); shows.get(g)!.passed(rig, x) } e.emit('portal', p); const s = p.o.sfx ?? (g.assets.has('sfx', 'whoosh_1') ? 'whoosh_1' : false); if (s && e.vel.lengthSq() > 0.2) guard('g.portal sfx', () => g.sfx?.(s, { at: p.other, volume: 0.35, pitch: 0.8 }))
     }
   },
   frame(g) { if (portals.get(g)?.length) shows.get(g)!.frame() },
-  sceneEnd(g) { portals.delete(g); pulled.delete(g); shows.delete(g); if (g.render) g.render.bend = undefined },
+  sceneEnd(g) { portals.delete(g); pierce(g); pulled.delete(g); shows.delete(g); if (g.render) g.render.bend = undefined },
 }
 /** The lamps' images want to be there before the renderer reads all lamps. */
 export const portalLightPlugin: Plugin = { name: 'light through portals', order: 45, frame(g) { if (portals.get(g)?.length) shows.get(g)!.shine() } }

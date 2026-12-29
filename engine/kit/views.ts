@@ -54,7 +54,7 @@ export interface ViewOptions {
   every?: number
   /** 'clean', 'camera' with the lines and the noise of a cheap one, or 'night': green, and it sees in the dark. Default 'camera' on a screen. */
   look?: 'clean' | 'camera' | 'night'
-  /** How bright the picture shines, 1 as bright as what it shows. Default 1, at night 6. */
+  /** How bright the picture shines, 1 as bright as what it shows. Default 1, at night 2.5. */
   bright?: number
   /** Turns left and right round, as in the mirror of a car. */
   flip?: boolean
@@ -164,7 +164,7 @@ export class SceneView extends Shows {
   /** Yours to move: view.camera.look(from, at, fov), view.camera.follow(hero, { mode: 'top' }). */ readonly camera: CameraRig
   /** Where it is mounted, and whom it follows. */ from?: Entity; at?: Entity
   constructor(g: Game, pane: Pane, private readonly o: ViewOptions, high: number) {
-    super(g, pane, o.on instanceof Entity ? o.on : undefined); const c = this.camera = new CameraRig(g); c.three.aspect = o.aspect ?? (pane.mesh.parent ? pane.wide / pane.tall : 16 / 9); c.three.fov = o.fov ?? 60; c.three.near = 0.05; pane.camera = { three: c.three, high }
+    super(g, pane, o.on instanceof Entity ? o.on : undefined); const c = this.camera = new CameraRig(g); c.three.aspect = o.aspect ?? (pane.mesh.parent ? pane.wide / pane.tall : 16 / 9); c.three.fov = o.fov ?? 60; c.three.near = 0.05; pane.camera = { three: c.three, high, rig: c }
     if (o.from instanceof Entity) this.from = o.from; if (o.at instanceof Entity) this.at = o.at; if (!this.from && !this.at && o.from) c.look(o.from as Place, o.at as Place ?? _a.copy(toVec(o.from as Place)).add(_b.set(0, 0, 1)), o.fov ?? 60)
   }
   /** Seconds between two pictures. */ get every() { return this.pane.every } set every(v: number) { this.pane.every = v }
@@ -193,7 +193,7 @@ export const viewsPlugin: Plugin = {
     }
     g.view = (o) => {
       check(o, 'ViewOptions', 'g.view'); const kind = o.look ?? (o.on ? 'camera' : 'clean'), high = Math.round(o.size ?? 256), look: PaneLook = { tint: toColor(kind === 'night' ? '#7dff9a' : '#dfe8ff').clone(), lines: Math.min(high, 240) }, p = o.on ? paneOn(g, 'screen', o.on, look, 'g.view({ on })') : paneAt(g, 'screen', o.aspect ?? 16 / 9, 1, false, look); p.settle()
-      const U = p.mesh.material.uniforms; U.gain.value = o.bright ?? (kind === 'night' ? 6 : 1); U.plain.value.set(...{ clean: [0, 0, 0], camera: [0.35, 0.6, 0.35], night: [1, 0.6, 0.8] }[kind]); p.every = o.every ?? 0.1; p.flip = !!o.flip
+      const U = p.mesh.material.uniforms; U.gain.value = o.bright ?? (kind === 'night' ? 2.5 : 1); U.plain.value.set(...{ clean: [0, 0, 0], camera: [0.35, 0.6, 0.35], night: [1, 0.6, 0.8] }[kind]); p.every = o.every ?? 0.1; p.flip = !!o.flip
       const v = new SceneView(g, p, o, high).shows(...many(o.shows)).hides(...many(o.hides)); let l = all.get(g); if (!l) all.set(g, l = []); l.push(v); v.frame(0); return v
     }
   },

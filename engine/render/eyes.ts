@@ -12,6 +12,7 @@ export class Eye {
   /** Where its view begins: the same place, but for a mirror a place before the glass, and for a portal one before its other end. What stands between the two is not seen. Rooms and their air go by this one. */ readonly from: Vector3 = this.at
   /** What it sees. */ readonly frustum = new Frustum()
   /** Nothing on the far side of this is seen: the glass of a mirror. */ cut?: Plane
+  /** The camera behind a monitor, if that is one that follows somebody as those of players do. */ led?: CameraRig
   /** So many times as coarse as the picture of a player are its pixels: simpler shapes will do. */ coarse = 1; /** Page pixels from the top to the bottom of what its lens sees. */ high = 1
   constructor(readonly three: PerspectiveCamera, /** The camera of a player, if it is one. */ readonly rig?: CameraRig, /** Whose picture it is in: the eye before the glass. */ readonly by?: Eye) { if (by) this.from = new Vector3() }
   /** The player's eye that it belongs to: itself, or the one that sees it in a mirror. Nobody's for a monitor. */ get root(): Eye | undefined { return this.rig ? this : this.by?.root }

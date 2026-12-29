@@ -490,9 +490,9 @@ export class Level {
   /** How dark it is outside, 0 to 1: lamps under the open sky burn at night. */
   private get dark() { return this.outdoors ? darkness(this.g) : 1 }
   /** Does an eye look in from above at somebody it follows who is under this roof? Then ceilings and roof make way, for that eye alone. Whoever is followed closely stays below them, whatever others do, and so does what one sees in a mirror. */
-  private opens({ from: eye, rig }: Eye, roof: number): boolean {
-    const { g } = this; if (eye.y <= roof) return false; if (!this.outdoors && !this.land) return true; if (!rig) return false; const free = rig.inShot || !/^(top|iso|side|group)$/.test(rig.mode); if (!rig.inShot && /^(third|first|chase)$/.test(rig.mode)) return false
-    const all = g.render.eyes.own.length < 2, who = [...g.players.filter((p) => p.local && (all || p.camera === rig)).map((p) => p.entity), ...[rig.target].flat()]
+  private opens({ from: eye, rig: own, led }: Eye, roof: number): boolean {
+    const { g } = this, rig = own ?? led; if (eye.y <= roof) return false; if (!this.outdoors && !this.land) return true; if (!rig || !own && !rig.target) return false; const free = rig.inShot || !/^(top|iso|side|group)$/.test(rig.mode); if (!rig.inShot && /^(third|first|chase)$/.test(rig.mode)) return false
+    const all = g.render.eyes.own.length < 2, who = [...(own ? g.players.filter((p) => p.local && (all || p.camera === rig)).map((p) => p.entity) : []), ...[rig.target].flat()]
     return who.some((e) => { const at = (e as Entity | undefined)?.pos, r = at && this.roomAt(at); return !!r && !r.outside && !(free && eye.y - at.y < 0.55 * Math.hypot(eye.x - at.x, eye.z - at.z)) /* from the side one sees the house */ })
   }
   /** What lies in ~ does to people: lava and acid burn, pits swallow. */
@@ -552,7 +552,7 @@ export class Level {
   /** What an eye sees of its light: cut walls, colours of the dark, age. */
   private tell(e: Eye, roof: number, dt: number) {
     const q = this.gaze(e), { gpu } = this.g.render, asks = gpu.common!.asks; this.slice(e, q, roof, dt); LV.much.value.y = this.light.strength(this.power) * this.shaded(e, q, dt); this.aged(q)
-    if (LV.cut.value.x > 0.5) asks.LV_CUT = true; if (LV.sun.value.w > 0.5) asks.LV_SUN = true; if (LV.wear.value.x + LV.wear.value.y > 0) asks.LV_AGE = true
+    if (LV.cut.value.x > 0.5 || LV.holes.value[2].w > 0) asks.LV_CUT = true; if (LV.sun.value.w > 0.5) asks.LV_SUN = true; if (LV.wear.value.x + LV.wear.value.y > 0) asks.LV_AGE = true
   }
   private home = false; private outer?: [map: typeof PICTURES.envMap.value, steps: number]; /** How all is between the pictures, as the sky wants it: that only writes down what changes. */ private rest?: Air
   /** An eye is in one of its rooms, or there is nothing else: air, dust and what shiny things mirror are those of the place. */
@@ -569,8 +569,8 @@ export class Level {
   private readonly cuts: Cutaway[] = []; private readonly cutFor: Eye[] = []
   /** Cuts walls low where an eye looks in from above. */
   private slice(e: Eye, q: Gaze, roof: number, dt: number) {
-    const { g } = this, { rig, three, from } = e, m = three.matrixWorld.elements, on = (this.land ? q.above : from.y > roof) && (!this.style.town || q.above) && !/^(third|first|chase)$/.test(rig?.mode ?? '') && this.o.cut !== false; if (on) q.cut ??= this.section(e); if (!q.cut) { LV.cut.value.x = 0; return }
-    const x = -m[8], z = -m[10], own = g.render.eyes.own.length < 2, T = rig?.target, who = rig ? g.players.filter((p) => p.local && p.entity?.pos && (own || p.camera === rig)).map((p) => p.entity!.drawnAt) : []
+    const { g } = this, { three, from } = e, rig = e.rig ?? e.led, m = three.matrixWorld.elements, on = (this.land ? q.above : from.y > roof) && (!this.style.town || q.above) && !/^(third|first|chase)$/.test(rig?.mode ?? '') && this.o.cut !== false; if (on) q.cut ??= this.section(e); if (!q.cut) { LV.cut.value.x = 0; return }
+    const x = -m[8], z = -m[10], own = g.render.eyes.own.length < 2, T = rig?.target, who = e.rig ? g.players.filter((p) => p.local && p.entity?.pos && (own || p.camera === rig)).map((p) => p.entity!.drawnAt) : []
     q.cut.frame(dt, on, Math.hypot(x, z) > 0.02 ? Math.atan2(x, z) : rig?.yaw ?? 0, Math.asin(clamp(m[9], -1, 1)), who.length ? who : T instanceof Entity ? [T.drawnAt] : [], false)
   }
   /** What is cut through shows a dark, even face. Whoever does not look any more leaves theirs to the next. */

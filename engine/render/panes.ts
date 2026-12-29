@@ -8,6 +8,7 @@ import { clamp } from '../core/math'
 import { GLOBALS } from '../gpu/globals'
 import type { Sheet } from '../gpu/pictures'
 import { Shader } from '../gpu/shader'
+import type { CameraRig } from './camera'
 import { Eye } from './eyes'
 import { effect } from './passes'
 
@@ -26,7 +27,7 @@ fn seen(at: vec3f) -> vec3f { let q = m.look * vec4f(at, 1); return textureSampl
   if (m.on > 0.5) { c = seen(at); } else { c = mirror(reflect(-to, m.front), 0.02); }
   c *= m.tint * (1.0 - 0.75 * slant * 0.4); c = mix(c, vec3f(dot(c, vec3f(0.3, 0.59, 0.11))) * vec3f(1.0, 0.94, 0.8) * 0.75, veil * 0.6); c *= 1.0 - 0.9 * spots; c += ambient(m.front) * vec3f(0.5, 0.45, 0.36) * (veil * 0.05 + spots * 0.05);
 #elif SCREEN
-  let line = v.uv.y * m.lines; if (m.on > 0.5) { c = seen(v.at) * m.gain; } let grey = dot(c, vec3f(0.3, 0.59, 0.11)); c = mix(c, grey * m.tint, m.plain.x);
+  let line = v.uv.y * m.lines; if (m.on > 0.5) { c = seen(v.at) * m.gain; } let grey = dot(c, vec3f(0.3, 0.59, 0.11)); c = mix(c, (1.0 - exp(-1.6 * grey)) * 0.85 * m.tint, m.plain.x);
   let rest = fract(line) - 0.5; c *= 1.0 - m.plain.y * (0.22 + 0.2 * step(0.0, rest)); c += m.plain.z * (hash21(floor(vec2f(v.uv.x * m.lines * m.size.x / m.size.y, line)) + fract(g.time * 7.3) * 91.0) - 0.4) * (0.05 + c * 0.5); // lines and noise of a cheap camera
   let q = v.uv * 2.0 - 1.0; c = max(c, vec3f(0)) * (1.0 - 0.28 * dot(q * q, q * q)); c += mirror(reflect(-to, m.front), 0.12) * 0.035;
 #else
@@ -69,7 +70,7 @@ export class Pane {
   readonly mesh: Mesh<BufferGeometry, Shader>; /** Metres from side to side and from foot to top. */ readonly size = new Vector2(1, 1); /** Its middle in the world, turned as it is: x to the right for whoever stands before it, z towards them. */ readonly frame = new Matrix4()
   readonly at = new Vector3(); readonly front = new Vector3(0, 0, 1)
   /** Pixels for each pixel of the display. */ fine = 1; /** Seconds between two pictures; 0: as often as it needs, by its size. */ every = 0; /** Show nothing. */ on = true
-  /** Where one comes out who goes in: for a portal. */ exit?: Pane; /** What a screen shows: a camera of its own, and how many pixels high that is taken. */ camera?: { three: PerspectiveCamera; high: number }
+  /** Where one comes out who goes in: for a portal. */ exit?: Pane; /** What a screen shows: a camera of its own, and how many pixels high that is taken. */ camera?: { three: PerspectiveCamera; high: number; rig?: CameraRig }
   /** Its own rim, which whoever looks out of it does not see. */ rim?: Object3D; /** Whom only this one shows, and whom it does not show. */ readonly only = new Set<Entity>(); readonly not = new Set<Entity>()
   /** Left and right turned round. */ flip = false; readonly glimpses = new Map<Eye | undefined, Glimpse>()
   /** What a screen shows, for materials: as colours, not as light. */ private skin?: { sheet: Sheet; paint: Shader }; /** The last picture in which one of them was drawn. */ worn = -9
@@ -89,13 +90,13 @@ export class Pane {
   way(to: Matrix4): Matrix4 { const X = this.exit; return X ? to.copy(X.frame).multiply(TURN).multiply(_n.copy(this.frame).invert()) : to.copy(this.frame).multiply(BACK).multiply(_n.copy(this.frame).invert()) }
   /** A picture for materials of others, of what a screen shows. It says when somebody wears it. */
   wear(): Sheet {
-    if (this.skin) return this.skin.sheet; const { gpu } = this.g.render, { three, high } = this.camera!, sheet = gpu.pictures.sheet('view', Math.round(high * three.aspect), high, 'rgba8unorm-srgb'); let pic = sheet.card; Object.defineProperty(sheet, 'card', { get: () => { this.worn = gpu.frame; return pic }, set: (v) => { pic = v } })
-    this.skin = { sheet, paint: effect('view', /* wgsl */`fn paint(uv: vec2f, px: vec2f) -> vec4f { let c = textureSampleLevel(tMap, tMapS, vec2f(select(uv.x, 1.0 - uv.x, m.flip > 0.5), uv.y), 0).rgb * m.gain; return vec4f(c / (1.0 + max(c.r, max(c.g, c.b)) * 0.35), 1); }`, { tMap: { value: null }, gain: { value: 1 }, flip: { value: 0 } }) }; return sheet
+    if (this.skin) return this.skin.sheet; const { gpu } = this.g.render, { three, high } = this.camera!, sheet = gpu.pictures.sheet('view', Math.round(high * three.aspect), high, 'rgba8unorm-srgb'); sheet.userData.whole = true; let pic = sheet.card; Object.defineProperty(sheet, 'card', { get: () => { this.worn = gpu.frame; return pic }, set: (v) => { pic = v } })
+    this.skin = { sheet, paint: effect('view', /* wgsl */`fn paint(uv: vec2f, px: vec2f) -> vec4f { let c = textureSampleLevel(tMap, tMapS, vec2f(select(uv.x, 1.0 - uv.x, m.flip > 0.5), 1.0 - uv.y), 0).rgb * m.gain; /* a picture of a material begins at its foot */ return vec4f(c / (1.0 + max(c.r, max(c.g, c.b)) * 0.35), 1); }`, { tMap: { value: null }, gain: { value: 1 }, flip: { value: 0 } }) }; return sheet
   }
   /** It has a new picture. */
   taken(s: Glimpse) { const { skin: k } = this; if (!k || !s.sheet) return; const U = k.paint.uniforms; U.tMap.value = s.sheet; U.gain.value = this.mesh.material.uniforms.gain.value; U.flip.value = this.flip ? 1 : 0; this.g.render.pipeline.paint(k.paint, k.sheet) }
   /** Shows a glimpse, or what it is when there is none. */
-  show(s?: Glimpse) { const U = this.mesh.material.uniforms, on = this.on && !!s?.sheet && s.at >= 0; U.on.value = on ? 1 : 0; if (on) { U.picture.value = s!.sheet; U.look.value.copy(s!.look) } }
+  show(s?: Glimpse) { const U = this.mesh.material.uniforms, on = this.on && (this.kind !== 'door' || !!this.exit) && !!s?.sheet && s.at >= 0; U.on.value = on ? 1 : 0; U.picture.value = on ? s!.sheet : null; if (on) U.look.value.copy(s!.look) }
   dispose() { this.skin?.sheet.dispose(); this.skin?.paint.dispose(); for (const s of this.glimpses.values()) s.end(); this.glimpses.clear(); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose() }
 }
 
@@ -139,7 +140,7 @@ export class Panes {
     } return s.missed < (this.g.tool.hold ? 40 : PATIENCE)
   }
   /** A camera of its own takes a picture for a screen. */
-  private screen(p: Pane, pr: number) { const s = this.glimpse(p, undefined), { three, high } = p.camera!; s.need.set(0, 0, 1, 1); s.eye.coarse = Math.max(1, this.g.render.height * pr / high); this.lens(s, three, Math.round(high * three.aspect), high); this.on.push(s) }
+  private screen(p: Pane, pr: number) { const s = this.glimpse(p, undefined), { three, high, rig } = p.camera!; s.need.set(0, 0, 1, 1); s.eye.led = rig; s.eye.coarse = Math.max(1, this.g.render.height * pr / high); this.lens(s, three, Math.round(high * three.aspect), high); this.on.push(s) }
   /** Somebody sees a pane: their eye, the glimpse in which that is, and the pixels of the whole lens. */
   private enter(p: Pane, e: Eye, of: Glimpse | undefined, w: number, h: number, fresh = false) {
     if (!p.on) return; const r = this.part(p, e); if (!r) return; if (of) { const { offsetX: x, offsetY: y, width: a, height: b } = e.three.view!; r.set(Math.max(r.x, x / w), Math.max(r.y, y / h), Math.min(r.z, (x + a) / w), Math.min(r.w, (y + b) / h)) }
@@ -175,7 +176,7 @@ export class Panes {
   }
   private take(s: Glimpse) {
     const { g } = this, R = g.render, { pipeline: P, gpu } = R, { pane: p, eye } = s, c = eye.three, { width: w, height: h } = c.view!, out = p.exit ?? p, self = (!!p.exit || !!p.camera) && this.inside(p, s) === s && (!!p.camera && !p.mesh.parent || !!this.part(p, eye)), sheet = s.canvas(g, w, h, self)
-    const G = GLOBALS, fog = G.gFog.value, start = fog.w, held = [G.gGap, G.gHole, G.gEyeLight, G.gEyeLightAt].map((u) => [u.value, u.value.clone()] as const), was = out.mesh.visible; g.emit('view', eye, eye); if (!p.camera) out.mesh.visible = false; const rim = p.exit?.rim, had = rim?.visible; if (rim) rim.visible = false; for (const q of this.all) q.show(this.inside(q, s)); this.cast(p)
+    const G = GLOBALS, fog = G.gFog.value, start = fog.w, held = [G.gGap, G.gHole, G.gEyeLight, G.gEyeLightAt].map((u) => [u.value, u.value.clone()] as const), was = out.mesh.visible; g.emit('view', eye, eye); if (!p.camera) out.mesh.visible = false; const rim = p.exit?.rim, had = rim?.visible; if (rim) rim.visible = false; for (const q of this.all) { const x = this.inside(q, s); q.show(x === s && !self ? undefined /* nobody paints on what he looks at */ : x) } this.cast(p)
     G.gGap.value.w = G.gHole.value.w = 0; if (p.camera) G.gEyeLight.value.set(0, 0, 0, 0); else { R.eyeLight(eye.root!); if (p.exit) G.gEyeLightAt.value.applyMatrix4(p.way(_m)); fog.w = Math.max(fog.w, eye.at.distanceTo(out.at)) } // the air before the glass counts where the glass is seen
     P.glimpse(g.scene, c, sheet, eye.cut); R.spent(gpu.shown); out.mesh.visible = was; if (rim) rim.visible = had!; fog.w = start; for (const [v, old] of held) v.copy(old as any)
     s.turn(sheet); s.at = this.time; this.painted++; if (p.camera) { this.fill(s); p.taken(s) } else s.look.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).multiply(p.way(_m))

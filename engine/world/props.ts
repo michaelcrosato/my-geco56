@@ -109,7 +109,7 @@ export function boxGeometry(w: number, h: number, d: number, r = 0, tile = 2): B
       const off = v.clone().sub(c); if (off.lengthSq() > 1e-12) { off.normalize(); v.copy(c).addScaledVector(off, r); n.setXYZ(i, off.x, off.y, off.z) }
     } else v.multiply(half).multiplyScalar(2)
     p.setXYZ(i, v.x, v.y, v.z)
-    if (Math.abs(nn.x) > 0.5) uv.setXY(i, -v.z * Math.sign(nn.x) / tile, v.y / tile); else if (Math.abs(nn.y) > 0.5) uv.setXY(i, v.x / tile, -v.z / tile); else uv.setXY(i, v.x * Math.sign(nn.z) / tile, v.y / tile)
+    const X = Math.abs(nn.x) > 0.5, Y = !X && Math.abs(nn.y) > 0.5, a = X ? -v.z * Math.sign(nn.x) : Y ? v.x : v.x * Math.sign(nn.z), b = Y ? -v.z : v.y; if (tile) uv.setXY(i, a / tile, b / tile); else uv.setXY(i, a / (X ? d : w) + 0.5, b / (Y ? d : h) + 0.5) // 0: every side shows the whole picture
   }
   g.computeBoundingBox(); g.computeBoundingSphere(); return g
 }

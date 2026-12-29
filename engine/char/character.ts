@@ -4,7 +4,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import type { Game, Plugin } from '../game'
 import { Entity, standing, type EntityOptions, type Hurt } from '../core/entity'
 import { check, closest, fail, warn } from '../core/errors'
-import { clamp, toSpeed, type Place, type Tint } from '../core/math'
+import { clamp, toSpeed, wrapAngle, type Place, type Tint } from '../core/math'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import type { MaterialLike } from '../render/materials'
 import type { CameraRig } from '../render/camera'
@@ -20,8 +20,10 @@ import { madePose } from './poses'
 import { Skills, type HeroOptions } from './skills'
 import { Veil } from './veil'
 import { heldObject, isHeld, type Held, type HeldOptions } from './held'
-import { Cues } from './motion/cue'
+import type { Gate } from '../physics/gates'
+import { Cues, type Note } from './motion/cue'
 import { renewed, type Look, type Rules } from './motion/halves'
+import type { V3 } from './motion/move'
 import { chosen, type Habit, type HabitsOptions } from './motion/habits'
 import { careFor, Poser } from './motion/poser'
 import { Runner } from './motion/runner'
@@ -245,6 +247,11 @@ export class Character extends Entity {
   /** @internal */ _move(dt: number) {
     // Somebody else sets its height, step after step: it is moved by hand.
     this.lifted = Math.abs(this.pos.y - this.leftY) > 1e-4 && !this.mover.grounded ? Math.min(30, this.lifted + 1) : Math.max(0, this.lifted - 3); if (this.lifted > 9) this.vel.y = Math.max(this.vel.y, -1); this._rules.step(dt); this.nerves?.step(dt); this.leftY = this.pos.y; if (!this._dark) this._look.count?.(dt)
+  }
+  /** @internal Has gone through an opening and was turned by so many radians: what is written down of the last steps goes with him, so he runs on in the same stride. */
+  _through(gate: Gate, turn: number) {
+    const { before, now } = this.cues, half = this.height / 2, on = (p: V3) => { _v.set(p.x, p.y + half, p.z); gate.place(_v); p.x = _v.x; p.y = _v.y - half; p.z = _v.z }, way = (p: V3) => { gate.way(_v.set(p.x, p.y, p.z)); p.x = _v.x; p.y = _v.y; p.z = _v.z }
+    for (const q of [before, now] as Note[]) { on(q.pos); on(q.eyes); way(q.vel); way(q.push); way(q.wind); q.yaw = wrapAngle(q.yaw + turn); if (!gate.flat && !gate.other.flat) { way(q.floor.out); way(q.floor.push) } } now.still = true; now.leaps++ // what holds on to the world lets go
   }
   /** @internal When everybody has moved: writes down what a look may know, also of those who are carried. */ _tell() { this._rules.tell(this.cues.next(this, this.lifted > 9)) }
   /** Does deep water carry it? Jump leaps out of it. */ swimming = false

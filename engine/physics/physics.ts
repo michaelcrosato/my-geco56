@@ -286,7 +286,16 @@ export class Physics {
   }
   /** @internal How far a camera can move away from a place, up to max. Nothing is made: cameras ask several times a frame. */
   room(from: Vector3, dir: Vector3, thin: number, max: number, hero?: Entity): number {
-    const x = this.gates?.all.length ? this.gates.cross(from, dir, max) : undefined; if (x) { const { d, gate } = x, near = d > 0.03 ? this.clearance(from, dir, thin, d, hero) : d; return near < d - 0.05 ? near : d + this.room(gate.place(from.clone().addScaledVector(dir, d + 1e-3)), gate.way(dir.clone()), thin, max - d, hero) } return this.clearance(from, dir, thin, max, hero)
+    const G = this.gates; if (!G?.all.length) return this.clearance(from, dir, thin, max, hero); const on = hero && this.beyondFrom(hero, from); if (on) return this.room(on.place(from.clone()), on.way(dir.clone()), thin, max) // where he will be in a moment
+    const x = G.cross(from, dir, max); if (x) return this.past(x.gate, from, dir, x.d, thin, max, hero)
+    const held = hero && G.held.get(hero), c = held?.open ? G.inside(held, from, _s.copy(from).addScaledVector(dir, max), new Vector3()) : undefined; if (!c) return this.clearance(from, dir, thin, max, hero); const d = c.sub(from).length(); return this.past(held!, from, c.divideScalar(d), d, thin, max, hero)
+  }
+  /** The opening that lies between somebody and a place, as he sees it: then that place is elsewhere. */
+  private beyondFrom(hero: Entity, at: Vector3): Gate | undefined { const from = _w.copy(hero.pos); from.y += ((hero as { height?: number }).height ?? 1) * 0.55; const l = from.distanceTo(at); return l > 0.01 ? this.gates!.cross(from, _s.subVectors(at, from).divideScalar(l), l)?.gate : undefined }
+  /** The same through an opening after d metres: the wall round it does not touch a ball that fits through. */
+  private past(gate: Gate, from: Vector3, dir: Vector3, d: number, thin: number, max: number, hero?: Entity): number {
+    const by = (thin + 0.02) / Math.max(0.2, -dir.dot(gate.front)), first = d - by, near = first > 0.02 ? this.clearance(from, dir, thin, first, hero) : first; if (near < first - 0.01) return near
+    return max - d <= by ? max : d + by + this.room(gate.place(from.clone().addScaledVector(dir, d + by)), gate.way(dir.clone()), thin, max - d - by)
   }
   private clearance(from: Vector3, dir: Vector3, thin: number, max: number, hero?: Entity): number {
     this.flush(); this.hero = hero; this.lens.radius = thin; const n = this.world.colliders.len(); if (n !== this.count) { this.count = n; this.lone = new WeakMap() }
@@ -302,6 +311,7 @@ export class Physics {
   }
   /** @internal Is something that stops a camera within r of a place? */
   tight(at: Vector3, r: number, hero?: Entity): boolean {
+    const k = hero && this.gates?.all.length ? this.beyondFrom(hero, at) : undefined; if (k) return this.tight(k.place(at.clone()), r)
     this.flush(); this.hero = hero; this.lens.radius = r; let on = false; this.world.intersectionsWithShape(at, NO_TURN, this.lens, () => { on = true; return false }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, undefined, this.blocks); return on
   }
 
@@ -356,7 +366,7 @@ export class Physics {
   }
   /** Height of the ground at x, z, looking down from fromY. */
   ground(x: number, z: number, fromY = 500, ignore?: Entity): { y: number; normal: Vector3; entity?: Entity } | undefined {
-    this.flush()
+    const G = this.gates, gate = G?.all.length ? G.within(_w.set(x, fromY, z)) : undefined; if (gate) { const p = gate.place(_w), up = p.y - fromY, h = this.ground(p.x, p.z, p.y, ignore); if (h) { h.y -= up; gate.other.way(h.normal) } return h } this.flush()
     const h = this.world.castRayAndGetNormal(new RAPIER.Ray({ x, y: fromY, z }, { x: 0, y: -1, z: 0 }), 2000, true, undefined, GROUPS.solidQuery, undefined, undefined, (c) => { const e = this.owners.get(c.handle); return !e || (e !== ignore && e.body?.kind !== 'dynamic') })
     if (h) return { y: fromY - h.timeOfImpact, normal: new Vector3(h.normal.x, h.normal.y, h.normal.z), entity: this.owners.get(h.collider.handle) }
   }

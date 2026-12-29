@@ -37,7 +37,8 @@ export class Senses implements Around {
 
   // ---- rays ----
   /** Walls and floors: nothing loose, nobody, no platform that one can jump through. */
-  private readonly solid = (c: { handle: number }) => { const o = this.b.e.g.physics.owners.get(c.handle); return !o || o.body?.kind !== 'dynamic' && !o.actor && o.data.through === undefined }
+  private readonly solid = (c: { handle: number }) => { const { e } = this.b, P = e.g.physics, o = P.owners.get(c.handle); return (!o || o.body?.kind !== 'dynamic' && !o.actor && o.data.through === undefined) && !this.open(c) }
+  /** Is it the wall in which there is an opening before him? */ private readonly open = (c: { handle: number }) => { const { e } = this.b, { gates } = e.g.physics; return !!gates?.all.length && gates.lets(e, c as never) }
   /** The wall behind a small item, if any. Omit the item itself even if it has a solid body. */
   backing(at: Vector3, item: Entity, out: Vector3) {
     const e = this.b.e, p = e.g.physics
@@ -54,7 +55,7 @@ export class Senses implements Around {
   /** The first thing on a line, at most so far away. any: also what is loose, and platforms that one can jump through. */
   cast(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number, any = false): Meeting | null {
     const e = this.b.e, P = e.g.physics, R = P.R; P.flush(); const { origin, dir } = ray ??= new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }); origin.x = x; origin.y = y; origin.z = z; dir.x = dx; dir.y = dy; dir.z = dz
-    return P.world.castRayAndGetNormal(ray, max, true, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, e.body?.rb, any ? undefined : this.solid)
+    return P.world.castRayAndGetNormal(ray, max, true, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, e.body?.rb, any ? P.gates?.all.length ? (c) => !this.open(c) : undefined : this.solid)
   }
   owner(h: Meeting) { return this.b.e.g.physics.owners.get(h.collider.handle) }
   /** Is there something right above him, lower than he is tall? */

@@ -5053,6 +5053,11 @@
      "doc": "Where this flight ends, or the pull over an edge: in how many seconds, how high, how fast he falls then."
     },
     {
+     "name": "leaps",
+     "sig": "leaps: number",
+     "doc": "How often that was: not every step is drawn."
+    },
+    {
      "name": "ledge",
      "sig": "ledge: { rise: number; gap: number }",
      "doc": "At the beginning of a pull, metres to the lip vertically and horizontally."
@@ -6332,6 +6337,11 @@
      "name": "high",
      "sig": "high: number",
      "doc": "Page pixels from the top to the bottom of what its lens sees."
+    },
+    {
+     "name": "led",
+     "sig": "led: CameraRig",
+     "doc": "The camera behind a monitor, if that is one that follows somebody as those of players do."
     },
     {
      "name": "look",
@@ -42207,7 +42217,7 @@
     "bright": {
      "type": "number",
      "optional": true,
-     "doc": "How bright the picture shines, 1 as bright as what it shows. Default 1, at night 6."
+     "doc": "How bright the picture shines, 1 as bright as what it shows. Default 1, at night 2.5."
     },
     "flip": {
      "type": "boolean",

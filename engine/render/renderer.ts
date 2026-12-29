@@ -290,7 +290,7 @@ export class Render {
   /** @internal A little light from the eye itself, or round whoever a camera follows: so nobody stands before a black wall. */
   eyeLight(e: Eye) {
     const { rig } = e, { players, player } = this.g, first = rig?.mode === 'first', on = first || rig?.mode === 'third' ? 3.4 * this.pipeline.post.eyes : 0, hero = (players[this.eyes.own.indexOf(e)] as any)?.entity ?? player
-    GLOBALS.gEyeLight.value.set(on * 0.78, on * 0.87, on * 0.95, on ? first ? 6.5 : 7.5 : 0); if (first || !hero?._ob) GLOBALS.gEyeLightAt.value.copy(e.three.position); else GLOBALS.gEyeLightAt.value.copy(hero.drawnAt).y += (hero.height ?? 1.7) * 0.8
+    GLOBALS.gEyeLight.value.set(on * 0.78, on * 0.87, on * 0.95, on ? first ? 6.5 : 7.5 : 0); if (first || !hero?._ob) GLOBALS.gEyeLightAt.value.copy(e.three.position); else { const at = GLOBALS.gEyeLightAt.value; at.copy(hero.drawnAt).y += (hero.height ?? 1.7) * 0.8; at.applyMatrix4(rig!.image) }
   }
   /** @internal */ draw(dt: number, now = !!this.g.tool.hold) {
     // The card is behind: one more picture would only make all of them later, and the hands of the player with them.
@@ -304,7 +304,7 @@ export class Render {
     const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
     if (this.gpu.turns.NEAR || this.gpu.turns.SHINE) pipeline.moved.look(this.g.entities)
     const seen = this.whole ? this.rigs.slice(0, 1) : this.rigs, single = this.quality.name === 'low' && seen.every((r) => /top|iso|side|chase|group/.test(r.mode)); if (single !== this.sun.single) { this.sun.single = single; this.fitSun() } // all views draw their shadows into the same maps
-    pipeline.lazy = !this.g.tool.hold && seen.length === 1; this.cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }; this.panes.paint(dt, now); const views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
+    pipeline.lazy = !this.g.tool.hold && seen.length === 1; this.cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }; { const { own } = this.eyes; if (own.length !== seen.length || own.some((e, i) => e.rig !== seen[i])) this.gather() /* the display was divided since the frame began */ } this.panes.paint(dt, now); const views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
       const rig = this.rigs[i], cam = rig.three; fog.w = start; this.g.emit('view', rig, this.eyes.own[i]); this.panes.viewed(this.eyes.own[i]) // show or hide what only one player may see, and give each the light and air of where they are
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
       cam.updateProjectionMatrix(); cam.updateMatrixWorld(); if (Number.isNaN(cam.matrixWorld.determinant() + cam.position.x + cam.position.y + cam.position.z)) warn('The camera is nowhere: one of its numbers is NaN, so there is no picture.', 'Look for 0 / 0 or a missing number in what it was given last, or in the place of what it follows (g.camera.target.pos).'); GLOBALS.gGap.value.copy(rig.gap); GLOBALS.gHole.value.copy(rig.hole)
