@@ -273,7 +273,7 @@ export const two: MoveSet = {
 /** Goes to where he can pick somebody up, and does. */
 function takes(say: string, hold?: Seat): HeroJob {
   const seat = (b: Body, e: Body['e']) => hold ?? (e.data.$ride as Riding | undefined)?.hold
-  return meets(say, { when: (b, m) => b.load ? 'his hands are full' : m.full > 1.4 * b.full ? 'he is too big for him' : !m.e.alive ? 'he is dead' : m.on === 'air' || m.on === 'hold' ? 'the other one does not stand' : undefined,
+  return meets(say, { when: (b, m) => b.load ? 'his hands are full' : m.grown > 1.4 * b.grown ? 'he is too big for him' : !m.e.alive ? 'he is dead' : m.on === 'air' || m.on === 'hold' ? 'the other one does not stand' : undefined,
     where: (b, m, to) => reachFor(b, m, seat(b, m.e), to), then: (b, m, does) => { bears(b, m, { ...m.e.data.$ride as Riding, hold: seat(b, m.e) }); does(); b.becomes('hoists') } })
 }
 /** Metres between their middles when their chests touch: what one is thick, and so much less the more one of them goes down to the other. */

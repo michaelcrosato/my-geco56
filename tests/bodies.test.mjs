@@ -49,7 +49,10 @@ test('hands meet however long the arms and however round the bellies, and a skir
         assert.ok(ok && held >= least, `${a.modelName} and ${b.modelName}, ${move}: ${ok}, they hold each other for ${held} pictures`); await s.tick(30)
       } a.pos.set(-20, 0, 0); b.pos.set(20, 0, 0); a._snap(); b._snap()
     }
-    round._snap(); await s.tick(60); for (let i = 0; i < 30; i++) s.frame(1 / 60, 1); round._ob.updateMatrixWorld(true); const V = round.pos.constructor, at = round.holding('left').getWorldPosition(new V()), up = new V(0, 1, 0).transformDirection(round.holding('left').matrixWorld); assert.ok(up.y > 0.8 && at.y > round.part('hips').y, `it stands up by ${up.y.toFixed(2)}, ${(at.y - round.part('hips').y).toFixed(2)} over her hips`); assert.deepEqual(s.errors(), [])
+    round.pos.set(0, 0, 0); round._snap(); await s.tick(60); for (let i = 0; i < 30; i++) s.frame(1 / 60, 1); round._ob.updateMatrixWorld(true); const V = round.pos.constructor, at = round.holding('left').getWorldPosition(new V()), up = new V(0, 1, 0).transformDirection(round.holding('left').matrixWorld); assert.ok(up.y > 0.8 && at.y > round.part('hips').y, `it stands up by ${up.y.toFixed(2)}, ${(at.y - round.part('hips').y).toFixed(2)} over her hips`)
+    // In her lap both hands lie on the cloth over her legs, beside her belly and not in it.
+    void round.do('sit', g.box({ pos: [0, 0.23, 1.2], size: [0.6, 0.46, 0.5], body: 'static', mat: 'olive' })); await s.tick(120); for (let i = 0; i < 120; i++) { await s.tick(1); s.frame(1 / 60, 1) } round._ob.updateMatrixWorld(true); assert.equal(round.motion.name, 'seated'); let belly; round.model.traverse((o) => { belly ??= o.userData.hangs?.belly })
+    for (const h of ['handL', 'handR']) { const p = round.part(h), hips = round.part('hips'), side = Math.abs((p.x - hips.x) * Math.cos(round.yaw) - (p.z - hips.z) * Math.sin(round.yaw)); assert.ok(side > belly[1] * 0.9 && p.y > hips.y, `${h} is ${side.toFixed(2)} beside her middle, ${(p.y - hips.y).toFixed(2)} over her hips`) } assert.deepEqual(s.errors(), [])
   } finally { await s.close() }
 })
 test('a face blinks, feels and speaks by itself', async () => {
