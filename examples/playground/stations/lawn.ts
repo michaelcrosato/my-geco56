@@ -99,7 +99,7 @@ function stairs(y: Yard) {
     const h = n * s, end = from + (n - 1) * tread + flat, long = to - end, a = Math.atan2(h, long)
     for (let i = 0; i < n; i++) { const deep = i < n - 1 ? tread : flat; y.block('stone', [from + i * tread + deep / 2, (i + 1) * s / 2, z], [deep, (i + 1) * s, 2.28], { round: 0.012 }) }
     y.block('run', [end + long / 2 - Math.sin(a) * ramp / 2, h / 2 - Math.cos(a) * ramp / 2, z], [2.28, ramp, Math.hypot(h, long)], { turn: LEFT, tip: a, round: 0.01 })
-    y.prism('stone', [[0, 0], [long - 0.25, 0], [0, h - 0.12]], 2.24, [end, 0, z], 0, { air: true })
+    y.prism('stone', [[0, 0], [long - 0.25, 0], [0, h - 0.12]], 2.24, [end, 0, z])
   }
 }
 /** While he looks at it he goes sideways and back, his eyes stay on it, and so does the camera. */

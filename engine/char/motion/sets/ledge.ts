@@ -150,13 +150,21 @@ export function brink(b: Body, near = 0.42): string | undefined {
 }
 
 // ---- over low things ----
+/** Does he walk up there step by step? A riser further up of some stairs stands as high as a fence. A wall with a foot does so too, but from that nobody steps onto it. */
+function stepped(b: Body, x: number, z: number, gap: number, top: number): boolean {
+  const { around: a, pos: p, h } = b; let up = 0
+  for (let i = 0; i < 4; i++) {
+    const foot = a.cast(p.x, p.y + up + 0.11 * h, p.z, x, 0, z, gap); if (!foot || foot.timeOfImpact > gap - 0.12 || Math.abs(foot.normal.y) > 0.3) return false
+    const k = foot.timeOfImpact + 0.06, on = a.cast(p.x + x * k, p.y + top - 0.02, p.z + z * k, 0, -1, 0, top); if (!on || on.timeOfImpact < 1e-3) return false
+    up = top - 0.02 - on.timeOfImpact; if (top - up <= b.m.s.step) return true
+  } return false
+}
 const fence = { top: 0, x: 0, z: 0, speed: 0, up: 0, over: 0, deep: false }
 /** Something low before him, straight ahead and near enough, that he can go over with a hand on it. */
 function low(b: Body, sprints: boolean): string | undefined {
   const { h, r, pos: p, vel: v, around: a } = b, s = b.speed, w = a.ahead(); if (w?.host?.data.climb === false) return 'it says climb: false'; if (!w || w.top < h * 0.27 || w.top > h * 0.57) return !w ? 'nothing low before him' : w.top > h ? `the wall is ${Math.min(w.top, 9).toFixed(1)} m` : `it is ${w.top.toFixed(1)} m high, not ${(h * 0.27).toFixed(1)} to ${(h * 0.57).toFixed(1)}`
   const x = s > 0.5 ? v.x / s : b.pad.way.x, z = s > 0.5 ? v.z / s : b.pad.way.z, into = -(x * w.out.x + z * w.out.z); if (into < 0.86 || b.pad.way.x * x + b.pad.way.z * z < 0.8) return 'he does not go straight at it'
-  // Stairs are no fence, though a riser further up stands as high as one: the one below it is nearer.
-  const foot = a.cast(p.x, p.y + 0.11 * h, p.z, x, 0, z, w.gap + 0.05); if (foot && foot.timeOfImpact < w.gap - 0.12 && Math.abs(foot.normal.y) < 0.3) return 'these are stairs'
+  if (stepped(b, x, z, w.gap, w.top)) return 'these are stairs'
   const go = Math.max(s, 0.75 * b.run); if (w.gap > r + go * (sprints ? 0.17 : 0.24)) return 'it is not near enough yet'; if (w.room < h * 0.6) return 'there is no room over it'
   // How thick it is, and that nothing stands behind it.
   const y = p.y + w.top, far = a.cast(p.x + x * (w.gap + 1.1), y - 0.1, p.z + z * (w.gap + 1.1), -x, 0, -z, 1.2), deep = !far || far.timeOfImpact < 1e-3, thick = deep ? 1.1 : 1.1 - far!.timeOfImpact, on = w.gap + thick + r + 0.5; if (a.cast(p.x, y + 0.35, p.z, x, 0, z, on) || a.cast(p.x, y + h * 0.5, p.z, x, 0, z, on)) return 'something stands behind it'

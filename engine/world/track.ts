@@ -1,5 +1,6 @@
 // Race tracks: a smooth road through a few points (or an invented one), laid into the landscape or onto bridges, with
 // everything that belongs to it, and the questions a race asks: where along it, how far to the side, how fast round here.
+import type { Grid } from './wide/tile'
 import { Box3, BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three'
 import type { Game } from '../game'
 import { check, fail, guard, pickNamed, warn } from '../core/errors'
@@ -149,6 +150,8 @@ interface Branch extends Way { line: Line; from: number; to: number; style: Styl
 /** The landscape g.world() made last, with its terrain: g.world itself is only the function that makes one. */
 const lands = new WeakMap<Game, any>()
 export const landOf = (g: Game): any => lands.get(g)
+/** A box round a line, so many metres outside. */
+const around = (p: { x: number; z: number }[], far: number): [number, number, number, number] => { const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of p) { b[0] = Math.min(b[0], q.x - far); b[1] = Math.min(b[1], q.z - far); b[2] = Math.max(b[2], q.x + far); b[3] = Math.max(b[3], q.z + far) } return b }
 const tracks = new WeakMap<Game, Track>()
 /** The track of this scene, if there is one: vehicles made later drive on it by themselves. */
 export const trackOf = (g: Game) => tracks.get(g)
@@ -273,13 +276,13 @@ export class Track {
   private tear(o: GapOptions, lift: Float64Array, air: boolean) {
     const L = this.line, l = o.length ?? 8, s = o.t * this.length; if (!(o.t >= 0 && o.t <= 1)) fail(`g.track → gaps: t is ${o.t}.`, 'It is a place along the lap, from 0 at the start line to 1 once around.'); if (!(l >= 3 && l <= 40)) fail(`g.track → gaps: length ${o.length} is out of range.`, 'Use 3 to 40 metres; a kart jumps 8 with ease and 14 at full speed.')
     if (this.closed && (s < 30 || s + l > this.length - 12)) fail(`g.track → gaps: the gap at ${o.t} lies at the start line.`, `Use t from ${(30 / this.length).toFixed(2)} to ${(1 - (12 + l) / this.length).toFixed(2)}.`)
-    const run = within(L, s, l), t = landOf(this.g)?.terrain; if (!air && !t?.along && run.some((i) => lift[i] < 0.9)) fail(`g.track → gaps: under the road at ${o.t} lies flat ground that cannot be dug.`, 'Give the points heights there, [x, y, z] with y from 4 up, make a landscape with g.world() first, or take a style that has one, such as "desert".')
+    const run = within(L, s, l), t = landOf(this.g)?.terrain; if (!air && !t?.stamp && run.some((i) => lift[i] < 0.9)) fail(`g.track → gaps: under the road at ${o.t} lies flat ground that cannot be dug.`, 'Give the points heights there, [x, y, z] with y from 4 up, make a landscape with g.world() first, or take a style that has one, such as "desert".')
     for (const i of run) { this.hole[i] = 1; this.walls[0][i] = this.walls[1][i] = 0 } this.gaps.push({ s, l }); this.pits.push(run)
   }
   /** A ravine across the road, running out on both sides. */
   private dig(run: number[]) {
-    const L = this.line, t = landOf(this.g)?.terrain; if (!t?.along || run.length < 3) return; const wide = L.half[run[0]]
-    t.along(run.map((i) => ({ x: L.x[i], z: L.z[i] })), wide + 16, (k: number, d: number, s: number, x: number, z: number) => { const a = run[Math.min(run.length - 1, Math.round(s / L.step))], u = (x - L.x[a]) * L.dx[a] + (z - L.z[a]) * L.dz[a]; if (Math.abs(u) > L.step * 0.75) return; const deep = 6 * (1 - smooth(wide + 3, wide + 15, d)) * (0.85 + 0.15 * Math.sin(x * 0.7) * Math.cos(z * 0.6)); t.h[k] = Math.min(t.h[k], L.y[a] - deep) })
+    const L = this.line, t = landOf(this.g)?.terrain; if (!t?.stamp || run.length < 3) return; const wide = L.half[run[0]], pts = run.map((i) => ({ x: L.x[i], z: L.z[i] }))
+    t.stamp(around(pts, wide + 16), (t: Grid) => t.along(pts, wide + 16, (k: number, d: number, s: number, x: number, z: number) => { const a = run[Math.min(run.length - 1, Math.round(s / L.step))], u = (x - L.x[a]) * L.dx[a] + (z - L.z[a]) * L.dz[a]; if (Math.abs(u) > L.step * 0.75) return; const deep = 6 * (1 - smooth(wide + 3, wide + 15, d)) * (0.85 + 0.15 * Math.sin(x * 0.7) * Math.cos(z * 0.6)); t.h[k] = Math.min(t.h[k], L.y[a] - deep) }))
   }
   /** What shows from afar that the road ends. */
   private edge(q: { s: number; l: number }) { const F = this.furniture, w = this.widthAt(q.s / this.length) + 1.6, geo = brink(F, w); for (const s of [q.s - 0.1, q.s + q.l + 0.1]) { const a = this.along(s), m = F.one(geo, { x: a.pos.x, y: a.pos.y, z: a.pos.z, yaw: yawOf(a.dir.x, a.dir.z) }); m.rotateZ(a.bank) } }
@@ -294,16 +297,17 @@ export class Track {
   private giveWay() { const box = new Box3(), size = new Vector3(); for (const e of this.g.entities) { if (e.is('vehicle') || e.parent || e.data?.$zone) continue; box.setFromObject(e._true()); let r = (e as any).radius ?? 1; if (!box.isEmpty()) { box.getSize(size); r = Math.max(size.x, size.z) / 2 } if (r > 60) continue; const n = this.nearest(e.pos); if (n.dist > r * 0.5) this.kept.push({ x: e.pos.x, z: e.pos.z, r: r + 1.5 }) } }
   /** Presses the road into the world's terrain, and clears the plants out of its way. */
   private carve(L: Line, lift: Float64Array, soft: boolean) {
-    const w = landOf(this.g), t = w?.terrain; if (!t?.along || !t.h) { if (!soft) warn('g.track(): the landscape cannot be shaped, so the road lies on top of it.', 'Give the points heights, [x, y, z], or use g.world() for the ground.'); return }
+    const w = landOf(this.g), t = w?.terrain; if (!t?.stamp) { if (!soft) warn('g.track(): the landscape cannot be shaped, so the road lies on top of it.', 'Give the points heights, [x, y, z], or use g.world() for the ground.'); return }
     const hot = this.style.molten && !soft ? this.style.verge : 0, most = L.half.reduce((a, b) => Math.max(a, b)), reach = most + 14, N = L.closed ? L.n + 1 : L.n
     // Stretches on the ground shape it; under bridges it is only kept out of the way.
     for (const deck of [false, true]) { const runs: number[][] = []; let run: number[] = [], from = 0; if (L.closed) while (from < L.n && lift[from] >= 0.6 === deck) from++; if (from === L.n) runs.push(Array.from({ length: N }, (_, i) => i % L.n)); else { for (let i = 0; i < L.n; i++) { const k = (from + i) % L.n; if (lift[k] >= 0.6 === deck) run.push(k); else if (run.length) { runs.push(run); run = [] } } if (run.length) runs.push(run) }
-      for (const r of runs) if (r.length > 1) t.along(r.map((i) => ({ x: L.x[i], z: L.z[i] })), deck ? most + 3 : reach, (k: number, d: number, s: number, x: number, z: number) => {
+      for (const r of runs) if (r.length > 1) { const pts = r.map((i) => ({ x: L.x[i], z: L.z[i] })), far = deck ? most + 3 : reach; t.stamp(around(pts, far), (t: Grid) => t.along(pts, far, (k: number, d: number, s: number, x: number, z: number) => {
         const f = clamp(s / L.step, 0, r.length - 1.001), a = r[Math.floor(f)], b = r[Math.floor(f) + 1], q = f - Math.floor(f), px = lerp(L.x[a], L.x[b], q), pz = lerp(L.z[a], L.z[b], q), dx = lerp(L.dx[a], L.dx[b], q), dz = lerp(L.dz[a], L.dz[b], q), half = lerp(L.half[a], L.half[b], q); if (Math.abs((x - px) * dx + (z - pz) * dz) > 2.5) return
         const side = clamp((x - px) * -dz + (z - pz) * dx, -half - 2, half + 2), bank = lerp(L.bank[a], L.bank[b], q), top = lerp(L.y[a], L.y[b], q) - side * Math.sin(bank)
         if (deck) { t.h[k] = Math.min(t.h[k], top - 0.9); return }
         const y = top - (hot ? lerp(0.42, 0.07, smooth(half + hot - 0.7, half + hot + 0.2, d)) : lerp(0.42, 0.07, smooth(half - 1.6, half + 0.1, d))), blend = 1 - smooth(half + 1.6, reach, d); t.h[k] += (y - t.h[k]) * (soft ? Math.min(1, blend * 1.2) : blend); if (t.mask) { t.mask[k * 4 + 3] = Math.min(t.mask[k * 4 + 3], 255 * smooth(half + 0.3, half + 2.2, d)); t.mask[k * 4 + 1] = Math.min(t.mask[k * 4 + 1], 255 * smooth(half + 1, half + 4, d)) }
-      }) }
+      })) } }
+    w.soil?.woods?.way(Array.from({ length: N }, (_, i) => ({ x: L.x[i % L.n], z: L.z[i % L.n] })), most + 1.2)
     for (let i = 0; i < L.n; i += 2) w.plants?.settle?.(L.x[i], L.z[i], reach)
     for (const p of [...w.plants?.taken ?? []]) if (p.item) { const k = scan(L, { x: p.x, y: L.y[0], z: p.z }, true); if (Math.hypot(L.x[k] - p.x, L.z[k] - p.z) < L.half[k] + 2.4 + (p.r ?? 0.5)) w.plants.remove(p) }
     if (typeof w.touch === 'function') w.touch(true); else { t.finish?.(); w.ground?.paintMap?.() }

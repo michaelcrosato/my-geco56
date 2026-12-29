@@ -7,11 +7,12 @@ import { clamp } from '../core/math'
 import type { Strewn } from '../gpu/draw'
 import { part } from '../gpu/wgsl'
 import { GROUPS, type Touch } from '../physics/physics'
+import { BEAT, CELLS, DOTS, RIM, ROUND, type Grid } from './wide/tile'
 
 const Q = 8, TOP = 16, MARGIN = 28, GROW = 1.085, /** Numbers for each square: see spans. */ SPAN = 6
-const NEAR = new Vector3()
+/** @internal */ export const NEAR = new Vector3()
 /** The point of a triangle nearest to p, into NEAR. Returns the square of the distance. */
-function closest(px: number, py: number, pz: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number): number {
+export function closest(px: number, py: number, pz: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number): number {
   const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az, d1 = ux * (px - ax) + uy * (py - ay) + uz * (pz - az), d2 = vx * (px - ax) + vy * (py - ay) + vz * (pz - az); let s = 0, t = 0
   if (d1 > 0 || d2 > 0) {
     const d3 = ux * (px - bx) + uy * (py - by) + uz * (pz - bz), d4 = vx * (px - bx) + vy * (py - by) + vz * (pz - bz), d5 = ux * (px - cx) + uy * (py - cy) + uz * (pz - cz), d6 = vx * (px - cx) + vy * (py - cy) + vz * (pz - cz), A = d3 * d6 - d5 * d4, B = d5 * d2 - d1 * d6, C = d1 * d4 - d3 * d2
@@ -28,7 +29,8 @@ export const snap = (h: number) => Math.round(h * 1024) / 1024
 
 /** What follows from the heights of the last landscapes. */ const known = new Kept<{ normals: Uint16Array; spans: Float32Array[] }>(2)
 
-export class Terrain {
+export class Terrain implements Grid {
+  readonly wide = false; readonly flags = {}
   readonly half: number; readonly step: number; readonly cells: number
   /** Cells along one side including the part beyond the play area, and points along one side. */ readonly T: number; readonly N: number
   readonly M = MARGIN
@@ -98,9 +100,11 @@ export class Terrain {
     for (const [k, [d, s]] of best) fn(k, d, s, this.xs[k % N], this.xs[(k / N) | 0])
   }
 
+  /** Changes the land within a box: see Wide.stamp(). */
+  stamp(_box: readonly number[], fn: (t: Grid) => void) { fn(this) }
   /** Water that lay at one height within a square lies at another now. Land that is lower, but where it does not reach, stays dry to the eye. */
-  soak(x0: number, z0: number, x1: number, z1: number, was: number | ((k: number, x: number, z: number) => boolean), now: number, reaches: (x: number, z: number) => boolean) {
-    const { N, h, sea, normals } = this, old = typeof was === 'number' ? Math.fround(was) : 0, mine = typeof was === 'number' ? (k: number) => sea[k] === old : was; let a = N, b = 0; this.each(x0, z0, x1, z1, (k, x, z) => { if (!mine(k, x, z)) return; sea[k] = now; normals[k * 4 + 3] = DataUtils.toHalfFloat(h[k] < now && !reaches(x, z) ? -1000 : now); const j = (k / N) | 0; if (j < a) a = j; if (j > b) b = j })
+  soak(x0: number, z0: number, x1: number, z1: number, was: number | ((x: number, z: number, sea: number) => boolean), now: number, reaches: (x: number, z: number) => boolean) {
+    const { N, h, sea, normals } = this, old = typeof was === 'number' ? Math.fround(was) : 0, mine = typeof was === 'number' ? (_x: number, _z: number, y: number) => y === old : was; let a = N, b = 0; this.each(x0, z0, x1, z1, (k, x, z) => { if (!mine(x, z, sea[k])) return; sea[k] = now; normals[k * 4 + 3] = DataUtils.toHalfFloat(h[k] < now && !reaches(x, z) ? -1000 : now); const j = (k / N) | 0; if (j < a) a = j; if (j > b) b = j })
     if (b >= a) { this.tNormal.addUpdateRange(a * N * 4, (b - a + 1) * N * 4); this.tNormal.needsUpdate = true }
   }
   /** Rounds the heights and builds the collider from them: enough for the game's rules. */
@@ -124,9 +128,9 @@ export class Terrain {
     }
     return hit
   }
-  /** Call after changing heights or masks: collider, normals (with hollows and the height of the water beside them), and the pictures the shaders read. */
+  /** Call after changing heights or masks: normals (with hollows and the height of the water beside them), and the pictures the shaders read. Whoever changes heights later on calls collide() on the same step: this here waits for the next picture, and pictures come at other moments on every machine. */
   finish() {
-    this.collide(); const { normals, spans } = known.get(nameOf(this.h, this.sea, this.xs), () => ({ normals: this.slopes(), spans: this.measure() })); this.normals.set(normals); this.spans = spans
+    if (!this.body) this.collide(); const { normals, spans } = known.get(nameOf(this.h, this.sea, this.xs), () => ({ normals: this.slopes(), spans: this.measure() })); this.normals.set(normals); this.spans = spans
     this.tNormal.clearUpdateRanges(); this.tHeight.needsUpdate = this.tNormal.needsUpdate = this.tMask.needsUpdate = true; this.stale = true
   }
   private slopes() {
@@ -186,6 +190,9 @@ export class Terrain {
 
 /** Reads the ground, for every shader whose material has the uniforms of a Terrain: from a place in the world to the grid, its height and which way it faces, and back. */
 part('grid', /* wgsl */`
+#if WIDE
+#include pieces
+#else
 fn gridH(q: vec2i) -> f32 { return textureLoad(tHeight, clamp(q, vec2i(0), vec2i(i32(m.uGrow.w))), 0).r; }
 fn gridOut(k: f32) -> f32 { return m.uGrow.x * (pow(m.uGrow.y, k) - 1.0) / (m.uGrow.y - 1.0); }
 /// World x or z of a line of the grid, and the other way round.
@@ -198,11 +205,83 @@ fn groundY(at: vec2f) -> f32 {
   let p = at - m.uGridAt; let q = clamp(vec2f(gridAt(p.x), gridAt(p.y)), vec2f(0), vec2f(m.uGrow.w - 0.001)); let f = fract(q); let i = vec2i(q); let b = gridH(i + vec2i(1, 0)); let c = gridH(i + vec2i(0, 1));
   if (f.x + f.y < 1.0) { let a = gridH(i); return a + f.x * (b - a) + f.y * (c - a); } let d = gridH(i + 1); return d + (1.0 - f.x) * (c - d) + (1.0 - f.y) * (b - d);
 }
-/// Which way it faces. uv: see gridUv.
-fn groundN(uv: vec2f) -> vec3f { let n = textureSampleLevel(tNormal, tNormalS, uv, 0).xy; return vec3f(n.x, sqrt(max(0.0, 1.0 - dot(n, n))), n.y); }
+/// What the pictures of the ground know of a place in the world: its slopes, how sunken it lies and how high the water beside it stands.
+fn landSlope(at: vec2f) -> vec4f { return textureSampleLevel(tNormal, tNormalS, gridUv(at), 0); }
+/// How many meshes of the land's net lie between a place and its rim, below 0 inside. Beyond it nobody knows how deep the water is.
+fn landRim(at: vec2f) -> f32 { let p = at - m.uGridAt; let q = abs(vec2f(gridAt(p.x), gridAt(p.y)) - m.uGrow.w * 0.5); return max(q.x, q.y) - m.uGrow.w * 0.5; }
+#endif
+/// Which way it faces.
+fn facing(n: vec2f) -> vec3f { return vec3f(n.x, sqrt(max(0.0, 1.0 - dot(n, n))), n.y); }
+fn groundN(at: vec2f) -> vec3f { return facing(landSlope(at).xy); }
+`)
+/** The same of a land of kilometres, whose pictures lie in pieces: see wide/sheets.ts. Places are counted from its corner in here. */
+part('pieces', /* wgsl */`
+/// The finest piece there is at a place: its layer, its corner and its side.
+struct Piece { layer: i32, corner: vec2f, side: f32 }
+fn pieceOf(corner: vec2f, level: f32, layer: f32) -> Piece { let side = ${CELLS}.0 * exp2(level); return Piece(i32(layer), floor(corner / side) * side, side); }
+/// What the map of pieces says of a cell of 64 metres: the layer of the finest one there, its level, and how new it is. It lies behind the heights, in as many layers more, for a card allows no more pictures than all others need.
+fn pieceCell(c: vec2i) -> vec3f { let v = textureLoad(tHeight, c & vec2i(${CELLS - 1}), i32(m.uRoot.w + 0.5) + c.y / ${CELLS} * (i32(m.uRoot.y + 0.5) / ${CELLS}) + c.x / ${CELLS}, 0).r; let new_ = floor(v / 65536.0); let r = v - new_ * 65536.0; let level = floor(r / 1024.0); return vec3f(r - level * 1024.0, level, new_); }
+fn pieceAt(p: vec2f) -> Piece { let t = pieceCell(vec2i(p / ${CELLS}.0)); return pieceOf(p, t.y, t.x); }
+fn fromCorner(at: vec2f) -> vec2f { return clamp(at + m.uRoot.x, vec2f(0.01), vec2f(m.uRoot.x * 2.0 - 0.01)); }
+fn pieceH(l: i32, q: vec2i) -> f32 { return textureLoad(tHeight, q, l, 0).r; }
+/// Its height there: the same two triangles per square as it is drawn with.
+fn pieceY(p: vec2f, P: Piece) -> f32 {
+  let q = (p - P.corner) / P.side * ${CELLS}.0; let i = vec2i(clamp(q, vec2f(0), vec2f(${CELLS - 1}))); let f = q - vec2f(i); let b = pieceH(P.layer, i + vec2i(1, 0)); let c = pieceH(P.layer, i + vec2i(0, 1));
+  // Written so that on a line between two pieces both come to the very same number.
+  if (f.x + f.y <= 1.0) { return pieceH(P.layer, i) * (1.0 - f.x - f.y) + b * f.x + c * f.y; } return pieceH(P.layer, i + 1) * (f.x + f.y - 1.0) + c * (1.0 - f.x) + b * (1.0 - f.y);
+}
+fn pieceUv(p: vec2f, P: Piece) -> vec2f { return ((p - P.corner) / P.side * ${CELLS}.0 + 0.5) / ${CELLS + 1}.0; }
+fn dyeUv(p: vec2f, P: Piece) -> vec2f { return ((p - P.corner) / P.side * ${DOTS - 2 * RIM}.0 + ${RIM}.0) / ${DOTS}.0; }
+/// How far the next coarser piece has taken over so far from an eye: all of it before this one goes, and it comes in slowly where it comes late.
+fn pieceGone(far: f32, side: f32, born: f32) -> f32 { return max(smoothstep(0.6, 0.97, far / (side * m.uRoot.z)), 1.0 - clamp((g.time - born) * 1.6, 0.0, 1.0)); }
+/// Where up to four pieces meet all must lay a point in the same place, so there the newest of them counts: 1 as long as it has only just come, then less and less. 2: one of them is a coarser one.
+fn pieceMeet(p: vec2f, level: f32) -> f32 {
+  var k = 0.0; let n = i32(m.uRoot.y + 0.5); for (var e = 0; e < 4; e++) {
+    let c = vec2i(floor((p + vec2f(f32(e & 1), f32(e >> 1)) - 0.5) / ${CELLS}.0)); if (min(c.x, c.y) < 0 || max(c.x, c.y) >= n) { continue; } let t = pieceCell(c); let l = t.y; if (l > level + 0.5) { return 2.0; }
+    if (l > level - 0.5 && t.z > 0.5) { let a = g.time * ${BEAT}.0 - t.z + 1.0; k = max(k, 1.0 - clamp((a - ${ROUND}.0 * floor(a / ${ROUND}.0)) / ${BEAT}.0 * 1.6, 0.0, 1.0)); }
+  } return k;
+}
+fn groundY(at: vec2f) -> f32 { let p = fromCorner(at); return pieceY(p, pieceAt(p)); }
+fn landSlope(at: vec2f) -> vec4f { let p = fromCorner(at); let P = pieceAt(p); return textureSampleLevel(tNormal, tNormalS, pieceUv(p, P), P.layer, 0); }
+fn landRim(at: vec2f) -> f32 { return (max(abs(at.x), abs(at.y)) - m.uRoot.x) / 32.0; }
+`)
+/** More of what the pictures of the ground know of a place: its colour from above and how much grass grows there; and its masks (see Terrain.mask). Parts of their own, for whatever a text names is one picture more for the card, and in a house it has none to spare. */
+part('dyed', /* wgsl */`
+#include grid
+#if WIDE
+fn landColor(at: vec2f) -> vec4f { let p = fromCorner(at); let P = pieceAt(p); return textureSampleLevel(tColor, tColorS, dyeUv(p, P), P.layer, 0); }
+#else
+fn landColor(at: vec2f) -> vec4f { return textureSampleLevel(tColor, tColorS, gridUv(at), 0); }
+#endif
+`)
+part('lands', /* wgsl */`
+#include dyed
+#if WIDE
+fn landMask(at: vec2f) -> vec4f { let p = fromCorner(at); let P = pieceAt(p); return textureSampleLevel(tMask, tMaskS, pieceUv(p, P), P.layer, 0); }
+#else
+fn landMask(at: vec2f) -> vec4f { return textureSampleLevel(tMask, tMaskS, gridUv(at), 0, 0); }
+#endif
 `)
 part('terrain', /* wgsl */`
 #include grid
+#if WIDE
+/// A corner of the drawn ground in the world. p: its place from the corner of the land, corner: that of its patch, s: how many metres lie between the patch's corners. tile: its piece, the coarser one below, since when it is there, and the one below that.
+fn wideAt(p: vec2f, corner: vec2f, s: f32, level: f32, tile: vec4f) -> vec3f {
+  let P = pieceOf(corner, level, tile.x); let U = pieceOf(corner, level + 1.0, tile.y);
+  // Before the next coarser patch takes over every second corner has slid into its neighbour: then both have the very same corners, and no point of the picture falls between them. Where that one slides as well, so do they.
+  var to = p; var each = s; for (var n = 0; n < 3; n++) { let k = clamp((wideFar(to, P, U, wideNew(to, P, level, tile)) - m.uLod.y * each) / (m.uLod.x * each * 0.985 - m.uLod.y * each), 0.0, 1.0); let o = vec2f(vec2i(to / each + 0.5) & vec2i(1)); to -= vec2f(o.x, -o.y) * each * k; if (k < 1.0) { break; } each *= 2.0; }
+  // From here on only the place counts to which it has slid.
+  let fresh = wideNew(to, P, level, tile); let d = wideFar(to, P, U, fresh); var y = pieceY(to, P); let gone = select(max(smoothstep(0.6, 0.97, d / (P.side * m.uRoot.z)), min(fresh, 1.0)), 0.0, tile.y < 0.0); if (gone > 0.0) {
+    var u = pieceY(to, U); let on = smoothstep(0.6, 0.97, d / (U.side * m.uRoot.z)); if (on > 0.0 && tile.w >= 0.0) { u = mix(u, pieceY(to, pieceOf(corner, level + 2.0, tile.w)), on); } y = mix(y, u, gone); // the coarser one may already be on its way into the next
+  } return vec3f(to.x - m.uRoot.x, y, to.y - m.uRoot.x);
+}
+/// How new its piece is at a corner: see pieceMeet.
+fn wideNew(p: vec2f, P: Piece, level: f32, tile: vec4f) -> f32 {
+  if (tile.y < 0.0) { return 0.0; } let q = p - P.corner; if (min(min(q.x, q.y), min(P.side - q.x, P.side - q.y)) < 0.01) { return pieceMeet(p, level); } return 1.0 - clamp((g.time - tile.z) * 1.6, 0.0, 1.0);
+}
+/// How far a corner is from the nearest eye. Both sides of a seam have to come to the same number: beside a coarser piece it is measured from that one.
+fn wideFar(p: vec2f, P: Piece, U: Piece, fresh: f32) -> f32 { let at = p - m.uRoot.x; var y = 0.0; if (fresh > 1.5) { y = pieceY(p, U); } else { y = pieceY(p, P); } var d = 1e9; for (var e = 0; e < 4; e++) { d = min(d, distance(vec3f(at.x, y, at.y), m.uEyes[e].xyz) * m.uEyes[e].w); } return d; }
+#else
 /// A corner of the drawn ground in the world. q: its place on the grid, s: how many lines of the grid its patch skips. Far patches slide into the coarser shape before the next level takes over.
 fn terrainAt(q: vec2f, s: f32) -> vec3f {
   let i = vec2i(q + 0.5); let n = i32(s + 0.5); var h = gridH(i); var d = 1e9; for (var e = 0; e < 4; e++) { d = min(d, distance(q, m.uEyes[e].xy)); }
@@ -210,4 +289,5 @@ fn terrainAt(q: vec2f, s: f32) -> vec3f {
   if (k > 0.0) { let o = (i / n) & vec2i(1); if (o.x + o.y > 0) { let a = vec2i(o.x * n, -o.y * n); h = mix(h, 0.5 * (gridH(i - a) + gridH(i + a)), k); } }
   return vec3f(gridX(q.x), h, gridX(q.y));
 }
+#endif
 `)

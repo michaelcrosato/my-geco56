@@ -149,6 +149,11 @@ test('who is seen through and no longer hides what is behind it goes on as befor
   const k = await strict({ patient: false, slow: 30 }), { THREE } = k, m = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 }), some = async (n) => { for (let i = 0; i < n; i++) { k.draw(); await new Promise((r) => setTimeout(r, 5)) } }; k.mesh(undefined, m)
   do await some(5); while (k.gpu.pending().length); for (const on of [false, true]) { m.depthWrite = on; await some(12); assert.deepEqual(await k.said(), []) }
 })
+test('what is taken away while its shader is still being translated does not try that out afterwards', async () => {
+  const k = await strict({ patient: false, slow: 20 }), { Shader } = k; for (let i = 0; i < 5; i++) {
+    const m = new Shader({ name: `brief ${i}`, code: OWN(`const K = ${i};`, 'vec4f(f32(K) * m.much)'), uniforms: { much: { value: 1 } } }), o = k.mesh(undefined, m); k.draw(2); o.removeFromParent(); m.dispose(); k.draw(); await new Promise((r) => setTimeout(r, 50)); k.draw(2)
+  } assert.deepEqual(await k.said(), [])
+})
 test('dots and lines made of any shape, more copies than there are, a list of another card, a batch that has gone: each costs at most itself', async () => {
   const k = await strict(), { THREE, scene, gpu } = k, drawn = async (o) => { scene.add(o); k.draw(3); const said = await k.said(); scene.remove(o); return said }, line = (C, g) => new C(g, new THREE.LineBasicMaterial()), ball = () => new THREE.SphereGeometry(1, 8, 6), open = () => new THREE.BufferGeometry().setFromPoints([[0, 0], [1, 0], [1, 1]].map(([x, y]) => new THREE.Vector3(x, y, 0)))
   for (const [what, o] of [['dots', new THREE.Points(ball(), new THREE.PointsMaterial())], ['a line with an index', line(THREE.Line, new THREE.BoxGeometry())], ['a ring', line(THREE.LineLoop, open())], ['a ring with an index', line(THREE.LineLoop, new THREE.BoxGeometry())], ['stretches', line(THREE.LineSegments, new THREE.EdgesGeometry(new THREE.BoxGeometry()))]]) assert.deepEqual(await drawn(o), [], what)

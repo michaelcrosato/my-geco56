@@ -843,6 +843,6 @@ export const vehiclePlugin: Plugin = {
       v.draft = in_ ? v.draft + dt / 1.15 : Math.max(0, v.draft - dt * 1.4); if (v.draft >= 1) { v.draft = 0; if (v.boosting < 0.3) { v.boost(1, T.boost * 0.6); v.emit('slipstream') } }
     }
   },
-  postTick(g, dt) { for (const v of vehiclesOf(g)) if (v.alive) v._after(dt) },
+  postTick(g, dt) { for (const v of vehiclesOf(g)) if (v.alive && !v.asleep) v._after(dt) },
   frame(g, dt) { motorsFrame(g, dt); const fx = (g as any)._wheelFx as WheelFx; for (const v of vehiclesOf(g)) { v._frame(dt); if (v._fx) { fx.emit(v, dt, soilAt(g, v.surface)); v._juice!.frame(dt) } } fx.frame(dt) },
 }

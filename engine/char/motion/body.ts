@@ -118,7 +118,7 @@ export class Body implements Moving {
 
   // ---- how he is steered on this step ----
   get plane() { return this.e.skills.plane }
-  /** By the stick of a player. */ steered = false; /** With the sprint button. */ sprints = false; /** Something held him when the step began: a blow, a stun. */ locked = false; /** Orders of code: to run, not to walk. */ runs = true
+  /** By the stick of a player. */ steered = false; /** With the sprint button. */ sprints = false; /** The crouch that is still held down has had what it was for. */ spent = false; /** Something held him when the step began: a blow, a stun. */ locked = false; /** Orders of code: to run, not to walk. */ runs = true
   /** Gathers speed, turns in arcs, skids. Otherwise today's numbers rule. */ flows = false
   /** Its numbers: those of DRIVE, and what the game said over them. */ hand: typeof DRIVE = DRIVE
   /** m/s with the stick pushed all the way, and with the stick as it is. */ top = 0; asked = 0; /** No faster than this where it is too low to walk, and how low that is: metres over his feet. */ crawl = Infinity; roof = Infinity
@@ -156,7 +156,7 @@ export class Body implements Moving {
 
   // ---- his feet ----
   /** The speed by which they go, m/s: hurry() in drive.ts. */ quick = 0; /** He has let go of the stick. */ stops = true
-  /** How steep it is where he goes, also on stairs; the length of a tread there, the way he goes, 0 where there are none; and of the flight that he is on the stairs so far, the metres from the first to the last of them, and those since. */ grade = 0; tread = 0; /** How much he limps, 0..1. */ limp = 0; /** Seconds that he has fought for his balance at the edge of a beam. */ wavers = 0; /** Seconds that something else than the stick has been turning him: a wall, say. */ taken = 0; readonly flight = { n: 0, long: 0, since: 9, rise: 0 }
+  /** How steep it is where he goes, also on stairs; the length of a tread there, the way he goes, and how many of them he takes with one step, 0 where there are none; and of the flight that he is on the stairs so far, the metres from the first to the last of them, and those since. */ grade = 0; tread = 0; treads = 0; /** How much he limps, 0..1. */ limp = 0; /** Seconds that he has fought for his balance at the edge of a beam. */ wavers = 0; /** Seconds that something else than the stick has been turning him: a wall, say. */ taken = 0; readonly flight = { n: 0, long: 0, since: 9, rise: 0 }
   /** Goes on them; through two steps: 0 the left foot comes down, .5 the right; and how many have come down. */ going = false; phase = 0; steps = 0; /** Where the last one is. */ readonly print: Print = { foot: 0, x: 0, y: 0, z: 0, yaw: 0 }
 
   // ---- what moves do ----

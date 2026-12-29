@@ -113,7 +113,7 @@ export class Runner implements Rules, Maker {
   }
   private wishes() {
     const { b, c } = this, p = b.pad, w = b.flows && b.steered && b.m.grounded ? b.around.water() : null; b.sunk = w ? w.top - c.pos.y : b.flows && b.m.grounded && b.m.grip > 1.2 ? 0.07 * c.height : 0; if (b.sunk > 0.2 * b.h) this.ways.streams?.(b); b.ail = ailOf(b); if (!b.steered) { b.sprints = !!c.sprinting; p.read(); this.strays(); ask(b); return }
-    const i = c.player!.input; if (c.strafe) c.yaw = i.yaw; p.read(i); this.strays(); if (c.crouching !== undefined) c.crouching = c.g.inputs.index.has('crouch') && i.down('crouch')
+    const i = c.player!.input; if (c.strafe) c.yaw = i.yaw; p.read(i); this.strays(); if (c.crouching !== undefined) { const down = c.g.inputs.index.has('crouch') && i.down('crouch'); b.spent &&= down; c.crouching = down && !b.spent }
     b.runs = p.push > 0.55; b.sprints = p.sprint > 0 && p.push > DRIVE.sprint[0] && !c.crouching; if (c.sprinting !== undefined) c.sprinting = b.sprints; ask(b)
   }
   /** Whose head swims does not go where he wants to. */
@@ -364,8 +364,8 @@ export class Runner implements Rules, Maker {
   private guard = 0
   /** Seconds for which it still counts that he has touched a wall. */ private graze = 0
   private floor(q: Note, on: boolean, s: number) {
-    const { c } = this, m = this.b.m, f = q.floor, n = m.normal, was = this.carry, before = (c as unknown as Character).cues.before; f.host = on ? m.ground : undefined; copy(f.out, on ? n : UP); f.push.x = f.push.y = f.push.z = f.grade = 0
-    if (on) { const x = s > 0.3 ? c.vel.x / s : Math.sin(c.yaw), z = s > 0.3 ? c.vel.z / s : Math.cos(c.yaw); f.grade = -(n.x * x + n.z * z) / Math.max(0.2, n.y); if (this.b.flows && n.y > 0.996) f.grade = this.b.grade }
+    const { c } = this, m = this.b.m, f = q.floor, n = m.normal, was = this.carry, before = (c as unknown as Character).cues.before; f.host = on ? m.ground : undefined; copy(f.out, on ? n : UP); f.push.x = f.push.y = f.push.z = f.grade = f.treads = 0
+    if (on) { const x = s > 0.3 ? c.vel.x / s : Math.sin(c.yaw), z = s > 0.3 ? c.vel.z / s : Math.cos(c.yaw); f.grade = -(n.x * x + n.z * z) / Math.max(0.2, n.y); if (this.b.flows && n.y > 0.996) { f.grade = this.b.grade; f.treads = this.b.treads } }
     // He leans into what his feet do. What a wall takes from him is not that; and for a moment after it, in which he gets his course back, he leans to neither side, or he would lie down towards the post that he has just run into.
     if (m.wall) this.graze = 0.2; else this.graze -= STEP; if (on && this.b.flows && this.graze > 0) { if (m.wall) spares(q.push, m.wallNormal.x, m.wallNormal.z, 0); if (m.nook) spares(q.push, m.nookNormal.x, m.nookNormal.z, 0); spares(q.push, Math.cos(q.yaw), -Math.sin(q.yaw)) }
     // Stepping onto something that moves is no push of the floor.
