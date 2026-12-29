@@ -30,9 +30,8 @@ world.landmarks                                      // [{ name: 'waterfall', x,
 world.flatten([30, 20], 9)                           // level and bare, returns the height
 world.path([[0, 0], [15, 12], [30, 20]], { width: 3 })
 world.clear([10, 5], 4)                              // no plants here
-g.pave('square', { at: [30, 20], r: 8 })   // 'deck', 'carpark' …: page places
 ```
-Sites and roads you know belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them.
+Sites and roads you know belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them. `ground: 'square'` paves one: page `places`.
 
 Questions: `g.groundAt(x, z)`, `world.normal`, `world.slope` (rise per metre; people walk up to about 1), `world.surface(x, z)` → `'grass' 'path' 'rock' 'sand' 'water' …`, `world.inside(x, z)`.
 
