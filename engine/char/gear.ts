@@ -224,15 +224,16 @@ export function showGlider(g: Game, e: any, dt: number) {
   x.open += ((on ? 1 : 0) - x.open) * (1 - Math.exp(-(on ? 13 : 20) * dt)); const k = x.open, H = e.height, t = g.time; x.mesh.visible = k > 0.03; x.mesh.scale.set(H * 1.35 * k, H * (1.1 + Math.sin(t * 9) * 0.03) * (0.4 + 0.6 * k), H * 1.5 * k); x.mesh.position.set(0, H * (e._reach + 0.02), 0.08 * H); x.bar.visible = x.mesh.visible; x.bar.scale.setScalar(H * k); x.bar.position.set(0, H * (e._reach - GLIDES), 0.08 * H); const roll = on ? e.skills.tilt : 0; x.bar.rotation.z = roll; x.mesh.rotation.set(-0.12 + Math.sin(t * 2.6) * 0.03, 0, roll + Math.sin(t * 1.9) * 0.02)
   if (x.mesh.visible) { flutters(x, Math.hypot(e.vel.x, e.vel.y, e.vel.z), dt); x.mesh.paint.there = damp(x.mesh.paint.there, 1 - 0.78 * hides(e, x.mesh), 16, dt) }
 }
-/** What share of him the cloth hides from whoever plays him: in a curve it leans before him, and thins there. */
+/** How much of him the cloth hides from whoever plays him, 0..1: in a curve it leans before him, and thins there. */
 function hides(e: any, cloth: Mesh): number {
   const rig = e.player?.camera; if (rig?.mode !== 'third' || rig.inShot) return 0; cloth.updateWorldMatrix(true, false); cloth.worldToLocal(_eye.copy(rig.three.position)); let n = 0
-  for (const up of [0.62, 0.78, 0.92]) {
-    cloth.worldToLocal(e.pivot.localToWorld(_v.set(0, up * e.height, 0))); let over = 0
-    // Along the line from him to the eye: is it below the cloth first, and then above it?
-    for (let t = 0; t <= 1; t += 1 / 16) { const x = lerp(_v.x, _eye.x, t), z = lerp(_v.z, _eye.z, t), u = 4 * x * x; if (u > 1 || Math.abs(z) > 0.25 * (1 - 0.35 * u)) { over = 0; continue } const is = Math.sign(lerp(_v.y, _eye.y, t) - 0.3 * (1 - u)); if (over && is !== over) { n++; break } over = is }
-  } return n / 3
+  for (let i = 0; i < 3; i++) {
+    const p = cloth.worldToLocal(e.rig ? e.part(BODY[i], _v) : e.pivot.localToWorld(_v.set(0, (0.62 + 0.15 * i) * e.height, 0))), { x } = p, dx = _eye.x - x, dy = _eye.y - p.y, dz = _eye.z - p.z
+    // Where the line from there to the eye meets the bow of the cloth, y = 0.3 - 1.2 x², and whether there is cloth in that place.
+    const a = 1.2 * dx * dx, h = 1.2 * x * dx + dy / 2, c = p.y - 0.3 + 1.2 * x * x, r = Math.sqrt(h * h - a * c), q = -h - (h < 0 ? -r : r); for (const t of [q / a, c / q]) if (t > 0 && t < 1) { const u = (x + dx * t) ** 2; if (u < 0.25 && Math.abs(p.z + dz * t) < 0.25 - 0.35 * u) { n++; break } }
+  } return Math.min(1, n / 2)
 }
+const BODY = ['hips', 'chest', 'head'] as const
 const _eye = new Vector3()
 /** Waves run over the cloth from its front edge to the one behind, which flaps: the more wind, the quicker and the higher. */
 function flutters(x: Glider, fast: number, dt: number) {
