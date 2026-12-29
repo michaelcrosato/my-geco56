@@ -8137,6 +8137,12 @@
      "file": "engine/kit/battle.ts"
     },
     {
+     "name": "endless",
+     "sig": "endless(at: Place): [Portal, Portal]",
+     "doc": "A corridor without an end: g.endless(l.at(5, 1)) hangs an unseen opening over each end of the straight one that this place is in, from wall to wall, where the light on both sides is the same. hero.on('portal') counts the laps; a.remove() gives it back its ends.",
+     "file": "engine/kit/portal.ts"
+    },
+    {
      "name": "entities",
      "sig": "entities: Entity[]",
      "doc": "",
@@ -12782,8 +12788,8 @@
     },
     {
      "name": "sees",
-     "sig": "sees(who: Entity, what: Entity | Place): boolean",
-     "doc": "Can somebody see something in it: is there a way from their eyes to the glass and on to it? A question about places, the same on every machine."
+     "sig": "sees(who: Entity, what: Entity | Place, o?: { anywhere?: boolean }): boolean",
+     "doc": "Does somebody see something in it: he looks towards the glass, and there is a way from his eyes to it and on to that. anywhere: is there a way, wherever he looks? How dark it is there says g.lit(ghost). The same on every machine."
     },
     {
      "name": "why",
@@ -18849,7 +18855,7 @@
     {
      "name": "shows",
      "sig": "shows(...who: Entity[]): this",
-     "doc": "Whoever is given here is seen in it and nowhere else."
+     "doc": "Whoever is given here is seen in it and nowhere else, and has no body for anybody: see solid."
     }
    ]
   },
@@ -34948,7 +34954,12 @@
     "shows": {
      "type": "Entity | Entity[]",
      "optional": true,
-     "doc": "Who is seen in it and nowhere else, as a ghost is. More later: mirror.shows(ghost)."
+     "doc": "Who is seen in it and nowhere else, as a ghost is: nobody runs into them either, and nothing hits them. More later: mirror.shows(ghost)."
+    },
+    "solid": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whoever it shows alone has a body all the same: one runs into them, and they can be hit."
     },
     "hides": {
      "type": "Entity | Entity[]",
@@ -39165,6 +39176,11 @@
     },
     "behind": {
      "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "ignore": {
+     "type": "Entity",
      "optional": true,
      "doc": ""
     }
@@ -45074,7 +45090,12 @@
     "shows": {
      "type": "Entity | Entity[]",
      "optional": true,
-     "doc": "Who is seen in it and nowhere else."
+     "doc": "Who is seen in it and nowhere else: nobody runs into them either, and nothing hits them."
+    },
+    "solid": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whoever it shows alone has a body all the same."
     },
     "hides": {
      "type": "Entity | Entity[]",

@@ -53,6 +53,8 @@ declare module '../game' {
      * An end may be left out and put somewhere later, onto what a ray has hit as well: a.put(g.ray(eye, dir)). See: ./geco docs views
      */
     portal(a?: PortalPlace | Place | null, b?: PortalPlace | Place | null, o?: PortalOptions): [Portal, Portal]
+    /** A corridor without an end: g.endless(l.at(5, 1)) hangs an unseen opening over each end of the straight one that this place is in, from wall to wall, where the light on both sides is the same. hero.on('portal') counts the laps; a.remove() gives it back its ends. */
+    endless(at: Place): [Portal, Portal]
   }
 }
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _n = new Matrix4(), UP = new Vector3(0, 1, 0)
@@ -61,7 +63,7 @@ const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quate
 const RIMS = { ring: 0.05, frame: 0.14, none: 0 }
 /** One end of a portal. Made by g.portal(). */
 export class Portal extends Shows {
-  /** Where one comes out. */ other!: Portal; /** @internal */ readonly gate: Gate; private set = false; private way?: { remove(): void }; /** What made way for it comes back by this. */ private back: (() => void)[] = []; /** @internal At which of its rims a wall, the floor or the ceiling ends: see LV.holes. */ sides = 0
+  /** Where one comes out. */ other!: Portal; /** @internal */ readonly gate: Gate; private set = false; private way?: { remove(): void }; /** @internal What made way for it comes back by this. */ readonly back: (() => void)[] = []; /** @internal At which of its rims a wall, the floor or the ceiling ends: see LV.holes. */ sides = 0
   constructor(g: Game, pane: Pane, /** @internal */ readonly body: Entity, /** Metres wide and high. */ readonly size: [number, number], round: boolean, /** @internal */ readonly o: PortalOptions) { super(g, pane, body, true); this.gate = new Gate(size[0], size[1], round) }
   /** Is it somewhere, and does it lead somewhere? Set false to shut it: then it is a wall of its colour. */
   get open() { return this.gate.open } set open(v: boolean) { this.want = v; this.other.want = v; this.settle(); this.other.settle() } private want = true
@@ -200,6 +202,18 @@ export const portalPlugin: Plugin = {
       check(o, 'PortalOptions', 'g.portal'); const [w, h] = o.size ?? [1.4, 2.3], look = o.look ?? 'ring', tints = (Array.isArray(o.color) ? o.color : [o.color ?? '#3aa0ff', o.color ?? '#ff8a2a']) as [Tint, Tint]; if (!(w > 0.3 && h > 0.3)) fail(`g.portal(): an opening of ${w} by ${h} metres is too small.`, 'size is [width, height] in metres: people want [1.4, 2.3], cars [4, 3].')
       const G = g.physics.gates ??= new Gates(g), make = (tint: Tint) => { const pane = paneAt(g, 'door', w, h, !!o.round, { tint: toColor(tint).clone() }), body = new Group(); body.add(pane.mesh); if (look !== 'none') body.add(pane.rim = rim(g, w, h, !!o.round, look, tint)); pane.fine = o.fine ?? 1; const e = g.add(body, { pos: [0, -500, 0], tag: 'portal', body: 'none' }), p = new Portal(g, pane, e, [w, h], !!o.round, o); p.gate.walk = o.walk !== false; p.gate.open = false; G.all.push(p.gate); return p }
       const A = make(tints[0]), B = make(tints[1]); A.other = B; B.other = A; A.gate.other = B.gate; B.gate.other = A.gate; let l = portals.get(g); if (!l) { portals.set(g, l = []); pulled.set(g, new Map()); shows.set(g, new Straddle(g, l)); g.render.bend = (rig, dt) => shows.get(g)?.bend(rig, dt) } l.push(A, B); A.settle(); B.settle(); if (a) A.put(a); if (b) B.put(b); return [A, B]
+    }
+    g.endless = (at) => {
+      const p = toVec(at, new Vector3(), (x, z) => g.groundAt(x, z), 'g.endless'), l = levels(g).find((x) => x.roomAt(p)), room = l?.roomAt(p); if (!l || !room) fail('g.endless(): that place is in no room of a g.level.', 'Give it one in a straight corridor: g.endless(l.at(5, 1)).')
+      // Over the heads of the furniture: where are the walls? The longer way is the corridor. Its ends lie before the rails of the walls there, or those along the sides would end in the air.
+      const tall = l.tallOf(room), foot = l.under(p)!.pos.y, eye = p.clone().setY(foot + Math.min(2.2, tall - 0.3)), dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([x, z]) => new Vector3(x, 0, z)), far = (q: number) => g.physics.ray(eye, dirs[q % 4], { max: 200, tag: 'level' })?.dist ?? 200
+      const k = far(0) + far(2) > far(1) + far(3) ? 0 : 1, along = dirs[k], wide = far(k + 1) + far(k + 3); eye.addScaledVector(dirs[k + 1], (far(k + 1) - far(k + 3)) / 2); const rim = (q: number) => far(q) - Math.max(0.015, l.stands(eye.clone().addScaledVector(dirs[q % 4], far(q)), dirs[(q + 2) % 4], foot, foot + tall) + 0.005), s0 = -rim(k + 2), s1 = rim(k), long = s1 - s0
+      if (long < Math.max(6, wide * 2)) fail(`g.endless(): that room is ${long.toFixed(1)} by ${wide.toFixed(1)} metres, and one would see oneself at once.`, 'It wants a straight corridor of 6 m at least, twice as long as it is wide.')
+      // Nobody sees the seam where as much light comes to the one end as to the other. Lamps behind them would shine on this side only: they go out.
+      const lamps = l.lamps.filter((x) => x.room === room.id && x.on && !x.backup).map((x) => ({ x, s: x.pos.clone().sub(eye).dot(along) })), lit = (at: number, way: number) => lamps.reduce((n, { x, s }) => (s - at) * way > 0 ? n + x.power / (1 + (s - at) ** 2) : n, 0); let ends = [s0, s1], least = Infinity
+      for (let i = 0; i <= 30; i++) for (let j = 0; j <= 30; j++) { const a = s0 + i / 100 * long, b = s1 - j / 100 * long; if (b - a < Math.max(5, wide * 1.6)) continue; const cost = Math.abs(lit(a, 1) - lit(b, -1)) + (long - b + a) * 0.02 + lamps.reduce((n, { x, s }) => s < a || s > b ? n + x.power * 0.2 : n, 0); if (cost < least) { least = cost; ends = [a, b] } }
+      const mid = (s: number): Place => eye.clone().addScaledVector(along, s).setY(foot + tall / 2), yaw = Math.atan2(along.x, along.z), both = g.portal({ at: mid(ends[0]), yaw }, { at: mid(ends[1]), yaw: yaw + Math.PI }, { look: 'none', size: [wide, tall] })
+      const dark = lamps.filter(({ s }) => s < ends[0] || s > ends[1]); for (const { x } of dark) x.on = false; both[0].back.push(() => { for (const { x } of dark) x.on = true }); return both
     }
   },
   sceneStart(g) { g.on('view', (_rig: unknown, eye: Eye) => { if (!portals.get(g)?.length) return; shows.get(g)!.viewed(eye.root?.rig); pierce(g, eye.from) }) },
