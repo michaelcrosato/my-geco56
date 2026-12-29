@@ -8122,7 +8122,7 @@
     {
      "name": "carry",
      "sig": "carry(e: Entity, o?: CarryOptions)",
-     "doc": "Makes a loose thing one that can be lifted with interact, carried and thrown.",
+     "doc": "Makes a loose thing one that can be lifted with interact, carried and thrown: interact again throws it, or puts it down with throw: 0, and crouch always puts it down.",
      "file": "engine/char/hero.ts"
     },
     {
@@ -26091,7 +26091,7 @@
     "near": {
      "type": "number",
      "optional": true,
-     "doc": "Metres that he keeps then, at the other one's side. Default 1.5."
+     "doc": "Metres that he keeps then, at the other one's side. Default 1.3."
     },
     "greets": {
      "type": "string[]",

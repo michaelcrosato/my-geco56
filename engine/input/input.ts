@@ -184,6 +184,8 @@ export class Input {
   _thumb(action: string, on: boolean) { const f: Forced = this.forced ??= { hold: new Set(), press: new Set(), down: false, tap: 0 }; if (on) { this.bit(action, 'set'); f.hold.add(action) } else f.hold.delete(action) }
   /** Gives control back to the person. */
   free() { this.forced = null }
+  /** @internal A script takes real keys or fingers: an errand of its own that is over and holds nothing gives them the controls. */
+  _yields() { const f = this.forced; if (f && !f.hold.size && !f.press.size && !f.down && !f.dir?.lengthSq() && !f.move?.some((v) => v)) this.forced = null }
   /** @internal Whoever it moves has been turned by so many radians, as in a portal: ahead is still ahead. */
   _turned(by: number) { this.yaw = wrapAngle(this.yaw + by); const f = this.forced; if (f?.yaw !== undefined) f.yaw += by; if (f?.dir) f.dir.applyAxisAngle(_up, by) }
   get isForced() { return !!this.forced }

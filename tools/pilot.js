@@ -31,14 +31,16 @@
     /** Enters a scene at once, as if chosen from the menu, or a challenge by its id, whose clock then runs: start('challenge', 'three-coins'). params.level and params.mode name entries of menu.levels and menu.modes, a name from menu.options sets that option, players: 2 seats a second person. */
     async start(scene = 'play', params = {}, more) { if (scene === 'challenge' && typeof params === 'string') await window.__gecoStart(G().challenges.get(params).scene, { ...more, challenge: params }); else await window.__gecoStart(scene, { ...params, ...more /* players: 2 is meant the same wherever it stands */ }); this.bots.clear(); this.who = 0; await run(1 / 60) }
     // ---- what a person has in the hands: real events, for menus and controls of the game's own ----
+    /** @internal After goTo() and the like the controls are still with the script: real ones would do nothing. */
+    hands() { for (const p of G().players) if (!p.bot) p.input._yields?.() }
     /** Presses a key of the real keyboard by its place: 'KeyJ', 'Space', 'Escape', 'ShiftLeft+KeyW'. For so many seconds of the game; true leaves it down, false lets it go. */
-    async key(code, seconds) { await H().key(code, seconds) }
+    async key(code, seconds) { this.hands(); await H().key(code, seconds) }
     /** A controller, 0 to 3, there from the first time it is named: await t.pad(0).press('cross'); t.pad(1).move(0, 1). make: 'xbox', 'playstation' or 'nintendo'. */
-    pad(n = 0, make) { return new (H().Pad)(this, n, make) }
+    pad(n = 0, make) { this.hands(); return new (H().Pad)(this, n, make) }
     /** A finger on the screen at x, y in 0..1, for some seconds. true leaves it there: const f = await t.touch(0.2, 0.8, true); await f.to(0.3, 0.7, 0.5); await f.up(). */
-    async touch(x, y, seconds) { return H().touch(this, x, y, seconds) }
+    async touch(x, y, seconds) { this.hands(); return H().touch(this, x, y, seconds) }
     /** The mouse goes to x, y in 0..1, and with seconds it presses there; true leaves the button down, false lets it go. button: 'left', 'right', 'middle'. */
-    async mouse(x, y, seconds, button) { await H().mouse(x, y, seconds, button) }
+    async mouse(x, y, seconds, button) { this.hands(); await H().mouse(x, y, seconds, button) }
     /** Rolls the mouse wheel by some notches. */
     async wheel(notches) { await H().wheel(notches) }
     /** Lets real time pass, as in a browser: for what the page does by the clock on the wall, such as loading, setTimeout or a loop of its own. The game goes on meanwhile. */

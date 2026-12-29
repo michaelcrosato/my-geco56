@@ -51,7 +51,10 @@ const meets = (say: string, o: Meeting): HeroJob => ({ of: 'go', like: 'stand', 
     const w = b.work!, m = bodyOf(w.e); if (!m || w.called || m.pair || m.rider || o.when?.(b, m)) return ''; let yaw = o.where(b, m, _at); const off = Math.hypot(_at.x - b.pos.x, _at.z - b.pos.z), past = m.on === 'down' && off > THERE && round(b, m, _at), { x, z } = _at; if (past) yaw = yawOf(x - b.pos.x, z - b.pos.z)
     // He waits for him, and looks who comes. Whoever is played goes on as he likes.
     if (m.on === 'ground' && off < 2.5) { if (!m.steered) m.e.rooted = Math.max(m.e.rooted, 0.1); if (m.speed < 0.3 && m.pad.push < 0.2) m.yaw += clamp(wrapAngle(yawOf(b.pos.x - m.pos.x, b.pos.z - m.pos.z) - m.yaw), -9 * STEP, 9 * STEP) }
-    if ((off < THERE || !b.lead && b.now.own > 0 && off < (o.near ?? 0)) && m.speed < 1) { const { x: own } = b.job; b.lead = undefined; b.work = undefined; o.then(b, m, () => w.does()); return b.job.x === own ? '' : undefined /* his hands are at it already */ }
+    const there = (off < THERE || !b.lead && b.now.own > 0 && off < (o.near ?? 0)) && m.speed < 1, turn = wrapAngle(yaw - b.yaw)
+    // Whoever has come round somebody who lies there turns to him before he goes down to him.
+    if (there && m.on === 'down' && Math.abs(turn) > 0.5) { b.lead = undefined; b.now.own = 1; b.vel.x = b.vel.z = 0; b.yaw += clamp(turn, -10 * STEP, 10 * STEP); return }
+    if (there) { const { x: own } = b.job; b.lead = undefined; b.work = undefined; o.then(b, m, () => w.does()); return b.job.x === own ? '' : undefined /* his hands are at it already */ }
     const { lead: L } = b; if (L) { if (Math.hypot(L.x - x, L.z - z) > 0.3) { L.least = undefined; L.idle = 0 } /* another way: he begins anew to come nearer */ L.x = x; L.z = z; L.yaw = yaw; L.sure = true; L.stops = !past } else if (b.now.own > 2) return ''; else { b.lead = { x, z, yaw, t: COMES, sure: true, stops: !past }; b.now.own++ }
   },
   end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: {} })
@@ -72,6 +75,8 @@ function walls(P: Pair) {
 function bedside(b: Body, m: Body, to: Vector3) {
   const { yaw: y, turn, lies } = m.seat, c = Math.cos(y), s = Math.sin(y), up = -Math.sign(turn) * 0.27 * m.full, k = up * 1.25, X = m.pos.x + c * up - s * lies, Z = m.pos.z - s * up - c * lies; to.set(m.pos.x + c * k, m.pos.y, m.pos.z - s * k); return yawOf(X - to.x, Z - to.z)
 }
+/** Before the knees of whoever sleeps on the ground, which are drawn up to the side on which he does not lie. */
+function byKnees(b: Body, m: Body, to: Vector3) { const a = m.yaw + (m.body.side ? -0.8 : 0.8), s = Math.sin(a), c = Math.cos(a), d = 0.235 * (b.full + m.full); to.set(m.pos.x + s * d, m.pos.y, m.pos.z + c * d); return yawOf(-s, -c) }
 /** For whom he holds his hand down over the edge, and where that hand is. */ const reaching = new WeakMap<Body, { w: Work; hand: Meet }>()
 /** Heights of his own below the edge on which he lies that his hand gets down to. */ const DOWN = 0.17
 /** The edge of what he stands on, on the way to somebody below: that place goes to _a, out of its wall to _b. */
@@ -146,13 +151,13 @@ export const two: MoveSet = {
     const g = b.holds.handR?.grip; if (g) { g.at.z = 0.02 + (u < 0.7 ? 0 : 0.05); g.at.y = -0.12 * m.full * back } if (b.at('stroke')) P.does?.(); if (b.at('up')) b.drop()
   }),
   // ---- up from the ground ----
-  help_up: meets(text`[use] beside somebody who lies on the ground.`, { near: 0.4, when: (_b, m) => m.on === 'down' || inBed(m) ? undefined : 'he does not lie on the ground', where: (b, m, to) => inBed(m) ? bedside(b, m, to) : facing((b, m) => 0.27 * b.full + 0.27 * m.full, true)(b, m, to),
+  help_up: meets(text`[use] beside somebody who lies on the ground.`, { near: 0.4, when: (_b, m) => m.on === 'down' || inBed(m) ? undefined : 'he does not lie on the ground', where: (b, m, to) => inBed(m) ? bedside(b, m, to) : m.body.name === 'asleep' && bones(m) ? byKnees(b, m, to) : facing((b, m) => 0.27 * b.full + 0.27 * m.full, true)(b, m, to),
     then: (b, m, does) => { if (m.body.name === 'asleep' && bones(m) && bones(b) || inBed(m)) { waking.set(b, { m, does }); b.becomes('wakes') } else joins(b, m, 'helps_up', 'helped_up', does) } }),
   // A hand on him first, that shakes him a little: then he takes the other one, or gets out of his bed by himself.
   wakes: { of: 'go', like: 'crouch', say: text`Wakes a sleeper with a hand on him.`, hands: 1, beats: { down: 0.34, shake: 0.62 }, cut: BOTH, then: { left: 'fall' },
     step: (b: Body) => {
       const { m, does } = waking.get(b)!, bed = inBed(m); if (!m.e.alive || !bed && m.body.name !== 'asleep' || b.steered && b.t > 0.2 && b.pad.fresh && b.pad.push > 0.3) return ''; b.glide(24); b.body.side = bed ? 1 : 0; if (!m.steered) m.e.rooted = Math.max(m.e.rooted, 0.1)
-      if (bed) b.yaw += clamp(wrapAngle(bedside(b, m, _at) - b.yaw), -8 * STEP, 8 * STEP); const arm = m.seat.turn < 0 ? 1 : -1 // the one on her side of the bed
+      b.yaw += clamp(wrapAngle((bed ? bedside(b, m, _at) : yawOf(m.pos.x - b.pos.x, m.pos.z - b.pos.z)) - b.yaw), -8 * STEP, 8 * STEP); const arm = m.seat.turn < 0 ? 1 : -1 // the one on her side of the bed
       if (b.at('down')) b.hold('handR', on(bed ? new Flesh(m.e, arm > 0 ? 'armL' : 'armR', { x: 0.7 * arm, y: 0, z: 0.8 }, 0.35) : new Flesh(m.e, 'calfL', { x: 1, y: 0.2, z: 0.4 }, 0.3), 'flat'), 0.32); const g = b.holds.handR?.grip, x = b.beat === 'shake' ? Math.sin(2 * Math.PI * 3.2 * (b.t - 0.34)) : 0; if (g) g.at.x = 0.03 * x
       if (b.beat === 'shake' && x > 0 && Math.sin(2 * Math.PI * 3.2 * (b.t - STEP - 0.34)) <= 0) { m.jolt('hit', 0.06, b.e.right); sound(b, PAT, 0.5) }
       if (b.t >= 0.96 - STEP) { if (!bed) { joins(b, m, 'helps_up', 'helped_up', does); return } does(); m.e._woke?.(); m.becomes('stand_up'); return '' }

@@ -150,7 +150,7 @@ declare module '../game' {
     rail(points: Place[], o?: RailOptions): Entity
     /** Rising air that lifts gliders. */
     updraft(o: UpdraftOptions): Entity
-    /** Makes a loose thing one that can be lifted with interact, carried and thrown. */
+    /** Makes a loose thing one that can be lifted with interact, carried and thrown: interact again throws it, or puts it down with throw: 0, and crouch always puts it down. */
     carry(e: Entity, o?: CarryOptions): void
     /** A clock with split times that keeps the best run and shows its ghost: const run = g.run(hero, { name: 'meadow' }), run.split('Bridge'), run.finish(). */
     run(who: Entity, o?: RunOptions): Run

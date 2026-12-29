@@ -346,7 +346,7 @@ export class Character extends Entity {
   /** What it holds there. */
   holding(slot: HoldPlace): Object3D | undefined { return this.held.get(HOLDS[slot]) }
   /** World position of a hand, the head, or a bone by name. */
-  part(name: string, out = new Vector3()) { const i = this.rig.bones[name === 'right' ? 'handR' : name === 'left' ? 'handL' : name] ?? this.rig.index.get(name) ?? -1; if (i < 0) return out.copy(this.pos).setY(this.pos.y + this.height * 0.6); return this._look.plain && this.g._inTick ? this._look.plain(this.cues.now, this.rig.names[i], out) : this.anim.bones[i].getWorldPosition(out) }
+  part(name: string, out = new Vector3()) { const i = this.rig.bones[name === 'right' ? 'handR' : name === 'left' ? 'handL' : name] ?? this.rig.index.get(name) ?? -1; if (i < 0) { if (!(name in this.rig.bones)) warn(`${this.label}.part('${name}') is no part of it: you get the middle of its body.`, `${suggest(name, [...Object.keys(this.rig.bones), ...this.rig.names])} Parts: ${Object.keys(this.rig.bones).join(', ')}, or a bone by its name.`); return out.copy(this.pos).setY(this.pos.y + this.height * 0.6) } return this._look.plain && this.g._inTick ? this._look.plain(this.cues.now, this.rig.names[i], out) : this.anim.bones[i].getWorldPosition(out) }
   /** Shows or hides a named part, such as a cape or helmet. */
   wear(part: string | number, on = true) {
     if (typeof part === 'number') return super.wear(part)
