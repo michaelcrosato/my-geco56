@@ -2587,7 +2587,7 @@
     {
      "name": "goTo",
      "sig": "goTo(to: Place | string, o?: AutopilotOptions): Promise<void>",
-     "doc": "Walks, drives or flies to a place, an entity or the nearest thing with a tag, around what is in the way. Fails with the reason when there is no way."
+     "doc": "Walks, drives or flies to a place, an entity or the nearest thing with a tag, around what is in the way, also to the other time of a room that is there twice. Fails with the reason when there is no way."
     },
     {
      "name": "hero",
@@ -4134,7 +4134,7 @@
     {
      "name": "aim",
      "sig": "aim: Vector3",
-     "doc": "The way it aims: along the camera for a player, ahead for others."
+     "doc": "Where it aims: along the view in first and third person, else ahead."
     },
     {
      "name": "aiming",
@@ -4353,8 +4353,8 @@
     },
     {
      "name": "reach",
-     "sig": "reach(at: Entity | Vector3, way?: 'push' | 'take' | 'climb')",
-     "doc": "Stretches out a free hand, in first person; g.use does it by itself."
+     "sig": "reach(at: Entity | Vector3, way?: 'push' | 'take' | 'climb' | 'bind')",
+     "doc": "A hand in first person reaches out; 'bind' bandages an arm."
     },
     {
      "name": "rest",
@@ -5036,7 +5036,7 @@
     {
      "name": "aim",
      "sig": "aim: Vector3",
-     "doc": "The way it aims: along the camera for a player, ahead for others."
+     "doc": "Where it aims: along the view in first and third person, else ahead."
     },
     {
      "name": "babble",
@@ -8188,7 +8188,7 @@
     {
      "name": "checkpoint",
      "sig": "checkpoint(name: string, o?: CheckpointOptions)  or  checkpoint(at: Place, yaw?: number)",
-     "doc": "Keeps everything under a name: g.checkpoint('Ward 6'). After that \"Try again\" goes on from there in the same world, and the title offers to continue, also on another day: place, health (never below two thirds), guns with their shots, torch (never below two fifths), papers, g.state, bags, fields and what was set down, what was taken or killed and which doors were unlocked. While something hunts the player near by it waits until that is over, or until the round is left. With a place in front, g.checkpoint(shrine), only the place is remembered, for g.respawn(hero). In the look horror checkpoints come by themselves too (game({ checkpoints: false }) ends that); creatures then stand at their places again, none near or in sight.",
+     "doc": "Keeps everything under a name: g.checkpoint('Ward 6'). After that \"Try again\" goes on from there in the same world, and the title offers to continue, also on another day: place, health (never below two thirds), guns with their shots, torch (never below two fifths), what they carry (g.supply), papers, g.state, bags, fields and what was set down, what was taken or killed and which doors were unlocked. While something hunts the player near by it waits until that is over, or until the round is left. With a place in front, g.checkpoint(shrine), only the place is remembered, for g.respawn(hero). In the look horror checkpoints come by themselves too (game({ checkpoints: false }) ends that); creatures then stand at their places again, none near or in sight.",
      "file": "engine/kit/point.ts"
     },
     {
@@ -9258,8 +9258,8 @@
     },
     {
      "name": "use",
-     "sig": "use(e: Entity | LevelThing | Place, o: UseOptions): { remove(): void }",
-     "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). remove() of what it gives back takes the offer away again.",
+     "sig": "use(e: Entity | LevelThing | Place, o: UseOptions): { /** What is used: at a place without a thing an entity that stands for it. */ thing: Entity; remove(): void }",
+     "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). What it gives back has remove(), which takes the offer away again, and thing: at a place without one that is an entity of its own, for tests: t.use(offer.thing).",
      "file": "engine/kit/combat.ts"
     },
     {
@@ -10246,7 +10246,7 @@
     {
      "name": "aim",
      "sig": "aim: Vector3",
-     "doc": "The way it aims: along the camera for a player, ahead for others."
+     "doc": "Where it aims: along the view in first and third person, else ahead."
     },
     {
      "name": "bump",
@@ -11728,7 +11728,7 @@
     {
      "name": "entrance",
      "sig": "entrance: Vector3 & { /** Turned so, one looks at the door. */ yaw: number }",
-     "doc": "A place outside, three metres before the main door; whoever is turned by its yaw looks at the door: { pos: house.entrance, rot: house.entrance.yaw }. The main door is the one towards +Z, or towards where that side was turned, that opens into the most rooms. Without a face to the land: the middle of the largest room."
+     "doc": "A place outside, three metres before the main door; whoever is turned by its yaw looks at the door: { pos: house.entrance, rot: house.entrance.yaw }. The main door is the one towards +Z, or towards where that side was turned, that opens into the most rooms. Without a face to the land: the middle of the largest room, or before the ladder of a place that lies under another one."
     },
     {
      "name": "find",
@@ -29131,6 +29131,11 @@
      "type": "any",
      "optional": true,
      "doc": ""
+    },
+    "fresh": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -34451,6 +34456,11 @@
      "optional": true,
      "doc": "Middle of the map. Default [0, 0, 0]."
     },
+    "under": {
+     "type": "Level",
+     "optional": true,
+     "doc": "It lies under that level: g.level(CRYPT, { under: church }). A land has no holes, so it is built deep below, and whoever climbs through a hatch is there: legend: { H: 'hatch' } in the map above, legend: { L: 'ladder' } in this one, the first to the first. Everybody knows the way, goals lead to it, and hero.on('climb') tells of it."
+    },
     "rot": {
      "type": "number",
      "optional": true,
@@ -34635,6 +34645,11 @@
      "type": "number",
      "optional": true,
      "doc": "Strength of its lamps, 1 as the others, 0 for none."
+    },
+    "train": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "On a platform: does a train stand at it? Without a word one does where there is room for it, unless the map has a carriage of its own somewhere."
     },
     "sign": {
      "type": "string | false",
@@ -46828,7 +46843,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'dizzy' | 'sleep' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'pluck' | 'boost' | 'muzzle' | 'feathers' | 'drip' | 'bow' | 'fire' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'smoulder' | 'singe' | 'steam' | 'exhaust' | 'paddle' | 'spray' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'till' | 'sow' | 'shower' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'ripple' | 'bubbles' | 'trickle' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'flare' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'dizzy' | 'sleep' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'pluck' | 'boost' | 'muzzle' | 'feathers' | 'drip' | 'bow' | 'fire' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'smoulder' | 'singe' | 'steam' | 'exhaust' | 'paddle' | 'spray' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'till' | 'sow' | 'shower' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'ripple' | 'bubbles' | 'trickle' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -46953,7 +46968,7 @@
   },
   "LegendEntry": {
    "is": "string | null | ((at: Vector3, cell: LevelCell) => any) | { /** Library model, character or piece of furniture. */ model?: string; /** A door that needs this key. */ door?: string | boolean; [option: string]: any }",
-   "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
+   "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, 'hatch' for a way down and 'ladder' for a way up (see under), or a model with options."
   },
   "LevelStyle": {
    "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'mine' | 'plant' | 'toy' | 'temple' | 'crypt' | 'blocks' | 'spaceship' | 'barn' | 'metro' | 'winecellar' | 'asylum' | 'bunker' | 'outpost' | 'manor' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer'",

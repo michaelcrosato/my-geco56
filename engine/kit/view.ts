@@ -1,5 +1,5 @@
 // What one sees of oneself in first person: the arms, what they hold, and how all of it moves. For looks only, nothing here touches the rules.
-import { Group, Matrix4, Object3D, Quaternion, Vector3, type Mesh } from 'three'
+import { CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three'
 import type { Game } from '../game'
 import type { Character } from '../char/character'
 import type { CameraRig } from '../render/camera'
@@ -14,6 +14,10 @@ const ease = (a: number, b: number, t: number) => { const k = clamp((t - a) / (b
 const hump = (a: number, b: number, c: number, d: number, t: number) => ease(a, b, t) - ease(c, d, t)
 const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _p = new Quaternion(), _m = new Matrix4(), _n = new Matrix4(), UP = new Vector3(0, 1, 0), RIGHT = new Vector3(1, 0, 0), FRONT = new Vector3(0, 0, 1), ONE = new Vector3(1, 1, 1), MIRROR = new Matrix4().makeScale(-1, 1, 1)
 export type Way = 'gun' | 'long' | 'tube' | 'blade' | 'tool'
+/** How often the cloth of a bandage goes round. */ const ROUNDS = 4
+/** What a bandage is made of; and a piece of it, for g.prepare(). */
+const strip = () => new MeshStandardMaterial({ color: '#cfc5ae', roughness: 1, side: DoubleSide })
+export const bandage = () => new Mesh(new CylinderGeometry(0.02, 0.02, 0.05, 16), strip())
 /** What is held, as the view needs to know it. */
 export interface Held { object: Object3D; way: Way; /** Heights of the line of sight and the front of the barrel. */ sight: number; muzzle: Vector3; kind: string; tip?: number }
 /** Where the hands are at rest: low, to the side and nearly at arm's length, so that they leave the picture to the place. */
@@ -25,13 +29,15 @@ function meets(t: Float32Array, o: Vector3, d: Vector3) { let best = Infinity; c
 
 const TAU = Math.PI * 2
 /** What a hand does before his eyes. push: flat against something; open: round a handle, which it turns; press: with one finger; give: something on the palm. */
-export type Gesture = 'push' | 'take' | 'climb' | 'open' | 'press' | 'give' | 'point' | 'wave' | 'five' | 'shake'
+export type Gesture = 'push' | 'take' | 'climb' | 'open' | 'press' | 'give' | 'point' | 'wave' | 'five' | 'shake' | 'bind'
 type Way3 = [number, number, number]
 /** Seconds; the shares of them at which the hand is there and at which it leaves; where the palm of the right hand looks and the thumb points (x to his left, y up, z ahead); the fingers; and where the hand is if it does not go to a thing. */
 const GESTURES: Record<Gesture, { seconds: number; there: number; till: number; palm: Way3; thumb: Way3; fingers: Fingers; at?: Way3 }> = {
   push: { seconds: 0.75, there: 0.38, till: 0.55, palm: [0, -0.1, 1], thumb: [1, 0.3, 0.1], fingers: POSE.open }, take: { seconds: 0.95, there: 0.36, till: 0.5, palm: [0.5, -0.7, 0.2], thumb: [0.8, 0.5, 0.1], fingers: POSE.pinch }, climb: { seconds: 0.75, there: 0.38, till: 0.55, palm: [0, -0.1, 1], thumb: [1, 0.3, 0.1], fingers: POSE.fist },
   open: { seconds: 0.95, there: 0.3, till: 0.72, palm: [0.35, -0.25, 0.9], thumb: [0.1, 1, 0], fingers: POSE.clasp }, press: { seconds: 0.6, there: 0.35, till: 0.65, palm: [0.25, -1, 0], thumb: [1, 0.25, 0], fingers: POSE.point }, give: { seconds: 1.1, there: 0.34, till: 0.68, palm: [0.1, 1, -0.1], thumb: [-1, 0.1, 0], fingers: POSE.open },
   point: { seconds: 1.1, there: 0.24, till: 0.76, palm: [0.7, -0.75, 0.3], thumb: [0.7, 0.7, -0.1], fingers: POSE.point, at: [0.13, -0.1, 0.5] }, wave: { seconds: 1.5, there: 0.18, till: 0.84, palm: [0, 0, 1], thumb: [1, 0.1, 0], fingers: POSE.open, at: [0.2, -0.04, 0.44] }, five: { seconds: 0.7, there: 0.42, till: 0.52, palm: [0, 0.1, 1], thumb: [1, 0.2, 0.1], fingers: POSE.open, at: [0.07, 0.0, 0.52] },
+  /** One hand winds a bandage round the other arm: see bind(). */
+  bind: { seconds: 1.9, there: 0.17, till: 0.86, palm: [0, -1, 0], thumb: [1, 0, 0], fingers: POSE.pinch },
   shake: { seconds: 1.4, there: 0.2, till: 0.8, palm: [1, 0, 0], thumb: [0, 1, 0.1], fingers: POSE.clasp, at: [0.05, -0.17, 0.48] },
 }
 
@@ -42,10 +48,10 @@ export class FirstPerson {
   held?: Held; right?: Arm; left?: Arm; lamp?: Object3D; private hold: { right?: Hold; left?: Hold; lamp?: Hold } = {}; private look?: SleeveOptions; private toy = false
   private yaw = 0; private pitch = 0; private walk = 0; private pace = 0; private raise = 1; private rush = 0; private wall = 0; private low = 0; private air = 0; private fell = 0; private was = true; private lampUp = 0
   private sx = new Spring(2.6, 0.55); private sy = new Spring(2.6, 0.55); private roll = new Spring(2.2, 0.5); private drop = new Spring(2.1, 0.42); private back = new Spring(5.2, 0.5); private up = new Spring(3.6, 0.42); private side = new Spring(4, 0.45); private slide = 0; private pump = 9
-  private swing = { t: 9, dir: 1, stop: 0 }; private look_ = 9; private pours = 0; private tilt = 0; private reaching?: { t: number; at: Vector3; seconds: number; way: Gesture; thing?: Object3D }; private spare?: Object3D; private homes = new Map<Object3D, Vector3>(); private trail?: Trail; private leftPos = new Vector3(); private leftQuat = new Quaternion(); private fresh = true
+  private swing = { t: 9, dir: 1, stop: 0 }; private look_ = 9; private pours = 0; private tilt = 0; private reaching?: { t: number; at: Vector3; seconds: number; way: Gesture; thing?: Object3D }; private cloth?: { bands: Mesh[]; roll: Mesh; arm: Arm }; private spare?: Object3D; private homes = new Map<Object3D, Vector3>(); private trail?: Trail; private leftPos = new Vector3(); private leftQuat = new Quaternion(); private fresh = true
   constructor(readonly g: Game, readonly who: Character) { this.root.add(this.rig); this.root.name = 'first person'; this.root.scale.setScalar(NEAR) }
   /** Dresses the arms. */
-  wear(o?: SleeveOptions) { const g = this.g; if (this.right && (!o || o === this.look)) return; if (o) this.look = o; this.toy = drawn(g); const d = dress(this.who, this.look); this.right?.dispose(); this.left?.dispose(); this.right = new Arm(g, false, d, this.toy); this.left = new Arm(g, true, d, this.toy); for (const a of [this.right, this.left]) { keepLit(a.root, this.toy ? 0.22 : 0.05); this.root.add(a.root) } }
+  wear(o?: SleeveOptions) { const g = this.g; if (this.right && (!o || o === this.look)) return; if (o) this.look = o; this.toy = drawn(g); const d = dress(this.who, this.look); this.right?.dispose(); this.left?.dispose(); this.right = new Arm(g, false, d, this.toy); this.left = new Arm(g, true, d, this.toy); for (const a of [this.right, this.left]) { keepLit(a.root, this.toy ? 0.22 : 0.05); this.root.add(a.root) } void g.prepare(() => [this.right!.root, this.left!.root]) /* the hand that reaches out for the first time is there at once */ }
   /** Takes something in the hands, or nothing. */
   take(held?: Held, arms?: SleeveOptions) {
     if (!this.g.assets.has('model', 'first_person_hands')) { this.rig.clear(); this.held = held; if (held) this.rig.add(held.object); return }
@@ -139,7 +145,8 @@ export class FirstPerson {
       if (free > 0) { const f = at.clone().applyMatrix4(rig.matrix); if (this.look_ < 2.4 && !reloading) f.set(0.22, -0.42, 0.1); target.lerp(f, free); turn.slerp(_p.copy(rig.quaternion).multiply(turned([0.55, -0.8, 0], [0.25, 0.25, 0.9])), free) } if (this.fresh) { this.leftPos.copy(target); this.leftQuat.copy(turn); this.fresh = false } const k = free > 0.01 && free < 0.99 ? 1 - Math.exp(-26 * dt) : 1; this.leftPos.lerp(target, k); this.leftQuat.slerp(turn, k); L.aim(free > 0.45 ? fingers : H.fingers); see = true
       if (!busy || hand !== L) L.place(this.leftPos, this.leftQuat, new Vector3(0.2 * (0.7 + 0.3 * wide), -0.58 + tall, (h.way === 'gun' ? 0.04 : 0.1) + deep), 0)
     }
-    if (busy && hand) { // towards the thing itself, as far as an arm goes
+    if (busy && hand && r!.way === 'bind') { this.bind(hand, clamp((ru - G!.there) / (G!.till - 0.03 - G!.there)), out); show = see = true }
+    else if (busy && hand) { // towards the thing itself, as far as an arm goes
       const s_ = hand === L ? 1 : -1, goal = _v.copy(r!.at).applyMatrix4(_n.copy(this.root.matrixWorld.compose(this.root.position, this.root.quaternion, ONE)).invert()).clone(), { way, thing } = r!, v = clamp((ru - G!.there) / (G!.till - G!.there)); goal.z = clamp(goal.z, 0.25, 0.5); goal.x = clamp(goal.x, -0.14, 0.14) + s_ * 0.075; goal.y = clamp(goal.y, -0.2, -0.05)
       // What says something to somebody is held where he sees it, whatever lies ahead.
       if (G!.at) goal.set(s_ * G!.at[0], G!.at[1] + tall, G!.at[2]); let { palm, thumb } = G!, fingers = ru < G!.there ? POSE.open : G!.fingers
@@ -152,6 +159,18 @@ export class FirstPerson {
       for (const [arm, s_] of [[Rr, -1], [L, 1]] as const) { const f = Math.sin(w + (s_ > 0 ? Math.PI : 0)); arm.aim(POSE.fist); arm.place(_v.set(s_ * (0.23 - Math.max(0, f) * 0.05) * (0.7 + 0.3 * wide), -0.5 + tall + R * (0.17 + f * 0.05) + this.drop.x * 0.4, 0.46 + f * 0.08), turned([1, -0.25, 0.1], [0.25, 0.85, 0.5]), new Vector3(s_ * 0.33, -0.62, 0.05), 0) } show = see = true
     }
     Rr.root.visible = show; L.root.visible = see && !(h && (h.way === 'blade' || h.way === 'tool') && !this.lamp && !busy); Rr.frame(dt); L.frame(dt); this.root.updateMatrixWorld(true)
+  }
+  /** One hand goes round the other forearm, and the cloth stays there. u: how much of it is done; out: how far the hands are in the picture. */
+  private bind(hand: Arm, u: number, out: number) {
+    const L = this.left!, other = hand === L ? this.right! : L, s = hand === L ? 1 : -1, at = new Vector3(), way = new Vector3(), up = new Vector3(), over = new Vector3(), a = u * ROUNDS * Math.PI * 2
+    if (other === L && !this.lamp) { L.aim(POSE.fist); L.place(new Vector3(0.24, -0.5, 0.2).lerp(at.set(0.02, -0.15, 0.5), out), turned([0.1, -1, 0.1], [-0.4, 0, 0.9]), new Vector3(0.42, -0.42, 0.24)) }
+    if (this.cloth?.arm !== other) { this.cloth?.roll.removeFromParent() // in turns that lie over each other, none quite straight
+      const cloth = strip(), bands = Array.from({ length: ROUNDS }, (_, i) => { const m = new Mesh(new CylinderGeometry(1 + i * 0.012, 1.02 + i * 0.012, 0.03, 26, 1, true).rotateX(Math.PI / 2), cloth); m.rotation.y = i % 2 ? 0.09 : -0.07; m.rotation.x = i % 3 ? 0.05 : -0.08; other.wrap(m, 0.52 + i * 0.075); return m })
+      const roll = new Mesh(new CylinderGeometry(0.021, 0.021, 0.05, 16), cloth); this.root.add(roll); for (const m of [...bands, roll]) this.own(m, this.toy ? 0.22 : 0.05); this.cloth = { bands, roll, arm: other }
+    }
+    const { bands, roll } = this.cloth; bands.forEach((b, i) => { b.visible = u * ROUNDS > i + 0.35 }); roll.visible = u < 0.97
+    other.along(0.52 + 0.24 * u, at, way); up.set(0, 1, 0).addScaledVector(way, -way.y).normalize(); over.crossVectors(way, up); const round = up.multiplyScalar(Math.cos(a)).addScaledVector(over, Math.sin(a) * s), palm = round.clone().negate().multiplyScalar(0.55).add(_w.set(-s * 0.5, -0.45, 0.1))
+    at.addScaledVector(round, 0.085); const from = new Vector3(s * 0.26, -0.5, 0.2).lerp(at, out); hand.aim(POSE.pinch); hand.place(from, turned([palm.x, palm.y, palm.z], [way.x * 0.3, 0.6, 0.7]), new Vector3(s * 0.4, -0.52, 0.16)); roll.position.copy(from).addScaledVector(round, -0.03).addScaledVector(way, 0.02); roll.quaternion.setFromUnitVectors(UP, way)
   }
   private magAt(h: Held) { const m = h.object.getObjectByName('mag'); return m ? _p0.copy(m.userData.at ?? _v.set(0, -0.09, h.way === 'gun' ? -0.02 : 0.11)) : _p0.set(0, h.way === 'gun' ? -0.075 : -0.05, h.way === 'gun' ? -0.018 : 0.1) }
   dispose() { this.trail?.stop(); this.right?.dispose(); this.left?.dispose(); this.root.removeFromParent() }
