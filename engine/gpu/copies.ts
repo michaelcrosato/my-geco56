@@ -115,7 +115,7 @@ export class Copies {
   /** Once a picture: groups whose copies have moved are measured anew, and all are put in order again where they have come apart. */
   private tidy() {
     const now = this.gpu.frame; if (this.anyWorn) { this.anyWorn = false; for (let c = 0; c < this.G; c++) if (this.worn[c]) { this.worn[c] = 0; this.measure(c); if (this.groups[c * 6 + 3] > this.wide[c] * 2 + 1 && c !== this.tail) this.stale++ } }
-    if (this.stale && (this.stale * 4 > this.count || now - this.sorted > 90)) this.sort()
+    if (this.stale && (this.stale * 4 > this.count && now - this.sorted > this.count / 40 || now - this.sorted > (this.count > 4000 ? this.count : 90) /* thousands take milliseconds, and where somebody flies over a wood some come and go in every picture */)) this.sort()
   }
 
   // ---- from near to far ----

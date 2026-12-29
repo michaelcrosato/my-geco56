@@ -6,7 +6,8 @@ import { Kept } from '../core/kept'
 import { smooth } from '../core/math'
 import { hook } from '../gpu/shader'
 import type { Ground } from './ground'
-import { gullies, type Land } from './land'
+import type { Land } from './land'
+import { gullies } from './wide/nature'
 
 export interface HorizonLook { /** How much forest covers the far hills, 0..1. */ wood?: number; /** Colour of that forest, from shade to light. */ leaf?: [string, string]; erode?: number; /** Height where snow begins on far peaks, in metres. */ snow?: number }
 const FAR = 1080

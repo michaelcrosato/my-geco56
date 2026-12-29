@@ -3,12 +3,12 @@ import { Kept } from '../core/kept'
 import { fail } from '../core/errors'
 import { Rng, clamp, noise2, smooth } from '../core/math'
 import { Shore, digPool } from './basin'
-import { duneRidge, Tools, type Edge, type Horizon, type ShapeFn } from './shape'
+import type { Edge, Horizon, ShapeFn, Tools } from './shape'
 import type { Terrain } from './terrain'
 import { along, digValley } from './basin'
 import type { Box, Wide } from './wide'
-import { Broad, relief } from './wide/relief'
-import { CELLS, PAD, SIDE, type Grid, type Tile } from './wide/tile'
+import { gullies, LATTICE, Nature } from './wide/nature'
+import { PAD, SIDE, type Tile } from './wide/tile'
 import { Plan, type River } from './wide/ways'
 
 export { duneRidge, Tools, type Edge, type Horizon, type ShapeFn } from './shape'
@@ -28,7 +28,7 @@ export interface LandSpec {
   /** How much of the ground grass covers, 0..1, and how patchy it is. */ cover: number; patchy?: number; /** Metres above the water where it begins. */ dry?: number
 }
 
-const SQ = (a: number, b: number, k: number) => { const d = a > b ? a - b : b - a, m = a > b ? a : b; return d < k ? m + (k - d) * (k - d) / (4 * k) : m }
+
 
 /** Heights before anybody built or dug: to work them out takes a tenth of a second. */
 const wild = new Kept<Float32Array>(2), names = new Map<ShapeFn, number>()
@@ -36,38 +36,12 @@ export class Land {
   readonly tools: Tools; readonly rng: Rng
   river?: XZ[]; readonly lakes: { x: number; z: number; r: number; /** The line of the ice, in frozen worlds. */ shore?: Shore }[] = []; readonly trails: { pts: XZ[]; width: number }[] = []
   /** Good places for something worth finding, far apart, at the ends of the trails. */ readonly sights: XZ[] = []
-  /** Of a land of kilometres: its rough plan, and its rivers. */ plan?: Plan; readonly rivers: River[] = []; private natural: (x: number, z: number, cell?: number) => number; /** What full() follows from. */ readonly key: string
+  /** Of a land of kilometres: how much of a place woods hide, from which level on they are seen as a colour. */ woods?: { cover(x: number, z: number, y: number, slope: number): number; from: number }
+  /** Of a land of kilometres: its rough plan, and its rivers. */ plan?: Plan; readonly rivers: River[] = []; /** What there was before anybody built or dug. */ readonly nature: Nature; readonly out: Nature['out']; readonly full: Nature['full']; /** What full() follows from. */ readonly key: string
   constructor(readonly t: Terrain | Wide, readonly o: LandSpec) {
-    this.rng = new Rng(`land/${o.seed}`); this.tools = new (t.wide ? Broad : Tools)(o.seed % 997, t.half, o.hills, o.level ?? 0, this.rng); this.natural = t.wide ? relief(o.shape, { seed: o.seed, half: t.half, hills: o.hills, level: o.level, horizon: o.horizon, far: o.far ?? 1, ocean: !!o.ocean }) : o.shape(this.tools)
+    this.rng = new Rng(`land/${o.seed}`); this.nature = new Nature(o.shape, o, t.half, t.wide, this.rng); this.tools = this.nature.tools; this.out = this.nature.out; this.full = this.nature.full
     let shape = names.get(o.shape); if (shape === undefined) names.set(o.shape, shape = names.size); this.key = [shape, t.size, o.edge, o.horizon, o.far, o.level, o.hills, o.seed].join()
   }
-  /** Metres beyond the natural border of the play area; below 0 inside. The border wanders so the world does not look square. */
-  out = (x: number, z: number) => {
-    const { half } = this.t, s = this.tools.seed, a = x < 0 ? -x : x, b = z < 0 ? -z : z
-    return SQ(a, b, half * 0.7) - half * (0.93 + 0.055 * noise2(x / half * 2.3 + 3.1, z / half * 2.3, s) + 0.02 * noise2(x / half * 7, z / half * 7 + 5, s))
-  }
-  /** Height anywhere, out to the horizon. */
-  full = (x: number, z: number, /** Metres from point to point: what is too small for that is left out. */ cell = 0): number => {
-    const { edge, horizon, level } = this.o, T = this.tools, out = this.out(x, z), low = level ?? 0; if (cell) (T as Broad).cell = cell; let h = this.natural(x, z, cell)
-    if (out < -30) return h
-    if (edge === 'water') { const d = smooth(-26, 16, out + T.n(x, z, 40, 3, 7) * 9); h = h * (1 - d) + (low - 1 - Math.min(9, Math.max(0, out) * 0.12)) * d }
-    else if (edge === 'cliffs') { const jag = out + T.n(x, z, 17, 3, 7) * 4.5, top = 15 + T.n(x, z, 60, 3, 8) * 6, a = smooth(0, 3.5, jag), b = smooth(4.5, 9, jag + T.n(x, z, 12, 2, 9) * 3); h += top * (a * 0.55 + b * 0.45) }
-    else if (edge === 'mountains') { const w = out + T.n(x, z, 30, 3, 7) * 6; h += smooth(-6, 26, w) * (15 + T.n(x, z, 45, 3, 8) * 7) + clamp(w / 90) * 18 }
-    else if (edge === 'forest') h += smooth(-8, 34, out) * (6 + T.n(x, z, 50, 3, 8) * 4)
-    if (out > 0) {
-      const far = this.o.far ?? 1, r = out, k = smooth(20, 240, r), kk = smooth(0, 120, r)
-      if (horizon === 'peaks') { const m = T.ridge(x, z, 330, 6, 3), n = T.n(x, z, 200, 3, 4) * 0.5 + 0.5; h += k * (m * m * 0.8 + m * 0.25) * (90 + 130 * n) * far + kk * 6 }
-      else if (horizon === 'hills') h += k * (22 + T.n(x, z, 170, 4, 3) * 26 + T.n(x, z, 60, 3, 4) * 6) * far
-      else if (horizon === 'mesas') { const m = T.n(x, z, 170, 3, 3); h += k * (T.terrace((smooth(-0.05, 0.3, m) * 62 + smooth(0.25, 0.4, T.n(x, z, 70, 2, 5)) * 24), 21, 0.72)) * far }
-      else if (horizon === 'dunes') { h += k * (16 + T.n(x, z, 150, 3, 3) * 16) * far + duneRidge(T, x, z, 95, 6) * 15 * kk * far; const m = T.n(x, z, 210, 3, 16); if (m > 0.1) h += k * T.terrace(smooth(0.12, 0.34, m) * 84, 28, 0.8) * far }
-      else if (horizon === 'spires') { const m = T.n(x, z, 80, 2, 3); h += k * (smooth(0.12, 0.5, m) ** 2 * 120 + T.n(x, z, 150, 3, 4) * 16) * far }
-      else if (horizon === 'craters') h += k * (10 + T.ridge(x, z, 260, 4, 3) * 48) * far
-      else if (horizon === 'islands') { const m = T.n(x, z, 230, 5, 3); h = Math.max(h, low - 6 + smooth(0.16, 0.6, m) * 78 * smooth(120, 260, r) * far) }
-      else if (horizon === 'plain') h += k * T.n(x, z, 160, 3, 3) * 5 * far
-    }
-    return h
-  }
-
   /** Works out every height and mask. */
   sculpt() {
     const { t, o } = this, low = o.level; if (t.wide) return this.vast(t); const { N, xs, h, mask } = t
@@ -84,7 +58,7 @@ export class Land {
   }
   /** A land of kilometres: nothing of it is worked out yet, but it is settled what will be there. */
   private vast(t: Wide) {
-    const { o } = this, low = o.level, own = o.height; t.nature = (p) => this.raw(p); if (own) this.steady(own)
+    const { o } = this, low = o.level, own = o.height; t.nature = (p, given) => this.nature.piece(p.x, p.z, p.step, p.h, own && ((x, z, n) => this.shaped(x, z, n)), given); if (own) this.steady(own)
     const at = own ? (x: number, z: number, cell: number) => this.shaped(x, z, this.full(x, z, cell)) : this.full
     t.plan = this.plan = new Plan(t.half, at, low); t.stamp(ALL, (p) => { p.sea.fill(low === null || o.ice ? -1000 : low) }, [])
     const shy = (x: number, z: number) => x * x + z * z < 4900 || (o.flat ?? []).some((f) => (f.x - x) ** 2 + (f.z - z) ** 2 < (f.r + 40) ** 2)
@@ -98,20 +72,12 @@ export class Land {
   private steady(own: NonNullable<LandSpec['height']>) {
     for (let i = 0; i < 24; i++) { const x = ((i * 7919) % 97 / 97 - 0.5) * this.t.half * 1.9, z = ((i * 104729) % 89 / 89 - 0.5) * this.t.half * 1.9, a = own(x, z, 5), b = own(x, z, 5); if (a !== b && (a === a || b === b)) fail(`g.world({ height }): height(${x.toFixed(0)}, ${z.toFixed(0)}) gives ${a} and then ${b}.`, 'A large land is worked out piece by piece while somebody walks through it, so the same place must always get the same height: no g.range(), Math.random() or numbers that change in it. Roll the dice before g.world() and use what came out.') }
   }
+  /** @internal How high the land was before rain, rivers and people shaped it: whatever grows goes by that, so that it is the same whenever it is asked. */
+  wild(x: number, z: number): number { const y = this.full(x, z, LATTICE); return this.o.height ? this.shaped(x, z, y) : y }
   /** What the game's own height() says, and beyond the border, where nobody has asked it to, a land that goes on from there: water stays water. */
   private shaped(x: number, z: number, natural: number): number {
     const half = this.t.half, a = clamp(x, -half, half), b = clamp(z, -half, half), v = this.o.height!(a, b, natural), y = v === v ? v : natural, past = Math.max(Math.abs(x), Math.abs(z)) - half
     return past <= 0 || this.o.level !== null && y < this.o.level ? y : y + (natural - y) * smooth(0, 700, past)
-  }
-  /** A piece as nature and the game's own height() make it. Where people walk its points lie closer together than nature is worked out for: between those the land is drawn round, with small dents of its own. */
-  private raw(t: Tile) {
-    const { o } = this, { h, step, x: X, z: Z } = t, own = !!o.height, deep = (o.erode ?? 0) * 3.2, base = Math.max(LATTICE, step), k = base / step, near = k > 1, off = near ? Math.ceil(PAD / k) + 1 : PAD, m = near ? CELLS / k + 2 * off + 1 : SIDE, w = m + 1, S = NET, V = own ? OWN : NET, cut = RAIN
-    for (let j = 0, q = 0; j < w; j++) for (let i = 0; i < w; i++, q++) { const x = X + (i - off) * base, z = Z + (j - off) * base; S[q] = this.full(x, z, base); if (own) V[q] = this.shaped(x, z, S[q]) }
-    // How deep rain has cut into the slopes there.
-    for (let j = 0, q = 0; j < m; j++, q++) for (let i = 0; i < m; i++, q++) cut[q] = deep ? gullies(X + (i - off) * base, Z + (j - off) * base, (V[q + 1] - V[q]) / base, (V[q + w] - V[q]) / base, base, this.tools.seed, 168) * deep : 0
-    if (!near) { for (let j = 0, q = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q++) h[q] = V[j * w + i] + cut[j * w + i]; return }
-    if (!own) for (let q = 0; q < w * w; q++) S[q] += cut[q]; rounded(S, w, k, off, FINE); if (own) rounded(cut, w, k, off, DEEP)
-    for (let j = 0, q = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q++) { const x = X + (i - PAD) * step, z = Z + (j - PAD) * step, y = FINE[q] + noise2(x / 4, z / 4, 61) * 0.16 + noise2(x / 2, z / 2, 62) * 0.06; h[q] = own ? this.shaped(x, z, y) + DEEP[q] : y }
   }
   /** Points that lie far apart are joined by a way that goes round what is steep and wet. */
   private lead(p: XZ[], width: number): XZ[] { const { plan } = this; if (!plan) return p; const out = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i]; if (Math.hypot(b.x - a.x, b.z - a.z) > plan.step * 6) out.push(...plan.way(a, b, width < 3.6 ? 0.22 : 0.12, this.o.seed % 983 + i).slice(1)); else out.push(b) } return out }
@@ -219,7 +185,7 @@ export class Land {
     }
   }
   /** The same for a piece of a large land. */
-  private coverPiece(t: Tile) { const { h, mask, step } = t; for (let j = 0, k = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, k++) { const q = (j < SIDE - 1 ? k : k - SIDE) - (i < SIDE - 1 ? 0 : 1), sx = (h[q + 1] - h[q]) / step, sz = (h[q + SIDE] - h[q]) / step; this.grain(mask, k, t.x + (i - PAD) * step, t.z + (j - PAD) * step, h[k], Math.sqrt(sx * sx + sz * sz), step) } }
+  private coverPiece(t: Tile) { const { h, mask, step } = t; for (let j = 0, k = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, k++) { const q = (j < SIDE - 1 ? k : k - SIDE) - (i < SIDE - 1 ? 0 : 1), sx = (h[q + 1] - h[q]) / step, sz = (h[q + SIDE] - h[q]) / step; this.grain(mask, k, t.x + (i - PAD) * step, t.z + (j - PAD) * step, h[k], Math.sqrt(sx * sx + sz * sz), step); if (this.woods && t.level >= this.woods.from) mask[k * 4] = Math.round(this.woods.cover(t.x + (i - PAD) * step, t.z + (j - PAD) * step, h[k], Math.sqrt(sx * sx + sz * sz)) * 255) } }
   private grain(mask: Uint8Array, k: number, x: number, z: number, y: number, slope: number, step = 1) {
     const { o } = this, low = o.level ?? -1e9, patch = o.patchy ?? 0.35, fine = step < 8
     const v = fine ? noise2(x / 26, z / 26, 21) * 0.6 + noise2(x / 9, z / 9, 22) * 0.4 : 0, g = fine ? noise2(x / 17, z / 17, 23) * 0.6 + noise2(x / 6, z / 6, 24) * 0.4 : 0
@@ -229,15 +195,7 @@ export class Land {
     mask[k * 4 + 3] = Math.round(255 * o.cover * clamp(1 + (g - 0.15) * 2.4 * patch * 2, clamp(0.44 - patch * 0.36), 1) * (1 - smooth(0.55, 0.85, slope)) * (1 - smooth(0.45, 0.75, path)) * smooth((o.dry ?? 0.6) * 0.3, o.dry ?? 0.6, y - low + g * 0.3))
   }
 }
-/** Metres between the points for which nature is worked out where people walk. */
-const LATTICE = 4, ALL: Box = [-1e7, -1e7, 1e7, 1e7]
-/** Room to work in. */ const NET = new Float64Array((SIDE + 2) ** 2), OWN = new Float64Array((SIDE + 2) ** 2), RAIN = new Float64Array((SIDE + 2) ** 2), FINE = new Float64Array(SIDE * SIDE), DEEP = new Float64Array(SIDE * SIDE), ROWS = new Float64Array(SIDE * (SIDE + 2))
-/** Draws a smooth land through points that lie k times as far apart as those of a piece. w: numbers in a row of them, off: which of them lies on the corner of the piece. */
-function rounded(from: Float64Array, w: number, k: number, off: number, to: Float64Array) {
-  const at = (i: number) => { const u = off + (i - PAD) / k, q = Math.floor(u); return [q, u - q] }, cubic = (a: number, b: number, c: number, d: number, t: number) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))
-  for (let i = 0; i < SIDE; i++) { const [q, f] = at(i); for (let j = 0; j < w; j++) { const o = j * w + q; ROWS[j * SIDE + i] = f ? cubic(from[o - 1], from[o], from[o + 1], from[o + 2], f) : from[o] } }
-  for (let j = 0; j < SIDE; j++) { const [q, f] = at(j); for (let i = 0, o = q * SIDE; i < SIDE; i++, o++) to[j * SIDE + i] = f ? cubic(ROWS[o - SIDE], ROWS[o], ROWS[o + SIDE], ROWS[o + 2 * SIDE], f) : ROWS[o] }
-}
+/** All of it. */ const ALL: Box = [-1e7, -1e7, 1e7, 1e7]
 /** A box round a line, so many metres outside; and boxes round pieces of it. */
 const boxOf = (p: XZ[], wide: number): Box => { const b: Box = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of p) { b[0] = Math.min(b[0], q.x - wide); b[1] = Math.min(b[1], q.z - wide); b[2] = Math.max(b[2], q.x + wide); b[3] = Math.max(b[3], q.z + wide) } return b }
 const pieces = (p: XZ[], wide: number): Box[] => Array.from({ length: Math.ceil(p.length / 24) }, (_, i) => boxOf(p.slice(i * 24, i * 24 + 25), wide))
@@ -254,20 +212,4 @@ export function smoothLine(p: XZ[], gap = 1.5): XZ[] {
   out.push(p[p.length - 1]); return out
 }
 const resample = (p: XZ[], gap: number) => { const [a, b] = p, n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / gap)); return Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + (b.x - a.x) * i / n, z: a.z + (b.z - a.z) * i / n })) }
-const cos1 = (t: number) => { t -= Math.floor(t); const a = t < 0.5 ? t * 4 - 1 : 3 - t * 4; return -a * (1.5 - 0.5 * a * a) } // a cheap cosine of 2 pi t, same on every machine
-/** Ridges and gullies that follow the slope (gx, gz), after Clay John's and Rune Johansen's erosion noise. */
-export function gullies(x: number, z: number, gx: number, gz: number, cell: number, seed: number, /** Metres from one to the next, of the largest. */ widest = 46): number {
-  const steep0 = Math.sqrt(gx * gx + gz * gz); if (steep0 < 0.12) return 0
-  let sum = 0, dx = -gz, dz = gx, amp = 1; const force = smooth(0.12, 0.75, steep0)
-  for (let o = 0, wave = widest; o < 4; o++, wave *= 0.48, amp *= 0.5) {
-    if (wave < cell * 2.6) break
-    const l = Math.sqrt(dx * dx + dz * dz) || 1, ux = dx / l, uz = dz / l, px = x / wave, pz = z / wave, ix = Math.floor(px), iz = Math.floor(pz); let v = 0, w = 0, sl = 0
-    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
-      const h = hash(ix + a, iz + b, seed + o * 3), qx = px - ix - a - (h & 255) / 255, qz = pz - iz - b - (h >> 8 & 255) / 255, d = qx * qx + qz * qz; if (d > 1.6) continue
-      const k = (1.6 - d) * (1.6 - d), p = (qx * ux + qz * uz) * 1.15; v += cos1(p) * k; sl += cos1(p + 0.25) * k; w += k
-    }
-    if (w > 0) { v /= w; sl /= w; sum += v * amp; const q = sl * amp * steep0 * 1.1; dx -= q * uz; dz += q * ux }
-  }
-  return sum * 4.2 * force
-}
-const hash = (a: number, b: number, s: number) => { let h = Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(s, 1274126177) | 0; h = Math.imul(h ^ h >>> 13, 1103515245); return (h ^ h >>> 16) >>> 0 & 0xffff }
+

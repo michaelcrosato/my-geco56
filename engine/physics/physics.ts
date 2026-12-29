@@ -172,7 +172,7 @@ export interface Touch { point: Vector3; isInside: boolean }
 /** What physics wants of a landscape. One of kilometres (wide) is solid only where somebody moves; whoever looks further asks it for its heights, which come out the same whatever is solid just now. */
 export interface Land {
   touch(x: number, y: number, z: number, r: number, out: Touch): boolean; height(x: number, z: number): number; wide?: boolean
-  hold?(x: number, z: number, vx: number, vz: number): void; rest?(): void; cast?(from: Vector3, dir: { x: number; y: number; z: number }, most: number, normal?: Vector3): number
+  hold?(x: number, y: number, z: number, vx: number, vz: number): void; rest?(): void; cast?(from: Vector3, dir: { x: number; y: number; z: number }, most: number, normal?: Vector3): number
 }
 export class Physics {
   world!: RAPIER.World
@@ -213,7 +213,7 @@ export class Physics {
     const t = this.world.timestep; this.world.timestep = 0; for (let i = 0; i < 2 || i < 9 && !this.sees; i++) { this.world.step(this.events); this.events.drainCollisionEvents((a, b, started) => { if (started || !this.over(a, b)) this.early.push([a, b, started]) }) } this.world.timestep = t
   }
   /** A land of kilometres gets solid under everybody who moves. */
-  private firm() { const { land } = this; if (!land?.wide) return; for (const e of this.g.entities) if (!e.parent && !e.asleep && (e.actor || (e as any)._move || e.body?.kind === 'dynamic' && !e.body.rb.isSleeping())) land.hold!(e.pos.x, e.pos.z, e.vel.x, e.vel.z); land.rest!() }
+  private firm() { const { land } = this; if (!land?.wide) return; for (const e of this.g.entities) if (!e.parent && !e.asleep && (e.actor || (e as any)._move || e.body?.kind === 'dynamic' && !e.body.rb.isSleeping())) land.hold!(e.pos.x, e.pos.y, e.pos.z, e.vel.x, e.vel.z); land.rest!() }
   /** Touches that began in flush(), told with those of the next step. */ private early: [number, number, boolean][] = []
   /** Forgets one that is over before anybody was told of it: something was made in one place and then put in another. */
   private over(a: number, b: number) { const i = this.early.findIndex((m) => m[2] && (m[0] === a && m[1] === b || m[0] === b && m[1] === a)); if (i >= 0) this.early.splice(i, 1); return i >= 0 }

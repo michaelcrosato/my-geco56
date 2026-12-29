@@ -102,7 +102,11 @@ fn lookAround(xz: vec2f) -> Around { return Around(textureSample(tNoise, tNoiseS
 /// How much of each layer lies there: ground, second ground, cliff, path, shore, heights. mask: see Terrain.mask.
 fn layerWeights(p: vec3f, slope: f32, mask: vec4f, s: Around) -> array<f32, 6> {
   var w: array<f32, 6>; let wob = (s.b.r - 0.5) * 0.7 + (s.b.g - 0.5) * 0.5; var rest = 1.0; let path = m.uHas[3].x * smoothstep(0.36, 0.64, mask.g + wob * 0.5 * smoothstep(0.0, 0.3, mask.g) * (1.0 - smoothstep(0.8, 1.0, mask.g)));
+#if WIDE // high up snow holds on slopes that are bare rock further down
+  let snowy = m.uHas[5].x * smoothstep(m.uTop.x - m.uTop.y * 0.5, m.uTop.x + m.uTop.y * 2.0, p.y + (s.a.r - 0.5) * m.uTop.y); w[2] = smoothstep(m.uCliff.x + 0.3 * snowy, m.uCliff.y + 0.55 * snowy, slope * (1.0 + wob * 0.6)) * (1.0 - path * 0.85); rest -= w[2];
+#else
   w[2] = smoothstep(m.uCliff.x, m.uCliff.y, slope * (1.0 + wob * 0.5)) * (1.0 - path * 0.85); rest -= w[2];
+#endif
   w[3] = path * rest; rest -= w[3];
   w[4] = m.uHas[4].x * rest * max(mask.b, 1.0 - smoothstep(m.uCliff.z * 0.55, m.uCliff.z, p.y - m.uLevel + wob * m.uCliff.z * 0.8)); rest -= w[4];
   w[5] = m.uHas[5].x * rest * smoothstep(m.uTop.x, m.uTop.x + m.uTop.y, p.y + wob * m.uTop.y * 0.9 + (s.a.r - 0.5) * m.uTop.y); rest -= w[5];
@@ -177,7 +181,7 @@ export class Ground {
   readonly uniforms: Record<string, { value: any }>
   private a: Sheet; private b: Sheet; private fromAbove?: Shader
   readonly layers: (Layer | undefined)[]
-  constructor(readonly g: Game, readonly terrain: Terrain | Wide, readonly spec: GroundSpec, level: number, toy = false) {
+  constructor(readonly g: Game, readonly terrain: Terrain | Wide, readonly spec: GroundSpec, level: number, toy = false, leaf: [string, string] = ['#23401c', '#5f8a34']) {
     const L = this.layers = ORDER.map((k) => spec.layers[k]), low = g.render.quality.name === 'low', W = !terrain.wide && terrain.T >= 384 && !low ? 2048 : 1024
     const { a, b } = paintLayers(g, L, toy); this.a = a; this.b = b
     if (terrain.wide) this.tColor = terrain.sheets.colours; else { this.tColor = g.render.gpu.pictures.sheet('ground from above', W, W, 'rgba8unorm-srgb' /* eight bits, spread as the eye sees them */, { mips: Math.log2(W) + 1, aniso: 4 }); this.tColor.again = () => this.paintMap() }
@@ -186,7 +190,7 @@ export class Ground {
       ...terrain.uniforms, tNoise: { value: worldNoise(g) }, tGroundA: { value: a }, tGroundB: { value: b }, tColor: { value: this.tColor },
       uTiles: { value: tile }, /** Roughness of each layer as a whole. */ uDry: { value: L.map((l) => low ? 0.92 : l?.rough ?? (WET[l?.paint ?? 'turf'] ?? [0.9, 0.9]).reduce((p, q) => (p + q) / 2)) }, uGlow: { value: L.map((l) => l?.glow ?? 0) }, uAccent: { value: L.map((l) => col(l?.accent ?? '#000')) }, uHas: { value: L.map((l) => l ? 1 : 0) },
       uCliff: { value: new Vector4(cl[0], cl[1], spec.shore ?? 0.9, 0) }, uTop: { value: new Vector4(top[0], top[1], 0, spec.bands ?? 0) }, uTintA: { value: col(tints[0]) }, uTintB: { value: col(tints[1]) }, uLevel: { value: level },
-      uGrassFar: { value: new Vector4(gr.x, gr.y, gr.z, spec.grass ? 1 : 0) }, uFade: { value: new Vector4(26, 80, 0, 0) }, uCaustic: { value: new Vector4(0, 0, 0, 0) }, uSeaTime: { value: 0 }, /** The height of the sea when the land was made, and now. */ uTide: { value: new Vector2(level, level) },
+      uGrassFar: { value: new Vector4(gr.x, gr.y, gr.z, spec.grass ? 1 : 0) }, uFade: { value: new Vector4(26, 80, 0, 0) }, uCaustic: { value: new Vector4(0, 0, 0, 0) }, uSeaTime: { value: 0 }, ...(terrain.wide ? { /** From which level of its pieces on woods are a colour of the ground; and their colours in shade and light. */ uWood: { value: new Vector4(99, 0, 0, 0) }, uLeafA: { value: col(leaf[0]) }, uLeafB: { value: col(leaf[1]) } } : {}), /** The height of the sea when the land was made, and now. */ uTide: { value: new Vector2(level, level) },
     }
     this.material = new MeshStandardMaterial({ roughness: 1, metalness: 0 }); this.material.name = 'ground'
     hook(this.material, {
@@ -211,6 +215,9 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   let s = lookAround(p.xz); let w = layerWeights(p, sqrt(1.0 - n.y * n.y) / max(n.y, 0.05), mask, s);
   var c = vec3f(0); for (var i = 0; i < 6; i++) { var a = textureSampleLevel(tGroundA, tGroundAS, vec2f(0.5), i, 12.0).rgb; a *= a; if (i == 2) { a *= rockBands(p.y, s); } c += a * w[i]; }
   let grass = mask.a * (1.0 - w[2]) * (1.0 - w[3]) * m.uGrassFar.w; c = mix(c, m.uGrassFar.rgb * (0.8 + 0.2 * dot(c, vec3f(0.3, 0.6, 0.1)) / max(0.02, dot(m.uGrassFar.rgb, vec3f(0.3, 0.6, 0.1)))), smoothstep(0.1, 0.75, grass) * 0.8);
+#if WIDE
+  if (m.uTile.z >= m.uWood.x - 0.5) { let leaf = textureSample(tNoise, tNoiseS, p.xz * 0.031 + p.y * 0.02); let wood = smoothstep(0.12, 0.62, mask.r + (leaf.r - 0.5) * 0.4); return vec4f(mix(c * bigTint(s, 0.0), mix(m.uLeafA, m.uLeafB, smoothstep(0.2, 0.85, leaf.b * 0.6 + leaf.g * 0.5) * 0.8), wood), wood); } // so far off woods are a colour
+#endif
   return vec4f(c * bigTint(s, lie.z), grass);
 }`
 
@@ -250,16 +257,16 @@ fn sodAt(i: i32, at: vec3f, dx: vec3f, dy: vec3f, N: vec3f, s: Around) -> Sod {
 /// Light of its own: the accent of a layer, where its colour comes near to it.
 fn emberOf(i: i32, color: vec3f, s: Around) -> vec3f { let p = m.uGlow[i].x; if (p <= 0.0) { return vec3f(0); } let c = m.uAccent[i].xyz; return c * (p * smoothstep(0.55, 0.9, dot(color, c) / max(0.01, dot(c, c))) * (0.7 + 0.3 * sin(g.time * 1.3 + s.b.r * 20.0))); }
 /// What the pictures of the ground say of a pixel: slopes, masks, its colour from afar.
-struct Lie { uv: vec2f, slope: vec4f, mask: vec4f, far: vec4f }
+struct Lie { uv: vec2f, slope: vec4f, mask: vec4f, far: vec4f, level: f32 }
 #if WIDE
-fn lieOf(p: vec2f, P: Piece, dx: vec3f, dy: vec3f) -> Lie { let uv = pieceUv(p, P); let k = ${DOTS - 2 * RIM}.0 / ${DOTS}.0 / P.side; return Lie(uv, textureSampleLevel(tNormal, tNormalS, uv, P.layer, 0), textureSampleLevel(tMask, tMaskS, uv, P.layer, 0), textureSampleGrad(tColor, tColorS, dyeUv(p, P), P.layer, dx.xz * k, dy.xz * k)); }
+fn lieOf(p: vec2f, P: Piece, dx: vec3f, dy: vec3f) -> Lie { let uv = pieceUv(p, P); let k = ${DOTS - 2 * RIM}.0 / ${DOTS}.0 / P.side; return Lie(uv, textureSampleLevel(tNormal, tNormalS, uv, P.layer, 0), textureSampleLevel(tMask, tMaskS, uv, P.layer, 0), textureSampleGrad(tColor, tColorS, dyeUv(p, P), P.layer, dx.xz * k, dy.xz * k), log2(P.side / 64.0)); }
 /// Of the piece it is drawn from, and of the coarser one that takes over far off.
 fn lieIn(p: vec2f, corner: vec3f, tile: vec4f, at: vec3f, dx: vec3f, dy: vec3f) -> Lie {
   let P = pieceOf(corner.xy, corner.z, tile.x); let gone = select(pieceGone(distance(at, g.eye) * 1.7320508 / g.proj[1][1], P.side, tile.z), 0.0, tile.y < 0.0); if (gone <= 0.0) { return lieOf(p, P, dx, dy); } let b = lieOf(p, pieceOf(corner.xy, corner.z + 1.0, tile.y), dx, dy); if (gone >= 1.0) { return b; }
-  let a = lieOf(p, P, dx, dy); return Lie(a.uv, vec4f(mix(a.slope.xyz, b.slope.xyz, gone), select(a.slope.w, b.slope.w, gone > 0.5)), mix(a.mask, b.mask, gone), mix(a.far, b.far, gone));
+  let a = lieOf(p, P, dx, dy); return Lie(a.uv, vec4f(mix(a.slope.xyz, b.slope.xyz, gone), select(a.slope.w, b.slope.w, gone > 0.5)), mix(a.mask, b.mask, gone), mix(a.far, b.far, gone), a.level + gone);
 }
 #else
-fn lieOn(ij: vec2f) -> Lie { let uv = (ij + 0.5) / m.uGrid.w; return Lie(uv, textureSample(tNormal, tNormalS, uv), textureSample(tMask, tMaskS, uv, 0), textureSample(tColor, tColorS, uv)); }
+fn lieOn(ij: vec2f) -> Lie { let uv = (ij + 0.5) / m.uGrid.w; return Lie(uv, textureSample(tNormal, tNormalS, uv), textureSample(tMask, tMaskS, uv, 0), textureSample(tColor, tColorS, uv), 0.0); }
 #endif
 fn soilAt(at: vec3f, lie: Lie, dx: vec3f, dy: vec3f) -> Soil {
   let nm = lie.slope; let N = vec3f(nm.x, sqrt(max(0.02, 1.0 - dot(nm.xy, nm.xy))), nm.y); let mask = lie.mask; let far = lie.far;
@@ -275,6 +282,15 @@ fn soilAt(at: vec3f, lie: Lie, dx: vec3f, dy: vec3f) -> Soil {
     // Under grass the ground is dark, and further off it takes the colour of the grass itself.
     r.color = mix((a * k.x + b * k.y + c * k.z) * bigTint(s, nm.z) * (1.0 - 0.45 * far.a * (1.0 - smoothstep(m.uFade.z, m.uFade.w, dist))), far.rgb, fade); r.rough = mix(look.x, r.rough, fade); r.ao = mix(look.y, 1.0, fade); r.n = normalize(N + (A.n * k.x + B.n * k.y + C.n * k.z) * (min(1.0 - fade * 0.8, near) * 1.1));
   }
+#if WIDE
+  { // What one step of the land is too coarse to show from afar: ribs down steep rock, ledges across it, the crowns of woods. Laid on from two fixed sides, for coordinates that follow the slope would swirl like wood.
+    let much = smoothstep(30.0, 200.0, dist); let rock = all6[2] * much; let wood = far.a * smoothstep(m.uWood.x - 1.0, m.uWood.x, lie.level); if (rock + wood > 0.01) {
+      let side = smoothstep(0.35, 0.65, abs(N.x) / max(1e-3, abs(N.x) + abs(N.z))); let k1 = mix(textureSample(tNoise, tNoiseS, vec2f(at.x * 0.0085, at.y * 0.0022)), textureSample(tNoise, tNoiseS, vec2f(at.z * 0.0085 + 0.37, at.y * 0.0022)), side); let k2 = mix(textureSample(tNoise, tNoiseS, vec2f(at.x * 0.0031, at.y * 0.016) + 0.4), textureSample(tNoise, tNoiseS, vec2f(at.z * 0.0031, at.y * 0.016) + 0.7), side);
+      let crag = (k1.r - 0.5) * 0.85 + (k2.g - 0.5) * 0.6 + (k1.b - 0.35) * 0.25; r.color *= mix(1.0, clamp(0.97 + crag, 0.55, 1.4), rock); let e = textureSample(tNoise, tNoiseS, at.xz * 0.021 + at.y * 0.011).rg - 0.5; let e2 = textureSample(tNoise, tNoiseS, at.xz * 0.0055 + at.y * vec2f(0.004, 0.009)).rg - 0.5; let e3 = textureSample(tNoise, tNoiseS, at.xz * 0.062).rg - 0.5;
+      r.n = normalize(r.n + vec3f(e.x, 0, e.y) * (0.75 * rock + 0.5 * wood) + vec3f(e2.x, 0.3 * e2.x, e2.y) * (1.1 * rock) + vec3f(e3.x, 0, e3.y) * wood); r.color *= 1.0 - wood * 0.35 * saturate(0.5 - e3.x - e.y);
+    }
+  }
+#endif
   let deep = select(nm.w, m.uTide.y, abs(nm.w - m.uTide.x) < 0.02 + abs(m.uTide.x) * 0.002) - at.y; // the water beside this place, as high as it stands now
   if (m.uCaustic.x > 0.0 && deep > -m.uCaustic.y - 0.4 && nm.w > -900.0) {
     let damp = deep + (s.b.r - 0.5) * 0.22; let soaked = smoothstep(-m.uCaustic.y - 0.03, 0.02 - m.uCaustic.y * 0.6, damp); r.color *= mix(1.0, 0.78, smoothstep(-m.uCaustic.y - 0.34, -m.uCaustic.y - 0.06, damp)) * mix(1.0, 0.6, soaked); r.rough = mix(r.rough, 0.3, soaked * (1.0 - 0.5 * fade) * smoothstep(0.3, 0.0, deep)); // under water nothing has a film that shines

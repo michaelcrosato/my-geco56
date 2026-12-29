@@ -19,6 +19,7 @@ export class Sheets {
   readonly flags: Flags = { WIDE: 1 }; readonly uniforms: Uniforms; mesh?: Mesh; /** Seen from above: see Ground. */ readonly colours: Sheet
   private heights: Sheet; private normals: Sheet; private masks: Sheet; private where: Sheet; private readonly n: number; private map: Uint8Array<ArrayBuffer>; private on = new Map<number, Layer>(); private free: number[]; private eyes = [0, 1, 2, 3].map(() => new Vector4(0, 1e5, 0, 1)); private many = 1; private reach: number
   private key = ''; private wanted: { level: number; i: number; j: number; far: number }[] = []; private brushes: Shader[] = []; private patches!: InstancedBufferAttribute; private which!: InstancedBufferAttribute; private geo!: InstancedBufferGeometry; private born = -100
+  /** How many sides of a piece away the next coarser one has taken over. */ get sides() { return this.reach }
   constructor(readonly land: Wide) {
     const { g, reach, top } = land, P = g.render.gpu.pictures, [layers, sides] = SIZES[g.render.quality.name], n = this.n = 1 << top, side = CELLS + 1; this.reach = sides
     this.heights = P.sheet('heights of the land', side, side, 'r32float', { layers, hard: true }); this.normals = P.sheet('slopes of the land', side, side, 'rgba16float', { layers }); this.masks = P.sheet('masks of the land', side, side, 'rgba8unorm', { layers })
@@ -53,7 +54,7 @@ export class Sheets {
   private send(ms = Infinity): number {
     const { land, on, free } = this, until = performance.now() + ms; let left = 0
     for (const w of this.wanted) {
-      const key = land.key(w.level, w.i, w.j); let l = on.get(key); if (l && l.turn >= 0) continue; if (performance.now() >= until) { left++; continue } if (!l) {
+      const key = land.key(w.level, w.i, w.j); let l = on.get(key); if (l && l.turn >= 0) continue; if (ms < Infinity && !land.ask(w.level, w.i, w.j) || performance.now() >= until) { left++; continue } if (!l) {
         if (!free.length) this.drop(1); const at = free.pop(); if (at === undefined) { left++; continue }
         on.set(key, l = { key, level: w.level, i: w.i, j: w.j, at, turn: -1, born: -100, dyed: false, there: false, spans: new Float32Array(BLOCKS * SPAN), lo: 0, hi: 0 }); if (this.born < 0) this.enter(l)
       } this.pour(l, land.piece(w.level, w.i, w.j))
@@ -81,11 +82,12 @@ export class Sheets {
   /** Gives all of them their colours, as soon as the shader for that is there: nobody is shown the land before. */
   private whole() { this.land.g.render.soon(this.brushes.map((x) => [x, face(this.colours)]), () => { while (!this.dye()) { /* a handful in each recording */ } }) }
   /** What everybody sees from now on. */
-  frame(eyes: Vector3[], fine: number, all = false) {
+  /** How many pieces the eyes need, and how many of these are there. */ get done(): [number, number] { return [this.wanted.length, this.wanted.length - this.missing] }
+  frame(eyes: Vector3[], fine: number, /** Milliseconds for what is missing. */ ms = BUDGET) {
     const { land, land: { g } } = this; if (!this.mesh || g.render.off) return; const { rigs } = g.render, E = this.eyes; this.many = Math.max(1, Math.min(4, eyes.length)); this.reach = this.uniforms.uRoot.value.z = SIZES[g.render.quality.name][1] / Math.sqrt(this.many) ** 0.8; let key = `${fine}`
     for (let i = 0; i < 4; i++) { const e = eyes[Math.min(i, eyes.length - 1)], cam = rigs[Math.min(i, rigs.length - 1)]?.three; E[i].set(e.x, e.y, e.z, cam ? Math.min(1, Math.tan(cam.fov * Math.PI / 360) / 0.57735 * 1.04) : 1); if (i < this.many) key += `,${Math.round(e.x / 3)},${Math.round(e.y / 3)},${Math.round(e.z / 3)},${E[i].w.toFixed(1)}` }
-    this.uniforms.uLod.value.set(fine, fine / 2 + Q * Math.SQRT2 + 3, 0, 0); const moved = key !== this.was, now = all || this.born < 0 || g.tool.hold; if (moved) { this.was = key; this.choose(); this.drop(1.2) } if (moved || this.missing) this.missing = this.send(now ? Infinity : BUDGET)
-    if (now) this.whole(); else this.dye(); if (this.born < 0) this.born = g.time
+    this.uniforms.uLod.value.set(fine, fine / 2 + Q * Math.SQRT2 + 3, 0, 0); const moved = key !== this.was, now = ms === Infinity; if (moved) { this.was = key; this.choose(); this.drop(1.2) } if (moved || this.missing) this.missing = this.send(ms)
+    if (now || this.born < 0 && !this.missing) this.whole(); else if (this.born >= 0) this.dye(); if (!this.missing && this.born < 0) this.born = g.time
     if (key + this.on.size !== this.key) { this.key = key + this.on.size; this.lay(fine) }
   }
   private was = ''; private missing = 0
@@ -104,5 +106,5 @@ export class Sheets {
   }
   dispose() { this.geo?.dispose(); for (const s of [this.heights, this.normals, this.masks, this.colours, this.where]) s.dispose(); for (const x of this.brushes) x.dispose() }
 }
-/** Milliseconds a picture may spend on new pieces. */ const BUDGET = 2
+/** Milliseconds a picture may spend on new pieces. */ export const BUDGET = 2
 const SLOPES = new Uint16Array((CELLS + 1) ** 2 * 4)

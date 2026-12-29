@@ -3,11 +3,14 @@
 // those that are there and those that come later. sheets.ts has what the graphics card keeps of it.
 import { DataUtils, Vector3, type Material } from 'three'
 import type { Game } from '../game'
+import { aside, helped } from '../core/aside'
 import { clamp } from '../core/math'
 import { GROUPS, type Touch } from '../physics/physics'
 import { closest, NEAR, snap } from './terrain'
 import { Sheets } from './wide/sheets'
 import { CELLS, PAD, SIDE, Tile, type Grid } from './wide/tile'
+import type { Ground } from './wide/order'
+import type { Woods } from './wide/woods'
 
 /** So many pieces are kept, and for so many steps a solid one after nobody has moved on it any more. */
 const MOST = 480, REST = 300, /** So far beside whoever moves the land is solid. */ REACH = 14
@@ -17,9 +20,9 @@ export interface Plan { readonly step: number; top(x: number, z: number): number
 
 export class Wide {
   readonly wide = true; readonly half: number; /** Metres between the points on which people walk. */ readonly step = 1; /** Metres from the middle to where the land ends altogether, well beyond the border. */ readonly reach: number; /** The level of the one piece that has all of it. */ readonly top: number
-  readonly sheets: Sheets; plan?: Plan
+  readonly sheets: Sheets; plan?: Plan; /** What grows on it by itself. */ woods?: Woods
   private tiles = new Map<number, Tile>(); private last?: Tile; private tick = 0; private stamps: { box: Box; fn: (t: Grid) => void }[] = []; private solid = new Map<number, { body: any; used: number }>()
-  /** Works out a piece as nature made it. */ nature: (t: Tile) => void = (t) => t.h.fill(0)
+  /** Works out a piece as nature made it. */ nature: (t: Tile, /** Worked out already, by a thread. */ given?: Float64Array) => void = (t) => t.h.fill(0)
   constructor(readonly g: Game, readonly size: number) { this.half = size / 2; let side = CELLS, top = 0; while (side < size + 4000) { side *= 2; top++ } this.reach = side / 2; this.top = top; this.sheets = new Sheets(this) }
   get uniforms() { return this.sheets.uniforms } get flags() { return this.sheets.flags } get mesh() { return this.sheets.mesh } get triangles() { return this.sheets.triangles }
 
@@ -29,8 +32,15 @@ export class Wide {
   piece(level: number, i: number, j: number): Tile {
     const key = this.key(level, i, j), { tiles } = this; let t = tiles.get(key); if (!t) { t = this.make(level, i, j); tiles.set(key, t); if (tiles.size > MOST) this.sweep() } t.used = ++this.tick; return t
   }
+  /** What a thread beside the game has worked out for it, and what it is still at. */ private given = new Map<number, Float64Array | null>(); /** What to tell a thread about this land. */ order?: Omit<Ground, 'x' | 'z' | 'step'>
+  /** Has a piece worked out ahead. True when making it takes no more than a moment. Which way it came makes no difference to it: a thread does the same sums. */
+  ask(level: number, i: number, j: number): boolean {
+    const key = this.key(level, i, j), { given } = this, had = given.get(key); if (this.tiles.has(key) || had) return true; if (had === null) return false; if (!this.order || !helped('land')) return true; if (this.asked >= 12) return false; if (given.size > 60) for (const [k, v] of given) if (v) { given.delete(k); break }
+    const side = CELLS << level, sent = aside('land', { ...this.order, x: i * side - this.reach, z: j * side - this.reach, step: 1 << level } satisfies Ground, (got?: Float64Array) => { if (got) given.set(key, got); else given.delete(key) }); if (sent) given.set(key, null); return !sent
+  }
+  /** Pieces a thread is at. */ get asked() { let n = 0; for (const v of this.given.values()) if (!v) n++; return n }
   private make(level: number, i: number, j: number) {
-    const side = CELLS << level, t = new Tile(level, i, j, i * side - this.reach, j * side - this.reach); this.nature(t); round(t); const s = t.step, a: Box = [t.x - PAD * s, t.z - PAD * s, t.x + side + PAD * s, t.z + side + PAD * s]
+    const side = CELLS << level, t = new Tile(level, i, j, i * side - this.reach, j * side - this.reach), key = this.key(level, i, j), given = this.given.get(key); this.nature(t, given ?? undefined); if (given) this.given.delete(key); round(t); const s = t.step, a: Box = [t.x - PAD * s, t.z - PAD * s, t.x + side + PAD * s, t.z + side + PAD * s]
     for (const { box: b, fn } of this.stamps) if (b[0] <= a[2] && b[2] >= a[0] && b[1] <= a[3] && b[3] >= a[1]) { fn(t); round(t) /* after each, as for those that were there already */ } return t
   }
   /** Forgets those that nobody has asked for the longest. */
@@ -83,12 +93,13 @@ export class Wide {
 
   // ---- solid ----
   /** @internal Whoever moves here at such a speed finds the ground solid under him, on this step and the next ones. */
-  hold(x: number, z: number, vx = 0, vz = 0) {
+  hold(x: number, y: number, z: number, vx = 0, vz = 0) {
+    this.woods?.hold(x, y, z, vx, vz); if (vx * vx + vz * vz > 300) for (const s of [1, 1.7, 2.4]) this.ask(0, Math.floor((x + vx * s + this.reach) / CELLS), Math.floor((z + vz * s + this.reach) / CELLS)) // whoever is fast finds it worked out
     const R = this.reach, now = this.g.clock.tick, n = (1 << this.top) - 1, a = (v: number) => clamp(Math.floor((v + R) / CELLS), 0, n), x0 = a(x - REACH + Math.min(0, vx * 0.25)), x1 = a(x + REACH + Math.max(0, vx * 0.25)), z0 = a(z - REACH + Math.min(0, vz * 0.25)), z1 = a(z + REACH + Math.max(0, vz * 0.25))
     for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) { const key = this.key(0, i, j), c = this.solid.get(key); if (c) c.used = now; else this.solid.set(key, { body: this.block(this.piece(0, i, j)), used: now }) }
   }
   /** @internal Lets go of the ground on which nobody has moved for a while. */
-  rest() { const now = this.g.clock.tick; if (now % 60) return; for (const [k, c] of this.solid) if (now - c.used > REST) { this.g.physics.world.removeCollider(c.body, false); this.solid.delete(k) } }
+  rest() { this.woods?.rest(); const now = this.g.clock.tick; if (now % 60) return; for (const [k, c] of this.solid) if (now - c.used > REST) { this.g.physics.world.removeCollider(c.body, false); this.solid.delete(k) } }
   /** The triangles of a piece and of one row around it, so that nothing that rolls from piece to piece meets a rim. */
   private block(t: Tile) {
     const { physics: { R, world } } = this.g, n = CELLS + 2, H = new Float32Array((n + 1) * (n + 1)); for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) H[j + i * (n + 1)] = t.h[(j + PAD - 1) * SIDE + i + PAD - 1]
@@ -105,8 +116,8 @@ export class Wide {
 
   // ---- the picture ----
   build(material: Material) { return this.sheets.build(material) }
-  /** @internal all: whatever is missing is made at once, however long it takes */
-  frame(eyes: Vector3[], fine: number, all = false) { this.sheets.frame(eyes, fine, all) }
+  /** @internal ms: so long it may work on what is missing */
+  frame(eyes: Vector3[], fine: number, ms?: number) { this.sheets.frame(eyes, fine, ms) }
   dispose() { this.sheets.dispose(); this.tiles.clear() }
 }
 /** Height within a piece, metres of its own squares from its corner. */

@@ -1,6 +1,6 @@
 // Trees far away as one flat picture each: every shape is photographed from eight sides, from the ground and from above, colours and slopes apart, so that the picture takes the light, haze and snow of the moment
 // like the tree itself. That is done behind the first picture of a scene, one kind at a time: until then the tree stands there as it is.
-import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshLambertMaterial, NoBlending, OrthographicCamera, Scene, Vector3, Vector4, type Material } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshLambertMaterial, NoBlending, OrthographicCamera, Scene, Vector2, Vector3, Vector4, type Material } from 'three'
 import { listOf, orderOf } from '../core/corners'
 import type { Game } from '../game'
 import type { Sheet } from '../gpu/pictures'
@@ -68,7 +68,7 @@ interface Flat { sheets: Sheet[]; part: CrowdPart; /** Takes its photos; false i
 const known = new Map<string, Flat>()
 
 /** The part a crowd draws for the farthest copies of a tree. leaves: the pictures on it, if it grew in flora.ts. */
-export function flatPicture(g: Game, name: string, parts: CrowdPart[], leaves?: unknown): CrowdPart {
+export function flatPicture(g: Game, name: string, parts: CrowdPart[], leaves?: unknown, /** So far off it begins to shrink, and there it is gone. */ ends?: { value: { x: number; y: number } }): CrowdPart {
   const had = known.get(name); if (had) return { ...had.part, geo: had.part.geo.clone() }
   let R = 0.5, hi = 1; for (const p of parts) { const a = listOf(p.geo.attributes.position, 3); for (let i = 0; i < a.length; i += 3) { R = Math.max(R, Math.hypot(a[i], a[i + 2])); hi = Math.max(hi, a[i + 1]) } }
   // The same frame for all of them: as high as the tree looks from above, where its width counts as well.
@@ -81,22 +81,25 @@ export function flatPicture(g: Game, name: string, parts: CrowdPart[], leaves?: 
     if (all) { light = undefined; for (const s of sheets) gpu.pictures.halve(s.tex) } for (const x of scene.children) ((x as Mesh).material as Material).dispose(); depth.dispose(); return all
   }
   const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(new Float32Array([-R, -H, 0, R, -H, 0, R, H, 0, -R, H, 0]), 3)); geo.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); geo.setAttribute('uv', new BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0, 0, 0]), 2)); geo.setIndex([0, 1, 2, 0, 2, 3]); geo.computeBoundingSphere(); geo.computeBoundingBox()
-  const f: Flat = { sheets, take, taken: false, shown: false, part: { geo, material: picture(sheets, half, R, !!leaves), ready: () => f.shown } }; known.set(name, f); sheets[0].again = () => { f.taken = f.shown = false }; if (g.tool.hold) f.taken = f.shown = take(false); return { ...f.part, geo: geo.clone() }
+  const f: Flat = { sheets, take, taken: false, shown: false, part: { geo, material: picture(sheets, half, R, !!leaves, ends), ready: () => f.shown } }; known.set(name, f); sheets[0].again = () => { f.taken = f.shown = false }; if (g.tool.hold) f.taken = f.shown = take(false); return { ...f.part, geo: geo.clone() }
 }
 /** @internal Takes the photos of one more kind of tree, if there is one without. */
 export function develop(g: Game) {
   for (const f of known.values()) if (!f.taken) { if (f.taken = f.take(true)) { const m = new Mesh(f.part.geo, f.part.material); m.receiveShadow = true; void g.render.pipeline.foresee([m], cam, true).then(() => { f.shown = f.taken }) } return }
 }
 /** The card turns to the eye and shows the side of the tree that is nearest to what the eye would see. Half-way between two sides one gives way to the other. half: so high its middle stands. R: how wide it is. */
-function picture([tFlat, tSlope]: Sheet[], half: number, R: number, grown: boolean) {
+function picture([tFlat, tSlope]: Sheet[], half: number, R: number, grown: boolean, ends?: { value: { x: number; y: number } }) {
   const m = new MeshLambertMaterial({ side: DoubleSide, alphaTest: 0.4 }); m.name = 'far tree'; m.alphaToCoverage = true; m.userData.leaf = true
   return hook(m, {
-    name: 'far tree', uniforms: { tFlat: { value: tFlat }, tSlope: { value: tSlope }, half: { value: half }, wide: { value: R } }, flags: { ONE_FACE: 1, CUTS: 1, GROWN: grown, SIDES, LIFT: LIFT.toFixed(2), KEEP_SNOW: '0.72', KEEP_WET: '0.35' /* as much as a tree that sways in the wind */ }, vary: 'out: vec3f, up: vec3f, @flat side: vec2i, @flat next: f32, @flat clear: f32', defs: 'var<private> open: f32;',
+    name: 'far tree', uniforms: { tFlat: { value: tFlat }, tSlope: { value: tSlope }, half: { value: half }, wide: { value: R }, ...(ends ? { ends: { value: new Vector2(ends.value.x, ends.value.y) } } : {}) }, flags: { ENDS: !!ends, ONE_FACE: 1, CUTS: 1, GROWN: grown, SIDES, LIFT: LIFT.toFixed(2), KEEP_SNOW: '0.72', KEEP_WET: '0.35' /* as much as a tree that sways in the wind */ }, vary: 'out: vec3f, up: vec3f, @flat side: vec2i, @flat next: f32, @flat clear: f32', defs: 'var<private> open: f32;',
     world: /* wgsl */`
       let ex = vec3f(o.a.x, o.b.x, o.c.x); let ey = vec3f(o.a.y, o.b.y, o.c.y); let ez = vec3f(o.a.z, o.b.z, o.c.z); let mid = vec3f(o.a.w, o.b.w, o.c.w) + ey * m.half; let way = g.eye - mid + vec3f(1e-4, 0, 0); let to = normalize(vec3f(way.x, 0, way.z)); let high = atan2(way.y, length(way.xz)); let turned = atan2(dot(to, normalize(ex)), dot(to, normalize(ez))) / (2.0 * PI) * $SIDES.0; let i = floor(turned + 0.5);
       let row = step(0.5, high / $LIFT); let near = i32(wrap(i, $SIDES.0)); let above = 0.5 * smoothstep(0.12, 0.0, abs(high / $LIFT - 0.5)); let beside = 0.5 * smoothstep(0.4, 0.5, abs(turned - i)); v.next = max(above, beside);
       v.side = vec2i(near + i32(row) * $SIDES, select(i32(wrap(i + sign(turned - i), $SIDES.0)) + i32(row) * $SIDES, near + i32(1.0 - row) * $SIDES, above > beside)); let tilt = row * $LIFT; v.out = to * cos(tilt) + vec3f(0, sin(tilt), 0); v.up = vec3f(0, cos(tilt), 0) - to * sin(tilt); v.clear = m.wide * length(ex) * 1.3;
-      let tip = clamp(high, -0.5, 1.5); w = mid + vec3f(to.z, 0, -to.x) * in.position.x * length(ex) + (vec3f(0, cos(tip), 0) - to * sin(tip)) * in.position.y * length(vec2f(length(ey) * cos(tip), length(ex) * sin(tip)));`,
+      let tip = clamp(high, -0.5, 1.5); w = mid + vec3f(to.z, 0, -to.x) * in.position.x * length(ex) + (vec3f(0, cos(tip), 0) - to * sin(tip)) * in.position.y * length(vec2f(length(ey) * cos(tip), length(ex) * sin(tip)));
+#if ENDS
+      { let foot = vec3f(o.a.w, o.b.w, o.c.w); w = foot + (w - foot) * smoothstep(m.ends.y, m.ends.x, distance(g.eye, foot) * 1.7320508 / g.proj[1][1]); }
+#endif`,
     surface: /* wgsl */`
       var t = textureSample(tFlat, tFlatS, uv, v.side.x); var e = textureSample(tSlope, tSlopeS, uv, v.side.x); let ux = dpdx(uv); let uy = dpdy(uv); if (v.next > 0.0) { t = mix(t, textureSampleGrad(tFlat, tFlatS, uv, v.side.y, ux, uy), v.next); e = mix(e, textureSampleGrad(tSlope, tSlopeS, uv, v.side.y, ux, uy), v.next); }
       let d = vec2f(ux.x, uy.x) * f32(textureDimensions(tFlat).x); var a = t.a * (1.0 + max(0.0, 0.5 * log2(max(dot(d, d), 1e-6))) * 0.3);
