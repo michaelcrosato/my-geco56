@@ -58,7 +58,6 @@ export const WORN: Record<string, (m: Maker) => void> = {
   // ---- on the floor ----
   papers(m) { sheets(m, 7, 0.6) }, papers_pile(m) { sheets(m, 9, 0.1); sheets(m, 4, 0.22, 0.02) },
   books_fallen(m) { for (let i = 0; i < 6; i++) book(m, m.rng.range(-0.35, 0.35), 0, m.rng.range(-0.3, 0.3), m.rng.range(0, 3)); book(m, 0.02, 0.03, 0.03, 0.7) },
-  bag_rubbish(m) { m.paint('#17181a', 'gloss'); m.blob([[0, 0.24, 0, 0.27], [0.1, 0.18, 0.1, 0.22], [-0.1, 0.17, 0.02, 0.23], [0, 0.46, 0, 0.1]], 0.2, 20).noise(0.09, 8); m.cone(0.07, 0.14).scale(1, -1, 1).at(0, 0.58, 0) },
   debris(m) { for (let i = 0; i < 26; i++) { m.paint(m.rng.pick(['#8c867a', '#a39c8c', '#6f685c', '#74665a'])); const a = m.rng.range(0, 6.28), r = Math.sqrt(m.rng.next()) * 0.62, s = m.rng.range(0.02, 0.09) * (1.25 - r); m.box(s * 1.6, s * 0.6, s * 1.2, s * 0.08).noise(0.03, 9, i).turn(m.rng.range(-0.4, 0.4), a * 3, m.rng.range(-0.4, 0.4)).at(Math.sin(a) * r, s * 0.35, Math.cos(a) * r) } },
   tile_fallen(m) { m.paint('#b5b2a6'); m.box(0.58, 0.02, 0.58, 0.003).noise(0.02, 4).turn(0.06, 0.5, 0.05).at(0, 0.04, 0); m.box(0.3, 0.02, 0.22, 0.003).turn(0, 1.2, 0).at(0.42, 0.012, 0.25); m.box(0.16, 0.018, 0.14, 0.003).turn(0, 0.3, 0).at(-0.36, 0.01, -0.34) },
   bucket(m) { m.paint('#6b7478', 'paint'); m.lathe([[0.02, 0.01], [0.11, 0.01], [0.15, 0.29], [0.156, 0.3], [0.145, 0.29], [0.105, 0.03], [0.02, 0.03]], 22); m.ring(0.15, 0.005, Math.PI).turn(1.2, 0, 0).at(0, 0.29, 0) },

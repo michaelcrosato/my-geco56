@@ -9,6 +9,9 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
 const ASKED = {
+  // two of them, what they feel, what ails them, what they play with
+  'hug a friend': ['docs moves'], buddy: ['g.buddies'], 'friend follows the player': ['g.buddies'], 'high five': ['docs moves', 'high_five'], piggyback: ['docs moves'], 'carry another player': ["hold: 'back'"], 'revive a teammate': ['help_up'], 'boost a friend up a wall': ['leg_up'], 'hand in hand': ['docs moves'], 'throw a ball to a friend': ['docs moves'], 'how do I pet a cat': ['docs moves'], tackle: ['docs moves'],
+  dance: ['g.dance'], emotes: ['docs moves'], 'how do I make the hero dance': ["'dance'"], drunk: ["'drunk'"], dizzy: ["'dizzy'"], 'put a guard to sleep': ['sleep'], skateboard: ['docs moves'], sledge: ['g.toy'], 'roller skates': ['g.toy'], 'play the guitar': ['g.toy'], fishing: ['g.toy'], 'fishing rod': ["'rod'"], 'g.toy': ['ToyOptions:', 'tune?'], 'how do I saw a beam': ['saw'],
   // people of one's own
   'g.body': ['FleshOptions:', 'docs bodies'], 'how do I make my own character': ['g.body'], 'custom character': ['g.body'], 'character creator': ['g.body'], 'frog in a waistcoat': ['docs bodies'], BodyMaker: ['wear(', 'put('], FleshWearOptions: ['pattern?', 'sleeves?'], 'put a hat on a person': ['wear'], 'parrot on the shoulder': ['hold('], 'facial expressions': ['Character.feel'], bodies: ['# Bodies'], 'who walks the streets': ['folk'],
   // somebody runs on and on
@@ -101,7 +104,7 @@ const ASKED = {
   // gardens, days, bags, furniture
   farm: ['docs gardens'], crops: ['docs gardens'], watering: ['docs gardens'], harvest: ['docs gardens'], 'how do I make a farming game': ['docs gardens'], inventory: ['g.bag', 'docs bags'], hotbar: ['docs bags'], backpack: ['docs bags'], crafting: ['docs bags'], 'how do I add a crafting system': ['docs bags'], furniture: ['docs bags'], decorate: ['docs bags'], 'build mode': ['docs bags'], 'let players place objects': ['docs bags'], 'day and night cycle': ['g.days', 'cycle'], seasons: ['docs gardens'], 'sleep in a bed': ['docs gardens'], 'save game': ['g.checkpoint'], calendar: ['docs gardens'], scarecrow: ['docs gardens'],
   // under the ground, rooms at two times, what one carries
-  metro: ['docs levels'], 'subway station': ['docs levels'], 'how do I build a train tunnel': ['docs levels'], sewers: ['docs levels'], 'wine cellar': ['docs levels'], 'time travel': ['Level.cross'], 'the same room years later': ['docs levels'], 'flashback to the past': ['Level.cross'], consumables: ['g.supply'], 'how many flares are left': ['g.supply'], 'throw a stone': ['stone'], SupplyOptions: ['count?', 'hint?', 'toss?'], LevelRoomOptions: ['twin?', 'wear?'], 'a switch on a wall': ['g.use'],
+  metro: ['docs under'], 'subway station': ['docs under'], subway: ['docs under'], underground: ['docs under'], tunnel: ['docs under'], 'how do I build a train tunnel': ['docs under'], sewers: ['docs under'], 'wine cellar': ['docs under'], basement: ['LevelMapOptions.under', 'docs under'], 'crypt under a church': ['LevelMapOptions.under'], trapdoor: ['LevelMapOptions.under'], 'a train at the platform': ['LevelRoomOptions.train'], 'time travel': ['Level.cross'], 'the same room years later': ['docs under'], 'flashback to the past': ['Level.cross'], consumables: ['g.supply', 'docs supplies'], 'flares left after death': ['supplies'], 'how many flares are left': ['g.supply'], 'throw a stone': ['stone'], SupplyOptions: ['count?', 'hint?', 'toss?'], LevelRoomOptions: ['twin?', 'wear?', 'train?'], LevelMapOptions: ['under?'], 'a switch on a wall': ['g.use'],
   // the page around the game
   'loading screen': ['load.html'], favicon: ['PageOptions.icon'], 'head tags': ['head.html'], 'meta tags': ['PageOptions.meta'], 'splash screen': ['load.html'], 'why is my file so big': ['--assets'], 'my level takes too long to build': ['yield'], 'how do I show a card between levels': ['card: {'], 'a script before the engine': ['docs page'], PageOptions: ['PageOptions:', 'icon?'], LoadingOptions: ['tips?'], CardOptions: ['seconds?'], 'game().physics': ['starts sooner'],
 }
@@ -125,7 +128,7 @@ test('a list is answered as far as it is known', () => {
 })
 test('a long answer stops at a border and says how to go on', () => {
   const all = topics().map((t) => t.name), seen = []; let ask = all.join(' '), turns = 0
-  while (ask) { const a = docs(ask); assert.ok(a.length <= LIMIT, `${a.length} characters`); seen.push(...all.filter((t) => a.includes(fs.readFileSync(path.join(ROOT, 'docs', t + '.md'), 'utf8').trim()))); ask = /The rest: \.\/geco docs (.*)$/.exec(a)?.[1]; assert.ok(++turns < 14) /* one answer more for every twenty-seven thousand characters of pages */ }
+  while (ask) { const a = docs(ask); assert.ok(a.length <= LIMIT, `${a.length} characters`); seen.push(...all.filter((t) => a.includes(fs.readFileSync(path.join(ROOT, 'docs', t + '.md'), 'utf8').trim()))); ask = /The rest: \.\/geco docs (.*)$/.exec(a)?.[1]; assert.ok(++turns < 15) /* one answer more for every twenty-seven thousand characters of pages: there are 68 now */ }
   assert.deepEqual(seen, all)
 })
 test('the guide sends nobody to more than one answer holds', () => {

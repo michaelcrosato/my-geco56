@@ -1,4 +1,4 @@
-// What a hit leaves behind: burning, poison, frost, cold and dizziness; factors by name on speed and damage; and powers that last for a while or for so
+// What a hit, a drink or a fright leaves behind: burning, poison, frost, cold, a head that swims, sleep and fear; factors by name on speed and damage; and powers that last for a while or for so
 // many uses. Any number of them at once, and one rule for characters, creatures, vehicles, models and plain shapes.
 import type { Game } from '../game'
 import { Entity, type Hurt } from '../core/entity'
@@ -7,15 +7,15 @@ import type { Effect } from '../fx/effects'
 import type { RecipeOptions } from '../audio/dsp'
 import type { Player } from '../input/input'
 
-export type StatusName = 'burn' | 'poison' | 'slow' | 'freeze' | 'stun'
+export type StatusName = 'burn' | 'poison' | 'slow' | 'freeze' | 'stun' | 'dizzy' | 'drunk' | 'sleep' | 'fear'
 export interface AfflictOptions {
-  /** How long it lasts. Default burn 3, poison 6, slow 2.5, freeze 1.6, stun 1.2. */
+  /** How long it lasts. Default burn 3, poison 6, slow 2.5, freeze 1.6, stun 1.2, dizzy 5, drunk 12, sleep 8, fear 4. */
   seconds?: number
   /** Health it takes per second. Default burn 4, poison 2 (a second dose adds to the first, up to three). */
   damage?: number
   /** For slow: share of its speed that is left. Default 0.5. */
   pace?: number
-  /** Who did it: their own team is spared. */
+  /** Who did it: their own team is spared, and whoever is afraid runs from there. */
   from?: any
 }
 /** What strikes, shots and attacks may leave behind: a name, or a name with options. */
@@ -27,6 +27,10 @@ const KINDS: Record<StatusName, Kind> = {
   slow: { seconds: 2.5, pace: 0.5, hue: ['#5a9cff', 0.34], start: 'debuff' },
   freeze: { seconds: 1.6, pace: 0, hue: ['#c4f0ff', 0.72], fx: 'freeze', start: 'frost', sfx: 'ice', end: 'break_glass' },
   stun: { seconds: 1.2, pace: 0 },
+  // Their way sways, and all of them with it (char/motion).
+  dizzy: { seconds: 5, pace: 0.8, fx: 'dizzy' }, drunk: { seconds: 12, pace: 0.75 },
+  // Lies there until the time is over, a blow or a friend wakes them; whoever is played wakes by any button.
+  sleep: { seconds: 8, pace: 0, fx: 'sleep' }, fear: { seconds: 4 },
 }
 /** Which colour is seen when there are several. */
 const TOP: StatusName[] = ['freeze', 'burn', 'poison', 'slow', 'stun']
@@ -116,6 +120,7 @@ export function installStatus(g: Game) {
   const live: Entity[] = [], P = Entity.prototype, own = (e: Entity) => { if (!live.includes(e)) live.push(e) }
   // Before anything a game says about damage, and for everybody.
   g.on('incoming', (e: Entity, i: Hurt) => { const k = factor(e, 'taken') * factor(i.from instanceof Entity ? i.from : undefined, 'dealt'); if (k !== 1) i.amount *= k })
+  g.on('hurt', (e: Entity, i: Hurt) => { if (!i.soft && e._ill?.has('sleep')) end(e, 'sleep') })
   P.mod = function (name, o) {
     if (typeof name !== 'string' || !name) fail(`${this.label}.mod() needs a name first.`, "Example: e.mod('hex', { speed: 0.6, taken: 1.5, seconds: 4 }); e.mod('hex', null) ends it.")
     if (o) { check(o, 'ModOptions', `${this.label}.mod('${name}')`); for (const k of ['speed', 'taken', 'dealt'] as const) if (o[k] !== undefined && !(o[k]! >= 0 && o[k]! < 1e4)) fail(`${this.label}.mod('${name}'): ${k} is ${o[k]}.`, 'It is a factor: 1 changes nothing, 0.5 is half, 2 is double.'); if (!this.alive) return; (this._mods ??= new Map()).set(name, { ...o, until: g.time + (o.seconds ?? Infinity) }); own(this) } else this._mods?.delete(name)
@@ -132,23 +137,25 @@ export function installStatus(g: Game) {
     if (o.start) guard(`${this.label}.power('${name}') start`, () => o.start!(this, p)); g.emit('power', this, p); return p
   }
   Object.defineProperty(P, 'powers', { configurable: true, get(this: Entity) { return this._powers ?? NONE } })
-  const end = (e: Entity, k: StatusName) => { const s = e._ill?.get(k); if (!s) return; s.fx?.stop(); e._ill!.delete(k); pace(e); if (e.alive) { dye(e); if (KINDS[k].end) g.sfx?.(KINDS[k].end!, { at: e, volume: 0.4 }); e.emit('cure', k) } }
+  const end = (e: Entity, k: StatusName) => { const s = e._ill?.get(k); if (!s) return; s.fx?.stop(); e._ill!.delete(k); pace(e); if (e.alive) { if (k === 'sleep') { e.brain?.wake?.(); if ((e as any).did?.('asleep')) void (e as any).do('comes_to') } else if (k === 'fear' && !e.brain && !playerOf(e)) e._legs?.stop(); dye(e); if (KINDS[k].end) g.sfx?.(KINDS[k].end!, { at: e, volume: 0.4 }); e.emit('cure', k) } }
   const known = (e: Entity, what: string, where: string) => pickNamed(KINDS, what, 'status', `${e.label}.${where}`)
   P.afflicted = function (what) { if (what) known(this, what, 'afflicted'); return !!this._ill && (what ? this._ill.has(what) : this._ill.size > 0) }
   P.cure = function (what) { if (what) known(this, what, 'cure'); if (!this._ill) return; if (what) end(this, what); else for (const k of [...this._ill.keys()]) end(this, k) }
   P.afflict = function (what, o = {}) {
     const K = known(this, what, 'afflict'), now = g.time; for (const k of this.immune ?? []) known(this, k, 'immune'); check(o, 'AfflictOptions', `${this.label}.afflict`)
     if (!this.alive || this.maxHp <= 0 || this.safe > 0 || this.immune?.includes(what) || (o.from?.team && o.from.team === this.team)) return false
-    const held = what === 'freeze' || what === 'stun', boss = held && (this.brain?.kind === 'boss' || this.is('boss')); if (boss && (this.data.$held ?? 0) > now) return false
+    const held = what === 'freeze' || what === 'stun' || what === 'sleep', boss = held && (this.brain?.kind === 'boss' || this.is('boss')); if (boss && (this.data.$held ?? 0) > now) return false
     const seconds = (o.seconds ?? K.seconds) * (boss ? 1 / 3 : 1); if (!(seconds > 0)) fail(`${this.label}.afflict('${what}'): seconds is ${o.seconds}.`, "Give a time above 0, or end it with e.cure('" + what + "')."); if (boss) this.data.$held = now + seconds + 4
     if (what === 'burn') { end(this, 'freeze'); end(this, 'slow') } if (what === 'freeze') end(this, 'burn')
     const ill = this._ill ??= new Map<StatusName, Ill>(), was = ill.get(what), damage = o.damage ?? K.damage ?? 0
-    const s: Ill = was ?? { until: 0, next: now + (K.every ?? 0), damage: 0, doses: 0, pace: 1 }; s.until = Math.max(s.until, now + seconds); s.from = o.from ?? s.from; s.pace = what === 'slow' ? Math.min(s.pace, o.pace ?? K.pace!) : K.pace ?? 1
+    const s: Ill = was ?? { until: 0, next: now + (K.every ?? 1), damage: 0, doses: 0, pace: 1 }; s.until = Math.max(s.until, now + seconds); s.from = o.from ?? s.from; s.pace = what === 'slow' ? Math.min(s.pace, o.pace ?? K.pace!) : K.pace ?? 1
     if (what === 'poison') { s.doses = Math.min(3, s.doses + 1); s.damage = Math.max(s.damage, damage) } else { s.doses = 1; s.damage = Math.max(s.damage, damage) }
     ill.set(what, s); own(this); pace(this)
     if (!was) { if (K.fx) s.fx = g.fx?.(K.fx, this, { on: this, scale: Math.max(0.6, ((this as any).height ?? 1.4) / 1.8) }); if (K.start) g.fx?.(K.start, this, { scale: Math.max(0.6, ((this as any).height ?? 1.4) / 1.8) }); if (K.sfx) g.sfx?.(K.sfx, { at: this, volume: 0.6 }); dye(this) }
     // Whatever it was about to do comes to nothing.
-    if (held) { if (what === 'stun' && typeof (this as any).stun === 'function') (this as any).stun(seconds); else this.emit('stun', seconds) }
+    const x = this as any; if (what === 'sleep') { if (this.brain?.sleep) this.brain.sleep(seconds); else if (x.do) void x.do('asleep'); else this.emit('stun', seconds) } else if (held) { if (what === 'stun' && typeof x.stun === 'function') x.stun(seconds); else this.emit('stun', seconds) }
+    // Whoever has a mind of his own runs by that (ai/brain.ts).
+    if (what === 'fear' && !this.brain && !playerOf(this)) x.flee?.(s.from ?? this.pos.clone(), { far: 14 })
     this.emit('afflict', { name: what, seconds, from: o.from }); return true
   }
   /** Whatever it had goes with it. */
@@ -159,7 +166,7 @@ export function installStatus(g: Game) {
       for (let i = live.length - 1; i >= 0; i--) {
         const e = live[i], ill = e._ill; if (!e.alive || !ill?.size && !e._mods?.size && !e._powers) { clear(e); live.splice(i, 1); continue }
         if (ill) for (const [k, s] of ill) {
-          if (s.damage && now >= s.next) { s.next += KINDS[k].every!; e.hurt(s.damage * s.doses * KINDS[k].every!, { from: s.from, kind: KINDS[k].kind, soft: true }); if (!e.alive) break }
+          if (s.damage && now >= s.next) { const { every = 1 } = KINDS[k]; s.next += every; e.hurt(s.damage * s.doses * every, { from: s.from, kind: KINDS[k].kind, soft: true }); if (!e.alive) break }
           if (now >= s.until) end(e, k)
         }
         if (e._mods) for (const [k, m] of e._mods) if (now >= m.until) { e._mods.delete(k); pace(e) }

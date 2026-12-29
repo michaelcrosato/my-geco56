@@ -15,7 +15,7 @@ const l = g.level(`
   rooms: { L: 'library' },
 })
 ```
-**Letters**: `#` wall, `.` floor, `+` door, `:` arch, `=` window, `~` water, `^ v < >` stairs up that way, 2 or 3 of them, `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), `,` pavement, space nothing. Others need a legend entry: `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }`, `'mark'`. Storeys: maps, lowest first. Best: rooms of 2 to 5 cells.
+**Letters**: `#` wall, `.` floor, `+` door, `:` arch, `=` window, `~` water, `^ v < >` stairs up that way, 2 or 3 of them, `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), `,` pavement, space nothing. Others need a legend entry: `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }`, `'mark'`, `'hatch'`. Storeys: maps, lowest first. Best: rooms of 2 to 5 cells.
 
 | style, metres a cell | rooms |
 |---|---|
@@ -33,20 +33,13 @@ const l = g.level(`
 | **outpost** 1.8 | bunkroom messhut wetlab comms coldshop coldstore genshed leader |
 | **plant** 2.2 | boilers controls pumps switchroom washroom foreman valves partstore |
 | **manor** 2.1 | drawing banquet master nursery library_old scullery attic music |
-| **metro** 3 | tickethall controls switchroom stores washroom foreman pumps |
+| **metro** 3 | platform tickethall controls switchroom stores washroom foreman pumps |
 | toy 4 | toytavern toystore toylibrary toysleep toyarms toytreasure toycrypt |
 | village, city, blocks, platformer | open air: `##` are houses, `_` is grass · cubes · platforms |
 
 **Real places** (bold): each room has its own walls, light, furniture and name over the door: `rooms: { A: 'morgue', B: { theme: 'stores', sign: 'COLD 3' } }`. Anywhere modern `greenhouse shaft garage laundry cinema oratory grotto`, outside `snowyard courtyard roofyard`. `wear` 0 (new) to 1 (abandoned), `blood`, `mould`, `light`, for all or for one room. `g.tween(l, { power: 0 }, 1.5)` cuts the power: red lamps come on.
 
-**Under the ground** (metro, winecellar, crypt, sewer; `vault: true`) ceilings are round. In a metro `~` is a track, also through `:`, floor beside it a platform, `sign: 'ALDER STREET'` its name, `legend: { C: 'carriage' }` among five `~` a carriage to walk through. In a sewer's corridors runs water.
-
-**A room at two times** is drawn twice, with what lies behind its doors:
-```ts
-g.level(map, { style: 'asylum', rooms: { A: { theme: 'old_ward', wear: 0 }, a: { twin: 'A', wear: 1 } } })
-if (g.input.pressed('cross')) l.cross(hero) // the same step, years later
-chest.pos.copy(l.twin(crate.pos)!)         // left there, found here
-```
+**Under the ground**: metro, winecellar, crypt, sewer, mine; `under: house` puts one below a house, and a room can be there **at two times** (`twin`, `l.cross(hero)`): docs under.
 
 **What stands there**: `radio = l.thing('radio', { room: 'A' })` or `{ near: hero }`, then `g.use(radio, { label: 'Take', run: () => radio.take() })`. `has: { A: ['real_generator'] }` makes sure of it. `l.things`: `name room pos yaw size top front lamp holds object twin`.
 
@@ -54,7 +47,7 @@ chest.pos.copy(l.twin(crate.pos)!)         // left there, found here
 
 **Options**: `dress` 0 to 2, `night`, `wall`, `floor`, `roof`, `lamps: '#f88'`, `door: 'scifi'`, `liquid: 'lava' | 'acid' | 'slime' | 'pit'`, `ceiling: false`, `cell`, `tall`, `at`, `rot` (quarters), `seed`.
 
-`l.at(col, row, floor)`, `l.find('E')`, `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)`, `l.nearest(p)`, `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power`, `l.remove()`.
+`l.at(col, row, floor)`, `l.find('E')`, `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)`, `l.nearest(p)` (a free spot: `center` may be a table), `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power`, `l.remove()`.
 
 **Rooms that lock**: `l.hold(room, { enter: () => spawn(), clear: () => reward() })` shuts it once every player is in, until each `enemy` there and all `g.waves` of `enter` are beaten.
 

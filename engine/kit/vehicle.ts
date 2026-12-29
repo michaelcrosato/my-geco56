@@ -14,6 +14,7 @@ import { t } from '../ui/lines'
 import type { CameraMode, CameraOptions, CameraRig } from '../render/camera'
 import { Sculpture } from '../render/sculpt'
 import { buildVehicle, flame, type VehicleModelOptions, type VehicleRig, type WheelRig } from './garage/model'
+import type { Nimble } from '../char/skills'
 import { Boarding } from './garage/board'
 import { Damage } from './garage/dents'
 import { WheelFx } from './garage/fx'
@@ -402,9 +403,9 @@ export class Vehicle extends Entity {
   /** How one gets a plane off the ground is nothing that anybody finds out by pushing the stick. */
   private teach(p: Player) { const has = this.g.inputs.index; if (!p.local || p.bot || !has.has('gas')) return; void p.hud?.hint(t`Hold [gas] to take off` /* to whoever has got into a plane */, { once: 'takeoff', done: () => !this.grounded || this.player !== p }).then(() => { if (this.player === p && !this.grounded && this.steerBy === 'stick') void p.hud?.hint(this.invert ? t`[move] down climbs, up sinks` /* how the stick of a plane works */ : t`[move] up climbs, down sinks` /* how the stick of a plane works */, { once: 'climb', seconds: 6 }) }) }
   /** @internal somebody gets in or out just now */ _boards?: Boarding; /** He got in by the door, and gets out by it. */ private byDoor = false
-  /** Has somebody get in by the door: he goes there, opens it, sits down and shuts it, in a second and a half. Whoever sat there leaves; pull is called when he is dragged out. car.enter(who) puts him in at once. Can be awaited: true when he sits. */
+  /** Has somebody get in by the door: he goes there, opens it, sits down and shuts it, in a second and a half. Whoever sits there is dragged out; pull is called then. car.enter(who) puts him in at once. Can be awaited: true when he sits. */
   board(who: Entity, pull?: () => void): Promise<boolean> {
-    if (this._boards || seatOf(who) === (this as Seat)) return Promise.resolve(false); seatOf(who)?.leave(); if (this.rider && !pull) this.leave(); this.halt(); this.byDoor = true; this._boards = new Boarding(this, who, false, pull ?? undefined); return this._boards.done
+    if (this._boards || seatOf(who) === (this as Seat)) return Promise.resolve(false); seatOf(who)?.leave(); if (this.rider && !pull && !(this.rider as Nimble).skills?.by?.makes) this.leave(); this.halt(); this.byDoor = true; this._boards = new Boarding(this, who, false, pull ?? undefined); return this._boards.done
   }
   /** Has them get out by the door. car.leave() puts them beside it at once. */
   alight(): Promise<boolean> { const who = this.rider; if (!who || this._boards) return Promise.resolve(false); this.leave(); who.pos.copy(this.local(this.rig.seat.position.x, 0, this.rig.seat.position.z)); who._snap(); this._boards = new Boarding(this, who, true); (who as any)._move = (dt: number) => (who as any).anim?.advance?.(dt, 0); who.body?.rb.setEnabled(false); return this._boards.done }

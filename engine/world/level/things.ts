@@ -8,6 +8,8 @@ import type { Level } from './level'
 import type { Low } from './light'
 import type { Still } from './mesh'
 
+/** What only lies about where nobody has cleaned for years. */
+export const LITTER = /^(papers|debris|bag_rubbish|tile_fallen|ceiling_gap|rubble|books_fallen|tray_fallen|shelf_fallen|panel_open|cables_floor|corks|crate_broken)$/
 /** One thing in a level: furniture, a lamp, a tin on a shelf. It is a place, so g.use(thing, …), g.sfx(name, { at: thing }) and g.fx(name, thing) take it as it is. */
 export class LevelThing {
   /** What it stands on, and what stands on it. */ base?: LevelThing; readonly holds: LevelThing[] = []

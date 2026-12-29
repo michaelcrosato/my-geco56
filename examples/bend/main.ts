@@ -1,4 +1,4 @@
-// A dead metro station, the same station as it was, and a tunnel in which one wants to know what lies behind the next bend. The page about it: ./geco docs levels
+// A dead metro station, the same station as it was, and a tunnel in which one wants to know what lies behind the next bend. The page about it: ./geco docs under
 import { game } from 'geco'
 
 const MAP = `

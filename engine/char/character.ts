@@ -28,6 +28,9 @@ import { renewed, type Look, type Rules } from './motion/halves'
 import type { V3 } from './motion/move'
 import { chosen, type Habit, type HabitsOptions } from './motion/habits'
 import { careFor, Poser } from './motion/poser'
+import { stepRiders } from './borne'
+import { stepToys } from './toys'
+import { paired, stepPairs } from './motion/pairs'
 import { Runner } from './motion/runner'
 import { ShowToday } from './motion/show-today'
 import { WalkToday } from './motion/walk-today'
@@ -196,6 +199,8 @@ export class Character extends Entity {
     if (all.includes(move) || lib.includes(move)) return [`${this.label}.${how}: that move is in the library but not in this build, because your code puts its name together while running.`, `Add it to your game: game({ assets: ['${move}'], … }).`]
     const near = closest(move, [...all, ...lib, ...have], 5); return [`${this.label}.${how}: "${this.modelName}" has no such move.`, `${near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(', ')}? ` : ''}It can: ${have.slice(0, 40).join(', ')}.`]
   }
+  /** @internal A move that hero.do() asks for, and its recording is not in the build. */
+  _misses(clip: string, move: string) { if (!this.clip(clip)) warn(...this.lacks(clip, `do('${move}')`)) }
   /** Can it do this move? */
   can(move: string) { return !!this.clip(move) }
   /** Seconds a move takes, and the moment it strikes. */
@@ -257,12 +262,12 @@ export class Character extends Entity {
   /** @internal Has gone through an opening and was turned by so many radians: what is written down of the last steps goes with him, so he runs on in the same stride. */
   _through(gate: Gate, turn: number) {
     const { before, now } = this.cues, half = this.height / 2, on = (p: V3) => { _v.set(p.x, p.y + half, p.z); gate.place(_v); p.x = _v.x; p.y = _v.y - half; p.z = _v.z }, way = (p: V3) => { gate.way(_v.set(p.x, p.y, p.z)); p.x = _v.x; p.y = _v.y; p.z = _v.z }
-    for (const q of [before, now] as Note[]) { on(q.pos); on(q.eyes); way(q.vel); way(q.push); way(q.wind); q.yaw = wrapAngle(q.yaw + turn); if (!gate.flat && !gate.other.flat) { way(q.floor.out); way(q.floor.push) } } now.still = true; now.leaps++ // what holds on to the world lets go
+    for (const q of [before, now] as Note[]) { on(q.pos); on(q.eyes); way(q.vel); way(q.push); way(q.wind); q.yaw = wrapAngle(q.yaw + turn); if (!gate.flat && !gate.other.flat) { way(q.floor.out); way(q.floor.push) } } now.still = true; now.leaps++ /* what holds on to the world lets go */; this._rules.through?.()
   }
   /** @internal When everybody has moved: writes down what a look may know, also of those who are carried. */ _tell() { this._rules.tell(this.cues.next(this, this.lifted > 9)) }
   /** Does deep water carry it? */ swimming = false
   /** @internal keeps bodies from standing inside each other */ _apart(o: Character) {
-    if (!this.weight || !o.weight) return
+    if (!this.weight || !o.weight || paired(this, o)) return
     const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, foes = !this.player && !o.player && this.alive && o.alive && !!(this as any).brain && !!(o as any).brain && /^real_/.test(this.modelName), r = (this.radius + o.radius) * (foes ? 1.5 : 0.94) /* long arms need room */, d2 = dx * dx + dz * dz
     if (d2 >= r * r || !this.weight || !o.weight || Math.abs(this.pos.y - o.pos.y) > Math.max(this.height, o.height) * 0.8) return
     const d = Math.sqrt(d2) || 1e-3, push = (r - d) * (foes ? 0.08 : 0.35), a = this.weight, b = o.weight, k = b / (a + b), x = d2 < 1e-8 ? 1 : dx / d, z = d2 < 1e-8 ? 0 : dz / d
@@ -360,8 +365,8 @@ export class Character extends Entity {
   get center() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.height * 0.55, p.z) }
   /** Where the eyes are. */
   get eyes() { const L = (this.peek ?? 0) * 0.42, p = this.parent ? this.place : this.pos; return new Vector3(p.x - Math.cos(this.yaw) * L, p.y + this.eye * (this.swimming ? 0.2 : this.crouching ? 0.65 : 1), p.z + Math.sin(this.yaw) * L) }
-  /** The way it aims: along the camera for a player, ahead for others. */
-  get aim() { if (this.player && !this.player.bot) { const { yaw, pitch } = this.player.input; return new Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)) } return this.forward }
+  /** Where it aims: along the view in first and third person, else ahead. */
+  get aim() { return this.player && !this.player.bot && this.player.input.sight || this.forward }
 
   // ---- harm ----
   private _last?: Hurt
@@ -404,7 +409,7 @@ export const characterPlugin: Plugin = {
       if (typeof model !== 'string') fail('g.character() needs a model name first.', model && typeof model === 'object' ? 'What g.model made plays by its own call: robot.put({ pos: [0, 0], control: true }). A creature by its description: g.creature({ … }).' : "Example: g.character('ranger_f', { pos: [0, 0], control: true }). Search names with: ./geco find --kind character")
       check(o, 'CharacterOptions', `g.character('${model}')`); return g._make(() => new Character(g, model, o))
     }
-    ;(this as Plugin).postTick = (gg) => { apart(gg); const list = gg.entities; for (let i = 0; i < list.length; i++) { const e = list[i]; if (!e.asleep && e instanceof Character) e._tell() } }
+    ;(this as Plugin).postTick = (gg) => { stepRiders(gg); stepToys(gg); stepPairs(gg); apart(gg); const list = gg.entities; for (let i = 0; i < list.length; i++) { const e = list[i]; if (!e.asleep && e instanceof Character) e._tell() } }
     const apart = (gg: Game) => {
       const list = gg.entities.filter((e) => !e.asleep && e instanceof Character && e.alive && !e.parent) as Character[]
       if (list.length < 2) return

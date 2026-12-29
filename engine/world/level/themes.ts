@@ -9,6 +9,7 @@ import { furnishKind, KINDS, type Kind } from './grim'
 import { fit } from './fittings'
 import { MORE_SETS } from './sets'
 import { ceilingLights, wallLights } from './hang'
+import { crossings, riser, wallPipes } from './pipes'
 import { mineRails } from './track'
 import { ROOMS } from './under'
 import type { Tint } from '../../core/math'
@@ -119,8 +120,8 @@ export const THEMES: Record<string, Theme> = {
   statues(d) { colonnade(d); for (const b of d.free()) { if (d.rng.chance(0.6)) d.back('statue', b, 0, { scale: 1.15 }); d.used.add(b) } },
   urns(d) { colonnade(d); const m = d.middle(2.2, 1.2); if (m) { d.put('altar', m.x, m.z, m.yaw); d.lamp('candle', m.x + 0.6 * Math.cos(m.yaw), 1.01, m.z - 0.6 * Math.sin(m.yaw)) } d.wall(['urn', 'vase_1', 'urn', 'chest'], 5 + Math.round(d.w * d.d / 25)); d.corner(['urn', 'urn', 'vase_1', 'vase_2'], 5); d.corner(['urn', 'vase_2'], 3); d.strew(['vase_broken', 'coins_1'], 4, { edge: true }) },
   // ---- under the ground ----
-  pump(d) { gutter(d); const m = d.middle(2, 2); if (m) { d.put('drum', m.x - 0.4, m.z, 0); d.put('drum', m.x + 0.5, m.z + 0.2, 1) } d.wall(['drum', 'workbench_steel', 'crate_metal', 'drum'], 4); d.corner(['drum', 'crate_wood', 'bucket_metal'], 3); for (const b of d.free().slice(0, 4)) { d.hang('pipe_valve', b, 1.25); d.used.add(b) } },
-  drains(d) { colonnade(d); gutter(d); for (const b of d.free().slice(0, Math.ceil(d.bays.length * 0.6))) { if (d.rng.chance(0.65)) d.hang('pipes', b, d.tall * 0.74, 0, { scale: d.level.cell / 4 }); else d.hang('pipe_valve', b, 1.25); d.used.add(b) } d.wall(['drum', 'crate_wood', 'barrel'], 1); d.strew(['bucket_metal', 'chain_coil', 'skulls'], 2, { edge: true }) },
+  pump(d) { if (!crossings(d)) gutter(d); const m = d.middle(2, 2); if (m) { d.put('drum', m.x - 0.4, m.z, 0); d.put('drum', m.x + 0.5, m.z + 0.2, 1) } d.wall(['drum', 'workbench_steel', 'crate_metal', 'drum'], 4); d.corner(['drum', 'crate_wood', 'bucket_metal'], 3); for (const b of d.free().slice(0, 3)) if (riser(d, b)) d.used.add(b) },
+  drains(d) { colonnade(d); if (!crossings(d)) gutter(d); const runs = wallPipes(d); let valves = Math.ceil((d.w + d.d) / 16); for (const b of d.free().slice(0, Math.ceil(d.bays.length * 0.6))) { if (!runs && d.rng.chance(0.65)) d.hang('pipes', b, d.tall * 0.74, 0, { scale: d.level.cell / 4 }); else if (valves-- > 0) riser(d, b); d.used.add(b) } d.wall(['drum', 'crate_wood', 'barrel'], 1); d.strew(['bucket_metal', 'chain_coil', 'skulls'], 2, { edge: true }) },
   den(d) { const m = d.middle(2.4, 2.4); if (m) d.lamp('campfire', m.x, 0, m.z); d.corner(['crate_wood', 'sack', 'barrel', 'bucket_wood'], 4); d.wall(['bed_2', 'crate_open', 'chest'], 3); d.strew(['bottle', 'skulls', 'sack', 'rope_coil_1'], 4, { edge: true }) },
   dig(d) { colonnade(d); d.corner(['ore', 'ore', 'crate_wood'], 3); d.corner(['ore', 'barrel'], 2); d.wall(['minecart', 'crate_metal', 'ore'], 3); d.strew(['pickaxe_bronze', 'bucket_metal', 'rope_coil_2'], 3, { edge: true }); const m = d.middle(1.6, 1.3); if (m) d.put('minecart', m.x, m.z, m.yaw) },
   minestore(d) { colonnade(d); crates(d, 3); d.wall(['barrel_rack', 'crate_metal', 'barrel', 'workbench'], 4); d.strew(['pickaxe_bronze', 'rope_coil_1'], 2, { edge: true }) },

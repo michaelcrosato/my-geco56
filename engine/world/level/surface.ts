@@ -18,7 +18,7 @@ export interface Surf {
   /** Paint that flakes off in patches, 0..1, and the colour of what is under it. */ peel?: number; under?: Tint
   /** The green paint of a scanned surface takes the tint; its rust stays rust. */ repaint?: boolean
   /** Sheets or tiles of this width and height in metres, each another piece of the picture, with a joint this wide between them. */ plate?: [w: number, h: number, joint?: number]
-  /** Each row of them half a tile further than the one below, with broad broken edges; in old places some have come off. */ bond?: boolean
+  /** Each row of them half a tile further than the one below, with broad broken edges; in old places some have come off. */ bond?: boolean; /** How bright every second one is beside the others: a chequered floor. */ pair?: number
   /** Runs of rust below bolts and joints, 0..1. */ runs?: number; /** Frost that grows from edges and corners, 0..1. */ frost?: number; /** Dark marks where hands and shoulders pass, 0..1. */ hands?: number
   /** The night sky over a place outside, down to the horizon. */ view?: View
   opacity?: number; both?: boolean; /** Holes where the map is empty. */ cut?: boolean
@@ -132,6 +132,15 @@ export class Surfaces {
   tile(s: Surf) { return s.tile ?? (s.map ? this.g.assets.meta('material', s.map)?.tile : undefined) ?? 2 }
   /** Its average colour, for light that bounces off it. */
   color(s: Surf): Color { const c = toColor(s.tint ?? '#ffffff', new Color()), avg = s.map && !s.plain ? this.g.assets.meta('material', s.map)?.avg ?? KIT[s.map] : undefined; if (avg) c.multiply(new Color(avg)); return c.multiplyScalar(s.light ?? 1) }
+  /** What it was when it was new: paint without a gap, tiles without a crack, a floor somebody has polished. */
+  fresh(s: Surf): Surf {
+    const { map = '' } = s, T = this.tile(s), avg = this.color(s), tint = (k: number) => { const c = avg.clone().multiplyScalar(k), top = Math.max(c.r, c.g, c.b); return top > 0.78 ? c.multiplyScalar(0.78 / top) : c }, plain = (k: number, bump: number, rough: number, o: Partial<Surf> = {}): Surf => ({ ...s, plain: true, light: undefined, tint: tint(k), bump, rough, metal: 0, tone: 0.06, runs: 0, hands: 0, ...o }), tiles = (n: number, joint: number): Surf['plate'] => [T / n, T / n, joint]
+    if (/^(plaster_(chipped|flaking|fallen)|paint_cracked)$/.test(map)) return { ...s, map: undefined, tile: undefined, light: undefined, tint: tint(1.25), tone: 0.1, runs: 0, hands: 0 }
+    if (/^steel_tread/.test(map)) return plain(1.5, 0.9, 0.5, { metal: 0.25 }); if (/^steel_/.test(map)) return plain(1.35, 0.05, 0.42); if (/^corrugated/.test(map)) return plain(1.35, 0.9, 0.5)
+    if (/^tiles_cracked/.test(map)) return plain(1.35, 0.03, 0.17, { plate: tiles(12, 0.005) }); if (/^tiles_grimy/.test(map)) return plain(1.7, 0.04, 0.24, { plate: tiles(4, 0.006) }); if (/^vinyl_checker/.test(map)) return plain(2.1, 0.03, 0.26, { plate: tiles(4, 0.002), pair: 0.3 })
+    if (/^(floor_damaged|concrete_(stained|broken|boarded|worn|rusty))/.test(map)) return plain(1.25, 0.25, 0.6, { tone: 0.14 }); if (/^wallpaper/.test(map)) return plain(1.4, 0.06, 0.85, { plate: [0.53, 9, 0.002] })
+    return { ...s, light: (s.light ?? 1) * 1.25, tone: (s.tone ?? 0) * 0.5, runs: 0, hands: 0, ...(/^(wood_|parquet|planks_)/.test(map) ? { rough: 0.42 } : {}) }
+  }
   has(s: Surf) { return !s.map || this.g.assets.has('material', s.map) || this.g.assets.has('texture', s.map) }
   private build(s: Surf): MeshStandardMaterial {
     if (s.view) return nightView(s.view, true)
@@ -140,7 +149,7 @@ export class Surfaces {
       const lib = a.meta('material', s.map), kit = !lib && a.has('texture', s.map); if (!lib && !kit) a.need('material', s.map, 'level style')
       const [c, n, r] = lib ? ['/color', '/normal', '/orm'] : ['', '_n', '_orm']; if (s.solid) { u.solidMap = { value: T(s.map + c) }; u.solidNormal = { value: T(s.map + n) }; u.solid = { value: new Vector2(1 / this.tile(s), (lib?.bump ?? 1) * (s.bump ?? 1)) }; flags.SOLID = 1; m.roughness = s.rough ?? lib?.rough ?? 0.9 } else {
       if (!s.plain) m.map = T(s.map + c); m.normalMap = T(s.map + n); const orm = T(s.map + r), metal = s.metal ?? lib?.metal ?? 0
-      if (orm) { m.roughnessMap = m.metalnessMap = m.aoMap = orm; m.roughness = s.rough ?? 1; m.userData.rough = lib?.rough } m.metalness = metal; m.normalScale = new Vector2(1, 1).multiplyScalar((lib?.bump ?? 1) * (s.bump ?? 1) * (RELIEF[s.map]?.bump ?? 1)) }
+      if (orm && !(s.plain && RELIEF[s.map]) /* a coat of paint covers those of what is under it */) { m.roughnessMap = m.metalnessMap = m.aoMap = orm; m.roughness = s.rough ?? 1; m.userData.rough = lib?.rough } m.metalness = metal; m.normalScale = new Vector2(1, 1).multiplyScalar((lib?.bump ?? 1) * (s.bump ?? 1) * (RELIEF[s.map]?.bump ?? 1)) }
     }
     if (s.glow !== undefined) { toColor(s.glow, m.emissive); m.emissiveIntensity = s.power ?? 2 }
     if (s.opacity !== undefined && s.opacity < 1) { m.transparent = true; m.opacity = s.opacity; m.depthWrite = false }
@@ -148,44 +157,67 @@ export class Surfaces {
     if (s.cut) m.alphaTest = 0.5
     const win = s.windows, near = !s.solid && !win && !s.cut && s.map && (RELIEF[s.map] || s.plate || s.runs || s.frost || s.hands) && m.normalMap ? RELIEF[s.map] ?? {} : undefined; if (!(s.grime || s.tone || s.wet || s.moss || s.peel || s.repaint || s.solid || win || near)) return m
     // Only what this surface has gets into its shader.
-    if (s.arc) u.arc = { value: this.tile(s) }; const has = { ARC: s.arc, GRIME: s.grime || s.tone, MOSS: s.moss, WET: s.wet, PEEL: s.peel, REPAINT: s.repaint, RUNS: near && s.runs, FROST: near && s.frost, HANDS: near && s.hands, PAINTED: near?.paint, PLATES: near && (near.tiles || s.plate), BOND: near && s.bond, MIXED: near && !near.tiles && !s.plate && LOOSE.test(s.map!), AGED: s.grime || s.tone || s.moss || s.wet || s.peel || near && (s.runs || s.frost || s.hands) }; for (const [k, v] of Object.entries(has)) if (v) flags[k] = 1
+    if (s.arc) u.arc = { value: this.tile(s) }; const has = { ARC: s.arc, GRIME: s.grime || s.tone, MOSS: s.moss, WET: s.wet, PEEL: s.peel, REPAINT: s.repaint, RUNS: near && s.runs, FROST: near && s.frost, HANDS: near && s.hands, PAINTED: near?.paint, PLATES: near && (near.tiles || s.plate), BOND: near && s.bond, PAIR: near && s.plate && s.pair !== undefined, MIXED: near && !near.tiles && !s.plate && LOOSE.test(s.map!), AGED: s.grime || s.tone || s.moss || s.wet || s.peel || near && (s.runs || s.frost || s.hands) }; for (const [k, v] of Object.entries(has)) if (v) flags[k] = 1
     if (near) {
-      const k = this.tile(s), n = near.tiles, deep = m.roughnessMap && !m.metalness && near.deep; Object.assign(flags, { RELIEF: 1, OWN_ORM: 1, OWN_NMAP: 1 }); if (deep) flags.DEEP = 1
-      u.plate = { value: n ? new Vector4(1 / n, 1 / n, 0, near.again ?? n) : s.plate ? new Vector4(s.plate[0] / k, s.plate[1] / k, s.plate[2] ?? 0, 0) : new Vector4(0, LOOSE.test(s.map!) ? 1 : 0, 0, 0) }; u.scan = { value: new Vector4(near.from?.[0] ?? 0, near.from?.[1] ?? 0, deep ? near.deep ?? 0 : 0, k) }; u.paint = { value: new Vector4(...(near.paint ?? [0, 0, 0, 0])) }; u.keep = { value: new Vector3(s.runs ?? 0, s.frost ?? 0, s.hands ?? 0) }; u.fine = this.fine
+      const k = this.tile(s), n = s.plate ? undefined : near.tiles, deep = m.roughnessMap && !m.metalness && near.deep; Object.assign(flags, { RELIEF: 1, OWN_ORM: 1, OWN_NMAP: 1 }); if (deep) flags.DEEP = 1
+      u.plate = { value: n ? new Vector4(1 / n, 1 / n, 0, near.again ?? n) : s.plate ? new Vector4(s.plate[0] / k, s.plate[1] / k, s.plate[2] ?? 0, 0) : new Vector4(0, LOOSE.test(s.map!) ? 1 : 0, 0, 0) }; u.scan = { value: new Vector4(near.from?.[0] ?? 0, near.from?.[1] ?? 0, deep ? near.deep ?? 0 : 0, k) }; u.paint = { value: new Vector4(...(near.paint ?? [0, 0, 0, 0])) }; u.keep = { value: new Vector3(s.runs ?? 0, s.frost ?? 0, s.hands ?? 0) }; u.fine = this.fine; if (s.pair !== undefined) u.pair = { value: s.pair }
     }
     if (win) { flags.FACADE = 1; u.panes = { value: new Vector4(...win.slice(0, 4)) }; u.pane = { value: new Vector2(win[4], win[5]) } }
     const un = toColor(s.under ?? '#a39a88', new Color()); u.peel = { value: new Vector4(un.r, un.g, un.b, s.peel ?? 0) }; u.grime = { value: new Vector4(s.grime ?? 0, s.tone ?? 0, s.wet ?? 0, s.moss ?? 0) }
     return hook(m, { ...SURFACE, uniforms: u, flags })
   }
 }
-export type Liquid = 'water' | 'slime' | 'acid' | 'lava' | 'pit'
+export type Liquid = 'water' | 'murk' | 'slime' | 'acid' | 'lava' | 'pit'
 /** What lies in a basin: something that flows, or the bed of a track. */
 export type Bed = Liquid | 'track'
-const LIQUIDS: Record<Liquid, { color: string; rough: number; opacity: number; wave: number; glow: string }> = {
-  water: { color: '#16393c', rough: 0.04, opacity: 0.8, wave: 0.5, glow: '#000000' }, slime: { color: '#3c5a14', rough: 0.12, opacity: 0.94, wave: 0.35, glow: '#1a2c04' }, acid: { color: '#5c8a10', rough: 0.08, opacity: 0.92, wave: 0.5, glow: '#5fae10' }, lava: { color: '#1a0f0c', rough: 0.85, opacity: 1, wave: 0.3, glow: '#ff5a14' }, pit: { color: '#000000', rough: 1, opacity: 1, wave: 0, glow: '#000000' },
+/** clear: metres into which one sees. slope: how steep its ripples are. scum: how much drifts on it, and its colour. glow: what it gives off by itself. */
+const LIQUIDS: Record<Liquid, { color: string; clear: number; slope: number; scum: number; film: string; glow: string }> = {
+  water: { color: '#1b4a48', clear: 0.6, slope: 0.75, scum: 0, film: '#000000', glow: '#000000' }, murk: { color: '#17180c', clear: 0.17, slope: 1, scum: 0.85, film: '#4f4d35', glow: '#000000' }, slime: { color: '#3c6113', clear: 0.05, slope: 0.6, scum: 1.1, film: '#7f9a34', glow: '#1a2c04' }, acid: { color: '#6a9a14', clear: 0.12, slope: 0.8, scum: 0.8, film: '#9cc440', glow: '#5fae10' },
+  lava: { color: '#1a0f0c', clear: 0, slope: 0, scum: 0, film: '#000000', glow: '#ff5a14' }, pit: { color: '#000000', clear: 0, slope: 0, scum: 0, film: '#000000', glow: '#000000' },
 }
 const liquids = new Map<string, MeshStandardMaterial>()
-const WAVES: Omit<Hook, 'uniforms'> = {
-  name: 'liquid', defs: `#include patches
-fn wave(p: vec2f, t: f32) -> f32 { return lvNoise(p * 1.35 + vec2f(t, t * 0.7)) + 0.55 * lvNoise(p * 2.9 - vec2f(t * 1.3, t * 0.4)) + 0.25 * lvNoise(p * 6.7 + vec2f(-t, t * 1.9)); }`, surface: /* wgsl */`
-#if FLOW // u runs with the water: long streaks that pass, and foam where it rubs along the sides
-  let q = vec2f(uv.x - g.time * $FLOW, uv.y); let h = lvNoise(q * vec2f(1.1, 3.4)) + 0.5 * lvNoise(q * vec2f(3.1, 7.0) + vec2f(-g.time * 0.35, 3.0)) + 0.22 * lvNoise(q * vec2f(9.0, 13.0) + vec2f(g.time * 0.5, 9.0));
-  let hu = lvNoise((q + vec2f(0.06, 0)) * vec2f(1.1, 3.4)) + 0.5 * lvNoise((q + vec2f(0.06, 0)) * vec2f(3.1, 7.0) + vec2f(-g.time * 0.35, 3.0)); let hv = lvNoise((q + vec2f(0, 0.04)) * vec2f(1.1, 3.4)) + 0.5 * lvNoise((q + vec2f(0, 0.04)) * vec2f(3.1, 7.0) + vec2f(-g.time * 0.35, 3.0)); let h0 = lvNoise(q * vec2f(1.1, 3.4)) + 0.5 * lvNoise(q * vec2f(3.1, 7.0) + vec2f(-g.time * 0.35, 3.0));
-  let X = dpdx(v.at); let Y = dpdy(v.at); let U = dpdx(uv); let W = dpdy(uv); let along = normalize(X * W.y - Y * U.y + vec3f(1e-7, 0, 0)); let over = normalize(Y * U.x - X * W.x + vec3f(0, 0, 1e-7)); let turn = sign(U.x * W.y - U.y * W.x);
-  s.normal = normalize(vec3f(0, m.calm * 0.5, 0) - turn * (along * (hu - h0) / 0.06 + over * (hv - h0) / 0.04) * 0.22); let foam = smoothstep(1.22, 1.5, h) * 0.5; s.albedo = mix(s.albedo, vec3f(0.36, 0.37, 0.32), foam); s.rough = mix(s.rough, 0.6, foam); s.alpha = min(1.0, s.alpha + foam * 0.3); s.glow *= 0.3;
+/** What one sees into: the bottom of it near by and at its sides, its own dark colour further down, and over that the lamps and the vault in its mirror. Ripples are sums of waves, so that no line of a pattern is seen in the mirror. */
+const WET: Omit<Hook, 'uniforms'> = {
+  name: 'liquid', defs: `#include patches, behind
+/// Patches without corners, 0..1.
+fn lqPatch(p: vec2f) -> f32 { let i = floor(p); let f = p - i; let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return mix(mix(lvHash(i), lvHash(i + vec2f(1, 0)), u.x), mix(lvHash(i + vec2f(0, 1)), lvHash(i + vec2f(1, 1)), u.x), u.y); }
+/// How steeply waves of one length stand, that run along d. fine: how large a pixel is.
+fn lqWave(q: vec2f, d: vec2f, long: f32, high: f32, fine: f32) -> vec2f { let k = 6.2832 / long; return d * (high * cos(dot(q, d) * k + g.time * sqrt(9.8 * k) * 0.55) * smoothstep(long * 0.5, long * 0.12, fine)); }`, surface: /* wgsl */`
+  let fine = spot.perPixel; let far = max(spot.depth, 1e-3); let thick = max(behindDepth(screenUv(v.clip)) - far, 0.0) * select(1.0, length(apart) / far, g.persp > 0.5); let see = exp(-thick / m.clear);
+#if FLOW // u runs with the water
+  let q = vec2f(uv.x - g.time * $FLOW, uv.y); let rub = q;
 #else
-  let p = v.at.xz; let t = g.time * $PACE; let h = wave(p, t); s.normal = normalize(vec3f((h - wave(p + vec2f(0.07, 0), t)) / 0.07, m.calm, (h - wave(p + vec2f(0, 0.07), t)) / 0.07));
+  let q = v.at.xz + vec2f(0.04, 0.025) * g.time; let rub = v.at.xz;
 #endif
-#if HOT
-  let c = smoothstep(0.62, 1.15, h + 0.18 * sin(g.time * 0.8 + p.x * 0.7)); s.glow += mix(m.hue * 0.12, mix(m.hue * 2.2, vec3f(4.5, 2.6, 0.7), smoothstep(0.55, 1.0, c)), c); s.rough = mix(0.95, 0.35, c);
+  let warp = rub + 0.22 * vec2f(lqPatch(rub * 1.1 + 3.7), lqPatch(rub * 1.1 + 19.1)); let rough = m.slope * (0.35 + 1.3 * lqPatch(rub * 0.55 + 7.3));
+  var w = lqWave(warp, vec2f(0.94, 0.34), 0.83, 0.03, fine) + lqWave(warp, vec2f(0.86, -0.51), 0.47, 0.032, fine) + lqWave(warp, vec2f(0.6, 0.8), 0.29, 0.028, fine) + lqWave(warp, vec2f(0.97, -0.24), 0.18, 0.024, fine) + lqWave(warp, vec2f(-0.35, 0.94), 0.37, 0.02, fine) + lqWave(warp, vec2f(0.71, 0.7), 0.11, 0.018, fine);
+#if FLOW
+  let X = dpdx(v.at); let Y = dpdy(v.at); let U = dpdx(uv); let W = dpdy(uv); let turn = sign(U.x * W.y - U.y * W.x); w *= rough * turn; s.normal = normalize(vec3f(0, 1, 0) - normalize(X * W.y - Y * U.y + vec3f(1e-7, 0, 0)) * w.x - normalize(Y * U.x - X * W.x + vec3f(0, 0, 1e-7)) * w.y);
 #else
-  s.glow += m.hue * (0.35 + 0.5 * smoothstep(0.7, 1.25, h));
-#endif`,
+  w *= rough * 0.5; s.normal = normalize(vec3f(-w.x, 1.0, -w.y));
+#endif
+  var film = 0.0; var a = 0.5;
+#if SCUM // it drifts in rags, in long threads between them, and gathers where the current rubs along the sides
+  { let e = rub + 0.55 * vec2f(lqPatch(rub * vec2f(0.9, 1.7) + 5.0), lqPatch(rub * vec2f(0.9, 1.7) + 23.0)); a = lqPatch(e * vec2f(0.32, 1.9)) * 0.46 + lqPatch(e * vec2f(1.1, 4.6) + 9.0) * 0.3 + lqPatch(e * vec2f(4.3, 9.0) + 2.0) * 0.16 + lqPatch(e * 27.0) * 0.08;
+#if FLOW
+  a += 0.13 * smoothstep(0.34, 0.02, min(uv.y, m.across - uv.y));
+#endif
+  film = (smoothstep(0.64, 0.72, a) * 0.85 + smoothstep(0.03, 0.0, abs(a - 0.58)) * 0.28 * smoothstep(0.35, 0.75, lqPatch(e * 2.3 + 31.0))) * m.scum; }
+#endif
+  let back = 0.02 + 0.98 * pow5(1.0 - saturate(dot(s.normal, spot.view))); film = min(film, 0.92); s.albedo = mix(m.color * (1.0 - see), m.film * (0.7 + 0.6 * lqPatch(rub * 31.0)), film); s.rough = mix(mix(0.035, 0.24, smoothstep(0.015, 0.16, fine)), 0.7, film); s.normal = normalize(mix(s.normal, vec3f(0, 1, 0), film * 0.7));
+  s.glow = m.hue * (0.35 + 0.6 * smoothstep(0.4, 0.75, a)) * (1.0 - see); s.alpha = max(1.0 - see * (1.0 - back) * (1.0 - film), 0.03);`, lit: /* wgsl */`
+  color /= s.alpha; // it is laid over what lies behind it by so much, but its mirror is as bright as it is`,
 }
-/** The moving surface of water and worse. Lit like everything else, so lamps glitter on it. */
-export function liquid(kind: Liquid, /** It runs: along u of its surface. */ flows = false): MeshStandardMaterial {
-  let m = liquids.get(kind + flows); if (m) return m; const L = LIQUIDS[kind], hot = kind === 'lava'; m = new MeshStandardMaterial({ color: L.color, roughness: L.rough, metalness: 0, transparent: L.opacity < 1, opacity: L.opacity }); m.name = kind
-  hook(m, { ...WAVES, flags: { PACE: hot ? '0.16' : '0.55', HOT: hot && !flows, ...(flows ? { FLOW: '0.8' } : {}) }, uniforms: { hue: { value: new Color(L.glow) }, calm: { value: 3.2 / Math.max(0.1, L.wave) } } }); liquids.set(kind + flows, m); return m
+const HOT: Omit<Hook, 'uniforms'> = {
+  name: 'lava', defs: `#include patches
+fn wave(p: vec2f, t: f32) -> f32 { return lvNoise(p * 1.35 + vec2f(t, t * 0.7)) + 0.55 * lvNoise(p * 2.9 - vec2f(t * 1.3, t * 0.4)) + 0.25 * lvNoise(p * 6.7 + vec2f(-t, t * 1.9)); }`, surface: /* wgsl */`
+  let p = v.at.xz; let t = g.time * 0.16; let h = wave(p, t); s.normal = normalize(vec3f((h - wave(p + vec2f(0.07, 0), t)) / 0.07, 10.7, (h - wave(p + vec2f(0, 0.07), t)) / 0.07));
+  let c = smoothstep(0.62, 1.15, h + 0.18 * sin(g.time * 0.8 + p.x * 0.7)); s.glow += mix(m.hue * 0.12, mix(m.hue * 2.2, vec3f(4.5, 2.6, 0.7), smoothstep(0.55, 1.0, c)), c); s.rough = mix(0.95, 0.35, c);`,
+}
+/** The moving surface of water and worse. Lit like everything else, so lamps glitter on it. across: it runs along u of its surface, in a channel of so many metres. */
+export function liquid(kind: Liquid, across = 0): MeshStandardMaterial {
+  const key = kind + across; let m = liquids.get(key); if (m) return m; const L = LIQUIDS[kind], hue = { value: new Color(L.glow) }, seen = L.clear > 0; m = new MeshStandardMaterial({ color: L.color, roughness: seen ? 0.04 : kind === 'lava' ? 0.85 : 1, metalness: 0, transparent: seen }); m.name = kind
+  if (seen) hook(m, { ...WET, flags: { SCUM: L.scum > 0, ...(across ? { FLOW: '0.8' } : {}) }, uniforms: { hue, clear: { value: L.clear }, slope: { value: L.slope }, scum: { value: L.scum }, film: { value: new Color(L.film) }, across: { value: across } } }); else if (kind === 'lava') hook(m, { ...HOT, uniforms: { hue } }); liquids.set(key, m); return m
 }
 const views = new Map<string, MeshStandardMaterial>()
 /** What one sees through a window at night, endlessly far away: a moonlit sky over a wood, icy mountains in driving snow, or a works yard with chimneys. */
