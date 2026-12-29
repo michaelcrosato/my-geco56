@@ -387,7 +387,7 @@ export class Nav {
       if (special && k) {
         const x = ox + (c % N + 0.5) * s, z = oz + ((c / N | 0) + 0.5) * s, sea = wet ? wet[(c >> 7) * 8 + (c % N >> 2)] : -Infinity
         for (let i = 0; i < k; i++) {
-          let a = sea - ys[i] > 1.1 ? 1 : 0
+          let a = sea - ys[i] > 1.1 && !((this.g.terrainHeight?.(x, z) ?? -Infinity) > ys[i] + 1) /* a cellar in the land lies lower than the lake beside it, and is dry */ ? 1 : 0
           for (const q of zones) if (q.w ? Math.abs(x - q.x) <= q.w && Math.abs(z - q.z) <= q.d : (x - q.x) ** 2 + (z - q.z) ** 2 <= q.r * q.r) a = q.area
           for (const d of doors) if (x > d.box[0] - L.r && x < d.box[3] + L.r && z > d.box[2] - L.r && z < d.box[5] + L.r && ys[i] < d.box[4] && ys[i] > d.box[1] - 0.6) a = d.area
           Y[n] = ys[i]; A[n++] = a

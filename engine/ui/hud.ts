@@ -229,7 +229,7 @@ export interface HudCrosshairOptions {
 interface Item { el: HTMLElement; /** Seconds it stays when it need not; undefined: always there. */ stir?: number; quiet?: boolean; /** Decides on the plate once it is drawn. */ plate?: boolean; html?: boolean; /** Its own box is empty, but things are drawn from it: where they are. */ odd?: string; /** Where it was asked to stand, and where it does. */ want?: HudAnchor; at?: Spot; /** Comes and goes with every step: no part of what the display covers for good. */ passes?: boolean; /** A map: whom it shows, by tag. */ tags?: string[]; update?: (dt: number) => void; hidden?: boolean; gone?: () => void }
 interface Pop { el: HTMLElement; span: HTMLElement; t: number; life: number; at: Vector3; dx: number; dy: number; size: number; crit: boolean; live: boolean; key: string; on: Entity | null; n: number; first: number; /** Half its size, where it is just now, and how far it had to move aside. */ w: number; h: number; x: number; y: number; ax: number; ay: number }
 /** A sign that a game has set: in a divided picture there is one in every part, and they change with it. */ interface Sign { to: Entity | Place | (() => Entity | Place | null | undefined); o: HudMarkerOptions; pins: Mark[] }
-interface Mark { el: HTMLElement; ptr: HTMLElement; far: HTMLElement | null; text: string; /** Says in every picture what it is for now. */ ask?: () => Entity | Place | null | undefined; /** Nothing: it is for nothing just now. */ to?: Entity | Vector3; /** Where that is. */ at: Vector3; o: HudMarkerOptions; h: number; edge: boolean | null; turn: number; shown: boolean; alive: boolean; x: number; y: number; /** Behind big lettering. */ lost?: boolean; /** Out of view, and how far away. */ out?: boolean; d?: number; faint?: boolean; /** Its words stand above it: the arrow points down. */ up?: boolean; /** Size and strength it is drawn with. */ k?: number; f?: number }
+interface Mark { el: HTMLElement; ptr: HTMLElement; far: HTMLElement | null; text: string; /** Says in every picture what it is for now. */ ask?: () => Entity | Place | null | undefined; /** Nothing: it is for nothing just now. */ to?: Entity | Vector3; /** Where that is. */ at: Vector3; o: HudMarkerOptions; h: number; edge: boolean | null; turn: number; shown: boolean; alive: boolean; x: number; y: number; /** Behind big lettering. */ lost?: boolean; /** Out of view, and how far away. */ out?: boolean; d?: number; faint?: boolean; /** Its words stand above it: the arrow points down. */ up?: boolean; /** Size and strength it is drawn with, and how much larger its words. */ k?: number; f?: number; z?: string }
 interface Lesson { /** Its time has not come yet. */ early?: boolean; /** Shown long enough: it only waits to be done. */ quiet?: boolean; /** Where a finger has sent it away. */ away?: Set<Hud>; text: string; o: HudHintOptions; acts: string[]; used: Set<string>; went: number; t: number; end: () => void; told: Promise<void> }
 /** A message that passes. rank: 1 news, 2 what happened to me, 3 a wave, a place, a lap, 4 what decides a race. */ interface Note { el: HTMLElement; rank: number; left: number; seen: number; wait: number }
 interface Life { faint?: boolean; el: HTMLElement; bar: HTMLElement; trail: HTMLElement; e: Entity; o: HudHealthOptions; h: number; was: number; now: number; late: number; hold: number; show: number; on: boolean; a: string; b: string }
@@ -284,6 +284,8 @@ export class Hud {
     for (const p of this.player ? [this.player] : g.players) { const e = p.entity as any; if (!e?.alive || !p.local || p.bot) continue; if (e.aiming > 0.3 || p.data.$aims || g.time - (e.data.$hurtAt ?? -99) < 3 || (g.ai?.brains ?? []).some((b) => b.on && b.e.alive && b.level === 'alert' && b.target === e && !b.def?.peaceful && b.e.dist(e) < (e.arms ? 500 : 26))) this.tense = 2.5 }
     const { busy } = this, one = busy || this.small; this.toasts.classList.toggle('ui-brief', busy); if (one !== this.one) { this.one = one; this.pick() }
   }
+  /** @internal What rests in a calm picture shows itself for so many seconds. */ stir(id: string, seconds: number) { const i = this.items.get(id); if (i) i.stir = Math.max(i.stir ?? 0, seconds) }
+  /** @internal Somebody is after them, or they look down their sights. */ get hunted() { return this.tense > 0 }
   /** @internal The goal rests with its signs: a calm picture shows it only for a while. */ get rests() { return this.hushed }
   /** Which camera it belongs to. */ private get view() { return this.player ? Math.min(this.player.view, this.g.render.rigs.length - 1) : 0 }
   /** @internal Whoever speaks to everybody in a divided picture is heard in each part of it. */
@@ -471,6 +473,8 @@ export class Hud {
   }
   /** @internal Shows a lesson once more that has gone after a while without being done. False: there is none. */
   remind(text: string): boolean { const l = this.lessons.find((x) => x.text === text); if (!l) return false; if (l.quiet || l.away) { l.quiet = l.away = undefined; l.t = 0; this.teach() } return true }
+  /** @internal They have done it before anybody explained it: the lesson need not come any more. */
+  known(text: string, once: string) { learn(this.g, once); const l = this.lessons.find((x) => x.early && x.text === text); if (l) { this.lessons.splice(this.lessons.indexOf(l), 1); l.end() } }
   /** @internal the picture was divided, or is whole again */ divided() { this.dirty = true; if (this.aimed && !this.player) this.crosshair(...this.aimed); this.teach(); for (const s of this.signs) this.stick(s) }
   /** Shows the lesson of now, never more than one. What everybody shall learn is counted here and shown in each part of a divided picture. */
   private teach() {
@@ -776,7 +780,7 @@ export class Hud {
         k = m.k = m.k === undefined ? k : damp(m.k, k, 9, dt)
       }
       if (f !== m.f) m.el.style.opacity = m.lost ? '' : (m.f = f) < 0.995 ? f.toFixed(2) : ''
-      m.el.style.transform = `translate3d(${x.toFixed(1)}px,${(y - 18 * u).toFixed(1)}px,0)${k < 0.995 ? ` scale(${k.toFixed(2)})` : ''}`
+      m.el.style.transform = `translate3d(${x.toFixed(1)}px,${(y - 18 * u).toFixed(1)}px,0)${k < 0.995 ? ` scale(${k.toFixed(2)})` : ''}`; const z = Math.max(1, 0.95 / k).toFixed(1); if (z !== m.z) m.el.style.setProperty('--z', m.z = z) // its words shrink no further than one can read them
       // How far it is matters while it is far, and for the one sign that leads.
       if (m.far) { const metres = level && d > 30 ? Math.round(d / 5) * 5 : Math.round(d), t = level && (m !== lead || d < 8) ? '' : text`${metres} m` /* how far away it is: metres */; if (t !== m.text) m.far.textContent = m.text = t }
     }

@@ -30,7 +30,7 @@ const FULL: RecipeOptions = { volume: 0.22, room: 0.12, layers: [{ body: 'bell',
 const winding = (seconds: number): RecipeOptions => ({ volume: 0.2, layers: [{ wave: 'saw', freq: 92, to: 370, seconds, attack: seconds * 0.6, hold: seconds * 0.4, fade: 0, filter: 'low', cutoff: 420, cutoffTo: 2600, q: 1.6, unison: [3, 0.14] }, { wave: 'noise', filter: 'band', cutoff: 500, cutoffTo: 4200, q: 1.8, seconds, attack: seconds * 0.8, hold: seconds * 0.2, fade: 0, volume: 0.5 }] })
 
 interface Cell extends Round { box: HTMLElement }
-interface Row { c: Caster; hud: Hud; cells: Map<string, Cell> }
+interface Row { c: Caster; hud: Hud; cells: Map<string, Cell>; /** It holds only what is carried and counted, in a calm picture: it stands in a corner, and rests like counts and bars. */ rests: boolean }
 /** What is seen of one who aims. */
 interface Sight { aim: Aiming; main: Decal; reach?: Decal; feet: Map<Entity, Decal>; at: Vector3; yaw: number; ok: boolean; /** Light on its rim, and how much of it. */ wall?: Mesh; k: { value: number }; /** The camera leans over to it, until this is called. */ lean?: () => void; /** The camera that looks over his shoulder meanwhile, so that he does not stand before it. */ over?: CameraRig; had?: Entity | 'place'; color: Color; pin?: HTMLElement; hud?: Hud; html: string }
 interface Wind { a: PlayerAbility; /** Behind his shoulder or in his eyes the picture draws in meanwhile, until this is called. */ draws?: () => void; fx?: Effect; sound?: { stop(fade?: number): void }; full: boolean; next: number; big: number }
@@ -68,15 +68,15 @@ export class Display {
   // ---- the buttons ----
   /** Takes the row away; whoever still needs one gets a new one with the next picture. */
   private off(p: Player) { const r = this.rows.get(p); if (r) { r.hud.remove('$abilities'); this.rows.delete(p) } }
-  private build(c: Caster): Row {
-    const { g } = this, { p } = c, { hud } = p, el = hud.html('$abilities', '<div class="geco-kit"></div>', { at: 'bottom', plate: false }), kit = el.firstElementChild!, cells = new Map<string, Cell>()
+  private build(c: Caster, rests: boolean): Row {
+    const { g } = this, { p } = c, { hud } = p, el = hud.html('$abilities', `<div class="geco-kit${rests ? ' geco-few' : ''}"></div>`, { at: rests ? 'bottom-right' : 'bottom', plate: false }), kit = el.firstElementChild!, cells = new Map<string, Cell>()
     for (const a of c.list.values()) {
       const box = div('geco-cell', `<div class="geco-btn ui-skill"></div><small>${g.ui.glyph(a.name, p)}</small>`), btn = box.firstElementChild as HTMLElement, seat = g.inputs.devices.seat(p); let out = false
       // A click is a press of its key. Pulled out of it with the mouse the mark goes along; let go back on it means never mind.
       btn.addEventListener('pointerdown', (e) => { if (e.button) return; e.stopPropagation(); out = false; seat.clicks.set(a.name, true) }); btn.addEventListener('mousedown', (e) => e.preventDefault()) /* no text is marked; whoever prevents pointerdown hears no more of the mouse until it is let go */; btn.addEventListener('pointerleave', () => { out = true }); btn.addEventListener('pointerup', () => { if (out && c.now === a) seat.off = true })
       kit.append(box); cells.set(a.name, { a: g.inputs.actions.find((x) => x.name === a.name)!, el: btn, box, look: {}, uses: 0, html: '' })
     }
-    const row = { c, hud, cells }; this.rows.set(p, row); return row
+    if (rests) hud.stir('$abilities', 7); const row = { c, hud, cells, rests }; this.rows.set(p, row); return row
   }
   /** How a button looks just now. */
   private look(c: Caster, a: PlayerAbility): TouchButtonOptions {
@@ -88,14 +88,14 @@ export class Display {
     const { face } = a.o; if (!face) return; const key = JSON.stringify(face); if (!this.faces.has(key)) { this.faces.set(key, undefined); this.g.herd.likeness(face, { size: 192, view: 'face', background: this.g.ui.current.stage }, (src) => { this.faces.set(key, src) }) } return this.faces.get(key)
   }
   private buttons(p: Player, c?: Caster) {
-    const { g } = this, touch = p.device === 'touch' ? g.inputs.devices.touchOf(p) : undefined, { pulls } = g.inputs.devices.seat(p); let row = this.rows.get(p)
-    if (row && (touch || row.c !== c || row.hud !== p.hud || row.cells.size !== c.list.size)) { this.off(p); row = undefined } if (!touch && !row && c?.list.size) row = this.build(c)
+    const { g } = this, touch = p.device === 'touch' ? g.inputs.devices.touchOf(p) : undefined, { pulls } = g.inputs.devices.seat(p), rests = !!c && p.hud.calm && [...c.list.values()].every((a) => a.o.every === Infinity); let row = this.rows.get(p)
+    if (row && (touch || row.c !== c || row.hud !== p.hud || row.rests !== rests || row.cells.size !== c.list.size)) { this.off(p); row = undefined } if (!touch && !row && c?.list.size) row = this.build(c, rests); if (rests && row && p.hud.hunted) p.hud.stir('$abilities', 2.5)
     // Whoever is in another body, or shares this screen, may lack what somebody else has.
     if (touch) for (const x of g.inputs.actions) if (x.skill && !c?.list.has(x.name)) touch.look(x.name, { show: false }); if (!c) return
     for (const a of c.list.values()) {
       if (a.pull) { const from = a.pull.from ?? c.who, was = pulls.get(a.name); if (!was || was.from !== from || was.reach !== a.pull.reach) pulls.set(a.name, { reach: a.pull.reach, from }) }
       const look = this.look(c, a), b = row?.cells.get(a.name), is = a.on && a.stock > 0, was = this.there.get(a); if (is !== was) this.there.set(a, is)
-      if (b) { let other = b.uses !== a.uses; for (const k in look) if ((look as any)[k] !== (b.look as any)[k]) other = true; if (other) { b.look = look; b.uses = a.uses; dress(g, b) } b.box.hidden = !a.on; b.el.classList.toggle('ui-on', c.now === a) } else touch?.look(a.name, look)
+      if (b) { let other = b.uses !== a.uses; for (const k in look) if ((look as any)[k] !== (b.look as any)[k]) other = true; if (other) { b.look = look; b.uses = a.uses; dress(g, b); if (rests) p.hud.stir('$abilities', 5) } b.box.hidden = !a.on; b.el.classList.toggle('ui-on', c.now === a) } else touch?.look(a.name, look)
       // There again after a while: one sees and hears it. What is back in no time at all needs no bell.
       if (is && was === false && (a.o.every ?? 0) >= 2.5 && !g.over) { this.cue(c, a.name, 'ready'); g.sfx?.(READY, { bus: 'ui' }) }
     }
@@ -103,7 +103,7 @@ export class Display {
   private cue(c: Caster, name: string, what: 'no' | 'ready') { const b = this.rows.get(c.p)?.cells.get(name); if (b) cue(b.el, what); else this.g.inputs.devices.touchOf(c.p)?.cue(name, what) }
   /** Not now: the button shakes its head, and says why if there is a reason. Whoever hammers it hears it once. */
   refuse(c: Caster, a: PlayerAbility, why: string) {
-    const { g, now } = this; if (now - this.no > 0.22) { g.ui.sound('ui_error', { volume: 0.7 }); c.p.input.rumble(0.22, 0.08); this.cue(c, a.name, 'no') }
+    const { g, now } = this; if (this.rows.get(c.p)?.rests) c.p.hud.stir('$abilities', 4); if (now - this.no > 0.22) { g.ui.sound('ui_error', { volume: 0.7 }); c.p.input.rumble(0.22, 0.08); this.cue(c, a.name, 'no') }
     if (why && (why !== this.why || now - this.no > 0.9)) { this.why = why; const at = c.aim && !c.aim.ok ? c.aim.at : c.who ?? c.p.input.pointer.ground; c.p.hud.popup(at, why, { color: 'var(--g-warn)' }) } this.no = now
   }
   /** g.aim asks for a place: what for, and a way out of it. */

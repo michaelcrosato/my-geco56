@@ -11,6 +11,7 @@ import type { Brain } from '../ai/brain'
 import { angleTo, yawOf } from '../core/math'
 import { ease, fairStart } from './fair'
 import { keepsOf } from './keep'
+import { pocket, refill } from './supplies'
 
 export interface CheckpointOptions {
   /** Where they come back. Default: where the player stands. */ at?: Place
@@ -23,7 +24,7 @@ declare module '../game' {
     /** Checkpoints come by themselves: when an aim is reached, a new room is entered or two minutes are near, and nothing hunts. After a death "Try again" goes on from there. Default: in the look horror. */ checkpoints?: boolean
   }
   interface Game {
-    /** Keeps everything under a name: g.checkpoint('Ward 6'). After that "Try again" goes on from there in the same world, and the title offers to continue, also on another day: place, health (never below two thirds), guns with their shots, torch (never below two fifths), papers, g.state, bags, fields and what was set down, what was taken or killed and which doors were unlocked. While something hunts the player near by it waits until that is over, or until the round is left. With a place in front, g.checkpoint(shrine), only the place is remembered, for g.respawn(hero). In the look horror checkpoints come by themselves too (game({ checkpoints: false }) ends that); creatures then stand at their places again, none near or in sight. */
+    /** Keeps everything under a name: g.checkpoint('Ward 6'). After that "Try again" goes on from there in the same world, and the title offers to continue, also on another day: place, health (never below two thirds), guns with their shots, torch (never below two fifths), what they carry (g.supply), papers, g.state, bags, fields and what was set down, what was taken or killed and which doors were unlocked. While something hunts the player near by it waits until that is over, or until the round is left. With a place in front, g.checkpoint(shrine), only the place is remembered, for g.respawn(hero). In the look horror checkpoints come by themselves too (game({ checkpoints: false }) ends that); creatures then stand at their places again, none near or in sight. */
     checkpoint(name: string, o?: CheckpointOptions): void
     checkpoint(at: Place, yaw?: number): void
     /** After Continue on the title: the name of the checkpoint this round goes on from, else undefined. Everything a checkpoint keeps is put back by itself when play has built the scene; use it to skip an intro or to set again what your code had changed by then: if (g.continued) gate.open(). */
@@ -31,7 +32,7 @@ declare module '../game' {
   }
 }
 interface GunNote { kind: string; name: string; loaded: number; spare: number; o: Record<string, unknown> }
-/** @internal */ export interface Who { hp: number; guns: GunNote[]; hand: number; torch?: { charge: number; on: boolean } }
+/** @internal */ export interface Who { hp: number; guns: GunNote[]; hand: number; torch?: { charge: number; on: boolean }; /** What they carry: g.supply. */ pocket?: Record<string, number> }
 /** Everything in it is plain, so that it can be saved and sent. */
 interface Note { name: string; scene: string; params: any; seed: number | string; run: { mode?: string | number; level?: string | number }; at: [number, number, number]; yaw: number; who: Who[]; state: any; /** Bags, fields, what was set down. */ kits?: Record<string, unknown>; papers: unknown[]; /** Films seen by then. */ films?: string[]; built: string; gone: number[]; open: number[]; goal?: { text: string; of?: string | number[][]; at?: string | number[] }; /** Made by the engine. */ auto?: boolean; hurt?: boolean }
 interface Book { note?: Note; /** The guns themselves, while the round lasts. */ guns: Map<Entity, Gun[]>; wait?: { name: string; o: CheckpointOptions }; built: Entity[]; sign: string; from?: Note; read?: boolean; coming?: number; /** The last one the game made itself. */ named?: Note; /** Deaths since the last one. */ falls: number; /** The yes, no and words of g.state while everybody was alive. */ alive?: any; places: Map<Entity, [Vector3, number]>; /** When a checkpoint was last shown. */ told: number; auto: { at: number; goal: string; rooms: Set<object>; stood: Vector3 } }
@@ -54,8 +55,8 @@ export function pour(into: any, from: any) { for (const [k, x] of Object.entries
 const hunted = (g: Game) => (g.ai?.brains ?? []).some((b) => b.on && b.e.alive && b.level === 'alert' && b.target?.player && !b.target.player.bot && b.e.dist(b.target) < 18)
 /** Where somebody stands; for those who hide, the place they stepped in from: nobody can come back inside a locker. */
 const standing = (e: Entity): Vector3 => (e as Character).hiding?.data.$hideout?._from.pos ?? e.pos
-/** @internal What somebody has: health, guns with their shots, the torch. Their body waits from now on, however long an end screen is read. */
-export function holdings(g: Game, c: Character): Who { const t = g.torches?.get(c); c.data.$stays = true; return { hp: c.hp, guns: (c.guns ?? []).map((x) => ({ kind: x.o.kind, name: x.name, loaded: x.loaded, spare: isFinite(x.spare) ? x.spare : -1, o: plain(x.o) })), hand: c.gun ? c.guns.indexOf(c.gun) : -1, torch: t && { charge: t.charge, on: t.on || !!c.hiding?.data.$hideout?._from.lit } } }
+/** @internal What somebody has: health, guns with their shots, the torch, what they carry. Their body waits from now on, however long an end screen is read. */
+export function holdings(g: Game, c: Character): Who { const t = g.torches?.get(c); c.data.$stays = true; return { hp: c.hp, guns: (c.guns ?? []).map((x) => ({ kind: x.o.kind, name: x.name, loaded: x.loaded, spare: isFinite(x.spare) ? x.spare : -1, o: plain(x.o) })), hand: c.gun ? c.guns.indexOf(c.gun) : -1, torch: t && { charge: t.charge, on: t.on || !!c.hiding?.data.$hideout?._from.lit }, pocket: pocket(g, c) } }
 function keep(g: Game, name: string, o: CheckpointOptions, auto?: 'first' | 'new' | 'time') {
   const B = bookOf(g), first = people(g)[0]?.entity as Character | undefined; if (!first) return; const at = o.at === undefined ? standing(first).clone() : toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z), 'g.checkpoint at'), S = g.ui?.shell; B.guns.clear()
   const who = people(g).map((p): Who => { const c = p.entity as Character; if (c.guns?.length) B.guns.set(c, [...c.guns]); return holdings(g, c) })
@@ -74,6 +75,7 @@ export function restore(g: Game, c: Character, w: Who, at: { x: number; y: numbe
     const hand = c.guns[Math.max(0, w.hand)]; if (w.hand >= 0 && hand && c.gun !== hand) c.draw(hand); else c._carry()
   }
   if (w.torch && c.torch) { const t = g.torches.get(c) ?? c.torch(); t.charge = Math.max(same ? t.charge : 0, w.torch.charge, 0.4); if (same) t.on = t.on || w.torch.on; else t.on = w.torch.on }
+  refill(g, c, w.pocket, same)
 }
 /** Gives everybody what they had, side by side at one place. */
 function give(g: Game, N: Note, same: boolean) {

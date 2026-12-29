@@ -97,7 +97,7 @@ export class Light {
     const { g } = this, tick = g._inTick ? g.clock.tick : -1; if (tick >= 0 && tick === this.listed) return this.list; const out: Source[] = [], held = new Set<Lamp>()
     for (const [who, t] of g.torches ?? []) {
       held.add(t.lamp).add(t.bounce); if (!t.on || !(t.charge > 0) || !who.alive || who.hiding) continue; const half = Math.min(1.5, t.lamp.cone * CORE / 2), weak = isFinite(t.battery) ? clamp((0.2 - t.charge) / 0.2) : 0
-      out.push({ at: who.eyes.setY(who.eyes.y - 0.3), dir: (who.player && !who.player.bot ? who.aim : who.forward).normalize(), power: 160 * ((t as any).power ?? 1) * (1 - 0.45 * weak), range: (t as any).reach ?? 34, full: Math.cos(half * 0.8), ends: Math.cos(half * 1.12), torch: true, of: t, on: who })
+      out.push({ at: who.eyes.setY(who.eyes.y - 0.3), dir: t.way.normalize(), power: 160 * ((t as any).power ?? 1) * (1 - 0.45 * weak), range: (t as any).reach ?? 34, full: Math.cos(half * 0.8), ends: Math.cos(half * 1.12), torch: true, of: t, on: who })
     }
     for (const l of g.render.lamps) {
       if (!l.alive || !l.enabled || !(l.power > 0) || l._looks || held.has(l) || !alive(l.on)) continue; const s: Source = { at: carried(l.pos, l.on, new Vector3()), power: l.power * (l.cone ? 60 : 14) * worth(l.color), range: l.range, full: -2, ends: -2, box: l.room, of: l, on: l.on }
