@@ -1,6 +1,6 @@
 // Music: tracks from the library that loop without a seam, pieces composed on the spot, changes on the beat, and layers that follow the action.
 import type { Game } from '../game'
-import { check, closest, report, suggest, warn } from '../core/errors'
+import { check, closest, fail, report, suggest, warn } from '../core/errors'
 import { clamp } from '../core/math'
 import { Band, Kit, type BandOptions } from './band'
 import type { Note } from './compose'
@@ -32,6 +32,16 @@ export interface MusicPlayOptions {
   /** Starts this many seconds into a library track. */
   from?: number
 }
+export interface MusicNoteOptions {
+  /** How long it is held, in seconds, by whoever bows, blows or sings. Default 0.5. What is plucked or struck rings on by itself. */
+  seconds?: number
+  /** How hard it is played, 0 to 1. Default 0.7; 0 only gets it ready. */
+  volume?: number
+  /** Seconds from now. */
+  delay?: number
+  /** Where it stands: -1 left to 1 right. */
+  pan?: number
+}
 /** g.music: call it to change the music, or use what is on it. */
 export interface MusicPlayer {
   (name: string | MusicOptions | null, o?: MusicPlayOptions): void
@@ -39,6 +49,8 @@ export interface MusicPlayer {
   mood(level: number, seconds?: number): void
   /** A short flourish over the music, in its key: 'win', 'lose', 'discovery', 'danger'. */
   stinger(kind: 'win' | 'lose' | 'discovery' | 'danger'): void
+  /** One note of one instrument, now: g.music.note('harp', 'E4'). A note is a name or a number, 60 is the C in the middle of a piano; drums need none. Who there is stands at MusicPartOptions.inst. Each is made or unpacked when it is asked for first: ask once with volume 0 while the scene is built. */
+  note(inst: string, pitch?: string | number, o?: MusicNoteOptions): void
   /** Beats since the piece began, with fractions: for things that move to the music. */ readonly beat: number
   /** Beats per minute, 0 when unknown. */ readonly bpm: number
   /** Name of the track or style that is playing. */ readonly now: string | null
@@ -109,7 +121,7 @@ export class Music {
     this.kit = new Kit(m.bank, m.ctx); const self = this
     const f = ((name, o = {}) => { this.asked = true; this.set(name, check(o, 'MusicPlayOptions', 'g.music') ?? {}) }) as MusicPlayer
     f.mood = (x, seconds) => { if (Number.isNaN(x)) return warn('g.music.mood(NaN) was ignored.', 'Pass 0 (calm) to 1 (fierce).'); const to = clamp(x), by = to - this.want; if (Math.abs(by) < 0.004) return; this.want = to; this.apply(seconds ?? (by > 0 ? 1.2 : 4.5)) }
-    f.stinger = (k) => this.stinger(k); f.notes = (a, b, part) => this.notes(a, b, part)
+    f.stinger = (k) => this.stinger(k); f.note = (inst, pitch, o) => this.note(inst, pitch, o); f.notes = (a, b, part) => this.notes(a, b, part)
     Object.defineProperties(f, { beat: { get: () => self.beat }, bpm: { get: () => self.bpm }, now: { get: () => self.cur?.id ?? null } }); this.player = f
   }
   private apply(seconds?: number) { const c = this.cur; if (c?.kind === 'band') c.band.mood(this.want, seconds); else { c?.track.mood(this.want, seconds); this.drums?.mood(this.want, seconds) } }
@@ -164,6 +176,14 @@ export class Music {
     const base = this.base, at = this.m.ctx.currentTime + 0.05, out = this.m.ctx.createGain(); out.gain.value = 0.7; out.connect(this.m.graph.bus.ui); this.m.duck(s.seconds, 0.85)
     for (const [name, t, d, n, v] of s.notes) { const inst = this.who(name), p = INSTRUMENTS[inst].drum ? 0 : base + n, x = this.kit.get(inst, p, v, true); if (x?.buffer) this.kit.note(x, HELD[inst], at + t * 60 / s.bpm, d * 60 / s.bpm, p, v, out) }
     this.m.note({ name: `stinger ${kind}`, time: +this.g.time.toFixed(3), volume: 1, bus: 'music', from: 'synth' }); setTimeout(() => out.disconnect(), (s.seconds + 4) * 1000)
+  }
+  /** Where single notes are played: a hall of its own, so that they sound together. */ private stage?: GainNode
+  private note(inst: string, pitch: string | number = 60, o: MusicNoteOptions = {}) {
+    check(o, 'MusicNoteOptions', 'g.music.note'); const I = INSTRUMENTS[inst], { m } = this, c = m.ctx, midi = typeof pitch === 'number' ? pitch : Math.round(69 + 12 * Math.log2(hz(pitch) / 440))
+    if (!I) fail(`g.music.note('${inst}'): nobody plays that.`, `${suggest(String(inst), Object.keys(INSTRUMENTS))} There are: ${Object.keys(INSTRUMENTS).join(', ')}.`); if (!(midi >= 0 && midi < 128)) fail(`g.music.note('${inst}', ${JSON.stringify(pitch)}) is not a note.`, "Use a letter from A to G with # or b and an octave: 'A4', 'F#3'; or a number: 60 is the C in the middle of a piano.")
+    const v = clamp(o.volume ?? 0.7), x = this.kit.get(inst, I.drum ? 0 : midi, v || 0.7, true); if (!v) return; m.note({ name: `note ${inst}${I.drum ? '' : ` ${midi}`}`, time: +this.g.time.toFixed(3), volume: v, bus: 'music', from: this.g.assets.has('data', `band_${inst}`) ? 'library' : 'synth' }); if (!x?.buffer || c.state !== 'running') return
+    if (!this.stage) { const out = this.stage = c.createGain(), wet = c.createGain(), hall = c.createConvolver(); out.gain.value = 0.75; wet.gain.value = 0.3; out.connect(m.graph.bus.music); out.connect(hall).connect(wet).connect(m.graph.bus.music); this.kit.room('hall', (b) => { hall.buffer = b }) }
+    let to: AudioNode = this.stage; if (o.pan) { const p = c.createStereoPanner(); p.pan.value = clamp(o.pan, -1, 1); p.connect(this.stage); to = p } const s = this.kit.note(x, I.off, c.currentTime + Math.max(0.005, o.delay ?? 0), o.seconds ?? 0.5, I.drum ? 0 : midi, v, to); if (to !== this.stage) s.addEventListener('ended', () => to.disconnect())
   }
   private practised = false
   /** When the next bar of what is playing begins. */

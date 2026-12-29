@@ -147,6 +147,14 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - New ones appear where no player can see it: behind houses or far off (`GONE`, `FAIR`, `SOON` in traffic.ts). The reckoning takes the players' places and walls, never a camera.
 - `Extras` (`engine/char/extras.ts`) draws crowds from baked moves on the graphics card; each kind of figure is a few draw calls, however many there are. `Fleet` does it for cars with the material of `garage/motor.ts` (`FLEET`): each copy has its paint, dirt, lamps, wheels and springs in rows of its own.
 
+## Runs (engine/kit/runner.ts, runner/)
+- **All of it is counted along the way**: metres along it (`s`), to its right (`x`), over it (`y`). `way.ts` alone knows where that is in the world. `step()` in `rules.ts` moves whoever runs, with no physics; the same lines answer the player, the proof (`fair.ts`) and the computer (`pilot.ts`), so change a rule there and nowhere else. A body is only set down where the rules have it (`feet.ts`).
+- **The proof** plays a piece from every lane with things a little larger and presses a little rarer than they will be (`strict`). Who cannot get over in time makes the piece begin later; only then something is taken out, and told if the piece is the game's. It does so many beats a step, never so many milliseconds: every machine has to have the same way.
+- **What the way has to know** (straight under a rail, a corner) is said before it is grown there: `lay.ts` grows it to the end of a piece and no further.
+- **In a step** come entities (they are counted alike everywhere), in pictures models, copies and ground, one drawing at a time. `foresees()` draws what the kit will need, so no shader comes late.
+- **A stroke of a finger is a flick of the stick** (`touch.ts`: two steps on, one off): recordings, challenges and online play know nothing of fingers.
+- **A new style** is an entry in `styles.ts`, then `node tools/runner-needs.mjs`.
+
 ## Houses seen from outside (engine/world/level/outside/)
 - `Outside` (house.ts) is made once, in the constructor of `Level`, from the lattices of its plan: how high which wall goes (`heights`), fronts, a roof over every piece or a hill, what one kind alone has (orders.ts), lamps, sign, what grows round it (yard.ts). A village has one for all its houses: they are built one after the other with looks of their own. The Shell leaves the outer faces to it (`outside: false`, `homes`).
 - **Roofs** (wings.ts, solid.ts, roof.ts): the plan falls into rectangles, each gets a convex solid of half-spaces, and every face is drawn less what lies in the solids of the others. Valleys, dormers and porches come from that by themselves; two roofs in one plane belong to the first one.

@@ -1,6 +1,6 @@
 // Writes engine/needs/battle.json: which models, moves, music and icons a battle needs, read from its own tables.
 // Run it after changing engine/kit/battle/roster.ts, things.ts, hud.ts or look.ts: node tools/battle-needs.mjs
-import { build } from 'esbuild'
+import { esbuild as build } from './bundle.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
