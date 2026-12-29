@@ -12,9 +12,10 @@ import { Sculpture } from '../render/sculpt'
 import { say, t } from '../ui/lines'
 import type { Prop } from '../world/props'
 import type { Bag } from './bag'
-import { bagOf, learn, type BagNote } from './bag/of'
+import { bagOf, learn, noShelf, type BagNote } from './bag/of'
 import { Frame } from './frame'
-import { keepsOf } from './keep'
+import { noHours } from './days/hours'
+import { keepsOf, noKeeps } from './keep'
 import { Ghost } from './placing/ghost'
 import { READY_NAMES, readyModel, readyOf, type ReadyThing } from './placing/ready'
 import { noSpared } from './placing/spare'
@@ -227,5 +228,6 @@ export const placingPlugin: Plugin = {
   sceneStart(g) { known.set(g, []) },
   tick(g) { for (const x of known.get(g)!) x.tick() },
   frame(g, dt) { for (const x of known.get(g) ?? []) x.frame(dt) },
-  sceneEnd(g) { for (const x of known.get(g) ?? []) x.end(); known.delete(g); noSpared(g) },
+  /** What kits share is let go here: this one is in every game, and a field may be left out (tools/kits.mjs). */
+  sceneEnd(g) { noHours(g); noKeeps(g); noShelf(g); for (const x of known.get(g) ?? []) x.end(); known.delete(g); noSpared(g) },
 }

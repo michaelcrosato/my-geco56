@@ -9,6 +9,7 @@ import { ASSETS, loadCatalog } from './catalog.mjs'
 import { plain, readConfig } from './config.mjs'
 import { heard, may, namesIn, place, played } from './names.mjs'
 import { gzip } from './gzip.mjs'
+import { unnamed, without } from './kits.mjs'
 import { plainLetters } from './letters.mjs'
 import { block, pageOf } from './page.mjs'
 import { like, reason } from './parts.mjs'
@@ -169,7 +170,7 @@ const thread = () => aside ??= esbuild({ entryPoints: [path.join(ROOT, 'engine',
 const starter = () => unpacker ??= esbuild({ stdin: { contents: `import { gunzipSync, strFromU8 } from 'fflate'
 const run = (code) => { const s = document.createElement('script'), on = (e) => { if (!window.__gecoLoad.told /* game() has not been reached */) bad(e.message) }; s.textContent = code + '\\n//# sourceURL=game.html'; addEventListener('error', on); document.head.append(s) /* in the body a part of the file may just be arriving */; removeEventListener('error', on) }, bad = (e) => document.getElementById('geco').dispatchEvent(new CustomEvent('geco-fatal', { cancelable: true, detail: String(e?.message ?? e) }))
 if (!window.__gecoLoad.still /* only the screen */) try {
-  const all = [document.getElementById('geco-code'), ...document.querySelectorAll('script[type="geco/more"]')], text = atob(all.map((x) => x.textContent).join('')), b = new Uint8Array(text.length); for (let i = 0; i < b.length; i++) b[i] = text.charCodeAt(i); for (const x of all) x.remove()
+  const all = [document.getElementById('geco-code'), ...document.querySelectorAll('script[type="geco/more"]')], text = all.map((x) => x.textContent).join(''), b = Uint8Array.fromBase64 ? Uint8Array.fromBase64(text) : Uint8Array.from(atob(text), (c) => c.charCodeAt(0)); for (const x of all) x.remove()
   const own = document.getElementById('geco-own') /* in tests, where the engine is packed by itself */, go = (code) => run(own ? code + '\\n' + own.textContent : code)
   if (typeof DecompressionStream === 'function') new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(go).catch(bad); else setTimeout(() => { try { go(strFromU8(gunzipSync(b))) } catch (e) { bad(e) } })
 } catch (e) { bad(e) }`, resolveDir: ROOT }, bundle: true, write: false, minify: true, format: 'iife', target: TARGET, logLevel: 'silent' }).then((r) => r.outputFiles[0].text.trim().replace(/<\/script/gi, '<\\/script'))
@@ -196,7 +197,7 @@ export async function buildGame(game, { minify = true, write = true, tests, quic
   let out; const shared = quick && !tests ? await alone(solid).catch(() => undefined) : undefined; if (shared) try { out = await esbuild({ entryPoints: [game.entry], ...bundled(minify), supported: { 'exponent-operator': false }, plugins: [given] }) } catch { /* it takes more than the engine itself, or does not build: that is told below */ }
   const apart = shared && out; if (!apart) try {
     out = await esbuild({
-      ...(tests ? { stdin: { contents: [game.entry, ...tests].map((f) => `import ${JSON.stringify('./' + path.relative(game.dir, f).split(path.sep).join('/'))}`).join('\n'), resolveDir: game.dir } } : { entryPoints: [game.entry] }), ...bundled(minify), plugins: [solid ? rapier : air, engine, ids],
+      ...(tests ? { stdin: { contents: [game.entry, ...tests].map((f) => `import ${JSON.stringify('./' + path.relative(game.dir, f).split(path.sep).join('/'))}`).join('\n'), resolveDir: game.dir } } : { entryPoints: [game.entry] }), ...bundled(minify), plugins: [solid ? rapier : air, without(ROOT, about.why === 'its files do not build' ? [] : unnamed(ROOT, [...files, ...tests ?? []])), engine, ids],
     })
   } catch (e) {
     if (!e.errors) throw new UsageError(`esbuild, which puts games together, does not run here: ${String(e?.message ?? e).trim().split('\n')[0]}`, 'Run ./setup, which installs it for this system. If it has run before, this machine may be out of memory: close other programs.')
