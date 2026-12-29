@@ -8523,6 +8523,12 @@
      "file": "engine/game.ts"
     },
     {
+     "name": "pave",
+     "sig": "pave(what: PaveKind | (string & {}), o?: PaveOptions): Entity",
+     "doc": "Lays a ground in one word: g.pave('square', { at: [0, 20], r: 12 }), 'deck' (boards), 'carpark' (asphalt with bays), 'dancefloor' (tiles that light up to the music), 'court' (lines for ball games), 'earth' (bare trodden ground), or a surface of the library. Round with r, a rectangle with size: [w, d]. In a landscape it makes the ground level first, and nothing grows there. Gives back what was laid; its top lies at .pos.",
+     "file": "engine/world/pave.ts"
+    },
+    {
      "name": "physics",
      "sig": "physics: Physics",
      "doc": "",
@@ -8551,6 +8557,12 @@
      "sig": "picture(of: Sculpture | Entity | (() => Object3D | Entity | Sculpture) | CreatureLookOptions | string, o?: PictureOptions): string",
      "doc": "A picture of a model, a prop, a person or a creature, for cards, bags and tickets, as the src of an image: `<img src=\"${g.picture(soup)}\">`. Nothing is behind it, it is cut to what is seen, and taken once. With a name texts show it like an icon: g.picture(soup, { name: 'soup' }), then g.hud.toast('One more :soup:').",
      "file": "engine/ui/ui.ts"
+    },
+    {
+     "name": "place",
+     "sig": "place(who?: Place): string",
+     "doc": "The name of the place where somebody is, that of the smallest g.zone({ name }) around him: if (g.place(hero) === 'The old mill') …. g.on('place', (who, name, was) => …) hears of every change of a player's.",
+     "file": "engine/kit/zone.ts"
     },
     {
      "name": "placing",
@@ -8894,7 +8906,7 @@
     },
     {
      "name": "sky",
-     "sig": "sky: ((o?: SkyOptions) => Sky) & Pick<Sky, 'set' | 'now' | 'strike'>",
+     "sig": "sky: ((o?: SkyOptions) => Sky) & Pick<Sky, 'set' | 'now' | 'strike'> & { /** @internal All that has been asked of it. */ _said(): SkyOptions }",
      "doc": "Sun, clouds, air, weather and the light they give. g.sky() alone is a lovely afternoon. g.sky.set({ … }, seconds) changes it smoothly, g.sky.now tells the hour, darkness and weather, g.sky.strike(at) throws lightning.",
      "file": "engine/world/sky.ts"
     },
@@ -9148,8 +9160,8 @@
     {
      "name": "zone",
      "sig": "zone(o: ZoneOptions): Entity",
-     "doc": "A place that notices who comes and goes.",
-     "file": "engine/kit/combat.ts"
+     "doc": "A place that something happens in: g.zone({ pos: [0, 20], r: 4, enter: (who) => …, leave, stay }). With a name it is a place of the world, read at the first visit and then on the map: g.zone({ pos: [0, 80], r: 40, name: 'The old mill', text: 'Nobody has ground here for years', music, sky, camera }).",
+     "file": "engine/kit/zone.ts"
     }
    ]
   },
@@ -23614,7 +23626,7 @@
      "doc": "Puts a thing there: 'crate', 'barrel', 'boulder' …"
     },
     "lay": {
-     "type": "'ice' | 'smoke' | 'fire' | 'water' | 'oil'",
+     "type": "'ice' | 'smoke' | 'water' | 'fire' | 'oil'",
      "optional": true,
      "doc": "What the ground becomes: 'fire', 'smoke', 'ice', 'oil', 'water'."
     },
@@ -29850,6 +29862,11 @@
      "type": "number",
      "optional": true,
      "doc": "Height of the level ground. Default: the average of what was there."
+    },
+    "ground": {
+     "type": "PaveKind",
+     "optional": true,
+     "doc": "What lies there instead of grass: 'square' (paved), 'deck' (boards), 'carpark', 'dancefloor', 'court', or 'earth' for bare trodden ground. More of it, as rectangles and colours: g.pave."
     }
    }
   },
@@ -33137,7 +33154,7 @@
      "doc": "Radius in metres. Default 5."
     },
     "style": {
-     "type": "'stone' | 'snow' | 'lava' | 'sand' | 'toy' | 'grass'",
+     "type": "'stone' | 'snow' | 'lava' | 'grass' | 'sand' | 'toy'",
      "optional": true,
      "doc": "'grass', 'sand', 'snow', 'stone', 'toy' or 'lava' rock. Default 'grass'."
     },
@@ -35641,6 +35658,46 @@
      "optional": true,
      "doc": "Gives up after this many seconds. Default never.",
      "from": "GoOptions"
+    }
+   }
+  },
+  "PaveOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Its middle. Default [0, 0]."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the middle to the edge of a round one. Default 8."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Width and depth of a rectangle instead, in metres. Default for 'deck', 'carpark' and 'court': a rectangle that suits them."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turns it, in radians."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Another colour: of the stones, the boards, the lit tiles."
+    },
+    "high": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres that it stands above the ground. Default 0.06, a deck 0.2."
+    },
+    "height": {
+     "type": "number",
+     "optional": true,
+     "doc": "Height of the ground it makes level in a landscape. Default: the average of what was there."
     }
    }
   },
@@ -45463,17 +45520,57 @@
     "pos": {
      "type": "Place",
      "optional": true,
-     "doc": ""
+     "doc": "Its middle."
     },
     "r": {
      "type": "number",
      "optional": true,
-     "doc": "Radius, for a round zone."
+     "doc": "Radius, for a round zone. One with a name reaches as far up and down as that, at least 12 m."
     },
     "size": {
      "type": "[number, number, number]",
      "optional": true,
      "doc": "[width, height, depth], for a box."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the place is called. It is read at the first visit, stands on the map from then on, and g.place(hero) gives it to the rules. Of places that lie in each other the smallest counts."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "A line under its name, on the screen and on the map."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its sign on the map, an icon: './geco find icon lighthouse'. Default: a small diamond."
+    },
+    "known": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "On the map from the start. Default: only once somebody has been there."
+    },
+    "music": {
+     "type": "string | MusicOptions | null",
+     "optional": true,
+     "doc": "Music while one is there: a track, { style: 'western' }, or null for silence. It fades over, and what played before comes back. Every device plays that of its own player."
+    },
+    "sky": {
+     "type": "SkyOptions",
+     "optional": true,
+     "doc": "Weather and air of the place: { weather: 'fog', haze: 2 }. They go over softly, and what was before comes back. With several players the place where most of them are has its way, for all alike."
+    },
+    "camera": {
+     "type": "Pick<CameraHintOptions, 'distance' | 'height' | 'pitch' | 'yaw' | 'fov' | 'look' | 'share'>",
+     "optional": true,
+     "doc": "How the camera sees whoever is there: { distance: 12, pitch: 0.6 }, as g.camera.hint takes it."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds in which music and sky go over. Default 4."
     },
     "by": {
      "type": "string",
@@ -45658,7 +45755,7 @@
    "doc": "'play' is the player's own view. The others film from outside: 'front' ahead of them, 'side' beside them, 'behind', 'low' from the ground up, 'high' from far above, 'turn' round them, 'stand' from one spot that they pass, 'face' close up."
   },
   "CourseStyle": {
-   "is": "'metal' | 'wood' | 'stone' | 'scifi' | 'ice' | 'toy' | 'grass'",
+   "is": "'metal' | 'wood' | 'stone' | 'scifi' | 'ice' | 'grass' | 'toy'",
    "doc": ""
   },
   "CreatureKind": {
@@ -45710,7 +45807,7 @@
    "doc": ""
   },
   "Edge": {
-   "is": "'none' | 'forest' | 'mountains' | 'cliffs' | 'water'",
+   "is": "'none' | 'water' | 'forest' | 'mountains' | 'cliffs'",
    "doc": ""
   },
   "Effort": {
@@ -45718,7 +45815,7 @@
    "doc": "How a move looks. Read in frames only."
   },
   "End": {
-   "is": "'left' | 'hit' | 'land' | 'gone' | 'wall' | 'water' | 'time'",
+   "is": "'left' | 'hit' | 'land' | 'gone' | 'water' | 'wall' | 'time'",
    "doc": "Why a move ends."
   },
   "EngineKind": {
@@ -45746,7 +45843,7 @@
    "doc": ""
   },
   "FieldWork": {
-   "is": "'clear' | 'dig' | 'water' | 'sow' | 'reap' | 'weed'",
+   "is": "'clear' | 'water' | 'dig' | 'sow' | 'reap' | 'weed'",
    "doc": "What can be done with a square."
   },
   "Figure": {
@@ -45766,7 +45863,7 @@
    "doc": ""
   },
   "FloorStyle": {
-   "is": "'metal' | 'wood' | 'stone' | 'scifi' | 'ice' | 'toy' | 'grass' | 'cake' | 'glue'",
+   "is": "'metal' | 'wood' | 'stone' | 'scifi' | 'ice' | 'grass' | 'toy' | 'cake' | 'glue'",
    "doc": ""
   },
   "FoeName": {
@@ -45794,7 +45891,7 @@
    "doc": "What can mark a gate."
   },
   "GrassKind": {
-   "is": "'bell' | 'flower' | 'grass' | 'wheat' | 'reed' | 'daisy' | 'tulip' | 'lavender' | 'clover' | 'sprout'",
+   "is": "'bell' | 'grass' | 'flower' | 'wheat' | 'reed' | 'daisy' | 'tulip' | 'lavender' | 'clover' | 'sprout'",
    "doc": ""
   },
   "Ground": {
@@ -45810,7 +45907,7 @@
    "doc": ""
   },
   "Habit": {
-   "is": "'mood' | 'reach' | 'trail' | 'palms' | 'beam' | 'teeter' | 'flail' | 'ready' | 'look' | 'nod' | 'shoulder' | 'hill' | 'breath' | 'hang' | 'traces' | 'idle'",
+   "is": "'mood' | 'reach' | 'look' | 'trail' | 'palms' | 'beam' | 'teeter' | 'flail' | 'ready' | 'nod' | 'shoulder' | 'hill' | 'breath' | 'hang' | 'traces' | 'idle'",
    "doc": ""
   },
   "Hand": {
@@ -45934,7 +46031,7 @@
    "doc": ""
   },
   "Need": {
-   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'gap' | 'deck' | 'comes' | 'rolls' | 'ramp' | 'lanes'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'deck' | 'gap' | 'comes' | 'rolls' | 'ramp' | 'lanes'",
    "doc": "What there can be in a style: words of what the phrases need."
   },
   "NetNews": {
@@ -45950,7 +46047,7 @@
    "doc": "What made somebody look up."
   },
   "On": {
-   "is": "'wall' | 'table' | 'water' | 'floor'",
+   "is": "'water' | 'wall' | 'table' | 'floor'",
    "doc": ""
   },
   "OutKind": {
@@ -45979,6 +46076,10 @@
   },
   "PathName": {
    "is": "'echo' | 'rain' | 'salvo' | 'hunters' | 'shaker' | 'cluster' | 'rift' | 'glacier' | 'floe' | 'harpoon' | 'lance' | 'thunder' | 'coil' | 'tar' | 'bearers' | 'furnace' | 'toll' | 'yard' | 'drums' | 'lookout'",
+   "doc": ""
+  },
+  "PaveKind": {
+   "is": "'square' | 'earth' | 'deck' | 'carpark' | 'dancefloor' | 'court'",
    "doc": ""
   },
   "PerilKind": {
@@ -46010,7 +46111,7 @@
    "doc": ""
   },
   "ReadyThing": {
-   "is": "'picture' | 'gate' | 'chest' | 'table' | 'path' | 'fence' | 'bed' | 'lamp' | 'lantern' | 'bench' | 'stool' | 'shelf' | 'rug' | 'pot' | 'scarecrow'",
+   "is": "'picture' | 'path' | 'gate' | 'chest' | 'table' | 'fence' | 'bed' | 'lamp' | 'lantern' | 'bench' | 'stool' | 'shelf' | 'rug' | 'pot' | 'scarecrow'",
    "doc": ""
   },
   "Reason": {
@@ -46074,7 +46175,7 @@
    "doc": ""
   },
   "RunnerThingName": {
-   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'roller' | 'gap' | 'deck' | 'ramp' | 'mover'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'deck' | 'roller' | 'gap' | 'ramp' | 'mover'",
    "doc": ""
   },
   "RunnerView": {
@@ -46118,7 +46219,7 @@
    "doc": "Ground that keeps prints, and 'wet' for water on a hard floor."
   },
   "SolidKind": {
-   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'gap' | 'deck' | 'ramp' | 'corner'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'deck' | 'gap' | 'ramp' | 'corner'",
    "doc": ""
   },
   "SpaceName": {
@@ -46150,7 +46251,7 @@
    "doc": ""
   },
   "Surface": {
-   "is": "'snow' | 'ice' | 'rock' | 'leaves' | 'sand' | 'water' | 'grass' | 'path' | 'mud' | 'dirt' | 'gravel'",
+   "is": "'snow' | 'ice' | 'rock' | 'leaves' | 'grass' | 'sand' | 'path' | 'water' | 'mud' | 'dirt' | 'gravel'",
    "doc": ""
   },
   "SwarmName": {
@@ -46166,7 +46267,7 @@
    "doc": ""
   },
   "ThingKind": {
-   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'gap' | 'deck' | 'comes' | 'rolls' | 'ramp' | 'corner'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'deck' | 'gap' | 'comes' | 'rolls' | 'ramp' | 'corner'",
    "doc": ""
   },
   "Tint": {
@@ -46194,7 +46295,7 @@
    "doc": ""
   },
   "TrackStyle": {
-   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'castle' | 'lava' | 'ice' | 'jungle' | 'toy' | 'beach' | 'dirt' | 'asphalt' | 'space' | 'rainbow'",
+   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'castle' | 'lava' | 'ice' | 'dirt' | 'jungle' | 'toy' | 'beach' | 'asphalt' | 'space' | 'rainbow'",
    "doc": ""
   },
   "TuneValue": {

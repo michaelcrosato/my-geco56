@@ -54,6 +54,7 @@ function mark(w: World, canvas: HTMLCanvasElement) {
   for (const q of w.g.water.all) if (q !== w.sea && q.alive) {
     const b = q.bounds, s = 2; x.fillStyle = q.tint; for (let j = Math.max(0, Math.floor((b[1] + half) * k)); j < Math.min(N, (b[3] + half) * k); j += s) for (let i = Math.max(0, Math.floor((b[0] + half) * k)); i < Math.min(N, (b[2] + half) * k); i += s) { const a = (i + 1) / k - half, d = (j + 1) / k - half; if (q.covers(a, d) && q.height(a, d) > w.height(a, d)) x.fillRect(i, j, s, s) }
   }
+  for (const p of w.laid) { x.save(); x.translate((p.x + half) * k, (p.z + half) * k); x.rotate(-p.rot); x.fillStyle = p.color; x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 1.2; x.beginPath(); if (p.half) x.rect(-p.half[0] * k, -p.half[1] * k, p.half[0] * 2 * k, p.half[1] * 2 * k); else x.arc(0, 0, p.r * k, 0, 7); x.fill(); x.stroke(); x.restore() }
   const leaf = w.def.leaf ?? ['#2c4a24', '#5f8a3c']
   for (const p of w.plants.taken) if (p.item && p.r > 0.9 && Math.abs(p.x) < half && Math.abs(p.z) < half) { const a = (p.x + half) * k, b = (p.z + half) * k, r = Math.max(1.6, p.r * k * 0.85); x.fillStyle = 'rgba(0,0,0,.28)'; x.beginPath(); x.arc(a + r * 0.3, b + r * 0.3, r, 0, 7); x.fill(); x.fillStyle = p.rock ? '#a09c92' : leaf[0]; x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); x.fillStyle = p.rock ? '#c4c0b4' : leaf[1]; x.beginPath(); x.arc(a - r * 0.2, b - r * 0.2, r * 0.6, 0, 7); x.fill() }
 }

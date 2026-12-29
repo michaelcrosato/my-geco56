@@ -51,6 +51,7 @@ export interface MusicPlayer {
   stinger(kind: 'win' | 'lose' | 'discovery' | 'danger'): void
   /** One note of one instrument, now: g.music.note('harp', 'E4'). A note is a name or a number, 60 is the C in the middle of a piano; drums need none. Who there is stands at MusicPartOptions.inst. Each is made or unpacked when it is asked for first: ask once with volume 0 while the scene is built. */
   note(inst: string, pitch?: string | number, o?: MusicNoteOptions): void
+  /** @internal What it was given last: [name, options]. */ _asked(): unknown[]
   /** Beats since the piece began, with fractions: for things that move to the music. */ readonly beat: number
   /** Beats per minute, 0 when unknown. */ readonly bpm: number
   /** Name of the track or style that is playing. */ readonly now: string | null
@@ -116,12 +117,12 @@ type Playing = { kind: 'band'; band: Band } | { kind: 'track'; track: Track }
 /** What g.music talks to. */
 export class Music {
   readonly player: MusicPlayer; readonly kit: Kit
-  private cur?: Playing & { id: string; volume: number; t0: number; m0: number; fade: number; on: boolean }; private want = 0.5; private asked = false; /** @internal the game has music of some kind */ used = false; private drums?: Band
+  private cur?: Playing & { id: string; volume: number; t0: number; m0: number; fade: number; on: boolean }; private want = 0.5; private asked = false; /** What the game wanted to hear last. */ private last: unknown[] = []; /** @internal the game has music of some kind */ used = false; private drums?: Band
   constructor(readonly g: Game, readonly m: Mixer) {
     this.kit = new Kit(m.bank, m.ctx); const self = this
-    const f = ((name, o = {}) => { this.asked = true; this.set(name, check(o, 'MusicPlayOptions', 'g.music') ?? {}) }) as MusicPlayer
+    const f = ((name, o = {}) => { this.asked = true; this.last = [name, o]; this.set(name, check(o, 'MusicPlayOptions', 'g.music') ?? {}) }) as MusicPlayer
     f.mood = (x, seconds) => { if (Number.isNaN(x)) return warn('g.music.mood(NaN) was ignored.', 'Pass 0 (calm) to 1 (fierce).'); const to = clamp(x), by = to - this.want; if (Math.abs(by) < 0.004) return; this.want = to; this.apply(seconds ?? (by > 0 ? 1.2 : 4.5)) }
-    f.stinger = (k) => this.stinger(k); f.note = (inst, pitch, o) => this.note(inst, pitch, o); f.notes = (a, b, part) => this.notes(a, b, part)
+    f._asked = () => this.last; f.stinger = (k) => this.stinger(k); f.note = (inst, pitch, o) => this.note(inst, pitch, o); f.notes = (a, b, part) => this.notes(a, b, part)
     Object.defineProperties(f, { beat: { get: () => self.beat }, bpm: { get: () => self.bpm }, now: { get: () => self.cur?.id ?? null } }); this.player = f
   }
   private apply(seconds?: number) { const c = this.cur; if (c?.kind === 'band') c.band.mood(this.want, seconds); else { c?.track.mood(this.want, seconds); this.drums?.mood(this.want, seconds) } }

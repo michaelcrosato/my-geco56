@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Game, Plugin } from '../game'
 import type { Player } from '../input/input'
 import { Entity, type Hurt } from '../core/entity'
+import { about } from './zone'
 import { check, fail, warn } from '../core/errors'
 import { woundOf } from '../char/throats'
 import { angleTo, clamp, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
@@ -189,7 +190,6 @@ const heading = (e: Entity) => { if (!e.parent) return e.yaw; const f = e.forwar
 /** Does it sit in something? Then that is what gets hit: its own pos is a place in there. */
 const seated = (e: Entity) => (e.parent as { rider?: Entity } | undefined)?.rider === e
 /** Everybody with a tag who takes things and enters places. Whoever drives does so for the car, wherever that goes, and stays who he is when he gets in or out. */
-const about = (g: Game, by: string): any[] => g.all(by).filter((w) => !w.rider?.is?.(by))
 /** What can be hurt now, listed once per step for all shots. */
 const preys = new WeakMap<Game, { tick: number; n: number; last?: Entity; list: Entity[] }>()
 function preyOf(g: Game) {
@@ -285,22 +285,6 @@ export interface UseOptions {
   /** What happens. People reach for the thing first, and it happens when a hand is on it: hardly later than a quarter of a second where it is within reach, and at a run as they slap it in passing. */
   run: (who: any, self: any) => void
 }
-export interface ZoneOptions {
-  pos?: Place
-  /** Radius, for a round zone. */
-  r?: number
-  /** [width, height, depth], for a box. */
-  size?: [number, number, number]
-  /** Who sets it off. Default 'player'. */
-  by?: string
-  enter?: (who: any, self: any) => void
-  leave?: (who: any, self: any) => void
-  /** Runs on every step while they are inside. */
-  stay?: (who: any, dt: number) => void
-  /** Works once only. */
-  once?: boolean
-  tag?: string | string[]
-}
 interface Usable { e: Entity; o: UseOptions; done: boolean; /** How hands work it, once it was asked. */ how?: How }
 
 declare module '../game' {
@@ -314,8 +298,6 @@ declare module '../game' {
     loot(at: Place, what: Partial<Record<PickupShape | (string & {}), number>>, get: (what: string, who: any) => void, o?: LootOptions): void
     /** Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). remove() of what it gives back takes the offer away again. */
     use(e: Entity | LevelThing | Place, o: UseOptions): { remove(): void }
-    /** A place that notices who comes and goes. */
-    zone(o: ZoneOptions): Entity
     /** Puts a character back at the last g.checkpoint with full health. */
     respawn(e: any): void
   }
@@ -461,16 +443,6 @@ export const combatPlugin: Plugin = {
     g.use = (what, o) => {
       check(o, 'UseOptions', 'g.use'); const spot = what instanceof Entity || what instanceof LevelThing ? undefined : spotOf(g, what, o.label), e = spot ?? (what instanceof LevelThing ? what.entity : what as Entity), a = o.action ?? 'interact'; if (!g.inputs.index.has(a)) fail(`g.use() needs the "${a}" action, which this game does not have.`, `Add it: game({ controls: { ${a}: true, … } }).`)
       const one: Usable = { e, o, done: false }, remove = () => { const i = usable.indexOf(one); if (i >= 0) usable.splice(i, 1); spot?.remove() }; usable.push(one); e.on('remove', remove); return { remove }
-    }
-    g.zone = (o) => {
-      check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag, data: { $zone: o.by ?? 'player' } }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
-      const watch = (dt: number) => {
-        if (!e.alive) return
-        const now = about(g, by).filter((w) => { const p = standing(w); return s ? Math.abs(p.x - e.pos.x) <= s[0] / 2 && Math.abs(p.z - e.pos.z) <= s[2] / 2 && Math.abs(p.y - e.pos.y) <= s[1] : p.distanceTo(e.pos) <= r })
-        for (const w of now) { if (!inside.has(w)) { inside.add(w); o.enter?.(w, e); if (o.once) { e.remove(); return } } o.stay?.(w, dt) }
-        for (const w of [...inside]) if (!now.includes(w)) { inside.delete(w); o.leave?.(w, e) }
-      }; watch.of = e; e.on('remove', g.update(watch))
-      return e
     }
     g.respawn = (e) => {
       const c = g.state.$checkpoint ?? e.data.$home ?? [0, g.groundAt(0, 0), 0, null]; if (!g.entities.includes(e)) fail(`g.respawn(): ${e.label} is no longer in the world. A body goes a few seconds after it died, a creature's after 2.`, "Bring it back sooner: g.after(1.5, () => g.respawn(hero)), or let it lie longer: corpse: 10 in its options."); e.hiding?.data.$hideout?._lift(); if (seated(e)) (e.parent as any).leave(); if (!e.alive) e.revive?.(); e.hp = e.maxHp; if (e.maxStamina) e.stamina = e.maxStamina; e.flask?.fill(); e.vel.set(0, 0, 0); e.pos.set(c[0], c[1] + 0.02, c[2]); if (c[3] !== null) e.yaw = c[3]; e._snap(); e.safe = 1.5; if (e.player) { const rig = e.player.camera; if (rig.mode === 'third' || rig.mode === 'first') rig.yaw = e.yaw; rig.cut() } g.fx?.('teleport', e.pos); g.sfx?.('respawn', { at: e })

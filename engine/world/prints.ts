@@ -77,7 +77,7 @@ export class Prints {
   private drop(i: number) { this.n[i] = 0; this.who[i] = undefined; this.stamps.gone(i) }
   /** @internal A foot has come down. */
   _trod(e: Entity, surface: string, p?: Print) {
-    if (!this.on || !p) return; const { g } = this, c = e as Entity & { mover?: { ground?: Entity }; height?: number; made?: { look: { feet?: string; ears?: string; material?: string } }; player?: unknown }, deep = g.water.depth(p.x, p.z); if (deep > 0.02 && g.water.height(p.x, p.z) > p.y - 0.02) { this.soles.set(e, 1); return } const on = c.mover?.ground; if (on?.body && on.body.kind !== 'static') return // it would go away under them
+    if (!this.on || !p) return; const { g } = this, c = e as Entity & { mover?: { ground?: Entity }; height?: number; made?: { look: { feet?: string; ears?: string; material?: string } }; player?: unknown }, deep = g.water?.depth?.(p.x, p.z) ?? 0; if (deep > 0.02 && g.water.height(p.x, p.z) > p.y - 0.02) { this.soles.set(e, 1); return } const on = c.mover?.ground; if (on?.body && on.body.kind !== 'static') return // it would go away under them
     const look = c.made?.look, kind = PRINT_KINDS.indexOf(look ? look.feet === 'hoof' && look.ears === 'horse' ? 'horseshoe' : look.feet === 'claw' && look.material === 'fuzzy' ? 'paw' : FEET[look.feet ?? 'round'] ?? 'round' : 'foot'), tall = (c.height ?? 1.78) * (look ? 1.25 : 1), ring = c.player ? 0 : 1, s = this.soilAt(p.x, p.y, p.z, surface), wet = this.soles.get(e) ?? 0
     if (s >= 0) { this.add(ring, e, kind, p.foot, p.x, p.y, p.z, p.yaw, tall, s); if (wet) this.soles.set(e, wet * 0.6) } else if (wet > 0.1) { if (HARD.test(surface)) this.add(ring, e, kind, p.foot, p.x, p.y, p.z, p.yaw, tall, 5); this.soles.set(e, wet - LEAVES) }
   }
