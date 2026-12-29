@@ -26,7 +26,7 @@ declare module '../game' {
   }
 }
 type Pal = Nimble & { do(move: string, at?: Entity): Promise<boolean>; motion: { name: string; t: number }; player?: { bot?: unknown; input: { view: string; yaw: number } }; hp: number; maxHp: number; height: number; chase(e: Entity, o?: object): unknown; grounded: boolean; goTo(at: readonly number[], o?: object): unknown; _legs?: { stop(): void } }
-interface Two { a: Pal; b: Pal; o: BuddiesOptions; turn: number; busy: number; follows: boolean; stood: number; /** When there was last something to throw. */ ball: number; /** On which side of the other one he goes, 1 is her left, and seconds that he has stood in her way. */ side: 1 | -1; hid: number }
+interface Two { a: Pal; b: Pal; o: BuddiesOptions; turn: number; busy: number; follows: boolean; stood: number; /** When there was last something to throw. */ ball: number; /** On which side of the other one he goes, 1 is her left, and seconds that he has stood in her way. */ side: 1 | -1; hid: number; /** What he does because she does it. */ glad: string }
 const LIES = new Set(['asleep', 'downed', 'floored', 'face_down', 'dazed', 'lying']), GLAD = new Set(['dance', 'cheer', 'clap', 'sing'])
 /** What was done, by the move of whoever did it, and as the game hears of it whatever language the button speaks. */
 const DEEDS: Record<string, string> = { fives: 'High five', shakes: 'Shake hands', hugs: 'Hug', pets: 'Pet', helps_up: 'Help up', climbs: 'Leg up', pulls_up: 'Pull up', leads: 'Take hands', tackles: 'Tackle', throws: 'Throw' }
@@ -72,7 +72,7 @@ export const buddyPlugin: Plugin = {
   install(g: Game) {
     g.buddies = (a, b, o = {}) => {
       check(o, 'BuddiesOptions', 'g.buddies'); for (const e of [a, b]) if (!(e as Nimble)?.skills?.by?.makes) fail(`g.buddies(): ${e?.label ?? 'nobody'} has no moves of his own.`, "Give two characters or creatures: g.buddies(hero, g.character('ranger_m', { skills: true })).")
-      const T: Two = { a: a as Pal, b: b as Pal, o, turn: 0, busy: 0, follows: false, stood: 0, ball: -9, side: 1, hid: 0 }, l = all.get(g) ?? []; if (!l.length) all.set(g, l); l.push(T)
+      const T: Two = { a: a as Pal, b: b as Pal, o, turn: 0, busy: 0, follows: false, stood: 0, ball: -9, side: 1, hid: 0, glad: '' }, l = all.get(g) ?? []; if (!l.length) all.set(g, l); l.push(T)
       const did = (deed: string, w: Pal, m: Pal) => { T.turn++; o.run?.(deed, w, m) }
       for (const [w, m] of [[T.a, T.b], [T.b, T.a]] as const) {
         // A greeting is for whoever stands or strolls: nobody runs through a whole game with that on the screen.
@@ -95,7 +95,7 @@ function minds(g: Game, T: Two, m: Pal, w: Pal) {
   if (LIES.has(w.motion.name) && Math.abs(w.pos.y - m.pos.y) < 1 && d < 12) { if (d < 2.4) { stays(); if (w.motion.t > 1.1 /* she lies, and he has seen it */) { T.busy = g.time + 2.5; void m.do('help_up', w) } } else if (!T.follows) { T.follows = true; m.chase(w, { near: 1.4 }) } return }
   // From the top of a wall he holds his hand down to who stands at its foot.
   const down = m.pos.y - w.pos.y; if (down > 0.7 * w.height && down < 2.4 * w.height && d < 1.6 && m.grounded && w.grounded && holds(m) && holds(w) && !by.carries) { stays(); T.busy = g.time + 3; void m.do('hand_up', w); return }
-  if (GLAD.has(job(w)) && d < 9) { stays(); if (job(m) !== job(w)) { T.busy = g.time + 0.4; void m.do(job(w)) } return }
+  if (GLAD.has(job(w)) && d < 9) { stays(); T.glad = job(w); if (job(m) !== job(w)) { T.busy = g.time + 0.4; void m.do(job(w)) } return } if (T.glad) { by.quits(T.glad); T.glad = '' }
   if (T.o.follows === false || (m as unknown as Entity).brain /* that steers him */) return; T.stood = Math.hypot(w.vel.x, w.vel.z) < 0.4 ? T.stood + SECONDS : 0
   // The other one stands at a wall that is too high: he goes there first, turns his back to it and makes a step of his hands.
   const wall = T.stood > 0.6 && holds(m) && holds(w) && Math.abs(w.pos.y - m.pos.y) < 0.6 ? wallOf(g, w) : undefined; if (wall) { const s = Math.sign((m.pos.x - w.pos.x) * wall.nz - (m.pos.z - w.pos.z) * wall.nx) || 1; wall.x += wall.nz * s * 0.45 * m.height; wall.z -= wall.nx * s * 0.45 * m.height } // beside whoever stands before it already

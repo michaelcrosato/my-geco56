@@ -49,6 +49,7 @@ const ROLLS = entry('roll', CARRIED.roll), DASHES = entry('dash', CARRIED.dash),
 /** Runs into a wall at this share of his run: that ends a dive, and hurts. */ const HEAD_ON = 1.27
 /** How hard a blow has to be to loosen a hand of his, to make him stagger, and to knock him down: shares of all his health. */ const SHAKE = 0.08, STAGGER = 0.45, DOWN = 0.85
 /** The rope of a hook has him. */ const ROPED = new Set<string>(['hook', 'swing'])
+/** With all of his body he only waits in these, for somebody who may never come. */ const QUITS = new Set(['cups', 'reaches_down', 'cower'])
 /** Has it no end of its own? */ const endless = (x: Entry) => x.ends[x.ends.length - 1] === Infinity
 /** Moves made by name that a hand before his eyes can show. What he uses shows itself (kit/combat.ts). */ const GESTURES = new Set(['wave', 'beckon', 'point', 'give', 'fives', 'fived', 'shakes', 'shaken', 'helps_up', 'pulls_up', 'pets'])
 /** Moves that only lead to what was asked for: to which one, and whether it was done if they end without that. */ const WAITS: Record<string, readonly [next: string, done: boolean]> = { reaches_down: ['pulls_up', false], wakes: ['helps_up', true] }
@@ -399,7 +400,13 @@ export class Runner implements Rules, Maker {
     if (!b.flows || !o.run || b.load) return false; this.late = { x, at, o, until: b.e.g.clock.tick + LATE / STEP }; return true
   }
   private late?: { x: Entry; at: Entity; o: Use; until: number }
-  private reaches(x: Entry, at: Entity, o: Use) { const { b } = this; b.found = new Work(at, { how: x.name as Use['how'], ...o }); const no = this.against(x); if (!no) this.begins(x); b.found = undefined; return !no }
+  private reaches(x: Entry, at: Entity, o: Use) { const { b } = this; b.found = new Work(at, { how: x.name as Use['how'], ...o }); const no = this.against(x); if (!no) { this.shows(x); this.begins(x) } b.found = undefined; return !no }
+  /** A recording that a move shows and this game does not hold is told once, with the cure: else he stands there with still hands, and nobody knows why. */
+  private shows(x: Entry) {
+    if (this.looked.has(x.m)) return; this.looked.add(x.m); const all = [x.m.look, ...x.m.look.also ?? []], c = this.c as unknown as { _misses?(clip: string, move: string, others: boolean): void }
+    all.forEach((l, i) => { if (typeof l.clip === 'string' && !(l.stance ?? x.m.look.stance) && all.findIndex((o) => o.clip === l.clip) === i) c._misses?.(l.clip, x.name, i > 0) })
+  }
+  private readonly looked = new Set<HeroMove>()
   makes(at: Entity, lead: string, mate: string, does?: () => void) { const { b } = this, m = bodyOf(at); if (!m || b.pair || m.pair) return false; this.arrives(); ((at as Nimble).skills.by as Runner).arrives(); joins(b, m, lead, mate, does); return true }
   /** Went through an opening, not put somewhere by hand. */ private gone = false; through() { this.gone = true }
   /** Somebody else has moved him until now: from here on he goes by himself. */ private arrives() { copy(this.at, this.c.pos); this.b.m.grounded = true; this.b.m.air = 0; this.sort() }
@@ -407,6 +414,7 @@ export class Runner implements Rules, Maker {
   get bound() { const { pair, rider, load, work, body } = this.b; return !!pair || !!rider || !!bodyOf(load?.e) || !!work && (!!bodyOf(work.e) || !!toyOf(this.b, work.e)) || body.name === 'cups' || body.name === 'reaches_down' }
   with(e: Entity) { const { pair, load, rider, work, lead } = this.b; return pair?.other(this.b).e === e || load?.e === e || rider?.b.e === e || !!lead && work?.e === e }
   get work() { return this.b.work }
+  get says() { const { b } = this, { job, body } = b; return b.busy && job.x.m.button?.(b) || (b.toy?.n ? moveNamed('rides')! : body.x.m).button?.(b) || undefined } get free() { return this.b.free }
   get carries() { return this.b.load }
   get crate() { const { b } = this; return b.on === 'ground' && b.flows && b.steered && this.c.skills.hands && !b.busy ? before(b) : undefined }
   darts() { this.sort(); const x = this.find('dash')!; if (!this.c.alive || this.against(x)) return false; this.to(x, true); return true }
@@ -420,6 +428,7 @@ export class Runner implements Rules, Maker {
   }
   fresh() { const { b } = this; b.jumps = this.c.jumps - 1; b.rising = false; b.fell = 0; b.touched = this.c.g.clock.tick }
   stop() { if (this.c.skills.state) this.to(undefined, true) }
+  quits(move?: string) { const { b } = this, { job, body } = b; if (b.busy && endless(job.x) && (!move || move === job.name)) this.puts(undefined, true); if (QUITS.has(body.name) && (!move || move === body.name)) this.to(undefined, true) }
   as(state: 'hook' | 'swing' | '') { this.sort(); this.to(state ? this.find(state === 'hook' ? 'hook' : 'hook_swing') : undefined, true) }
   /** Seconds in which his hands take hold of nothing. */ get again() { return this.b.again } set again(s: number) { this.b.again = s }
   get busy() { const { b } = this, l = b.body; return b.flows && !RESTS.has(l.name) && stanceOf(l.x.m) === 'ground' && l.x.ends.length > 0 && !(l.x.m.open && l.past(l.x.m.open)) }
@@ -429,7 +438,7 @@ export class Runner implements Rules, Maker {
   get job() { return this.b.busy ? this.b.job.name : '' }
   did(move: string, seconds: number) { return this.b.since(move) <= seconds + 1e-9 }
   do(move: string, at?: Entity): Promise<boolean> {
-    this.sort(); const x = this.find(move); if (!x) fail(`${this.c.label}.do('${move}'): ${this.unknown(move)}`, 'hero.why(name) tells what a move waits for.'); const { clip, stance } = x!.m.look; if (typeof clip === 'string' && !stance) (this.c as unknown as { _misses?(clip: string, move: string): void })._misses?.(clip, move)
+    this.sort(); const x = this.find(move); if (!x) fail(`${this.c.label}.do('${move}'): ${this.unknown(move)}`, 'hero.why(name) tells what a move waits for.'); this.shows(x!)
     this.finish(false); return new Promise((done) => { this.order = { x: x!, at, done, on: false } })
   }
   private unknown(move: string) { return movesToCome().has(move) ? 'that move is planned, and not written yet.' : `there is no such move. ${suggest(move, [...this.lists.by.keys()])}` }

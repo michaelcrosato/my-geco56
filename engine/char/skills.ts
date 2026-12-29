@@ -143,9 +143,10 @@ export const gearOf = (g: Game) => { let x = gear.get(g); if (!x) gear.set(g, x 
 const SIX = ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], DEEP = new Set(['tricks', 'dive', 'wallrun', 'swing']), ALL = Object.keys(WORDS).filter((w) => w !== 'go')
 /** @internal Whoever makes the moves: lets go of what he holds, and dashes. */
 export interface Maker {
-  stop(): void; as(state: 'hook' | 'swing' | ''): void; darts(): boolean; again: number
+  stop(): void; /** Ends what he does by name, or only that move, if it has no end of its own: a dance, a song, hands that wait to be stepped on. */ quits(move?: string): void; as(state: 'hook' | 'swing' | ''): void; darts(): boolean; again: number
   /** Something offers itself to his hands: a door, a load, what g.use has made usable. The move of that name begins if nothing is against it. */ offers(move: string, at: Entity, o?: Use): boolean
   /** What his hands are on, and what they do besides his move, by its name, or ''. */ readonly work?: Work; readonly job: string
+  /** What [use] does now to what he has or is at, in a word for its button, or nothing; and how many hands he has left for something else. */ readonly says?: string; readonly free: number
   /** What he carries: metres from his middle ahead to its own, half its width, and the hands it takes. */ readonly carries?: { readonly ahead: number; readonly half: number; readonly limbs: readonly unknown[] }
   /** A crate before him that his hands reach: he takes hold of it with the button that uses things. */ readonly crate?: Entity
   /** Both begin a move that takes two, at once: what each of them makes, and what happens when they have hold of each other. False if they have no such moves. */ makes(at: Entity, lead: string, mate: string, does?: () => void): boolean; /** Are they still at it? */ readonly made: boolean; /** What he does reaches somebody else, or a toy, and not only himself: nobody plays him on ahead of the world (net/hub/ahead.ts). */ readonly bound: boolean; /** Does he make one with this one, carry him, or go up to him for it? */ with(e: Entity): boolean

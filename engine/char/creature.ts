@@ -318,7 +318,7 @@ export class Creature extends Entity {
     return new Promise((r) => { this.acts.push({ play: p, t: 0, marks: [...o.at ?? []].sort((a, b) => a[0] - b[0]), next: 0, done: r, over: false }) })
   }
   /** Ends what it is doing: everything, or one move by name. */
-  stop(name?: string | number) { this.mime = null; const n = typeof name === 'string' ? this.find(name)?.name ?? name : undefined; for (const a of [...this.acts]) if (!n || a.play.move.name === n) this.end(a, false); for (const p of this._pose.plays) if (p.move.hold && !p.ending && (!n || p.move.name === n)) { p.ending = true; p.fade = 0.12 } /* it was over, and stayed in its last pose */ return this }
+  stop(name?: string | number) { this.skills?.by?.quits(typeof name === 'string' ? name : undefined); this.mime = null; const n = typeof name === 'string' ? this.find(name)?.name ?? name : undefined; for (const a of [...this.acts]) if (!n || a.play.move.name === n) this.end(a, false); for (const p of this._pose.plays) if (p.move.hold && !p.ending && (!n || p.move.name === n)) { p.ending = true; p.fade = 0.12 } /* it was over, and stayed in its last pose */ return this }
   private end(a: Act, finished: boolean) { if (a.over) return; a.over = true; const i = this.acts.indexOf(a); if (i >= 0) this.acts.splice(i, 1); if (a === this.lull) this.lull = undefined; if (!finished || a.play.loop) a.play.ending = true; else if (!a.play.move.hold) { const l = this._pose.plays, k = l.indexOf(a.play); if (k >= 0) l.splice(k, 1) } if (!finished) a.play.fade = Math.min(a.play.fade, 0.12) || 0.12; this.g.clock.woke = true; a.done(finished) }
   /**
    * Attacks what is in front of it: steps in, plays its attack and, at the moment it lands, hurts everything within reach that is not on its team.

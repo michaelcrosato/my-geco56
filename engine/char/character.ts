@@ -25,6 +25,7 @@ import { heldObject, HOLDS, isHeld, WORN, type Held, type HeldOptions, type Hold
 import type { Gate } from '../physics/gates'
 import { Cues, type Note } from './motion/cue'
 import { renewed, type Look, type Rules } from './motion/halves'
+import { none } from './motion/clips'
 import type { V3 } from './motion/move'
 import { chosen, type Habit, type HabitsOptions } from './motion/habits'
 import { careFor, Poser } from './motion/poser'
@@ -199,8 +200,10 @@ export class Character extends Entity {
     if (all.includes(move) || lib.includes(move)) return [`${this.label}.${how}: that move is in the library but not in this build, because your code puts its name together while running.`, `Add it to your game: game({ assets: ['${move}'], … }).`]
     const near = closest(move, [...all, ...lib, ...have], 5); return [`${this.label}.${how}: "${this.modelName}" has no such move.`, `${near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(', ')}? ` : ''}It can: ${have.slice(0, 40).join(', ')}.`]
   }
-  /** @internal A move that hero.do() asks for, and its recording is not in the build. */
-  _misses(clip: string, move: string) { if (!this.clip(clip)) warn(...this.lacks(clip, `do('${move}')`)) }
+  /** @internal A move by its name shows this recording: says so if there is none, nor anything like it. others: there are more of them, and what this skeleton has never had is not missed. */
+  _misses(clip: string, move: string, others: boolean) { if (none(clip, (n) => !!this.clip(n)) && !(others && !this.known(clip))) warn(...this.lacks(clip, `do('${move}')`)) }
+  /** Has the library a recording of that name for his skeleton? */
+  private known(move: string) { const fam = this.rig.id; return !!(this.g.assets.manifest[`data:rig/${fam}`] as any)?.moves?.[move] || !!this.g.tool.catalog?.clip?.includes(`${fam}/${move}`) }
   /** Can it do this move? */
   can(move: string) { return !!this.clip(move) }
   /** Seconds a move takes, and the moment it strikes. */
@@ -221,10 +224,10 @@ export class Character extends Entity {
   }
   /** What play() shows now, or that move if it still plays. */
   playing(move?: string): string | undefined { const l = this.anim.actions; for (let i = l.length - 1; i >= 0; i--) { const a = l[i]; if (!a.ending && a.name && (!move || a.name === move)) return a.name } return undefined }
-  /** Ends what play() shows, or only that move. */
+  /** Ends what play() shows and what do() has begun without an end of its own, a dance say, or only that move. */
   stop(move?: string | number, fade = 0.15) {
     if (typeof move === 'number') { fade = move; move = undefined } if (!(fade >= 0) || move !== undefined && typeof move !== 'string') fail(`${this.modelName}.stop() was given ${String(move ?? fade)}.`, "hero.stop() ends every move, hero.stop('dance') that one, hero.stop('dance', 0.4) in 0.4 seconds.")
-    if (move === undefined) this.anim.stop(undefined, fade); else for (const a of [...this.anim.actions]) if (a.name === move) this.anim.stop(a, fade)
+    this.skills.by?.quits(move); if (move === undefined) this.anim.stop(undefined, fade); else for (const a of [...this.anim.actions]) if (a.name === move) this.anim.stop(a, fade)
   }
   /** Is a whole-body move playing? */
   get busy() { return !!this._rules.busy || this.anim.actions.some((a) => !a.ending && a.upper < 0.5 && !a.loop) }
