@@ -59,7 +59,7 @@ export class Prints {
     check(o, 'LayPrintsOptions', 'g.prints.lay'); const { g } = this; if (!Array.isArray(points) || points.length < 2 || typeof points[0] === 'number') fail('g.prints.lay() takes a list of points.', "Example: g.prints.lay([[0, 0], [10, 4], [18, 0]], { kind: 'paw' })."); const kind = pickNamed(Object.fromEntries(PRINT_KINDS.map((k, i) => [k, i + 1])), o.kind ?? 'foot', 'kind', 'g.prints.lay') - 1, rolls = kind >= PRINT_KINDS.indexOf('wheel') && kind < PRINT_KINDS.indexOf('trail'), size = o.size ?? (rolls ? 1.4 : 1.78), stride = o.stride ?? (rolls ? ROLLS : 0.42 * size)
     const l = points.map((p) => toVec(p, new Vector3(), undefined, 'g.prints.lay')); let left = 0, foot = 0, soft = 0, all = 0; const age = Math.round((o.age ?? 0) * 60)
     for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], dx = b.x - a.x, dz = b.z - a.z, d = Math.sqrt(dx * dx + dz * dz); if (d < 1e-6) continue; const yaw = yawOf(dx, dz); for (; left <= d; left += stride) { const t = left / d, k = rolls ? 0 : (foot ? -0.055 : 0.055) * size, x = a.x + dx * t + dz / d * k, z = a.z + dz * t - dx / d * k, y = g.groundAt(x, z), s = this.soilAt(x, y, z, g.surfaceAt?.(x, z) ?? 'stone'); all++; if (s >= 0) { soft++; this.add(1, o.who, kind, foot, x, y, z, yaw, size, s, g.clock.tick - age) } foot = 1 - foot } left -= d }
-    if (all && !soft) fail('g.prints.lay(): nothing there keeps a print.', "Prints show in snow, ash, sand, mud and dust: { biome: 'snow' }, weather 'snow', g.veil('ash').fill(), or the sand of a shore.")
+    if (all && !soft) fail('g.prints.lay(): nothing there keeps a print.', "Prints show in snow, ash, sand and mud: { biome: 'snow' }, weather 'snow', g.veil('ash').fill(), or the sand of a shore.")
   }
 
   // ---- inside ----
@@ -69,7 +69,7 @@ export class Prints {
   left(i: number): number { const s = this.soil[i]; return SOILS[s] === 'wet' ? Math.max(0, 1 - (this.g.clock.tick - this.tick[i]) / 60 / DRIES) : Math.max(0, 2 * 2 ** (this.was[i] - this.fill[s]) - 1) }
   /** Which soil it is, as a number, or -1 where the ground keeps nothing. surface: what steps are told of it. */
   private soilAt(x: number, y: number, z: number, surface: string): number {
-    const { g } = this, s = g._soil?.(x, z, y) ?? (surface === 'path' || surface === 'dirt' ? g._earth?.(x, z) ?? surface : surface); return s === 'snow' ? 0 : s === 'ash' ? 1 : s === 'sand' ? 2 : s === 'mud' ? 3 : /^(dirt|dust|soil|cracked|furrows)$/.test(s) ? g.sky.now.wet > 0.6 ? 3 : 4 : -1
+    const { g } = this, s = g._soil?.(x, z, y) ?? (surface === 'path' || surface === 'dirt' ? g._earth?.(x, z) ?? surface : surface); return s === 'snow' ? 0 : s === 'ash' ? 1 : s === 'sand' ? 2 : s === 'mud' ? 3 : s === 'dust' ? 4 : g.sky.now.wet > 0.6 && /^(dirt|soil|cracked|furrows)$/.test(s) ? 3 /* earth is too hard, until it has rained */ : -1
   }
   private add(ring: 0 | 1 | 2, who: Entity | undefined, kind: number, foot: number, x: number, y: number, z: number, yaw: number, size: number, soil: number, tick = this.g.clock.tick) {
     const [from, room] = RINGS[ring], i = from + this.head[ring]; this.head[ring] = (this.head[ring] + 1) % room; this.stamps.lost(i); this.who[i] = who; this.kind[i] = kind; this.foot[i] = foot; this.x[i] = x; this.y[i] = y; this.z[i] = z; this.yaw[i] = yaw; this.size[i] = size; this.soil[i] = soil; this.tick[i] = tick; this.was[i] = this.fill[soil]; this.n[i] = ++this.last

@@ -217,9 +217,12 @@ class World extends Scenery {
   }
   /** What footsteps sound like: the ground, unless someone stands on a thing above it. */
   private underfoot = (x: number, z: number, e?: Entity) => e && e.pos.y > this.height(x, z) + 0.6 ? undefined : this.g.surfaceAt!(x, z)
+  private greening = false
+  /** @internal A region of the land turns green: grass and flowers for places where nothing of the kind grows. */ greens() { if (this.greening) return; this.greening = true; for (const f of this.fields.splice(0)) f.dispose(); this.sow(); this.shine() }
   /** Grass and flowers. */
   private sow() {
-    for (const l of this.def.grass) { const k = l.kind === 'grass' || l.kind === 'wheat' ? this.grassAmount : this.grassAmount * this.details; if (k <= 0) continue; const toy = this.plants.toy, blade = l.kind === 'grass' || l.kind === 'wheat', f = new GrassField(this.g, this.source, { ...l, cover: this.def.cover, density: (l.density ?? (l.kind === 'grass' ? 62 : 2)) * k * (toy && blade ? 0.3 : 1), ...(toy ? { width: (l.width ?? 0.017) * (blade ? 2.6 : 1.7), tall: (l.tall ?? 0.42) * (blade ? 0.75 : 1) } : {}) }); this.fields.push(f); this.root.add(f.root) }
+    const own = this.def.grass, more = this.greening ? BIOMES.meadow.grass.filter((l) => !own.some((q) => q.kind === l.kind && (q.density ?? 62) > 40)).map((l) => ({ ...l, where: 'region' as const })) : []
+    for (const l of [...own, ...more]) { const region = l.where === 'region', much = region ? Math.max(0.8, this.grassAmount) : this.grassAmount, k = l.kind === 'grass' || l.kind === 'wheat' ? much : much * this.details; if (k <= 0) continue; const toy = this.plants.toy, blade = l.kind === 'grass' || l.kind === 'wheat', f = new GrassField(this.g, this.source, { ...l, cover: region ? 1 : this.def.cover, density: (l.density ?? (l.kind === 'grass' ? 62 : 2)) * k * (toy && blade ? 0.3 : 1), ...(toy ? { width: (l.width ?? 0.017) * (blade ? 2.6 : 1.7), tall: (l.tall ?? 0.42) * (blade ? 0.75 : 1) } : {}) }); this.fields.push(f); this.root.add(f.root) }
     const u = this.ground.uniforms.uFade.value, far = this.fields[0]?.far ?? 1; u.z = far * 0.62; u.w = far * 0.95
   }
   private get source(): GroundSource { return { uniforms: this.ground.uniforms, height: this.height, half: this.terrain.half + 30, flags: this.soil.flags } }

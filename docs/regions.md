@@ -22,7 +22,7 @@ A whole game: `./geco new x --from thaw`.
 | `snow` | white, low grass; keeps prints; also stands for the snow that fell, so a yard can be cleared |
 | `frost` | crystals, white tips; **lakes freeze to ice that carries** until it goes, hard floors slip |
 | `burnt` | flames at the edge, embers, char, bare trees; stops at water, rock, sand, paths |
-| `dry` | cracked earth, yellow grass, few leaves |
+| `dry` | cracked earth, yellow grass, few leaves; keeps prints |
 | `corrupt` | black, with veins that glow |
 | `grown` | moss, high grass and flowers, on wasteland and paving too |
 | `night` | dark but for lamps; `g.lit` knows |
@@ -36,7 +36,7 @@ It takes in ground, grass, trees, rocks, props, houses, water, paving, boards, l
 - `between: [3, 6]` keeps to one storey. `rot.remove(3)` is the end of it. Seven at once, each in as many places as you like.
 
 ## Prints
-Feet, paws, hooves, claws, wheels, belts and sledges press their own into snow, ash, sand, mud and dust; wet soles leave some on hard floors for 20 seconds. Falling snow fills them within a minute, wind and rain more slowly, and they go with the ground they are in.
+Feet, paws, hooves, claws, wheels, belts and sledges press their own into snow, ash, sand and mud, and into earth when it rains; wet soles leave some on hard floors for 20 seconds. Falling snow fills them within a minute, wind and rain more slowly, and they go with the ground they are in.
 ```ts
 const wolf = g.creature('wolf', { pos: [30, 30], brain: { kind: 'melee', tracks: true } })     // has your trail as long as you leave one
 g.prints.lay([[0, 0], [10, 14], [30, 30]], { kind: 'paw', who: wolf })                         // a trail that is there already: a clue

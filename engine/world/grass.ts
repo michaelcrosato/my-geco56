@@ -24,7 +24,7 @@ export interface GrassLayer {
   /** Colour of the tips of grass, mixed into the ground's own colour. */ tip?: string; tipMix?: number
   /** 0 grows evenly, 1 only in patches. */ patchy?: number; /** Moves the patches, so different flowers do not share them. */ patch?: number
   /** How easily it bends. */ soft?: number
-  /** Grows only near water, or anywhere the mask allows. */ where?: 'meadow' | 'shore'
+  /** Grows only near water, only where a region turns green, or anywhere the mask allows. */ where?: 'meadow' | 'shore' | 'region'
   /** Shines in the dark. */ glow?: number
   /** Share of the ground that grass covers where it is densest; there it reaches full height. */ cover?: number
 }
@@ -76,7 +76,7 @@ export class GrassField {
     const thick = native && o.kind === 'grass' ? 1.7 : 1, per = this.per = Math.max(3, Math.min(5200, Math.round(CELL * CELL * density * thick))), thin = this.thin = tiny ? [1, 0.32 / thick, 0.1 / thick] : [1, 0.5, 0.22], wide = (tiny ? 1 : 0.86) * Math.sqrt(1 / (0.24 + 0.76 * Math.min(1, k))), turns = this.turns = tiny ? [far * 0.16, far * 0.44] : [Math.max(9, far * 0.2), Math.max(18, far * 0.5)]
     const own = o.colors ?? PETALS[o.kind] ?? [o.tip ?? '#ffffff'], cols = own.map((c) => { const x = new Color(c); return new Vector4(x.r, x.g, x.b, 1) }); while (cols.length < 4) cols.push(cols[cols.length % own.length].clone())
     const tip = new Color(o.tip ?? '#e8f08a')
-    this.uniforms = { uGrassFar: { value: new Vector4() }, ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(turns[0], turns[1], far, thick) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : 0, Math.max(0.02, o.cover ?? 1)) }, uHead: { value: new Vector4(...(BLOOM[o.kind] ?? [0, 0, 0, 0])) } }
+    this.uniforms = { uGrassFar: { value: new Vector4() }, ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(turns[0], turns[1], far, thick) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : o.where === 'region' ? 2 : 0, Math.max(0.02, o.cover ?? 1)) }, uHead: { value: new Vector4(...(BLOOM[o.kind] ?? [0, 0, 0, 0])) } }
     const flags = { ...source.flags, TINY: tiny, HEAD: HEADS.indexOf(o.kind === 'daisy' || o.kind === 'clover' ? 'flower' : o.kind) + 1, ONE_FACE: 1, THIN: 1, OWN_VEIL: 1 }, m = this.material = new MeshLambertMaterial({ side: DoubleSide }); m.name = 'grass ' + o.kind
     hook(m, {
       name: 'grass', uniforms: native ? Object.fromEntries(Object.entries(this.uniforms).filter(([k]) => !/^t[A-Z]/.test(k))) /* only who sows it looks at pictures of the land */ : this.uniforms, flags, attrs: native ? 'own: f32, p0: vec4u, p1: vec4u, p2: vec2u' : 'own: f32, seed: vec4f, rank: f32, cell: vec3f', vary: 'ink: vec4f, up: f32\n#if HEAD\nhead: vec4f\n#endif\n#if VEIL\nwhite: f32\n#endif', defs: GRASS,
@@ -195,7 +195,7 @@ fn rootOf(seed: vec4f, cell: vec3f) -> vec3f { let way = i32(cell.z); var q = se
 /// Grows it. seed.zw: two numbers of its own. rank: how soon it goes as the eye moves away. dist: how far away it looks, whatever the lens. trodden: which way and how far something presses it down, 0..1.
 fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f, trodden: vec2f) -> Plant {
   var P: Plant; P.root = root; P.own = 1.0; let xz = root.xz; let below = landColor(xz); let spots = textureSampleLevel(tNoise, tNoiseS, xz * 0.017 + m.uThin.w * vec2f(0.37, 0.71), 0); let k = seed.z; let r1 = fract(k * 7.31 + way * 0.37); let r2 = fract(seed.w * 5.7 + k * 3.1);
-  var want = select(below.a, landMask(xz).b * 1.4 - 0.25, m.uLeaf.z > 0.5) * mix(1.0, smoothstep(0.5, 0.62, spots.g * 0.6 + spots.r * 0.4), m.uBlade.w);
+  var want = select(below.a, landMask(xz).b * 1.4 - 0.25, m.uLeaf.z > 0.5) * step(m.uLeaf.z, 1.5) * mix(1.0, smoothstep(0.5, 0.62, spots.g * 0.6 + spots.r * 0.4), m.uBlade.w);
 #if VEIL // each blade gives way at a moment of its own: so a meadow falls, and stands up again, one by one
   P.rime = smoothstep(0.0, 0.6, g.cover.x); var high = 1.0; var few1 = 1.0; var hue = vec4f(0); let own = fract(k * 3.77 + seed.w); for (var v = 0u; v < veils(); v++) {
     let x = veilAt(v, xz).x; if (x <= 0.0) { continue; } let t = smoothstep(own * 0.65, own * 0.65 + 0.35, x); let r = veilRow(v, 9u); let c = veilRow(v, 8u); high *= mix(1.0, r.x, t); few1 *= mix(1.0, min(r.y, 1.0)

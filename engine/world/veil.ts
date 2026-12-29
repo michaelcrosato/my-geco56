@@ -155,7 +155,7 @@ export class Veil {
   /** What the weather has laid on the land, as it is: a veil of snow stands for it, so that one can clear a yard. What falls fills up again what was cleared, and in the thaw all of it goes. */
   private weather(c: Cells) { const { white, snow } = this.g.sky.now; if (white !== this.white) { if (white < this.white) c.flood(false, 1 - white, 1); else if (this.white < 0) c.flood(true, white, 1); this.white = white } if (white > 0 && this.g.clock.tick % BEAT === 0) c.rise(BEAT / 60 * (this.white < 1 ? 0.2 : Math.max(0.1, snow) * snow / FILLS), white) } private white = -1
   /** @internal Tells the card what has changed; i: which of all it is. */
-  _show(i: number) { const { g } = this; this.shown ??= new Shown(g.render.gpu.book, this._cells); this.shown.write(i, this._o, this.between, !!g.land && this._o.kind === 'powder') }
+  _show(i: number) { const { g } = this; if (this._o.thick > 1) g.land?.greens(); this.shown ??= new Shown(g.render.gpu.book, this._cells); this.shown.write(i, this._o, this.between, !!g.land && this._o.kind === 'powder') }
   /** @internal What flies and is heard at its edge. */ _frame(dt: number) { if (!this.front) { this.front = new Front(this.g, this._o); this.front.ready() } if (this.made && !this.g.paused) this.front.frame(this.made, dt) } private front?: Front
   /** @internal */ _drop() { this.shown = undefined; this.front?.quiet() }
 }
