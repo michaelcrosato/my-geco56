@@ -168,7 +168,7 @@ fn tumble(a: vec3f) -> mat3x3f { let s = sin(a); let c = cos(a); return mat3x3f(
     if (dot(N, eye) < 0.0) { N = -N; } var ways: mat3x3f; let lamps = lampsOn(b.at, w, clip, mid, &ways); let sun = g.sunColor * sunOn(b.at, mid);
     if (sheet) { let l = dot(N, g.sunDir); let toLamps = vec3f(dot(N, ways[0]), dot(N, ways[1]), dot(N, ways[2])); light = skyUnder(skyOn(N), b.at) + sun * (max(l, 0.0) + 0.45 * max(-l, 0.0)) + lamps * 0.3 + max(toLamps, vec3f(0)) + 0.45 * max(-toLamps, vec3f(0)); }
     else { // what is clear shines against the sun; a drop of rain holds the whole sky in it, and is seen by that
-      let rain = look == ${LOOKS.rain}u; light = skyUnder((skyOn(vec3f(0, 1, 0)) + skyOn(vec3f(eye.x, 1e-3, eye.z))) * select(0.5, 0.9, rain), b.at) + sun * (0.45 + 1.4 * more.z * pow4(saturate(-dot(eye, g.sunDir)))) + select(lamps * (0.8 + more.z), lamps / (1.0 + 0.7 * max(lamps.r, max(lamps.g, lamps.b))), rain);
+      let rain = look == ${LOOKS.rain}u; light = skyUnder((skyOn(vec3f(0, 1, 0)) + skyOn(vec3f(eye.x, 1e-3, eye.z))) * select(0.5, 0.9, rain), b.at) + sun * (0.45 + 1.4 * more.z * pow4(saturate(-dot(eye, g.sunDir)))) + select(lamps * (0.8 - 0.6 * more.z), lamps / (1.0 + 0.7 * max(lamps.r, max(lamps.g, lamps.b))), rain); // of a lamp clear water throws back less than paint does: as much as the foam under it
     }
   }
   let c = color.rgb * (0.88 + 0.24 * lot.x) * (light * takes.x + now.z * mix(vec3f(1), light, more.w));

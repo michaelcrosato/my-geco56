@@ -253,7 +253,8 @@ export class Vehicle extends Entity {
   private hop = 0; private stuck = 0; private hit: Entity | undefined; private skip = 0; private tricked = false; private lift = false; private throttle = 0.6
   /** @internal seconds it still slips through other vehicles */ through = 0; private slips = false
   private safeSpots: [Vector3, number][] = []; private safeAt = 0
-  /** @internal A boat rests on the water, not on its bed. */ _raise(by: number) { this.pos.y += by; if (this.kind === 'boat') this.pos.y = Math.max(this.pos.y, waterOf(this.g)?.(this.pos.x, this.pos.z) ?? -Infinity); this._snap() }
+  /** @internal */ _level(x: number, z: number) { const y = this.g.groundAt(x, z); return this.kind === 'boat' || this.kind === 'hover' ? Math.max(y, waterOf(this.g)?.(x, z) ?? -Infinity) : y }
+  /** @internal A boat rests on the water, not on its bed. */ _raise(by: number) { this.pos.y += by; if (this.kind === 'boat' || this.kind === 'hover') this.pos.y = Math.max(this.pos.y, waterOf(this.g)?.(this.pos.x, this.pos.z) ?? -Infinity); this._snap() }
   /** The realistic body it wears, if it has one. */ get motor(): MotorModel | undefined { return this.rig.motor }
   /** @internal */ _damage?: Damage; /** 0: as new, 1: it can take no more. Only what breaks is ever above 0. */ get damage() { return this._damage?.total ?? 0 }
   /** Takes out all dents, and puts back what came off. */ mend() { this._damage?.mend(); return this }
@@ -377,11 +378,11 @@ export class Vehicle extends Entity {
   /** Puts it back on the track, or on the last safe ground, facing the right way. */
   reset(at?: Place, yaw?: number) {
     let y = yaw ?? this.yaw
-    if (at) toVec(at, this.pos, (x, z) => this.g.groundAt(x, z), 'reset')
+    if (at) toVec(at, this.pos, (x, z) => this._level(x, z), 'reset')
     else if (this.track && (this.near.dist < this.track.limit * 2 || !this.safeSpots.length)) { const n = this.near, a = this.track.at(this.track.footing(n.t)); this.pos.copy(a.pos).addScaledVector(a.right, clamp(n.side, -this.track.width * 0.3, this.track.width * 0.3)); y = yawOf(a.dir.x, a.dir.z); this.pos.y += 0.05 }
     else if (this.safeSpots.length) { const s = this.safeSpots[0]; this.pos.copy(s[0]); y = s[1] }
-    else this.pos.y = this.g.groundAt(this.pos.x, this.pos.z)
-    this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); if (this.g.time > 0.5) this.shies(1.6) /* at the start of a scene nobody has been put back: some kits put everybody in their places in the first step */; if (!at) this.through = Math.max(this.through, 1.6); this._snap(); this.emit('reset'); return this
+    else this.pos.y = this._level(this.pos.x, this.pos.z)
+    this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += this.kind === 'boat' ? 0.25 : 1.2; this.safe = Math.max(this.safe, 1.6); if (this.g.time > 0.5) this.shies(1.6) /* at the start of a scene nobody has been put back: some kits put everybody in their places in the first step */; if (!at) this.through = Math.max(this.through, 1.6); this._snap(); this.emit('reset'); return this
   }
   /** Somebody has got out of it: the brake holds, and does not put it into reverse. */ private parked = false
   /** Puts someone in the seat. If a player steers them, that player now drives, and the interact button lets them out again. Pass a player to say who drives, or false for nobody. */
@@ -572,9 +573,9 @@ export class Vehicle extends Entity {
     if (on) n -= grav * (has ? 1.9 : 1) * dt
     this.corr = 0
     if (this.kind === 'boat') {
-      // A hull is carried by the water and goes up and down with it. Slow it sticks to it, fast it skims: a wave throws it up, and nothing but its weight brings it down again.
+      // A hull is carried by the water and goes up and down with it. Slow it sticks to it, fast it skims: a wave throws it up, and nothing but its weight, as much of it as in the air, brings it down again.
       const sea = P.y + d, rise = has && !Number.isNaN(this.sea) ? clamp((sea - this.sea) / dt, -14, 14) : 0, skims = smooth(6, 15, Math.abs(f)), flies = on && d < -0.1 && n - rise > lerp(12, 1.6, skims), near = has && !flies && d > lerp(-0.9, -0.3, skims); this.sea = has ? sea : NaN
-      if (near) { if (!on && n < -4) this.land(-n); n += (on ? grav * 1.9 : grav) * dt; n += clamp(d * lerp(46, 80, skims) + (rise * skims - n) * lerp(6, 12, skims), -grav * lerp(3.9, 1, skims), 130) * dt; this.grounded = true } else { this.grounded = has && !flies && d > lerp(-0.4, 0, skims) - T.travel && on; if (on && !this.grounded && n > 1.5) n *= 1.35 /* the crest slaps it off */ }
+      if (near) { if (!on && n < -4) this.land(-n); n += (on ? grav * 1.9 : grav) * dt; n += clamp(d * lerp(46, 80, skims) + (rise * skims - n) * lerp(6, 12, skims), -grav * lerp(3.9, 0.7, skims), 130) * dt; this.grounded = true } else { this.grounded = has && !flies && d > lerp(-0.4, 0, skims) - T.travel && on; if (on && !this.grounded && n > 0.5) { n = n * 1.35 + 1 - smooth(3, 6, n); n -= Math.max(0, n * U.y + f * F.y - 8) * 0.65 } /* the crest slaps it off: a small one gives a leap that is worth it, a huge one none without end */ }
     } else if (ride) {
       // Hovering and floating ride on a soft spring instead of touching.
       if (has && d > -0.9) { if (!on && n < -4) this.land(-n); n += clamp(d * 70 - n * 9 + (on ? grav * 1.9 : grav), -40, 130) * dt; this.grounded = true } else this.grounded = has && d > -T.travel - 0.4 && on
@@ -597,7 +598,7 @@ export class Vehicle extends Entity {
     if (reward && level) { const [s, p] = MINI[level - 1]; this.boost(s, this.tune.boost * p); this.emit('miniturbo', { level }) }
   }
   private land(speed: number) {
-    this._landed = Math.max(this._landed, speed); this.emit('land', { speed, air: this.airTime }); if (this.kind === 'boat' && speed > 3 && !this.g._alone) (this.g as any).water?.splash?.(this.pos, clamp(speed * 0.17, 0.5, 1.6))
+    this._landed = Math.max(this._landed, speed); this.emit('land', { speed, air: this.airTime }); if (this.kind === 'boat' && speed > 3 && !this.g._alone) this.g.water?.slapped?.(this.pos, clamp(speed * 0.17, 0.5, 1.6), this.vel, this.half.x)
     if (this.tricked) { this.tricked = false; this._trick = 0; if (this.spinT <= 0) this.boost(0.85, this.tune.boost * 0.9) }
   }
 
@@ -708,7 +709,7 @@ export class Vehicle extends Entity {
     const bump = this.grounded && !flying ? S.rough * (1 - T.offroad * 0.45) * amount : 0, t = this.g.clock.time, wob = (k: number) => Math.sin(t * 31 * k + this.id) * Math.sin(t * 19.3 * k + this.id * 2.1)
     const soft = clamp(1.25 - T.travel * 1.1, 0.72, 1.15), lean = T.lean, maxR = T.turn * T.speed * 0.8
     const wantP = clamp(-this._accF * 0.0032 / soft, -0.1, 0.085) + (this.kind === 'boat' ? -0.13 * smooth(0.25, 0.8, speed / T.speed) : 0) + (this.kind === 'heli' ? this._accF * 0.028 : 0) + (this.boostT > 0 && !flying ? -0.045 : 0)
-    const wantR = flying ? this._accR * (this.kind === 'ship' ? 0.085 : this.kind === 'heli' ? 0.03 : 0) : -clamp(this._accR / maxR, -1.3, 1.3) * lean * (this.drifting ? (lean < 0 ? 1.15 : 1.5) : 1)
+    const dry = this.kind === 'boat' && this.grounded && !this.wets ? 0.36 * (1 - smooth(0.4, 3, Math.abs(speed))) : 0 /* what the tide has left lies on its bilge */, wantR = flying ? this._accR * (this.kind === 'ship' ? 0.085 : this.kind === 'heli' ? 0.03 : 0) : dry - clamp(this._accR / maxR, -1.3, 1.3) * lean * (this.drifting ? (lean < 0 ? 1.15 : 1.5) : 1)
     for (let i = 0, h = dt / 2; i < 2; i++) {
       const w = 15 * soft, z = 0.42; s.vy += (-w * w * s.y - 2 * z * w * s.vy + wob(1) * bump * 46) * h; s.y = clamp(s.y + s.vy * h, -T.travel * 0.75 - 0.05, 0.22)
       s.vp += (w * w * 0.55 * (wantP - s.p) - 1.05 * w * s.vp + wob(0.83) * bump * 11) * h; s.p += s.vp * h; const wr = lean < 0 ? 9 : w * 0.72; s.vr += (wr * wr * (wantR - s.r) - 1.25 * wr * s.vr + wob(1.17) * bump * 11) * h; s.r += s.vr * h
@@ -716,7 +717,7 @@ export class Vehicle extends Entity {
     }
     const ch = this._chassis, rev = this.held ? this._rev : 0, idle = this.grounded && speed < 1 && !flying && this.kind !== 'board' ? Math.sin(t * 47 + this.id) * 0.0035 * (this.player || this.controls.gas ? 1 + rev * 2.5 : 0) : 0
     const hover = this.kind === 'hover' || (this.kind === 'ship') ? Math.sin(t * 2.1 + this.id) * 0.035 : 0
-    ch.position.y = rig.ride + s.y + idle + hover; ch.rotation.order = 'YXZ'
+    ch.position.y = rig.ride + s.y + idle + hover + (dry ? this.half.x * 0.42 * Math.abs(s.r) : 0); ch.rotation.order = 'YXZ'
     const flip = this._trick > 0 ? smooth(0, 1, 1 - this._trick) * Math.PI * 2 : 0, side = Math.abs(this._trickDir) === 1
     ch.rotation.set(s.p + (this._trick > 0 && !side ? -flip : 0), this._spun + (side ? flip * this._trickDir : 0) * (this._trick > 0 ? 1 : 0), s.r); ch.position.z = 0
     if (this.rolling > 0) { const k = 1 - this.rolling / ROLL; ch.rotation.z += this.rollDir * Math.PI * 2 * k * k * (3 - 2 * k) }
