@@ -82,7 +82,7 @@ declare module '../game' {
  */
 export const FRAME_BYTES = 40
 /** All that rules may know of a camera besides yaw and pitch, so that it is the same on every machine: bits 2 and 3 of byte 37. */
-const VIEWS = ['', 'first', 'third', '']
+const VIEWS = ['', 'first', 'third', 'free']
 
 export interface InputSetOptions {
   /** The stick: x to the right, y forward, each -1..1. */
@@ -203,7 +203,9 @@ export class Input {
     v.setUint8(14, (v.getUint8(14) & 0xe0) | 1 | (down ? 2 : 0) | (down && !was ? 4 : 0) | (!down && was ? 8 : 0) | (tapped ? 16 : 0))
     v.setFloat32(24, at.x, true); v.setFloat32(28, at.y, true); v.setFloat32(32, at.z, true); v.setUint16(22, this.g.inputs.refOf(f.over?.alive ? f.over : undefined), true); if (f.point) v.setUint8(37, v.getUint8(37) | 8)
   }
-  /** @internal how they see the world, alike on every machine */ view = ''
+  /** @internal how they see the world, alike on every machine: '' from above or from the side */ view = ''
+  /** @internal The way they look. Nothing where they look at whom they play from above or from the side: there it is the body that aims. */
+  get sight(): Vector3 | undefined { if (!this.view) return; const { yaw, pitch } = this, c = Math.cos(pitch); return new Vector3(Math.sin(yaw) * c, -Math.sin(pitch), Math.cos(yaw) * c) }
   /** @internal The pointer says where a mark shall stand, or is still what it was before somebody aimed; and: do it now, never mind. Each is told once. See kit/ability. */ _marks = false; _go = false; _off = false; private told = 0
   /** @internal takes in the bytes of this step */
   _apply(v: DataView) {

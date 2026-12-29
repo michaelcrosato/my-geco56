@@ -58,6 +58,14 @@ export class Arm {
     // The hand turns against the forearm by whatever is left.
     hand.quaternion.copy(arm.quaternion).invert().multiply(_r.setFromRotationMatrix(_m))
   }
+  /** A place on the forearm, 0 at its end and 1 at the wrist, and the way it goes there. Both as seen from the parent. */
+  along(k: number, at: Vector3, way: Vector3) { const { arm } = this.bones, s = this.left ? -1 : 1; way.set(0, 0, 1).applyQuaternion(arm.quaternion); at.copy(arm.position).addScaledVector(way, this.long.arm * k); at.x *= s; way.x *= s }
+  /** Puts something round the forearm that stays there: made for a ring of radius 1 about its z. */
+  wrap(o: Object3D, k: number) {
+    const { arm } = this.bones, skins: SkinnedMesh[] = [], to = new Matrix4(), z = this.long.arm * k, p = new Vector3(); this.root.updateMatrixWorld(true); to.copy(arm.matrixWorld).invert(); this.root.traverse((n) => { if ((n as SkinnedMesh).isSkinnedMesh) skins.push(n as SkinnedMesh) }); const x = [9, -9], y = [9, -9]
+    for (const m of skins) { const { position } = m.geometry.attributes; for (let i = 0; i < position.count; i++) { m.applyBoneTransform(i, p.fromBufferAttribute(position, i)).applyMatrix4(m.matrixWorld).applyMatrix4(to); if (Math.abs(p.z - z) > 0.03) continue; x[0] = Math.min(x[0], p.x); x[1] = Math.max(x[1], p.x); y[0] = Math.min(y[0], p.y); y[1] = Math.max(y[1], p.y) } }
+    if (x[1] < x[0]) return; o.position.set((x[0] + x[1]) / 2, (y[0] + y[1]) / 2, z); o.scale.set((x[1] - x[0]) / 2 + 0.003, (y[1] - y[0]) / 2 + 0.003, 1); arm.add(o)
+  }
   bend(f: Fingers) { for (let i = 0; i < 5; i++) for (let k = 0; k < 3; k++) { const n = FINGERS[i] + (k + 1), b = this.bones[n]; b.quaternion.copy(this.rest[n]).multiply(_q.setFromAxisAngle(X, f[i][k])); if (!k && f[i][3]) b.quaternion.multiply(_r.setFromAxisAngle(Y, -f[i][3])) } }
   aim(f: Fingers) { for (let i = 0; i < 5; i++) for (let k = 0; k < 4; k++) this.want[i][k] = f[i][k] }
   frame(dt: number, speed = 16) { const k = 1 - Math.exp(-speed * dt); let any = false; for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) { const d = this.want[i][j] - this.now[i][j]; if (Math.abs(d) > 1e-4) { this.now[i][j] += d * k; any = true } } if (any) this.bend(this.now) }

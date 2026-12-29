@@ -178,6 +178,14 @@ export const PRESETS = {
       sparks(HOT, 0, [0.4, 2.4], { rate: 220, count: undefined, gravity: 4 }),
     ],
   },
+  flare: {
+    about: 'The burning end of a signal flare: a white core that hisses sparks', color: '#ff5a36', loop: true, far: 0.5, light: { color: '#ff5a36', power: 2, range: 12, h: 0.4 },
+    layers: [
+      { sprite: 'glow', rate: 12, life: 0.24, size: [0.5, 0.75], power: 0.55, color: '#ff3a18', alpha: [0, 1, 0], core: '#ff6a40', stick: 1 }, { sprite: 'glow', rate: 24, life: 0.09, size: [0.1, 0.16], power: 5, color: '#ff9a6a', alpha: [0, 1, 0], core: '#ffffff', stick: 1 },
+      { swarm: 'spark', rate: 70, life: [0.12, 0.5], shape: 'ball', r: 0.01, go: 'up', spread: 2.2, speed: [0.5, 2.6], drag: 1.4, gravity: 7, bounce: 0.3, size: [0.009, 0.004], stretch: 0.02, power: [[0, 6], [0.5, 4], [1, 0.4]], color: ['#ffe0c0', '#ff9040', '#ff4010'] },
+      { sprite: 'puff', rate: 5, go: 'up', spread: 0.35, speed: [0.3, 0.8], drag: 0.8, life: [1.2, 2.4], size: [0.1, 0.7], color: '#a99a94', alpha: [[0, 0], [0.15, 0.2], [0.5, 0.1], [1, 0]], wear: [0.1, 0.8], spin: 0.4, wind: 1 },
+    ],
+  },
   embers: { about: 'Glowing specks drifting up over a wide area', color: '#ff8a2a', loop: true, warm: true, where: 'feet', layers: [embers(110, 0, { shape: 'box', r: 6, h: 3, life: [2, 4], speed: [0.3, 1], size: [[0, 0.012], [0.2, 0.03], [1, 0.01]] })] },
   smoke: {
     about: 'A rising column of smoke', color: '#8a8683', loop: true, where: 'feet',

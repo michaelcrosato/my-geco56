@@ -1,5 +1,5 @@
 // Batteries, bandages and rounds: they know themselves what they are good for, and stay where they lie while nobody needs them. And what is thrown, as it flies and as it lies there.
-import { AdditiveBlending, CanvasTexture, Sprite, SpriteMaterial, type Object3D } from 'three'
+import { AdditiveBlending, CanvasTexture, Mesh, MeshStandardMaterial, PlaneGeometry, Sprite, SpriteMaterial, SRGBColorSpace, type Object3D } from 'three'
 import type { Game } from '../game'
 import { canvas } from '../core/canvas'
 import { fail } from '../core/errors'
@@ -10,8 +10,12 @@ import { t } from '../ui/lines'
 interface Supply { say: string; icon: string; amount: number; build(m: Maker): void; /** Can this one use it now? */ wants(g: Game, c: any): boolean; give(g: Game, c: any, amount: number): void }
 const gunFor = (c: any) => (c.guns ?? []).filter((x: any) => x.o.kind !== 'melee' && isFinite(x.spare)).sort((a: any, b: any) => Number(b === c.gun) - Number(a === c.gun))[0]
 /** What somebody carries of a kind, where the game has made it a thing to carry: g.supply. */
-export interface Carried { readonly label: string; readonly icon: string; readonly max: number; of(who: Entity): number; give(n?: number, who?: Entity): number }
+export interface Carried { readonly label: string; readonly icon: string; readonly max: number; of(who: Entity): number; give(n?: number, who?: Entity): number; /** So many are theirs again. */ has(who: Entity, n: number): void }
 export const CARRIED = new WeakMap<Game, Map<string, Carried>>()
+/** What somebody carries, by name, for a checkpoint. */
+export const pocket = (g: Game, who: Entity): Record<string, number> => Object.fromEntries([...CARRIED.get(g) ?? []].map(([name, s]) => [name, s.of(who)]))
+/** Back at a checkpoint they have what they had there: more if they have found some since (same). */
+export function refill(g: Game, who: Entity, had: Record<string, number> = {}, same = false) { for (const [name, s] of CARRIED.get(g) ?? []) if (name in had) s.has(who, same ? Math.max(s.of(who), had[name]) : had[name]) }
 /** What is thrown: g.toss, and what lies there to be thrown. */
 const THROWN: Record<'bottle' | 'stone' | 'can' | 'flare', (m: Maker) => void> = {
   bottle: (m) => { m.paint('#3f5a34', 'gloss'); m.lathe([[0, 0], [0.036, 0.002], [0.038, 0.02], [0.038, 0.15], [0.03, 0.18], [0.014, 0.21], [0.013, 0.265], [0.016, 0.268], [0.016, 0.28], [0, 0.28]], 12); m.paint('#b9ab88', 'cloth'); m.cylinder(0.0388, 0.07).at(0, 0.09, 0) },
@@ -42,6 +46,16 @@ export function found(g: Game, shape: string): Supply | undefined {
 }
 /** The thing itself, a little larger than life so that a torch finds it. */
 export const supply = (kind: string): Object3D => { const m = new Maker(7); SUPPLIES[kind].build(m); return finishSculpt(m, { fade: 0.05, vary: 0.04, shade: 0.8 }, 12) }
+const labels = new Map<string, CanvasTexture>()
+/** What a game made up and gave no look: a tin as they lie in every drawer, with its sign on a paper label. */
+export function tin(g: Game, icon: string): Object3D {
+  const m = new Maker(5); m.paint('#4d5348', 'metal'); m.box(0.17, 0.05, 0.115, 0.012).at(0, 0.025, 0); m.paint('#5a6054', 'metal'); m.box(0.176, 0.018, 0.121, 0.006).at(0, 0.052, 0); m.paint('#77786c', 'metal'); m.cylinder(0.008, 0.012).at(0, 0.05, 0.063).turn(Math.PI / 2)
+  let map = labels.get(icon); if (!map) {
+    const [c, x] = canvas(128, 96), svg = g.ui?.icon(icon) ?? '', d = / d="([^"]+)"/.exec(svg)?.[1], w = +(/viewBox="0 0 (\d+)/.exec(svg)?.[1] ?? 512); x.fillStyle = '#b9ae92'; x.fillRect(0, 0, 128, 96); x.strokeStyle = '#4a4336'; x.lineWidth = 2; x.strokeRect(6, 6, 116, 84); if (d) { x.fillStyle = '#3a342a'; x.translate(35, 19); x.scale(58 / w, 58 / w); x.fill(new Path2D(d)) }
+    map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = 8; labels.set(icon, map)
+  }
+  const ob = finishSculpt(m, { fade: 0.1, vary: 0.04, shade: 0.8 }, 12), label = new Mesh(new PlaneGeometry(0.116, 0.087), new MeshStandardMaterial({ map, roughness: 0.95 })); label.rotation.x = -Math.PI / 2; label.position.y = 0.0616; label.receiveShadow = true; ob.add(label); return ob
+}
 interface Glint { e: Entity; star: Sprite; at: number; size: number }
 const all = new WeakMap<Game, Set<Glint>>(); let star: CanvasTexture | undefined
 const rays = () => { if (star) return star; const [c, x] = canvas(64, 64), f = (rx: number, ry: number, a: number) => { x.save(); x.translate(32, 32); x.scale(rx, ry); const q = x.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(255,255,255,${a})`); q.addColorStop(0.35, `rgba(255,255,255,${a * 0.28})`); q.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = q; x.fillRect(-1, -1, 2, 2); x.restore() }; f(32, 2.6, 1); f(2.6, 32, 1); f(9, 9, 0.8); return star = new CanvasTexture(c) }

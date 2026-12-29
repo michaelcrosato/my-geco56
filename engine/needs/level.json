@@ -2522,6 +2522,10 @@
   ".cross": [
    "sfx:reverse_whoosh_medium_strong"
   ],
+  ".level+hatch": [
+   "sfx:door_metal_1",
+   "sfx:door_wood_1"
+  ],
   ".door+planks": [
    "material:planks_dark"
   ],

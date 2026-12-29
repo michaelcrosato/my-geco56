@@ -28,7 +28,8 @@ export class Lattice {
       else if (c.kind !== 'void' && (!a && !b || (!b && s.wall(c.col + a, c.row)) || (!a && s.wall(c.col, c.row + b)) || (a && b && s.wall(c.col + a, c.row) && s.wall(c.col, c.row + b) && s.wall(c.col + a, c.row + b)))) { this.kind[k] = SOLID; seen[k] = 1 }
       else if (c.kind === 'void') seen[k] = 1
     }
-    for (const c of s.cells) if (channel(c)) for (const [a, b] of [[0, 0], ...DIRS]) { const n = s.at(c.col + a, c.row + b); if (n && channel(n)) this.kind[this.id(c.col, c.row, a, b)] = POOL }
+    // It runs from cell to cell, and at the end of a tunnel on to the wall.
+    for (const c of s.cells) if (channel(c)) { const by = DIRS.filter(([a, b]) => { const n = s.at(c.col + a, c.row + b); return n && channel(n) }); if (by.length === 1 && s.kind(c.col - by[0][0], c.row - by[0][1]) === 'wall') by.push([-by[0][0], -by[0][1]] as never); for (const [a, b] of [[0, 0], ...by]) this.kind[this.id(c.col, c.row, a, b)] = POOL }
     for (const { cell: c, dir, into } of mouths) if (s.at(c.col, c.row) === c) { const [x, y] = DIRS[dir]; for (const e of [-1, 0, 1]) this.room[this.id(c.col, c.row, x || e, y || e)] = into.id }
     // The strips beside a wall belong to whatever lies in front of it.
     for (let i = 0; i < queue.length; i++) { const k = queue[i], x = k % N; for (const n of [x > 0 ? k - 1 : -1, x < N - 1 ? k + 1 : -1, k - N, k + N]) if (n >= 0 && n < seen.length && !seen[n]) { seen[n] = 1; this.kind[n] = this.kind[k]; this.room[n] = this.room[k]; queue.push(n) } }

@@ -54,14 +54,6 @@ if (g.input.pressed('throw') && who.power('Snowballs')?.use()) freeze(foe)
 ```
 `e.mod(name, { speed: 0.5, taken: 2, dealt: 0, seconds: 4 })` works on anything, vehicles and foes on a road too. Factors multiply; the same name replaces, `e.mod(name, null)` ends it. One with a dial: `foe.power('Hex', { speed: 0.6, taken: 1.5, seconds: 4, icon: 'skull', dial: true })`. Burning, frost, poison: `e.afflict` (page `combat`).
 
-## Supplies
-Carried, counted, used up. The button has the number, a line explains the first.
-```ts
-const flares = g.supply('flare', { count: 3, max: 5 }), salt = g.supply('salt', { count: 0, label: 'Salt', icon: 'salt_shaker', hint: 'Lay a line with [salt].', run: (who, at) => { line(at) } })
-flares.drop([4, 9], 2); g.on('death', 'enemy', (e) => salt.drop(e.pos)) // lie there until somebody has room
-```
-Known: `flare` burns where it falls, creatures heed it (docs ai: `light`) · `stone` `bottle` `can` on `throw`: hunters go and look · `battery` for the torch · `medkit` on `heal`; name them in `controls`. `toss: { seconds: 40 }`. `.count`, `.give(2)`, `.of(hero)`, `.use()`.
-
 ## What happens by itself
 | | Switch |
 |---|---|
