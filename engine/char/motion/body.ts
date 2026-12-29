@@ -124,7 +124,7 @@ export class Body implements Moving {
   // ---- what he holds on to ----
   /** Out of the wall, where he comes from and where he goes over an edge, the way along a rail or of a dash. */ readonly out = new Vector3(); readonly from = new Vector3(); readonly to = new Vector3(); readonly along = new Vector3()
   /** What it belongs to, and where that was. */ host?: Entity; readonly hostAt = new Vector3(); hostYaw = 0; /** Where he is on it, with hands and feet. */ readonly grasp = new Grasp()
-  /** Metres along it, or how high it is; seconds the stick asks for something; seconds until the next dust. */ mark = 0; stick = 0; dust = 0; /** The last step on which the ground was not too steep for him. */ level = 0; /** Seconds that he has leant on something loose. */ leans = 0
+  /** The last step on which whoever lets go of what he swings on flies furthest. */ ripe = NEVER; /** Metres along it, or how high it is; seconds the stick asks for something; seconds until the next dust. */ mark = 0; stick = 0; dust = 0; /** The last step on which the ground was not too steep for him. */ level = 0; /** Seconds that he has leant on something loose. */ leans = 0
   /** Seconds that a pull up takes, how high the edge is over which he goes, and seconds until he is over it: above 0 the picture knows of it. */ span = 0; brim = 0; due = 0; climbs?: Climbable; rail?: Track; bar?: Bar; /** What he did before this move, in today's words: 'wall', 'hang' …. */ clung = ''
   /** Limbs that hold, for the cue; and those of the move before, while the next begins: what goes on holding is no new hold. */ readonly holds: Record<LimbName, Hold | null> = { handL: null, handR: null, footL: null, footR: null }; readonly kept: Record<LimbName, Hold | null> = { handL: null, handR: null, footL: null, footR: null }
 
@@ -132,7 +132,7 @@ export class Body implements Moving {
   /** What hero.do was given with the move that he makes: the bench to sit on. */ target?: Entity
   /** Where he sits or lies, seen from the place of his feet: see Cue.seat; yaw: the way he looks there, in the world. */ readonly seat = { up: 0.5, back: 0.24, aside: 0, lies: 0.24, turn: 0, yaw: 0, edge: 0.2, floor: 0.41, rise: 0, pillow: 0 }
   /** What his hands work on, and what they carry. */ work?: Work; load?: Load
-  /** Where he goes by himself while the stick rests: the last steps to a thing that he uses. Which way he looks there, and for how many seconds he tries. */ lead?: { x: number; z: number; yaw: number; t: number; /** He goes there though the stick is still pushed, as long as that does not point away. */ sure?: boolean; /** The place moves with this, which was there on the step before. */ on?: Entity; was?: V3 }
+  /** Where he goes by himself while the stick rests: the last steps to a thing that he uses. Which way he looks there, and for how many seconds he tries. */ lead?: { x: number; z: number; yaw: number; t: number; /** He goes there though the stick is still pushed, as long as that does not point away. */ sure?: boolean; /** The stick is held, and was held that way as he pressed: only another push of it calls him off. And whether he stops there. */ way?: V3; stops?: boolean; /** He only bends his way so far to one side: which. */ bends?: number; /** He is about to run past it: he brakes and turns back. */ back?: boolean; /** Seconds that it has been pushed another way. */ other?: number; /** The place moves with this, which was there on the step before. */ on?: Entity; was?: V3 }
 
   /** Seconds that he still keeps his speed because one move led to the next, how many have in one go, and what he did last on the ground or in the air, with the step on which that ended. */ linked = 0; links = 0; readonly last = { name: '', at: NEVER }
 
@@ -186,7 +186,7 @@ export class Body implements Moving {
   drop(limb?: LimbName | 'hands') { const by = this.now === this.job; for (const l of LIMBS) if ((!limb || limb === l || limb === 'hands' && l.startsWith('hand')) && this.works(l) === by) { this.holds[l] = null; if (by) this.job.has[l] = null } }
   /** Is this limb on something for the sake of what his hands do? */ works(l: LimbName) { const g = this.job.has[l]; return !!g && this.holds[l]?.grip === g }
   jolt(kind: string, power: number, from?: V3) { this.ways.jolt(this, kind, power, from?.x ?? 0, from?.y ?? 0, from?.z ?? 0) }
-  tell(event: string, x?: unknown) { this.e.emit(event, x) }
+  tell(event: string, x?: unknown, y?: unknown) { this.e.emit(event, x, y) }
   /** Turns to a direction, the quicker the higher the rate. */ face(x: number, z: number, rate?: number) { this.e.skills.turn(x, z, STEP, rate) }
   /** Share of his speed that hands leave to the legs. */ get legs() { return this.job.x === NOTHING ? 1 : this.work?.legs ?? (this.job.x.m as HeroJob).legs }
   /** Do his hands do something beside it? */ get busy() { return this.job.x !== NOTHING }

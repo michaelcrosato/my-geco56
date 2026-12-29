@@ -47,10 +47,22 @@ test('trail: on top of rails and crates, over a rough wall without going into it
 })
 
 /** A small town with a wall round it: houses in rows with lanes between them, crates and posts, and keys for somebody who strolls, runs and jumps about in it as he likes. */
-const town = () => {
-  let n = 7; const dice = () => (n = (n * 16807) % 2147483647) / 2147483647, out = [[0, 30], [0, -30], [30, 0], [-30, 0]].map(([x, z]) => `g.box({ pos: [${x}, 2, ${z}], size: [${x ? 1 : 61}, 4, ${x ? 61 : 1}] });`); for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { if (!i && !j) continue; const w = 3.4 + dice() * 1.8, d = 3.4 + dice() * 1.8; out.push(`g.box({ pos: [${i * 8 + dice()}, 1.6, ${j * 8 + dice()}], size: [${w}, 3.2, ${d}], rot: ${dice() < 0.3 ? dice() * 0.5 : 0}, mat: 'stone_wall' });`); if (dice() < 0.5) out.push(`g.box({ pos: [${i * 8 + 3.6}, 0.5, ${j * 8 + dice() * 4}], size: [1, 1, 1], mat: 'wood_oak' });`); if (dice() < 0.3) out.push(`g.box({ pos: [${i * 8 - 3.7}, 1.2, ${j * 8 - dice() * 4}], size: [0.24, 2.4, 0.24] });`) }
+const town = (seed) => {
+  let n = seed; const dice = () => (n = (n * 16807) % 2147483647) / 2147483647, out = [[0, 30], [0, -30], [30, 0], [-30, 0]].map(([x, z]) => `g.box({ pos: [${x}, 2, ${z}], size: [${x ? 1 : 61}, 4, ${x ? 61 : 1}] });`); for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { if (!i && !j) continue; const w = 3.4 + dice() * 1.8, d = 3.4 + dice() * 1.8; out.push(`g.box({ pos: [${i * 8 + dice()}, 1.6, ${j * 8 + dice()}], size: [${w}, 3.2, ${d}], rot: ${dice() < 0.3 ? dice() * 0.5 : 0}, mat: 'stone_wall' });`); if (dice() < 0.5) out.push(`g.box({ pos: [${i * 8 + 3.6}, 0.5, ${j * 8 + dice() * 4}], size: [1, 1, 1], mat: 'wood_oak' });`); if (dice() < 0.3) out.push(`g.box({ pos: [${i * 8 - 3.7}, 1.2, ${j * 8 - dice() * 4}], size: [0.24, 2.4, 0.24] });`) }
   const keys = []; let way = 0; for (let i = 0; i < 90; i++) { way += (dice() - 0.5) * 150; if (Math.abs(way) > 180) way -= Math.sign(way) * 360; keys.push(`turn ${way.toFixed(0)}`, `${['walk', 'run', 'run', 'sprint'][Math.floor(dice() * 4)]} ${(0.4 + dice() * 1.8).toFixed(1)}`); if (dice() < 0.2) keys.push('jump 0.2'); if (dice() < 0.12) keys.push(`stop ${(0.3 + dice()).toFixed(1)}`) } return [out.join('\n'), keys.join(', ')]
 }
+test('whoever runs into a wall is caught by his arms: his face stays off it, at a run, at a sprint and at an angle', async () => {
+  for (const who of ['adventurer_f', 'knight_m', 'goblin', 'toy_knight']) for (const [hold, x] of [[[], 0], [['sprint'], 0], [[], 0.45]]) {
+    const s = await lawn(`g.box({ pos: [0, 3, 6], size: [12, 6, 2], body: 'static' })`, { who }), { g } = s, h = g.state.hero, v = h.pos.clone(), skins = []; let deep = -9, on = 0
+    h.model.traverse((m) => { if (m.isSkinnedMesh) skins.push([m, [...Array(m.geometry.attributes.position.count).keys()].filter((i) => { const { skinIndex: b, skinWeight: w } = m.geometry.attributes, k = [0, 1, 2, 3].reduce((k, n) => w.getComponent(i, n) > w.getComponent(i, k) ? n : k, 0); return i % 3 === 0 && /head|jaw|brow|lid|eye|mouth/i.test(m.skeleton.bones[b.getComponent(i, k)].name) })]) })
+    for (let i = 0; i < 110; i++) {
+      g.player.input.set({ dir: { x, z: Math.sqrt(1 - x * x) }, press: [], hold }); await s.tick(1); s.frame(1 / 60, 1); if (h.pos.z < 4) continue; on++; h._ob.updateMatrixWorld(true)
+      for (const [m, list] of skins) for (const i of list) deep = Math.max(deep, m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).z - 5)
+    }
+    // Until here his face went 5 to 21 cm into it as he braked.
+    assert.ok(on > 30 && deep < 0.02, `${who}${hold.length ? ' at a sprint' : ''}${x ? ' at an angle' : ''}: his face is ${(100 * deep).toFixed(0)} cm in the wall, ${on} pictures`); assert.deepEqual(s.errors(), []); await s.close()
+  }
+})
 test('hands go with what they lie on: a wall that comes and goes, a wall on a train, and palms on one that pushes back', async () => {
   const say = []; for (const [what, code, keys, pos, most] of [
     ['a wall that comes and goes', "const w = g.state.w = g.box({ pos: [1, 1.5, 12], size: [1, 3, 24], body: 'kinematic' }); w.update = () => { w.pos.x = 1 + 0.12 * Math.sin(g.time * 2) }", 'run 3.4', '0, 0, 0', 0.015],
@@ -68,9 +80,27 @@ test('it is heard: one brushing that lasts as long as the hand lies there, of wh
 })
 
 test('false starts: whoever strolls about among houses and crates for two minutes, and changes his course forty times in each, does not wave his hands about', async () => {
-  const [code, keys] = town(), s = await lawn(code), { log } = await watch(s, keys, { fps: 30 }), minutes = (log.at(-1).t - log[0].t) / 60, say = [], short = []
-  for (const n of ['trailL', 'trailR', 'palms']) { const l = []; let from = -1; log.forEach((x, i) => { const on = x.on.includes(n); if (on && from < 0) from = i; if ((!on || i === log.length - 1) && from >= 0) { l.push((i - from) / 30); from = -1 } }); short.push(...l.filter((x) => x < (n === 'palms' ? 0.15 : 0.5))); say.push([n, l.length / minutes, l.length ? l.reduce((a, b) => a + b) / l.length : 0]) }
-  const words = say.map(([n, often, long]) => `${n} ${often.toFixed(1)} times a minute, ${long.toFixed(1)} s each`).join('; '); console.log(`${minutes.toFixed(1)} minutes: ${words}; ${short.length} that hardly began`); assert.ok(say.every(([, often, long]) => often < 12 && long > 0.5), words); assert.ok(short.length / minutes < 4, `${short.length} that hardly began`); assert.deepEqual(s.errors(), []); await s.close()
+  // Three towns: in a single one a chance course decides.
+  const all = {}, short = []; let minutes = 0
+  for (const seed of [7, 1234, 777]) {
+    const [code, keys] = town(seed), s = await lawn(code), { log } = await watch(s, keys, { fps: 30 }); minutes += (log.at(-1).t - log[0].t) / 60
+    for (const n of ['trailL', 'trailR', 'palms']) { const l = all[n] ??= []; let from = -1; log.forEach((x, i) => { const on = x.on.includes(n); if (on && from < 0) from = i; if ((!on || i === log.length - 1) && from >= 0) { const long = (i - from) / 30; l.push(long); if (long < (n === 'palms' ? 0.15 : 0.5)) short.push(long); from = -1 } }) }
+    assert.deepEqual(s.errors(), []); await s.close()
+  }
+  const say = Object.entries(all).map(([n, l]) => [n, l.length / minutes, l.length ? l.reduce((a, b) => a + b) / l.length : 0]), words = say.map(([n, often, long]) => `${n} ${often.toFixed(1)} times a minute, ${long.toFixed(1)} s each`).join('; '); console.log(`${minutes.toFixed(1)} minutes: ${words}; ${short.length} that hardly began`)
+  // Whoever turns round along a wall brakes there and goes, where he slid on along it before: so a hand leaves it a little sooner.
+  assert.ok(say.every(([, often, long]) => often < 12 && long > 0.5), words); assert.ok(short.length / minutes < 4.8, `${short.length} that hardly began in ${minutes.toFixed(1)} minutes`)
+})
+
+test('whoever holds on and waits changes the leg that bears him, looks about and shakes out a hand, one at a time; by the rules nothing happens', async () => {
+  for (const [code, keys, move] of [["g.box({ pos: [0, 1.6, 5], size: [6, 3.2, 2], body: 'static' })", 'run 0.45, jump 0.35, until hang', 'hang'], ["g.box({ pos: [0, 3, 5], size: [6, 6, 2], body: 'static', climb: true })", 'run 0.5, jump 0.3, until climb, run 0.8', 'climb'], ['g.ladder({ at: [0, 0, 2.5], h: 6, rot: Math.PI })', 'run 1.2', 'ladder']]) {
+    const ends = []; for (const habits of [true, false]) {
+      const s = await lawn(code, { hero: `skills: true, habits: ${habits}` }), h = s.g.state.hero, { seen } = h._look, l = [], off = [0, 0]; let none = 0
+      await film(s, `${keys}, stop 22`, { fps: 30, take: (x) => { if (x.t < 3 || h.motion.name !== move) return false; h._ob.updateWorldMatrix(true, true); const p = (n) => h.anim.bones[h.rig.bones[n]].getWorldPosition(h.pos.clone()); l.push([p('hips').x, p('footL').y - p('footR').y]); const a = !seen.held.handL, b = !seen.held.handR; if (a) off[0]++; if (b) off[1]++; if (a && b) none++; return false } })
+      const w = (k) => Math.max(...l.map((x) => x[k])) - Math.min(...l.map((x) => x[k])), say = `${move}, habits ${habits}: hips go ${(100 * w(0)).toFixed(0)} cm from side to side, one foot against the other ${(100 * w(1)).toFixed(0)} cm, pictures without the left and the right hand ${off}, with none ${none} of ${l.length}`
+      assert.ok(l.length > 400, say); assert.equal(none, 0, say); if (habits) assert.ok(w(0) > 0.06 && off[0] + off[1] > 20 && off[0] + off[1] < 0.4 * l.length && (move === 'ladder' || w(1) > 0.3), say); else assert.ok(w(0) < 0.04 && off[0] + off[1] < 4, say); ends.push(h.pos.toArray().map((x) => x.toFixed(6)).join()); assert.deepEqual(s.errors(), []); await s.close()
+    } assert.equal(ends[0], ends[1])
+  }
 })
 
 test('the same bits: with his habits and without them, at 30, 60 and 144 pictures a second and without a picture he does the same, and nobody hears of them', async () => {

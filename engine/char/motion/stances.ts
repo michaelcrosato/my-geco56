@@ -14,6 +14,7 @@ const HIPS = 0, BODY = 1, CHEST = 2, HEAD = 3, HAND = 4, ARM = 6, FOOT = 8, SOLE
 export class Posture {
   /** @internal */ readonly v = new Float32Array(FIELDS * 3); /** @internal */ readonly set = new Uint8Array(FIELDS); private side = 1; /** @internal */ part = 1
   /** @internal How firmly the hand keeps the direction given for the palm. At zero it follows the forearm. */ palmWeight = 1
+  /** @internal Which knee is high where his feet are on a wall: 1 the left one, -1 the right one. */ knee = -1
   /** @internal His speed over the ground in m/s, as far as arms and legs know of it: a wall stops him at once, but not them. */ swift = 0
   /** @internal All of him together: radians ahead, and to his right side. */ readonly tips = { x: 0, z: 0 }
   /** @internal */ begin(mirrored: boolean) { this.set.fill(0); this.side = mirrored ? -1 : 1; this.palmWeight = this.part = 1; this.tips.x = this.tips.z = 0; return this }
@@ -410,6 +411,31 @@ export const STANCES: Record<string, Stance> = {
     }
     s.sinks(b, c, part(u, 0.42, 0.8), 1)
   },
+  /** Off an edge that he hung on, by u: he throws himself round from the wall, one arm swings over ahead of him and the other after it, the leg that has pushed trails long, and the other knee comes up. */
+  kicks_off: (s, b, c, u) => {
+    u = Math.min(u, c.body.t / 0.5); const h = b.hip, turns = 1 - part(u, 0, 0.3), over = part(u, 0.02, 0.42), top = part(u, 0.22, 0.58), w = 0.05 * wave(c.body.t, 0.7)
+    s.hips(0, 0, 0).body(-0.24 * turns + 0.16 * over, 0.42 * turns, 0.12 * turns).chest(-0.3 * turns + 0.12 * over, 0.5 * turns - 0.18 * top, 0.1 * turns).head(0.1 * top - 0.1 * turns, 0.35 * turns)
+    // From over his head, where they held on, forward and down in front of him.
+    armR(s, mix(2.9, 1.55, over) + w, mix(0.12, 0.62, over), mix(0.96, 0.86, top)).elbowR(-0.7, -0.6, -0.5); armL(s, mix(2.75, 1.9, over) - w, mix(0.3, 0.85, over), mix(0.9, 0.82, top)).elbowL(0.7, -0.6, -0.5)
+    s.footR(-0.45 * b.wide, mix(0.3, 0.12, over) * h, mix(-0.02, -0.5, over) * (1 - 0.35 * top) * h).soleR(mix(0.4, 1.05, over)).kneeR(-0.25, 0.1, 1)
+    s.footL(0.55 * b.wide, mix(0.2, 0.46, top) * h, mix(-0.12, 0.2, top) * h).soleL(mix(0.7, 0.25, top)).kneeL(0.25, 0.3, 1).sinks(b, c, part(u, 0.5, 0.86), -1)
+  },
+  /** Lets go of what he swung on or rode on, by u: his legs are thrown up ahead of him, his arms stay behind over his head; then he folds in the middle and brings them under him. */
+  flies_off: (s, b, c, u) => {
+    u = Math.min(u, c.body.t / 0.5); const h = b.hip, throws = 1 - part(u, 0.08, 0.4), folds = part(u, 0.12, 0.4) * (1 - part(u, 0.55, 0.85)), v = Math.min(1, pace(s, b)), w = 0.05 * wave(c.body.t, 0.8)
+    s.hips(0, 0, 0).body(-0.34 * throws * v + 0.16 * folds, 0.1 * folds, 0.05 * throws).chest(-0.28 * throws + 0.2 * folds, -0.12 * folds).head(0.22 * throws + 0.08)
+    armR(s, mix(1.35, 2.95, throws) - w, mix(0.95, 0.22, throws), 0.92).elbowR(-0.8, -0.3, -0.5); armL(s, mix(1.0, 2.7, throws) + w, mix(1.1, 0.4, throws), 0.9).elbowL(0.8, -0.3, -0.5)
+    s.footL(0.5 * b.wide, (0.14 + 0.24 * throws * v + 0.3 * folds) * h, (0.08 + 0.42 * throws * v + 0.16 * folds) * h).soleL(0.35 + 0.3 * throws).kneeL(0.2, 0.35, 1)
+    s.footR(-0.45 * b.wide, (0.08 + 0.16 * throws * v + 0.2 * folds) * h, (-0.1 + 0.34 * throws * v - 0.02 * folds) * h).soleR(0.6 + 0.2 * throws).kneeR(-0.2, 0.25, 1).sinks(b, c, part(u, 0.42, 0.8), 1)
+  },
+  /** A small hop down from a wall: he looks where he will come down, one foot ahead and the other one still on its way off the edge, his arms low and a little out. */
+  hops: (s, b, c) => {
+    const h = b.hip, t = c.body.t, off = 1 - part(t, 0.02, 0.22), falls = part(t, 0.14, 0.5), L = c.landing ? 1 - part(c.landing.t, 0.04, 0.3) : 0, w = 0.07 * wave(t, 0.58)
+    s.hips(0, (-0.05 * off - 0.02) * h, 0.03 * h).body(0.14 + 0.06 * off - 0.05 * falls, 0.06 - 0.1 * falls).chest(0.16 - 0.1 * falls, -0.1 + 0.16 * falls).head(0.42 - 0.18 * L, -0.04)
+    // His arms come up from beside him as he falls, one before him and one behind, and down again for the ground.
+    armL(s, mix(-0.35, 0.5, falls) * (1 - 0.6 * L) + w, mix(0.32, 0.98, falls) * (1 - 0.35 * L) + 0.5 * w, 0.88).elbowL(0.7, -0.4, -0.7); armR(s, mix(0.3, -0.5, falls) * (1 - 0.6 * L) - w, mix(0.36, 0.86, falls) * (1 - 0.35 * L) - 0.5 * w, 0.86).elbowR(-0.7, -0.4, -0.7)
+    s.footL(0.5 * b.wide, 0.1 * h * (1 - 0.7 * L), mix(0.26, 0.14, falls) * h).soleL(-0.12 + 0.35 * falls * (1 - L)).kneeL(0.15, 0.1, 1).footR(-0.5 * b.wide, (0.03 + 0.24 * (1 - off) * (1 - 0.35 * falls) * (1 - L)) * h, mix(-0.34, -0.12, falls) * h).soleR(mix(1, 0.55, falls) - 0.4 * L).kneeR(-0.2, 0.1, 1)
+  },
   /** A jump, by u. He goes off his right foot: the left knee is thrown up and the right arm with it, the other leg follows. At a run it is a stride through the air, on the spot both arms swing up. */
   leap: (s, b, c, u) => leap(s, b, c, u, 0),
   /** A second push in mid-air. Drive a foot down and reach with the opposite arm,
@@ -755,7 +781,7 @@ export const STANCES: Record<string, Stance> = {
     const knee = part(u, 0.16, 0.6), follow = part(u, 0.28, 0.71), brace = part(u, 0.08, 0.29)
     const low = mix(within(1 - high, -1.08, -0.4), 0.24, short)
     // The leading boot takes the weight before the other comes through.
-    const step = part(u, 0.63, 0.75)
+    const step = part(u, 0.63, 0.75), long = b.hip < 0.55 * b.shoulder ? 0 : 1
     const up = mix(mix(low, -0.14 + 0.37 * short, pull), 0.34 + 0.15 * short, over) + (0.64 - 0.15 * short) * stand + 0.09 * step * (1 - stand)
     const z = (-0.14 - 0.08 * brace + 0.225 * follow - 0.23 * steep * over * (1 - stand)) * (1 - 0.6 * short), y = top + up * h
     const lean = (0.24 + (0.77 + 0.24 * steep) * over + 0.24 * pull - 0.32 * step) * (1 - stand) + 0.08 * stand
@@ -769,15 +795,31 @@ export const STANCES: Record<string, Stance> = {
     s.handL(1.25 * b.wide, level, (0.27 - 0.2 * release + 0.12 * sweep) * h).handR(-1.24 * b.wide, level, (0.28 - 0.1 * release + 0.17 * sweep) * h)
       .elbowL(1, -0.42, -0.66).elbowR(-1, -0.42, -0.66)
     s.footR(-(0.75 + 0.63 * (knee - stand)) * b.wide, y + (-0.71 + 0.43 * knee - 0.66 * stand) * h, (0.13 - 0.21 * brace + 0.35 * through - 0.32 * stand) * h)
-      .soleR(0.14 + 0.66 * brace - 0.8 * knee).kneeR(-0.53, 0.68, 1)
-    s.footL((0.84 - 0.32 * stand) * b.wide, y + (-0.74 + 0.45 * follow - 0.65 * stand) * h, (0.075 - 0.41 * pull + 0.43 * follow + 0.06 * stand) * h)
-      .soleL(0.15 + 1.05 * brace - 1.16 * follow).kneeL(0.38, 0.27, 1)
+      .soleR(0.14 + 0.66 * brace - 0.8 * knee + 0.45 * stand * long).kneeR(-0.53 + 0.43 * step * long, 0.68 - 0.5 * step * long, 1)
+    // On a long leg it comes through close beside the other one and a step ahead of it.
+    const past = long * part(u, 0.4, 0.68)
+    s.footL((0.84 - 0.32 * stand - 0.62 * past * (1 - stand)) * b.wide, y + (-0.74 + 0.45 * follow - 0.65 * stand) * h, (0.075 - 0.41 * pull + 0.43 * follow + 0.06 * stand + 0.22 * past * (1 - stand)) * h)
+      .soleL(0.15 + 1.05 * brace - 1.16 * follow).kneeL(0.38 - 0.36 * past, 0.27, 1)
   },
   /** Under hands that hold an edge. With a wall before him his feet are against it and his knees go out; over nothing his legs hang loose and swing after his own speed. */
   hang: (s, b, c) => {
     const t = c.body.t, v = wave(t, 3.4), w = wave(t, 3.4, 0.2), x = c.vel.x * Math.cos(c.yaw) - c.vel.z * Math.sin(c.yaw), d = b.round
-    if (c.holds.footL || c.holds.footR) { s.hips(0.016 * v * b.hip, (0.02 + 0.008 * w) * b.hip, -0.11 * b.hip).body(-0.06, 0.05 * v, 0.03 * v).chest(0.04, 0.06 * w - 0.12 * x, 0.02 * v).head(-0.3, 0.12 * w - 0.55 * x); s.footL(1.3 * b.wide, 0.36 * b.hip, 0.7 * d).kneeL(0.9, 0.3, 0.75).footR(-1.3 * b.wide, 0.3 * b.hip, 0.7 * d).kneeR(-0.9, 0.3, 0.75); return }
+    if (c.holds.footL || c.holds.footR) { 
+      // His weight hangs over the long leg, the other knee is high and out.
+      const toy = b.hip < 0.55 * b.shoulder /* legs too short for that */, g = toy ? 0 : s.knee, l = toy ? 0.6 : Math.max(0, g), r = toy ? 0.45 : Math.max(0, -g)
+      s.hips((0.016 * v - 0.035 * g) * b.hip, (0.02 + 0.008 * w) * b.hip, -0.11 * b.hip).body(-0.06, 0.05 * v + 0.07 * g, 0.03 * v + 0.05 * g).chest(0.04, 0.06 * w - 0.12 * x - 0.05 * g, 0.02 * v - 0.04 * g).head(-0.3, 0.12 * w - 0.55 * x)
+      s.footL(1.3 * b.wide, (0.2 + 0.24 * l) * b.hip, 0.7 * d).kneeL(0.3 + 0.7 * l, 0.1 + 0.3 * l, 1 - 0.3 * l).footR(-1.3 * b.wide, (0.2 + 0.24 * r) * b.hip, 0.7 * d).kneeR(-0.3 - 0.7 * r, 0.1 + 0.3 * r, 1 - 0.3 * r); return
+    }
     const k = 0.05 * x; s.head(-0.25, -0.5 * x); s.footL(0.5 * b.wide - k, 0.1 * b.hip, d * (0.1 + 0.25 * v)).soleL(0.6).footR(-0.5 * b.wide - k, 0, d * (-0.05 - 0.25 * w)).soleR(0.7)
+  },
+  /** Pulls something heavy after him: he sits back into it as far as his arms are long, his heels before him, and it takes a jerk to get it going. */
+  hauls: (s, b, c) => {
+    const S = Math.sin(c.yaw), C = Math.cos(c.yaw), away = -(c.vel.x * S + c.vel.z * C), k = smooth(1.7 * (c.body.t - 0.25)) * (0.3 + 0.7 * smooth(away / 0.5) + 0.12 * Math.max(0, wave(c.body.t - 0.2, 1.2)) * Math.exp(-2 * c.body.t)), round = Math.cos(TAU * c.phase) * k, step = 0.5 + 0.5 * Math.cos(2 * TAU * c.phase), back = 0.09 * k * b.hip
+    // Where his hands have it, over his feet and ahead of him: so far his shoulders may go back.
+    const g = c.holds.handL?.grip, h = g?.host; let lean = 0.2
+    if (g && h && !('matrix' in h)) { _x.set(g.at.x, g.at.y, g.at.z).applyQuaternion(h.quat).add(h._ob.position).sub(c.pos as Vector3); const up = b.shoulder - 0.2 * k * b.hip - _x.y, far = 1.17 * Math.min(b.handL, b.handR); lean = Math.asin(within((Math.sqrt(Math.max(0.01, far * far - up * up)) - _x.x * S - _x.z * C - back) / (b.shoulder - b.hip), 0, 0.36)) }
+    s.hips(0, (-0.2 * k - 0.02 * step * k) * b.hip, -back).body(-lean * k, 0.02 * round).chest(-1.2 * lean * k, -0.03 * round).head(0.04)
+    if (!c.going) s.footL(0.95 * b.wide, 0, 0.16 * b.hip).soleL(-0.06, 0.2).kneeL(0.35, 0, 1).footR(-1.05 * b.wide, 0, -0.14 * b.hip).soleR(0.1, -0.35).kneeR(-0.45, 0, 1)
   },
   // ---- ladders, ropes, poles, bars ----
   /** Close to what he climbs, with his eyes where he goes. limbs.ts moves hands and feet, and his weight after them. */
