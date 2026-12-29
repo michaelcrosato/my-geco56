@@ -51,7 +51,7 @@ const ROLLS = entry('roll', CARRIED.roll), DASHES = entry('dash', CARRIED.dash),
 /** The rope of a hook has him. */ const ROPED = new Set<string>(['hook', 'swing'])
 /** With all of his body he only waits in these, for somebody who may never come. */ const QUITS = new Set(['cups', 'reaches_down', 'cower'])
 /** Has it no end of its own? */ const endless = (x: Entry) => x.ends[x.ends.length - 1] === Infinity
-/** Moves made by name that a hand before his eyes can show. What he uses shows itself (kit/combat.ts). */ const GESTURES = new Set(['wave', 'beckon', 'point', 'give', 'fives', 'fived', 'shakes', 'shaken', 'helps_up', 'pulls_up', 'pets'])
+/** Moves made by name that a hand before his eyes can show. What he uses shows itself (kit/combat.ts). */ const GESTURES = new Set(['wave', 'beckon', 'point', 'give', 'fives', 'fived', 'shakes', 'shaken'])
 /** Moves that only lead to what was asked for: to which one, and whether it was done if they end without that. */ const WAITS: Record<string, readonly [next: string, done: boolean]> = { reaches_down: ['pulls_up', false], wakes: ['helps_up', true] }
 interface Order { x: Entry; at?: Entity; done(ok: boolean): void; on: boolean }
 const UP = { x: 0, y: 1, z: 0 }

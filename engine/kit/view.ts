@@ -2,6 +2,7 @@
 import { Group, Matrix4, Object3D, Quaternion, Vector3, type Mesh } from 'three'
 import type { Game } from '../game'
 import type { Character } from '../char/character'
+import { gripDrawn, wayDrawn } from '../char/motion/limbs'
 import type { CameraRig } from '../render/camera'
 import { clamp, fxRng, noise2, wrapAngle } from '../core/math'
 import { Arm, dress, drawn, keepLit, POSE, trisOf, turned, type SleeveOptions, type Fingers, type Hold } from './arms'
@@ -12,7 +13,7 @@ class Spring { x = 0; v = 0; constructor(readonly f: number, readonly d = 0.6) {
 const ease = (a: number, b: number, t: number) => { const k = clamp((t - a) / (b - a)); return k * k * (3 - 2 * k) }
 /** Up between a and b, down between c and d. */
 const hump = (a: number, b: number, c: number, d: number, t: number) => ease(a, b, t) - ease(c, d, t)
-const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _p = new Quaternion(), _m = new Matrix4(), _n = new Matrix4(), UP = new Vector3(0, 1, 0), RIGHT = new Vector3(1, 0, 0), FRONT = new Vector3(0, 0, 1), ONE = new Vector3(1, 1, 1), MIRROR = new Matrix4().makeScale(-1, 1, 1)
+const _v = new Vector3(), _w = new Vector3(), _x = new Vector3(), _y = new Vector3(), _q = new Quaternion(), _p = new Quaternion(), _m = new Matrix4(), _n = new Matrix4(), UP = new Vector3(0, 1, 0), RIGHT = new Vector3(1, 0, 0), FRONT = new Vector3(0, 0, 1), ONE = new Vector3(1, 1, 1), MIRROR = new Matrix4().makeScale(-1, 1, 1)
 export type Way = 'gun' | 'long' | 'tube' | 'blade' | 'tool'
 /** What is held, as the view needs to know it. */
 export interface Held { object: Object3D; way: Way; /** Heights of the line of sight and the front of the barrel. */ sight: number; muzzle: Vector3; kind: string; tip?: number }
@@ -27,10 +28,10 @@ const TAU = Math.PI * 2
 /** What a hand does before his eyes. push: flat against something; open: round a handle, which it turns; press: with one finger; give: something on the palm. */
 export type Gesture = 'push' | 'take' | 'climb' | 'open' | 'press' | 'give' | 'point' | 'wave' | 'five' | 'shake'
 type Way3 = [number, number, number]
-/** Seconds; the shares of them at which the hand is there and at which it leaves; where the palm of the right hand looks and the thumb points (x to his left, y up, z ahead); the fingers; and where the hand is if it does not go to a thing. */
+/** Seconds; the shares of them at which the hand is there, soon, for what is used answers at once, and at which it leaves; where the palm of the right hand looks and the thumb points (x to his left, y up, z ahead); the fingers; and where the hand is if it does not go to a thing. */
 const GESTURES: Record<Gesture, { seconds: number; there: number; till: number; palm: Way3; thumb: Way3; fingers: Fingers; at?: Way3 }> = {
-  push: { seconds: 0.75, there: 0.38, till: 0.55, palm: [0, -0.1, 1], thumb: [1, 0.3, 0.1], fingers: POSE.open }, take: { seconds: 0.95, there: 0.36, till: 0.5, palm: [0.5, -0.7, 0.2], thumb: [0.8, 0.5, 0.1], fingers: POSE.pinch }, climb: { seconds: 0.75, there: 0.38, till: 0.55, palm: [0, -0.1, 1], thumb: [1, 0.3, 0.1], fingers: POSE.fist },
-  open: { seconds: 0.95, there: 0.3, till: 0.72, palm: [0.35, -0.25, 0.9], thumb: [0.1, 1, 0], fingers: POSE.clasp }, press: { seconds: 0.6, there: 0.35, till: 0.65, palm: [0.25, -1, 0], thumb: [1, 0.25, 0], fingers: POSE.point }, give: { seconds: 1.1, there: 0.34, till: 0.68, palm: [0.1, 1, -0.1], thumb: [-1, 0.1, 0], fingers: POSE.open },
+  push: { seconds: 0.75, there: 0.18, till: 0.55, palm: [0, -0.1, 1], thumb: [1, 0.3, 0.1], fingers: POSE.open }, take: { seconds: 0.95, there: 0.2, till: 0.5, palm: [0.5, -0.7, 0.2], thumb: [0.8, 0.5, 0.1], fingers: POSE.pinch }, climb: { seconds: 0.75, there: 0.38, till: 0.55, palm: [0, -0.1, 1], thumb: [1, 0.3, 0.1], fingers: POSE.fist },
+  open: { seconds: 0.95, there: 0.15, till: 0.72, palm: [0.35, -0.25, 0.9], thumb: [0.1, 1, 0], fingers: POSE.clasp }, press: { seconds: 0.6, there: 0.22, till: 0.65, palm: [0.25, -1, 0], thumb: [1, 0.25, 0], fingers: POSE.point }, give: { seconds: 1.1, there: 0.34, till: 0.68, palm: [0.1, 1, -0.1], thumb: [-1, 0.1, 0], fingers: POSE.open },
   point: { seconds: 1.1, there: 0.24, till: 0.76, palm: [0.7, -0.75, 0.3], thumb: [0.7, 0.7, -0.1], fingers: POSE.point, at: [0.13, -0.1, 0.5] }, wave: { seconds: 1.5, there: 0.18, till: 0.84, palm: [0, 0, 1], thumb: [1, 0.1, 0], fingers: POSE.open, at: [0.2, -0.04, 0.44] }, five: { seconds: 0.7, there: 0.42, till: 0.52, palm: [0, 0.1, 1], thumb: [1, 0.2, 0.1], fingers: POSE.open, at: [0.07, 0.0, 0.52] },
   shake: { seconds: 1.4, there: 0.2, till: 0.8, palm: [1, 0, 0], thumb: [0, 1, 0.1], fingers: POSE.clasp, at: [0.05, -0.17, 0.48] },
 }
@@ -92,6 +93,19 @@ export class FirstPerson {
   /** The hand that was about to reach out stays where it is. */
   rest() { this.reaching?.thing?.removeFromParent(); this.reaching = undefined }
   get busy() { return !!this.reaching }
+  /** Of either hand, the right one first: how far it is out there, and where, as seen from the eye. */ private readonly met = [-1, 1].map((s) => ({ s, w: 0, pos: new Vector3(), quat: new Quaternion(), fingers: POSE.open }))
+  /** In a move that takes two his hand is seen where the rules have it, on the hand or the knee of the other one, and not where it only looks as if. */
+  private meets(i: number, dt: number) {
+    const M = this.met[i], c = this.who, q = c.cues.now, h = q.mate || q.body.name === 'wakes' ? q.holds[i ? 'handL' : 'handR'] : null; let k = 0
+    if (h) {
+      const g = h.grip, eye = this.root.position, at = gripDrawn(g, _v), out = wayDrawn(g, g.out, _w).normalize(), away = out.x * (at.x - eye.x) + out.y * (at.y - eye.y) + out.z * (at.z - eye.z); _p.copy(this.root.quaternion).invert(); const elbow = _y.set(0.44 * M.s, -0.5, 0.12) /* below the picture, wherever he looks */
+      const pos = at.sub(eye).applyQuaternion(_p); pos.multiplyScalar(Math.min(1, 0.58 / pos.length())) /* no further off than his arm goes: over there it looks the same */; if (pos.z > 0.16 && away < 0.12 /* else it lies on his back, behind him */) {
+        const palm = out.negate().applyQuaternion(_p), long = (g.along ? wayDrawn(g, g.along, _x).applyQuaternion(_p) : _x.subVectors(pos, elbow)).normalize(), thumb = _y.crossVectors(long, palm).multiplyScalar(-M.s)
+        k = clamp((q.tick - h.from + this.g.alpha) / 60 / Math.max(0.05, h.way)); M.pos.copy(pos); M.quat.copy(turned([palm.x * -M.s, palm.y * -M.s, palm.z * -M.s], [thumb.x, thumb.y, thumb.z])); M.fingers = g.palm === 'clasp' ? POSE.clasp : POSE.open
+      }
+    }
+    M.w = k > 0 ? Math.max(k, M.w - dt / 0.2) : Math.max(0, M.w - dt / 0.2)
+  }
   /** The front of the barrel in the world. */
   muzzle(out: Vector3) { this.rig.updateMatrix(); return out.copy(this.held?.muzzle ?? _v.set(0, 0, 0.3)).applyMatrix4(this.rig.matrix).applyQuaternion(this.root.quaternion).add(this.root.position) }
   frame(dt: number, cam: CameraRig, s: { aim: number; reload: number; reloadFor: number; sprint: boolean; lampOn: boolean; empty?: boolean }) {
@@ -127,6 +141,7 @@ export class FirstPerson {
     eye.updateMatrixWorld(); this.root.position.setFromMatrixPosition(eye.matrixWorld); this.root.quaternion.copy(eye.quaternion).multiply(_q.setFromAxisAngle(UP, Math.PI)); rig.position.set(x, y, z); rig.quaternion.setFromAxisAngle(UP, ry).multiply(_q.setFromAxisAngle(RIGHT, rx)).multiply(_q.setFromAxisAngle(FRONT, rz))
     for (const [n, home] of this.homes) { n.position.copy(home); if (n.name === 'slide') n.position.z -= 0.036 * slide; else if (n.name === 'pump') n.position.z -= 0.075 * pump; else { n.visible = magOn; n.position.y -= 0.24 * mag; n.position.z -= 0.05 * mag } }
     const L = this.left, Rr = this.right; if (!L || !Rr) { this.root.updateMatrixWorld(true); return }
+    this.meets(0, dt); this.meets(1, dt); this.root.scale.setScalar(this.met[0].w > 0 || this.met[1].w > 0 ? 1 : NEAR)
     // The right arm holds the thing, or reaches out.
     const r = this.reaching; let show = !!h; if (r && (r.t += dt) > r.seconds) { r.thing?.removeFromParent(); this.reaching = undefined }
     const G = r && GESTURES[r.way], ru = r ? r.t / r.seconds : 0, out = G ? hump(0, G.there, G.till, 1, ru) : 0, hand = h && !this.lamp && (h.kind === 'thing' || h.way !== 'blade' && h.way !== 'tool') ? L : h ? undefined : Rr, busy = !!r && out > 0.001
@@ -146,13 +161,16 @@ export class FirstPerson {
       if (way === 'wave') { const k = Math.sin(v * 3 * TAU); goal.x += 0.035 * k; thumb = [Math.cos(0.38 * k), Math.sin(0.38 * k) + 0.1, 0]; fingers = POSE.open } else if (way === 'open') { const k = ease(0, 0.4, v), go = ease(0.35, 1, v); thumb = [0.1 + 0.75 * k, 1 - 0.55 * k, 0]; goal.z += 0.09 * go; goal.x += s_ * 0.07 * go } else if (way === 'shake') goal.y += 0.022 * Math.sin(v * 2.5 * TAU); else if (way === 'press') goal.z += 0.045 * hump(0.1, 0.45, 0.55, 0.9, v)
       const from = new Vector3(s_ * 0.24, -0.46, 0.15).lerp(goal, out), q = hand === L ? turned([palm[0], -palm[1], -palm[2]], [-thumb[0], thumb[1], thumb[2]]) : turned(palm, thumb)
       if (thing) { thing.visible = way === 'give' ? ru < G!.till : ru > 0.42; thing.position.copy(from).add(way === 'give' ? _w.set(0, 0.045, 0.05) : _w.set(s_ * -0.022, 0.03, 0.085)) }
-      hand.aim(fingers); hand.place(from, q, new Vector3(s_ * 0.44, -0.5, 0.12)); if (hand === L) see = true; else show = true
+      hand.aim(fingers); this.lays(hand, from, q, new Vector3(s_ * 0.44, -0.5, 0.12)); if (hand === L) see = true; else show = true
     }
+    if (!h) for (const arm of [Rr, L]) if (this.met[+arm.left].w > 0 && !(busy && hand === arm) && !(arm.left && this.lamp)) { const M = this.met[+arm.left]; this.lays(arm, new Vector3(M.s * 0.24, -0.46, 0.15), M.quat, new Vector3(M.s * 0.44, -0.5, 0.12)); if (arm.left) see = true; else show = true }
     if (!h && !busy && !this.lamp && R > 0.02) { // empty hands swing along when it runs
       for (const [arm, s_] of [[Rr, -1], [L, 1]] as const) { const f = Math.sin(w + (s_ > 0 ? Math.PI : 0)); arm.aim(POSE.fist); arm.place(_v.set(s_ * (0.23 - Math.max(0, f) * 0.05) * (0.7 + 0.3 * wide), -0.5 + tall + R * (0.17 + f * 0.05) + this.drop.x * 0.4, 0.46 + f * 0.08), turned([1, -0.25, 0.1], [0.25, 0.85, 0.5]), new Vector3(s_ * 0.33, -0.62, 0.05), 0) } show = see = true
     }
     Rr.root.visible = show; L.root.visible = see && !(h && (h.way === 'blade' || h.way === 'tool') && !this.lamp && !busy); Rr.frame(dt); L.frame(dt); this.root.updateMatrixWorld(true)
   }
+  /** Puts a hand there, or on the way from there to somebody. */
+  private lays(arm: Arm, pos: Vector3, quat: Quaternion, elbow: Vector3) { const M = this.met[+arm.left], k = M.w * M.w * (3 - 2 * M.w); if (k > 0.5) arm.aim(M.fingers); arm.place(pos.lerp(M.pos, k), quat.slerp(M.quat, k), elbow) }
   private magAt(h: Held) { const m = h.object.getObjectByName('mag'); return m ? _p0.copy(m.userData.at ?? _v.set(0, -0.09, h.way === 'gun' ? -0.02 : 0.11)) : _p0.set(0, h.way === 'gun' ? -0.075 : -0.05, h.way === 'gun' ? -0.018 : 0.1) }
   dispose() { this.trail?.stop(); this.right?.dispose(); this.left?.dispose(); this.root.removeFromParent() }
 }

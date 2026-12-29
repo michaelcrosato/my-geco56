@@ -665,8 +665,12 @@ export class Poser implements Look {
     let deep = 0
     for (const [a, aside] of LIMBS) {
       const j = (a + 1) * 3, e = j + 3, arm = a < B.thighL
-      // Over an edge a hand may be lower than what he lies on: it holds on to something down there.
-      if (arm && q.on === 'down' && this.limbs.all[a === B.armL ? 'handL' : 'handR'].grip && below(floor, sx, sz, P, e) > 0.08 * h) continue
+      // Over an edge a hand may be lower than what he lies on: it holds on to something down there, or to somebody.
+      if (arm && q.on === 'down' && this.limbs.all[a === B.armL ? 'handL' : 'handR'].grip && (q.mate || below(floor, sx, sz, P, e) + Math.max(0, up) > 0.08 * h)) {
+        // There it stays when his trunk has just been lifted off the floor.
+        if (up > 0) { const o = a * 3; reach(p, a, P[e], P[e + 1] - up, P[e + 2], P[j] - P[o], P[j + 1] - P[o + 1], P[j + 2] - P[o + 2]) }
+        continue
+      }
       const ball = arm ? -h : below(floor, sx, sz, P, e + 3) + toe
       // The tangent to a bank can pass through a raised arm well above
       // the bank itself. It is not taking any weight there.

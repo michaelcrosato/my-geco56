@@ -73,6 +73,7 @@ function bedside(b: Body, m: Body, to: Vector3) {
   const { yaw: y, turn, lies } = m.seat, c = Math.cos(y), s = Math.sin(y), up = -Math.sign(turn) * 0.27 * m.full, k = up * 1.25, X = m.pos.x + c * up - s * lies, Z = m.pos.z - s * up - c * lies; to.set(m.pos.x + c * k, m.pos.y, m.pos.z - s * k); return yawOf(X - to.x, Z - to.z)
 }
 /** For whom he holds his hand down over the edge, and where that hand is. */ const reaching = new WeakMap<Body, { w: Work; hand: Meet }>()
+/** Heights of his own below the edge on which he lies that his hand gets down to. */ const DOWN = 0.17
 /** The edge of what he stands on, on the way to somebody below: that place goes to _a, out of its wall to _b. */
 function rim(b: Body, m: Body): boolean {
   const { pos: p, around: a } = b; let x = m.pos.x - p.x, z = m.pos.z - p.z; const d = Math.hypot(x, z) || 1; x /= d; z /= d
@@ -95,13 +96,16 @@ const lays = (b: Body, limb: 'handL' | 'handR', bone: Bone, way: readonly [numbe
 const low = (b: Body) => Math.min(b.shoulder, b.pair!.other(b).shoulder)
 /** How high the shoulders of the taller one are when he has bent, or gone down on a knee, to give the other one his hand. */
 const bent = (b: Body, o: Body) => { const h = o.shoulder / b.shoulder; return b.shoulder - (0.24 * kneels(h) + 0.06 * stoops(h)) * b.full }
-/** Metres between two who give each other a hand, by what their arms are long; and where on the way from the one to the other those meet. */
-const armsApart = (k: number) => (b: Body, m: Body) => k * (b.arm + m.arm)
-const nearer = (b: Body, d: number) => { const { lead: a, mate: m } = b.pair!; return d * (a.arm / (a.arm + m.arm) - 0.5) }
+/** Metres between two who give each other a hand, by what their arms are long: not all of that, and still less of short ones, whose shoulders are wide. And where on the way from the one to the other those meet. */
+const armsApart = (k: number) => (b: Body, m: Body) => armOf(b, k) + armOf(m, k), armOf = (b: Body, k: number) => (b.shortArms ? k - 0.14 : k) * b.arm
+const nearer = (b: Body, k: number) => { const { lead: a, mate: m } = b.pair!; return (armOf(a, k) - armOf(m, k)) / 2 }
 /** Down on a knee takes longer than a step: then both of them take their time. */
 const takesTime = (b: Body, much: number) => { const o = b.pair!.other(b), [a, m] = o.shoulder > b.shoulder ? [o, b] : [b, o]; b.body.stretch = 1 + much * kneels(m.shoulder / a.shoulder) }
 /** So high that both can reach there, as near to this as may be. */
-const within = (b: Body, y: number) => { const o = b.pair!.other(b), [a, m] = o.shoulder > b.shoulder ? [o, b] : [b, o]; return Math.min(Math.max(y, bent(a, m) - 0.66 * a.arm), m.shoulder + 0.8 * m.arm) }
+const within = (b: Body, y: number) => { const o = b.pair!.other(b), [a, m] = o.shoulder > b.shoulder ? [o, b] : [b, o]; return Math.min(Math.max(y, bent(a, m) - 0.5 * a.arm), m.shoulder + 0.8 * m.arm) }
+/** Whoever of the two is seen through his own eyes. For him hands meet where he sees them: so high over the ground, and so far to his right. */
+const eyed = (b: Body) => { const { lead: a, mate: m } = b.pair!; return through(a) ? a : through(m) ? m : undefined }, through = (b: Body) => b.steered && b.e.player!.input.view === 'first', eyes = (b: Body) => (b.e as { eye?: number }).eye ?? 0.93 * b.full
+const seenAt = (b: Body, y: number, below: number, on_: number, right: number, up = 0) => { const s = eyed(b); between(b, within(b, s ? eyes(s) - below : y) + up, on_, !s ? 0 : s === b.pair!.lead ? -right : right) }
 /** Two palms that slap, a hand on a back, one that closes round another. */
 const CLAP: RecipeOptions = { volume: 0.5, layers: [{ wave: 'noise', seconds: 0.07, attack: 0.0008, filter: 'band', cutoff: 1900, cutoffTo: 900, q: 0.8, fade: 4, volume: 1 }, { wave: 'noise', delay: 0.006, seconds: 0.14, filter: 'band', cutoff: 1300, q: 0.7, fade: 3, volume: 0.4 }] }
 const PAT: RecipeOptions = { volume: 0.3, layers: [{ wave: 'noise', seconds: 0.08, attack: 0.002, filter: 'low', cutoff: 700, fade: 4, volume: 1 }, { wave: 'sine', freq: 130, to: 80, seconds: 0.09, fade: 3, volume: 0.6 }] }
@@ -112,12 +116,12 @@ export const two: MoveSet = {
   // ---- hands that meet ----
   high_five: meets(text`[use] beside a friend.`, { when: upright, where: facing(armsApart(0.735)), then: both('fives', 'fived') }),
   ...pairOf('fives', 'fived', text`Slaps his palm against that of a friend.`, { hands: 1, beats: { wind: 0.2, clap: 0.1, rest: 0.34 }, look: { stance: 'fives', palm: 'flat', face: 'joy' } }, (b, lead) => {
-    const o = b.pair!.other(b), d = armsApart(0.735)(b, o); faces(b, d); if (b.at('wind')) takesTime(b, 0.7); if (lead) { const { meet, way } = b.pair!; meet.out.copy(way).negate(); meet.rod.set(0, 1, 0); between(b, within(b, low(b) + 0.16 * Math.min(b.full, o.full)), nearer(b, d)) }
-    if (b.at('clap')) clasps(b, 'handR', 'flat', 0.1); if (b.at('rest') && lead) { b.pair!.does?.(); sound(b, CLAP, 1); const p = b.pair!.meet.now; b.e.g.fx?.('hit_spark', [p.x, p.y, p.z], { scale: 0.35, sfx: false }) } if (b.beat === 'rest' && b.u > 0.18) b.drop()
+    const o = b.pair!.other(b), d = armsApart(0.735)(b, o); faces(b, d); if (b.at('wind')) takesTime(b, 0.7); if (lead) { const { meet, way } = b.pair!; meet.out.copy(way).negate(); meet.rod.set(0, 1, 0); seenAt(b, low(b) + 0.16 * Math.min(b.full, o.full), 0.1, nearer(b, 0.735), 0.09) }
+    if (b.at('clap')) clasps(b, 'handR', 'flat', 0.1); if (b.at('rest') && lead) { b.pair!.does?.(); sound(b, CLAP, 1); const p = b.pair!.meet.now; b.e.g.fx?.('hit_spark', [p.x, p.y, p.z], { scale: eyed(b) ? 0.14 : 0.35, sfx: false }) } if (b.beat === 'rest' && b.u > 0.18) b.drop()
   }),
   handshake: meets(text`[use] beside somebody one meets.`, { when: upright, where: facing(armsApart(0.7)), then: both('shakes', 'shaken') }),
   ...pairOf('shakes', 'shaken', text`Shakes hands with him.`, { hands: 1, beats: { out: 0.28, shake: 1, back: 0.24 }, look: { stance: 'shakes', palm: 'loose', face: 'smile' } }, (b, lead) => {
-    const d = armsApart(0.7)(b, b.pair!.other(b)); faces(b, d); if (b.at('out')) takesTime(b, 0.3); if (lead) { const { meet, way } = b.pair!; meet.out.set(-way.z, 0, way.x).negate(); meet.rod.copy(way); between(b, within(b, 0.76 * low(b)) + (b.beat === 'shake' ? 0.045 * Math.sin(6 * Math.PI * b.u) * (1 - 0.4 * b.u) /* three times */ : 0), nearer(b, d)); if (b.at('shake')) b.pair!.does?.() }
+    const d = armsApart(0.7)(b, b.pair!.other(b)); faces(b, d); if (b.at('out')) takesTime(b, 0.3); if (lead) { const { meet, way } = b.pair!; meet.out.set(-way.z, 0, way.x).negate(); meet.rod.copy(way); const up = b.beat === 'shake' ? 0.045 * Math.sin(6 * Math.PI * b.u) * (1 - 0.4 * b.u) /* three times */ : 0; seenAt(b, 0.76 * low(b), 0.24, nearer(b, 0.7), 0.03, up); if (b.at('shake')) b.pair!.does?.() }
     if (b.at('out')) clasps(b, 'handR', 'clasp', 0.28); if (b.at('back')) b.drop()
   }),
   // ---- arms round somebody ----
@@ -157,7 +161,7 @@ export const two: MoveSet = {
     // His feet stay where they are and he comes up over them: so he goes on by what they were ahead of him. She goes back with her weight a little.
     const P = b.pair!, { mate: m, meet, way, mid } = P, r = b.beat === 'reach' ? 0 : b.beat === 'pull' ? b.u ** 1.6 * (2.6 - 1.6 * b.u) : 1, d = 0.27 * P.lead.full + 0.27 * m.full, back = 0.13 * P.lead.full * r, on = 0.24 * m.full * r
     if (lead) {
-      stands(b, mid.x - way.x * (d / 2 + back), mid.z - way.z * (d / 2 + back), yawOf(way.x, way.z)); meet.out.set(-way.z, 0, way.x).negate(); meet.rod.copy(way); /* no higher than his chest while he squats, or his arm would lie over his face */ const l = Math.min(b.full, m.full); between(b, 0.44 * m.full + (Math.min(0.62 * l, 0.5 * m.full) - 0.44 * m.full) * r * r, 0.04 - (0.44 * on + 0.56 * back) - 0.15 * r); if (b.at('pull')) { P.does?.(); sound(b, GRASP, 1) }
+      stands(b, mid.x - way.x * (d / 2 + back), mid.z - way.z * (d / 2 + back), yawOf(way.x, way.z)); meet.out.set(-way.z, 0, way.x).negate(); meet.rod.copy(way); /* no higher than his chest while he squats, or his arm would lie over his face */ const l = Math.min(b.full, m.full), top = through(b) ? eyes(b) - 0.3 : Math.min(0.62 * l, 0.5 * m.full); between(b, 0.44 * m.full + (top - 0.44 * m.full) * r * r, 0.04 - (0.44 * on + 0.56 * back) - 0.15 * r); if (b.at('pull')) { P.does?.(); sound(b, GRASP, 1) }
     } else stands(b, mid.x + way.x * (d / 2 - on), mid.z + way.z * (d / 2 - on), yawOf(-way.x, -way.z), 14)
     if (b.at('reach')) clasps(b, 'handR', 'clasp', 0.4); if (b.at('stand')) { b.drop('handR'); if (lead) lays(b, 'handL', 'armR', [-0.7, 0, 0.7], 0.16, 0.55) } if (b.beat === 'stand' && b.u > 0.75) b.drop()
   }),
@@ -240,7 +244,7 @@ export const two: MoveSet = {
     step: (b: Body) => {
       const { w, hand } = reaching.get(b)!, m = bodyOf(w.e), { from: e, out: n } = b; if (!m || !m.e.alive || b.beat === 'wait' && stirs(b)) return ''; stands(b, e.x - n.x * 0.18 * b.full, e.z - n.z * 0.18 * b.full, yawOf(n.x, n.z)); 
       // It beckons a little.
-      const t = b.t, o = 0.075 * b.full; hand.out.set(n.z, 0, -n.x); hand.rod.set(n.x, -1, n.z).normalize(); hand.goes(e.x + n.x * o, e.y + (-0.25 + 0.012 * Math.sin(5 * t)) * b.full, e.z + n.z * o); if (b.t > 0.24 && !b.holds.handR) b.hold('handR', on(hand, 'loose'), 0.24)
+      const t = b.t, o = 0.075 * b.full; hand.out.set(n.z, 0, -n.x); hand.rod.set(n.x, -1, n.z).normalize(); hand.goes(e.x + n.x * o, e.y + (0.012 * Math.sin(5 * t) - DOWN) * b.full, e.z + n.z * o); if (b.t > 0.24 && !b.holds.handR) b.hold('handR', on(hand, 'loose'), 0.24)
       if (b.beat !== 'wait') return
       const x = m.pos.x - e.x, z = m.pos.z - e.z, along = x * n.z - z * n.x, off = x * n.x + z * n.z, low = e.y - 0.25 * b.full, high = m.pos.y + (m.on === 'hold' ? 1.02 : 1.12) * m.full
       // He slides along the edge to be over him.
@@ -258,13 +262,13 @@ export const two: MoveSet = {
       b.lead = undefined; b.vel.set(0, 0, 0); b.yaw = yawOf(-n.x, -n.z); w.does(); b.becomes('jump'); b.rising = false; b.whole = true /* as high as he can, whatever button that was */; return ''
     }, end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: {} } as HeroJob,
   pulls_up: half(text`Pulls a friend up over an edge.`, { on: 'down', tall: 0.6, hands: 1, beats: { catch: 0.16, haul: 0.7, stand: 0.3 }, look: { stance: 'pulls_up', palm: 'loose', face: 'effort', effort: 'hup', feet: 'free' } }, (b) => {
-    const { mate: m, meet, does } = b.pair!, { from: e, out: n } = b, u = b.beat === 'catch' ? 0 : b.beat === 'haul' ? b.u : 1, k = u * u * (3 - 2 * u), back = (0.18 + 0.3 * k) * b.full, y = e.y + (-0.25 + 0.86 * k) * b.full, o = 0.07 * b.full * (1 - k) - 0.22 * b.full * k
+    const { mate: m, meet, does } = b.pair!, { from: e, out: n } = b, u = b.beat === 'catch' ? 0 : b.beat === 'haul' ? b.u : 1, k = u * u * (3 - 2 * u), back = (0.18 + 0.3 * k) * b.full, y = e.y + ((0.61 + DOWN) * k - DOWN) * b.full, o = 0.07 * b.full * (1 - k) - 0.22 * b.full * k
     stands(b, e.x - n.x * back, e.z - n.z * back, yawOf(n.x, n.z)); meet.out.set(n.z, 0, -n.x); meet.rod.set(n.x * (1 - k), k - 1, n.z * (1 - k)); if (meet.rod.lengthSq() < 0.01) meet.rod.set(n.x, 0, n.z); meet.goes(e.x + n.x * o, y, e.z + n.z * o)
     if (b.at('catch')) { b.mark = m.pos.y; clasps(b, 'handR', 'clasp', 0.1); sound(b, CLAP, 0.6, 0.8) } if (b.at('haul')) { does?.(); b.e.g.sfx?.(PAT, { at: b.e, volume: 0.8, pitch: 0.7 }) } if (b.at('stand')) b.drop()
   }),
   pulled_up: half(text`Is pulled up by a friend.`, { on: 'hold', hands: 1, beats: { catch: 0.16, haul: 0.7, stand: 0.3 }, look: { stance: 'pulled_up', palm: 'loose', face: 'effort', feet: 'free', about: 0 } }, (b) => {
     // Up along the wall first, then in over the edge: his feet stay under him.
-    const { from: e, out: n } = b, u = b.beat === 'catch' ? 0 : b.beat === 'haul' ? b.u : 1, k = u * u * (3 - 2 * u), over = clamp((k - 0.5) / 0.5), low = e.y - 1.27 * b.full, off = 0.24 * b.full
+    const { from: e, out: n } = b, u = b.beat === 'catch' ? 0 : b.beat === 'haul' ? b.u : 1, k = u * u * (3 - 2 * u), over = clamp((k - 0.5) / 0.5), low = e.y - (1.02 + DOWN) * b.full, off = 0.24 * b.full
     if (b.at('catch')) { b.grip = undefined; clasps(b, 'handR', 'clasp', 0.1); b.to.copy(b.pos); b.span = 0 } b.span = Math.min(1, b.span + STEP / 0.14); const x = e.x + n.x * (off - (off + 0.17 * b.full) * over), z = e.z + n.z * (off - (off + 0.17 * b.full) * over), y = low + (e.y + 0.01 - low) * k, s = b.span
     _a.set(b.to.x + (x - b.to.x) * s, b.to.y + (y - b.to.y) * s, b.to.z + (z - b.to.z) * s); b.stay(_a); b.face(-n.x, -n.z, 14); if (u >= 1) { b.m.grounded = true; b.m.air = 0 } if (b.at('stand')) b.drop()
   }),
