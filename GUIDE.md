@@ -76,6 +76,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | party, versus | match arenas creatures |
 | racing | vehicles racing tracks |
 | races, no road | gates actors |
+| endless runner, skiing, rafts | runner |
 | music, dance | rhythm audio |
 | flying, space | flying sky models |
 | tower defence | defense strategy boards |
@@ -113,13 +114,13 @@ Any game looks decent here; a player must want to tell a friend about it.
 
 ## How to work
 **Every call sends your whole conversation again.** Plan 30 calls: 4 to read and search, 6 to write, 15 to look and repair, 5 to prove and ship.
-- One command does many things: several pages, several searches, several plays. Read its picture in the same message: they run in order.
-- Collect: write whole files, and look again when ten things are repaired, not one.
+- One command does many things: several pages, searches, plays. Read its picture in the same message: they run in order.
+- Collect: write whole files, look again when ten things are repaired, not one.
 
-1. Read the pages for your kind of game in one go, no more. Decide idea, look, levels and finale before you type.
+1. Read the pages of your kind in one go, no more. Decide idea, look, levels and finale before you type.
 2. Write the whole game in a few files, its numbers in `tune({ run: 5.2 })`: they become sliders (page `dev`). `./geco check` until it says "All good".
 3. Look at it as somebody who paid for it: `./geco tour`, and a `play` through every level with many shots. List the fifteen weakest things in clarity, feel, looks and sound, repair them all, look again; two or three times over.
 4. Challenges, title clips, texts, loading words: copy `./geco docs finish`. Tests that win and lose the game (`./geco docs testing`), `play --auto` for the balance.
 5. `./geco build my-game --out game.html` proves the file with real hands, all menus too. No browser scripts: `play` has `t.key`, `t.pad`, `t.touch`. Done when a test wins the whole game and you would be proud of every picture: title, play, phone.
 
-Who goes on later reads `./geco brief my-game`: files, scenes, tests and your `NOTES.md` on one page; `--job tester` briefs a helper.
+Who goes on later reads `./geco brief my-game`: files, tests and your `NOTES.md` on one page; `--job tester` briefs a helper.

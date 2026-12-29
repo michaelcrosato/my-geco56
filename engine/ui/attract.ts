@@ -154,7 +154,7 @@ export class Attract {
     this.sign(s); this.film(s)
   }
   /** Is there anything here that the computer plays for certain? Of a hero alone one only knows once it has got somewhere. */
-  private sure() { const { g } = this; return g.players.some((p) => p.think || p.entity?.data.racer) || !!g.rhythm?.now || builds(g) }
+  private sure() { const { g } = this; return g.players.some((p) => p.think || p.entity?.data.racer || p.entity?.data.runner) || !!g.rhythm?.now || builds(g) }
   private bot(s: Showing, p: Player) { const b = new Bot(this.g, p, (n) => this.pass(n)); s.bots.push(b); return b }
   /** What the clip itself says. */
   private async follow(s: Showing) { try { await s.clip.play!(this.g, s.bots[0], ...s.bots.slice(1)) } catch (e) { if (this.showing === s) report(e, `attract clip '${s.clip.name}'`) } }
