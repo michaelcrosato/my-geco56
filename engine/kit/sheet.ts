@@ -10,11 +10,18 @@ const KINDS: Record<PaperLook, { base: [number, number, number]; mottle: number;
 }
 export interface SheetMarks { stained?: boolean; stamp?: string; /** CSS family of the stamp. */ font?: string; /** Height of a line of text in px. */ line?: number }
 
+/** Light that differs from point to point, up to so much of 255: made once, for all sheets. */
+const GRAIN = 60; let grains: HTMLCanvasElement | undefined
+function grain() {
+  if (grains) return grains; const [c, x] = canvas(512, 512), G = x.createImageData(512, 512), d = G.data; let r = 77
+  for (let i = 0; i < d.length; i += 4) { r = (Math.imul(r, 1664525) + 1013904223) | 0; d[i] = d[i + 1] = 222; d[i + 2] = 255; d[i + 3] = (r >>> 16) / 65536 * GRAIN } x.putImageData(G, 0, 0); return grains = c
+}
+
 /** Fills the canvas with a sheet w by h px. seed: the same words lie on the same paper. */
 export function paintSheet(c: HTMLCanvasElement, look: PaperLook, w: number, h: number, seed: string, o: SheetMarks = {}) {
-  const K = KINDS[look], rng = new Rng(seed), s = Math.min(1.5, globalThis.devicePixelRatio || 1, Math.sqrt(1.6e6 / (w * h))), W = c.width = Math.max(8, Math.round(w * s)), H = c.height = Math.max(8, Math.round(h * s)), x = c.getContext('2d', { willReadFrequently: true })!, n0 = Math.floor(rng.next() * 900), u = Math.min(W, 900 * s) / 620
+  const K = KINDS[look], rng = new Rng(seed), s = Math.min(1.5, globalThis.devicePixelRatio || 1, Math.sqrt(1.6e6 / (w * h))), W = c.width = Math.max(8, Math.round(w * s)), H = c.height = Math.max(8, Math.round(h * s)), x = c.getContext('2d')! /* the card paints it: nobody reads it back */, n0 = Math.floor(rng.next() * 900), u = Math.min(W, 900 * s) / 620
   // What time did to it, coarse and then drawn large: clouds, the tide line of old damp, yellow edges.
-  const k = 6, sw = Math.ceil(W / k), sh = Math.ceil(H / k), [low, lx] = canvas(sw, sh), D = lx.createImageData(sw, sh), f = k / (150 * u), wet = look === 'photo' ? 9 : 0.2 + rng.next() * 0.16
+  const k = Math.max(6, Math.round(6 * u)), sw = Math.ceil(W / k), sh = Math.ceil(H / k), [low, lx] = canvas(sw, sh), D = lx.createImageData(sw, sh), f = k / (150 * u), wet = look === 'photo' ? 9 : 0.2 + rng.next() * 0.16
   for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) {
     const a = noise2(i * f, j * f, n0) * 0.6 + noise2(i * f * 2.3, j * f * 2.3, n0 + 1) * 0.28 + noise2(i * f * 6.1, j * f * 6.1, n0 + 2) * 0.14, t = noise2(i * f * 0.42 + 9, j * f * 0.42, n0 + 3) + a * 0.12, fine = noise2(i * f * 11, j * f * 11, n0 + 4)
     const e = Math.min(i, sw - 1 - i, j, sh - 1 - j) * k / u, edge = Math.exp(-e / (15 + a * 10)) * K.edge + Math.exp(-e / 90) * K.edge * 0.28, tide = t > wet ? 0.07 + 0.34 * Math.exp(-(((t - wet) * 60) ** 1.0)) : 0, dark = clamp(K.mottle * (0.5 + a * 0.9 + fine * 0.18) + edge * (0.8 + fine * 0.4) + tide * 0.55, 0, 0.8), q = (j * sw + i) * 4
@@ -34,10 +41,8 @@ export function paintSheet(c: HTMLCanvasElement, look: PaperLook, w: number, h: 
   if (look === 'letter' || look === 'photo') { const d = (60 + rng.next() * 40) * u; x.strokeStyle = 'rgba(80,54,24,.3)'; x.lineWidth = u; x.beginPath(); x.moveTo(W - d, 0); x.lineTo(W, d * 0.8); x.stroke(); x.strokeStyle = 'rgba(255,253,244,.5)'; x.beginPath(); x.moveTo(W - d - 1.5 * u, 0); x.lineTo(W, d * 0.8 + 1.5 * u); x.stroke() }
   if (look === 'report') for (const y of [0.5 - 66 * u / H, 0.5 + 66 * u / H]) { x.fillStyle = 'rgba(24,18,12,.86)'; x.beginPath(); x.arc(24 * u, y * H, 6.5 * u, 0, 7); x.fill(); x.strokeStyle = 'rgba(255,252,240,.5)'; x.lineWidth = u; x.beginPath(); x.arc(24 * u, y * H, 7.2 * u, 0.2, 2.6); x.stroke() }
   if (o.stained) blood(x, W, H, u, rng, n0); if (o.stamp) stamp(x, o.stamp, W, H, u, o.font ?? 'monospace', n0, rng)
-  // Fibres and grain, for every point of its own.
-  const G = x.getImageData(0, 0, W, H), d = G.data, coarse = look === 'newspaper' ? 15 : 9; let r = 1 + n0
-  for (let i = 0; i < d.length; i += 4) { r = (Math.imul(r, 1664525) + 1013904223) | 0; const v = ((r >>> 16) / 65536 - 0.5) * coarse; d[i] += v; d[i + 1] += v; d[i + 2] += v * 1.15 }
-  x.putImageData(G, 0, 0); x.lineCap = 'round'; for (let i = W * H / 5200; i > 0; i--) { const a = rng.next() * 6.3, l = (3 + rng.next() * 9) * u, px = rng.next() * W, py = rng.next() * H; x.strokeStyle = rng.next() < 0.5 ? 'rgba(84,60,30,.13)' : 'rgba(255,253,244,.2)'; x.lineWidth = 0.7 * u; x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + Math.cos(a) * l * 0.5 + 2 * u, py + Math.sin(a) * l * 0.5, px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke() }
+  // Grain, laid over it (to read a sheet back and change every point of it takes longer than all the rest), and fibres.
+  const coarse = look === 'newspaper' ? 15 : 9, over = x.createPattern(grain(), 'repeat')!; x.fillStyle = `rgba(0,0,0,${coarse / 2 / 222})`; x.fillRect(0, 0, W, H); x.save(); x.globalCompositeOperation = 'lighter'; x.globalAlpha = coarse / GRAIN; x.translate(-Math.floor(rng.next() * 512), -Math.floor(rng.next() * 512)); x.fillStyle = over; x.fillRect(0, 0, W + 512, H + 512); x.restore(); x.lineCap = 'round'; for (let i = W * H / 5200; i > 0; i--) { const a = rng.next() * 6.3, l = (3 + rng.next() * 9) * u, px = rng.next() * W, py = rng.next() * H; x.strokeStyle = rng.next() < 0.5 ? 'rgba(84,60,30,.13)' : 'rgba(255,253,244,.2)'; x.lineWidth = 0.7 * u; x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + Math.cos(a) * l * 0.5 + 2 * u, py + Math.sin(a) * l * 0.5, px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke() }
   // The edge is not cut with a ruler.
   x.globalCompositeOperation = 'destination-in'; x.beginPath(); const rough = K.rough * u, step = 5 * u, wob = (i: number, side: number) => rough * (1 + noise2(i / (34 * u), side * 9, n0 + 7) * 0.9 + noise2(i / (6 * u), side * 9, n0 + 8) * 0.8)
   for (let i = 0; i <= W; i += step) x.lineTo(i, wob(i, 1)); for (let i = 0; i <= H; i += step) x.lineTo(W - wob(i, 2), i); for (let i = W; i >= 0; i -= step) x.lineTo(i, H - wob(i, 3)); for (let i = H; i >= 0; i -= step) x.lineTo(wob(i, 4), i); x.closePath(); x.fillStyle = '#000'; x.fill(); x.globalCompositeOperation = 'source-over'

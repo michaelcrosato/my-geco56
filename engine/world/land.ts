@@ -34,7 +34,7 @@ export interface LandSpec {
 const wild = new Kept<Float32Array>(2), names = new Map<ShapeFn, number>()
 export class Land {
   readonly tools: Tools; readonly rng: Rng
-  river?: XZ[]; readonly lakes: { x: number; z: number; r: number; /** The line of the ice, in frozen worlds. */ shore?: Shore }[] = []; readonly trails: { pts: XZ[]; width: number }[] = []
+  river?: XZ[]; readonly lakes: { x: number; z: number; r: number; /** The line of the ice, in frozen worlds. */ shore?: Shore }[] = []; readonly trails: { pts: XZ[]; width: number; /** How high its middle lies at each of them: over a river as high as its bridge. */ ys: number[] }[] = []
   /** Good places for something worth finding, far apart, at the ends of the trails. */ readonly sights: (XZ & { /** The last place of the way there, before it. */ from?: XZ })[] = []
   /** @internal Of a land of kilometres: how much of a place woods hide, from which level on they are seen as a colour. */ woods?: { cover(x: number, z: number, y: number, slope: number): number; from: number }
   /** @internal Of a land of kilometres: its rough plan, and its rivers. */ plan?: Plan; readonly rivers: River[] = []; /** Where ways go over them. */ readonly bridges: Crossing[] = []; /** What there was before anybody built or dug. */ readonly nature: Nature; readonly out: Nature['out']; readonly full: Nature['full']; /** What full() follows from. */ readonly key: string
@@ -170,7 +170,7 @@ export class Land {
     const pts = smoothLine(raw), t = this.t, low = this.o.level, ys: number[] = [], road = t.wide && width >= 3.6; let run = 0; const at: number[] = [0]
     for (let i = 0; i < pts.length; i++) { ys.push(t.wide ? t.rough(pts[i].x, pts[i].z) : t.height(pts[i].x, pts[i].z)); if (i) { run += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); at.push(run) } }
     for (let p = 0; p < (road ? 90 : t.wide ? 16 : 6); p++) { const c = ys.slice(); for (let i = 1; i < ys.length - 1; i++) ys[i] = (c[i - 1] + c[i] * 2 + c[i + 1]) / 4 }
-    const gaps = this.rivers.length ? crossings(pts, ys, at, this.rivers, width) : []; this.bridges.push(...gaps); this.trails.push({ pts, width }); const reach = width * 0.5 + (road ? 16 : 6)
+    const gaps = this.rivers.length ? crossings(pts, ys, at, this.rivers, width) : []; this.bridges.push(...gaps); this.trails.push({ pts, width, ys: ys.map((y) => y - 0.06) }); const reach = width * 0.5 + (road ? 16 : 6)
     t.stamp(boxOf(pts, reach), (t) => {
       const { h, mask } = t, w = Math.max(width, t.step * 1.1) / 2, much = Math.min(1, width / t.step / 0.8) * mark /* from afar, where the points of the land lie wider apart than it is wide, it is a faint line */; let q = 0
       t.along(pts, Math.max(reach, w * 1.3), (k, d, s, x, z) => {

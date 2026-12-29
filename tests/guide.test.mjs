@@ -53,6 +53,11 @@ test('the way along roads: round the block and not through it, not up onto a bri
   const forth = await way([30, 1], [90, 1], { yaw: Math.PI / 2 }), turn = await way([33, 1], [6, 1], { yaw: Math.PI / 2 }); assert.ok(forth[1][0] > 30, JSON.stringify(forth)); assert.ok(turn.at(-1)[0] === 6 && turn.length > 4, JSON.stringify(turn))
   assert.deepEqual(await s.eval((g) => [g.roads.any(), g.roads.any(9), Math.round(g.roads.near([30, 20])), Math.round(g.roads.near([30, 20], 3)) >= 20]), [true, false, 0, true]); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('a land of kilometres knows how high its roads lie without working out the ground under each of them', async () => {
+  const s = await play(`g.world({ size: 2000, seed: 3 })`, { tool: { quality: 'medium' } }), r = await s.eval((g) => {
+    const L = g.land, T = L.terrain, made = T.tiles.size, any = g.roads.any(), more = T.tiles.size - made, { x, y, z } = g.roads, off = []; for (let i = 0; i < x.length; i++) off.push(Math.abs(L.height(x[i], z[i]) - y[i])); off.sort((a, b) => a - b); return { any, points: x.length, more, middle: off[off.length >> 1], most: off.at(-1) } })
+  assert.ok(r.any && r.points > 200 && r.more === 0 && r.middle < 0.05 && r.most < 1.5, JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('a city, a landscape and a track know their roads by themselves', async () => {
   const s = await play(`g.town_ = g.city({ blocks: [2, 2], cars: 0, seed: 3 })`, {}); const r = await s.eval((g) => { const c = g.town_, a = c.lines[0][0], b = c.lines[2][1], w = g.roads.route(a, b, { wide: 3 }); return { n: c.lines.length, w: w?.length, clear: w.slice(1, -1).every((p) => !g.physics.ground(p.x, p.z, p.y + 30) || g.physics.ground(p.x, p.z, p.y + 30).y < p.y + 1) } }); assert.equal(r.n, 6); assert.ok(r.w > 10); assert.ok(r.clear, 'streets lie open to the sky'); await s.close()
   const t = await play(`const w = g.world({ biome: 'meadow', size: 160, paths: [[[0, 0], [30, 10], [60, 0]], [[30, 10], [30, 60]]] }); g.w = w`, {}); assert.ok(await t.eval((g) => { const w = g.roads.route([2, 1], [30, 58]); return w && w.some((p) => Math.hypot(p.x - 30, p.z - 10) < 6) })); await t.close()

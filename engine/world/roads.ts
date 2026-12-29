@@ -62,7 +62,7 @@ export class Roads {
   /** All roads there are now, one by one: what traffic drives on. */
   streets(): Road[] {
     const { g } = this, land = g.land, track = trackOf(g), all: Road[] = [...this.own]
-    for (const t of land?.land.trails ?? []) all.push({ width: t.width, high: (x, _y, z) => land!.height(x, z), pts: t.pts.map((p) => ({ x: p.x, y: land!.height(p.x, p.z), z: p.z })) })
+    for (const t of land?.land.trails ?? []) all.push({ width: t.width, high: (x, _y, z) => land!.height(x, z), pts: t.pts.map((p, i) => ({ x: p.x, y: land!.terrain.wide ? t.ys[i] : land!.height(p.x, p.z), z: p.z })) }) // in a land of kilometres asking for the ground would work out every piece of it that a road crosses, all at once
     if (track) { const L = track.line; all.push({ width: track.width, closed: L.closed, high: (x, y, z) => track.level(track.nearest({ x, y, z })), pts: Array.from({ length: L.n }, (_, i) => ({ x: L.x[i], y: L.y[i], z: L.z[i] })) }) }
     for (const c of this.cities()) all.push(...c.roads); return all
   }
