@@ -22,7 +22,7 @@ export class Chaser {
   /** The one it is after: whoever it is nearest to, of those who still run. */
   private prey(): RunnerState { let best = this.run.all[0]; for (const w of this.run.all) if (w.alive && (!best.alive || w.chased > best.chased)) best = w; return best }
   tick(dt: number) {
-    const w = this.prey(), want = w.s - this.gap(w); if (w.alive) { this.s = Math.abs(want - this.s) > 40 ? want : want; this.over = 0 } else { this.over += dt; const to = w.end === 'caught' ? w.s - 1.1 : w.end === 'finish' || w.end === 'fell' ? this.s : w.s - 1.9; this.s = Math.min(to, this.s + Math.max(0, w.end === 'caught' ? 9 : 7) * dt) } this.lay(w, dt)
+    const w = this.prey(), want = w.s - this.gap(w); if (w.alive) { this.s = want; this.over = 0 } else { this.over += dt; const to = w.end === 'caught' ? w.s - 1.1 : w.end === 'finish' || w.end === 'fell' ? this.s : w.s - 1.9; this.s = Math.min(to, this.s + Math.max(0, w.end === 'caught' ? 9 : 7) * dt) } this.lay(w, dt)
     const near = w.alive && w.chased > 0.55; if (near !== this.near) { this.near = near; if (near) { this.e.emit('near', w.who); const cry = this.e as { sound?: unknown; cry?: string }; if (cry.cry) this.g.sfx(cry.cry, { at: this.e, volume: 0.8 }) } }
   }
   private lay(w: RunnerState, dt: number) {
@@ -31,5 +31,5 @@ export class Chaser {
     // Far behind nobody sees it, and it need not be drawn.
     this.e.visible = w.chased > 0.12 || !w.alive || clamp(this.over) > 0
   }
-  stop() { this.drop() }
+  stop() { this.drop(); if (this.e.alive) this.e.remove() }
 }

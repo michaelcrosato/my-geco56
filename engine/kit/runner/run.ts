@@ -222,6 +222,7 @@ export class RunnerGame {
     // Once no person runs any more, nobody waits for the computers.
     const people = this.all.filter((w) => w.player && !w.player.bot), gone = !live.length || people.length > 0 && people.every((w) => !w.alive); if (!this.over && gone && (this.since += dt) >= 0 && this.o.ends(this, this.left ?? this.all[0], this.since)) this.over = true; if (!gone) this.since = 0
   }
-  /** Lets go of everybody. */ stop() { this.over = true; for (const w of this.all) w.leave(); this.chaser?.stop() }
+  /** Ends it and takes it all away: the way, what stands on it, whoever comes after them, the display. Whoever ran walks on his own feet again: put him where your game goes on. */
+  stop() { this.over = true; for (const w of this.all) w.leave(); this.chaser?.stop(); for (const { e } of this.targets.splice(0)) if (e.alive) e.remove(); this.o.stops() }
 }
 /** Metres that are ready before anybody comes there. */ const AHEAD = 175

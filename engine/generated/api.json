@@ -15724,7 +15724,7 @@
     {
      "name": "stop",
      "sig": "stop()",
-     "doc": "Lets go of everybody."
+     "doc": "Ends it and takes it all away: the way, what stands on it, whoever comes after them, the display. Whoever ran walks on his own feet again: put him where your game goes on."
     },
     {
      "name": "time",
@@ -16002,6 +16002,11 @@
      "name": "speed",
      "sig": "speed: [number, number]",
      "doc": ""
+    },
+    {
+     "name": "stops",
+     "sig": "stops()",
+     "doc": "Somebody has stopped it: what is seen and heard of it goes."
     },
     {
      "name": "style",
@@ -42540,7 +42545,7 @@
    "doc": "What somebody sits in, if they do."
   },
   "setup": {
-   "sig": "setup(o: RunnerOptions, seed: number | string, view: RunnerView | null, knows: Ground['knows']): Omit<RunnerSetup, 'ends' | 'together'>",
+   "sig": "setup(o: RunnerOptions, seed: number | string, view: RunnerView | null, knows: Ground['knows']): Omit<RunnerSetup, 'ends' | 'stops' | 'together'>",
    "doc": "Makes of the options what the rules go by."
   },
   "smooth": {

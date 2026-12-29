@@ -165,6 +165,7 @@ export class Show {
   takes(c: Prize, by: RunnerState, pulls: boolean) { this.coins.takes(c, by, pulls); if (by.player?.local || !by.player) this.g.sfx('coin', { volume: 0.32, pitch: 1 + Math.min(14, by.row) * 0.035 }) }
   gives(x: GiftSpot) { const i = this.gifts.findIndex((q) => q.spot === x); if (i >= 0) this.g.batches.remove(this.gifts.splice(i, 1)[0].slot); this.given.get(x)?.(); this.given.delete(x) }
   /** Coins that were not there before. */ strews(l: readonly Prize[]) { this.coins.add(l) }
+  /** Takes everything off the way while the scene goes on: another run comes. */ empties() { const { batches } = this.g; this.jobs.length = 0; for (const x of this.shown.values()) this.drop(x); this.shown.clear(); this.live.length = this.falls.length = 0; for (const q of this.gifts.splice(0)) batches.remove(q.slot); for (const x of this.scenes.splice(0)) x.drop(); this.dispose() }
   /** Everything of it goes. */ dispose() { this.beside.dispose(); this.far?.dispose(); for (const r of this.rides) r.dispose(); for (const s of this.strips) s.dispose(); this.coins.dispose(); this.root.removeFromParent() }
 }
 

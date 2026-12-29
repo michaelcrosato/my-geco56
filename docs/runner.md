@@ -11,7 +11,7 @@
 | Three lanes; on `snow` and `river` he steers to any place; in `space` he flies over three rows | `lanes: 5`, `free: 9` metres, `flies: true` |
 | For ever; then metres and the best | `long: 800` a level with a finish; `end(run) { … }` your own end |
 | Swipes, keys, stick, buttons; a little early counts | |
-| A stumble brings the chaser near, a second one soon after ends it | `chaser: 'bear'`, `{ model, tall, gap }`; `hearts: 3` instead |
+| A stumble brings the chaser near, a second soon after ends it | `chaser: 'bear'`, `{ model, tall, gap }`; `hearts: 3` instead |
 | Coins show the way; gifts: `magnet shield boots double wings` | `coins: model`, `coins: false`; `gifts: { feather: { seconds: 6, take(who) { … } } }` |
 | Three goals at a time raise the multiplier | `goals: false`, or your own |
 | Goes on once, for 100 coins | `again: false` |
@@ -45,7 +45,7 @@ game({
 })
 ```
 
-A function or `{ long, from, to, weight, once, build(p) }`. Metres from its beginning **at the first speed**; later things lie further apart, so the rhythm stays. Lanes: `'left'` `'middle'` `'right'` `'all'`, a number (0 is the middle), a list; without lanes metres to the right.
+A function or `{ long, from, to, weight, once, build(p) }`. Metres from its beginning **at the first speed**; later things lie further apart, the rhythm stays. Lanes: `'left'` `'middle'` `'right'` `'all'`, a number (0 is the middle), a list; without lanes metres to the right.
 
 | | |
 |---|---|
@@ -60,10 +60,10 @@ A function or `{ long, from, to, weight, once, build(p) }`. Metres from its begi
 | `p.when(20, (who) => g.hud.toast('Geese!'))` as he gets there | |
 | `p.beside(model, { every: 7, away: 2 })` · `p.corner('left')` | |
 
-Dice, alike on every machine: `p.pick(list)` `p.chance(0.5)` `p.range(2, 5)` `p.lane()` `p.but('left')` `p.harder(1, 3)`.
+Dice: `p.pick(list)` `p.chance(0.5)` `p.range(2, 5)` `p.lane()` `p.but('left')` `p.harder(1, 3)`.
 
 ## While it runs
-`run.metres coins score time over`, `run.of(hero).stumbles`. Events of the hero: `coin` (`n, { lane, metres }`) `gift` `jump` `duck` `lane` `grind` `wallrun` `praise` (`'close'`) `stumble` `saved` `out` (`'front' 'fell' 'caught'`) `goal` `finish` `over`.
+`run.metres coins score time over`, `run.of(hero).stumbles`; `run.stop()` takes it all away. Events of the hero: `coin` (`n, { lane, metres }`) `gift` `jump` `duck` `lane` `grind` `wallrun` `praise` (`'close'`) `stumble` `saved` `out` (`'front' 'fell' 'caught'`) `goal` `finish` `over`.
 
 - **Anybody runs**: people, creatures, a kart, a model that you move yourself (`g.actor`).
 - **A whole game**, whose tune is played by running: `examples/fourforty`.

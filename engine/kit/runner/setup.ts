@@ -127,13 +127,14 @@ export interface RunnerSetup {
   style: RunnerStyleOptions; chaser?: RunnerChaserOptions; hearts: number; ride?: RunnerRide | RunnerModel; wings: boolean; /** One verb is enough: a tap does it. */ tap: boolean; /** All in one picture. */ together: boolean
   view: RunnerView | null; camera: CameraOptions; options: RunnerOptions
   /** Nobody runs any more, since so many seconds. True once the run is over for good. */ ends(run: RunnerGame, last: RunnerState, since: number): boolean
+  /** Somebody has stopped it: what is seen and heard of it goes. */ stops(): void
 }
 const STYLE = (o: RunnerOptions): RunnerStyleOptions => {
   const s = o.style ?? 'city', own = typeof s === 'object' ? s : undefined, like = own ? own.like ?? 'city' : s as string, base = STYLES[like as RunnerStyleName]; if (!base) fail(`g.runner: there is no style "${like}".`, `${suggest(String(like), Object.keys(STYLES))} Or your own: style: { like: 'forest', road: 'planks' }.`)
   return own ? { ...base, ...own, things: { ...base.things, ...own.things } } : base
 }
 /** Makes of the options what the rules go by. */
-export function setup(o: RunnerOptions, seed: number | string, view: RunnerView | null, knows: Ground['knows']): Omit<RunnerSetup, 'ends' | 'together'> {
+export function setup(o: RunnerOptions, seed: number | string, view: RunnerView | null, knows: Ground['knows']): Omit<RunnerSetup, 'ends' | 'stops' | 'together'> {
   const style = STYLE(o), flies = o.flies ?? style.flies ?? false, wings = !!flies, free = o.free ?? (o.lanes === undefined ? style.free ?? false : false), side = view === 'side', ride = o.ride === false ? undefined : o.ride ?? (wings ? undefined : style.ride), num = (n: unknown, what: string, a: number, b: number) => { if (typeof n !== 'number' || !(n >= a && n <= b)) fail(`g.runner: ${what} is ${JSON.stringify(n)}.`, `Give a number from ${a} to ${b}.`); return n as number }
   const lanes = free ? 0 : num(o.lanes ?? (side ? 1 : 3), 'lanes', 1, 7), edge = typeof free === 'number' ? num(free, 'free', 2, 40) / 2 : 4.6, rows = wings ? num(flies === true ? 3 : flies, 'flies', 2, 6) : 0, water = style.water && !wings
   for (const [k, l] of Object.entries(style.things ?? {})) for (const m of [l].flat()) knows(m, `g.runner style.things.${k}`); knows(o.coins, 'g.runner coins'); if (typeof ride !== 'string' || !(RIDES as readonly string[]).includes(ride)) knows(ride, 'g.runner ride')
