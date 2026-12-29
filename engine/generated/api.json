@@ -3211,6 +3211,11 @@
    "doc": "A camera that knows how to follow, frame, shake and cut.",
    "members": [
     {
+     "name": "arrive",
+     "sig": "arrive(path: readonly Place[], o?: CameraArriveOptions): Promise<void>",
+     "doc": "The opening flight of a level: flies in along these places, from the first on, and passes into its own view of whom it follows without a cut. One plays meanwhile: whoever presses anything is there at once."
+    },
+    {
      "name": "bend",
      "sig": "bend(p: Vector3, q: Quaternion, near: number)",
      "doc": ""
@@ -8459,6 +8464,12 @@
      "sig": "island(o: IslandOptions): Platform",
      "doc": "A floating island of rock with a flat top.",
      "file": "engine/world/level.ts"
+    },
+    {
+     "name": "ivy",
+     "sig": "ivy(o: IvyOptions): Prop",
+     "doc": "Grows ivy on a wall that stands there already, for heroes to climb: g.ivy({ at: [4, 0, 6], size: [4, 5], rot: Math.PI }). remove() takes it away.",
+     "file": "engine/world/world.ts"
     },
     {
      "name": "journal",
@@ -26407,6 +26418,21 @@
     }
    }
   },
+  "CameraArriveOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it is there. Default 3."
+    },
+    "look": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "What it looks at on its way: a tower, a boss, a place. Default whom it follows."
+    }
+   }
+  },
   "CameraHintOptions": {
    "doc": "A change of view for a part of the level.",
    "props": {
@@ -34065,6 +34091,46 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until a box comes back. Default 1.8."
+    }
+   }
+  },
+  "IvyOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "The middle of its foot, on the wall it grows on: [4, 0, 6]."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": false,
+     "doc": "How wide and how high it grows, in metres: [4, 5]."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "The way it faces, in radians. Default 0: towards +Z, with the wall behind it."
+    },
+    "round": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius of a round tower that it grows on, whose middle is behind at: it goes round it."
+    },
+    "bloom": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Yellow blossoms among its leaves."
+    },
+    "climb": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whoever has the skill 'climb' goes up it. Default true."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -42144,7 +42210,7 @@
     "climb": {
      "type": "SkillValue",
      "optional": true,
-     "doc": "Climbs what is marked for it, and poles."
+     "doc": "Climbs poles, trees, ivy and whatever is marked for it."
     },
     "swing": {
      "type": "SkillValue",

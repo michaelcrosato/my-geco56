@@ -14,7 +14,7 @@ interface Part { push?: number; sprint?: boolean; way?: number; press: string[];
 /**
  * Each part lasts its seconds: a push of the stick stays until the next one, a button is let go again (0.1 s without a number). Joined
  * with + things begin together. Also: wait 0.3 · hold crouch, drop crouch · turn 45 (degrees to the left of ahead) · until land, until
- * hang: at most three seconds, by what he does or by the name of his move.
+ * hang: at most three seconds, by what he does or by the name of his move; until ripe: until it is the moment to let go of a rope or a bar.
  */
 export function parse(text: string): Part[] {
   return text.split(',').map((x) => x.trim()).filter(Boolean).map((part) => {
@@ -27,13 +27,18 @@ export function parse(text: string): Part[] {
     if (Number.isNaN(o.seconds)) o.seconds = time === undefined ? 0.1 : +time; if (!(o.seconds >= 0)) fail(`keys: "${part}" has no time.`, "Write seconds behind it: 'run 0.5'."); return o
   })
 }
-const doing = (who: Body, what: string) => what === 'land' ? who.grounded : who.doing === what || who.motion?.name === what
+const doing = (who: Body, what: string, way: number) => {
+  if (what === 'land') return who.grounded; if (what !== 'ripe') return who.doing === what || who.motion?.name === what
+  const { x, y, z } = who.vel, on = x * Math.sin(way) + z * Math.cos(way); return on > 2.4 && y > 0.6 * on // he swings up, the way the stick points: whoever lets go now flies furthest
+}
+/** The buttons that such words press. */
+export const buttons = (text: string) => { const all = parse(text); return [...new Set([...(all.some((p) => p.sprint) ? ['sprint'] : []), ...all.flatMap((p) => [...p.press, ...p.hold])])] }
 /** Plays such words. ahead: the way that counts as ahead, in radians. */
 export function keys(text: string, ahead = 0): Driver {
   const parts = parse(text), held = new Set<string>(); let i = -1, left = 0, push = 0, way = 0, sprint = false
   return (who) => {
     let p = parts[i], first = false
-    while (i < parts.length && (left <= 0 || p?.until && !first && doing(who, p.until))) { if (!(p = parts[++i])) return null; left = Math.round(p.seconds * 60); first = true; if (p.push !== undefined) { push = p.push; sprint = !!p.sprint } way = p.way ?? way; for (const k of p.hold) held.add(k); for (const k of p.drop) held.delete(k) }
+    while (i < parts.length && (left <= 0 || p?.until && !first && doing(who, p.until, ahead + way))) { if (!(p = parts[++i])) return null; left = Math.round(p.seconds * 60); first = true; if (p.push !== undefined) { push = p.push; sprint = !!p.sprint } way = p.way ?? way; for (const k of p.hold) held.add(k); for (const k of p.drop) held.delete(k) }
     left--; const a = ahead + way; return { dir: { x: Math.sin(a) * push, z: Math.cos(a) * push }, hold: [...held, ...p.press, ...(sprint ? ['sprint'] : [])], press: first ? p.press : [] }
   }
 }
@@ -54,7 +59,7 @@ export const showing = (g: Game, s: { show: string; face?: number; ready?(g: Gam
 }
 /** A player of the computer who does what a driver says: the double, and she who plays behind the title, where the menu has everybody else's buttons. */
 export function bot(g: Game, driver: Driver): Player {
-  g.inputs.setPlayers(2); g.onEnd(() => g.inputs.setPlayers(1)); const p = g.players[1]; p.bot = true; p.device = 'bot'
+  const n = g.players.length; g.inputs.setPlayers(n + 1); g.onEnd(() => g.inputs.setPlayers(1)); const p = g.players[n]; p.bot = true; p.device = 'bot'
   p.think = () => { const o = p.entity?.alive ? driver(p.entity as Body) : null; p.input.set({ hold: [], dir: null, ...o }); if (!o) p.think = undefined }; return p
 }
 /** Gives a player his buttons back. */

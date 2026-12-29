@@ -28,9 +28,9 @@ const hill = (x: number, z: number) => {
 const heights = (pits: readonly Pit[]) => (x: number, z: number, natural: number) => {
   const out = beyond([0, 0, HALF[0] * 2, HALF[1] * 2], x, z)
   if (out < 0.9) { for (const p of pits) if (beyond(p.at, x, z) < 0.5) return -p.deep; return hill(x, z) + bed(x, z) }
-  // Water in the south and west, meadows that rise to the hills in the north and east.
-  const lake = smooth(-10, 14, -x * 0.62 - z * 0.78 - 20 + noise2(x / 30, z / 30, 5) * 9), far = smooth(8, 50, out)
-  const meadow = 0.25 * smooth(0.9, 4, out) + far * (4 + natural * 1.1), water = SEA - 0.9 - 2.4 * smooth(0.9, 5, out) + 9 * smooth(36, 58, out + noise2(x / 24, z / 24, 8) * 6)
+  // Water in the south and west, meadows that rise to the hills in the north and east; and all round the cliffs at which the valley ends.
+  const far = smooth(8, 50, out), end = smooth(92, 104, Math.max(Math.abs(x), Math.abs(z))), lake = smooth(-10, 14, -x * 0.62 - z * 0.78 - 20 + noise2(x / 30, z / 30, 5) * 9) * (1 - end)
+  const meadow = 0.25 * smooth(0.9, 4, out) + far * (4 + natural * 1.1), water = SEA - 0.9 - 2.4 * smooth(0.9, 5, out) + 9 * smooth(29, 47, out + noise2(x / 24, z / 24, 8) * 6)
   return meadow + (water - meadow) * lake
 }
 export interface Pit { at: Plot; /** Metres. */ deep: number }
@@ -39,13 +39,13 @@ export interface LandOptions {
   /** Metres to the trodden way. */ way(x: number, z: number): number
   pits: readonly Pit[]
 }
-/** Houses beyond the gate, which give the way a goal: name, x, z, turn. */
-export const TOWN: readonly (readonly [string, number, number, number])[] = [['chapel', -22, 82, 3.4], ['tavern', -34, 78, 2.9], ['house_1', -12, 84, 3.5], ['house_2', -44, 82, 2.6], ['house_3', -28, 90, 3.2], ['house_4', -2, 88, 3.6], ['house_small_1', -26, 72, 2.9], ['house_small_2', -12, 73, 3.4], ['house_small_3', -52, 74, 2.4]]
+/** The middle of the town beyond the gate, to which the way leads. */
+export const TOWN = [-22, 80] as const
 export function land(g: Game, o: LandOptions) {
-  const world = g.world({ biome: 'meadow', seed: 3, sky: false, water: false, paths: false, landmarks: false, trees: 0.6, height: heights(o.pits) })
-  g.sky({ time: 15, sunYaw: -1.1, weather: 'fair', clouds: 0.34, motes: 'pollen', moteAmount: 0.4, ground: '#6d8a4a' })
+  const world = g.world({ biome: 'meadow', seed: 3, sky: false, water: false, paths: false, landmarks: false, trees: 0.6, height: heights(o.pits), edge: 'cliffs', rain: 0.25 })
+  g.sky({ time: 15, sunYaw: 3.75, weather: 'fair', clouds: 0.34, motes: 'pollen', moteAmount: 0.4, ground: '#6d8a4a' })
   g.water({ level: SEA, kind: 'lake', clear: 4, area: { at: [-15, -27], size: [186, 152] }, dig: false, plants: false })
-  for (const [, x, z] of TOWN) world.flatten([x, z], 4.5)
+  world.flatten([...TOWN], 19)
   const t = world.terrain, yard: Plot = [0, 0, HALF[0] * 2, HALF[1] * 2]
   world.plants.cut((p) => beyond(yard, p.x, p.z) < 1.6 || world.height(p.x, p.z) < SEA + 0.35 || o.way(p.x, p.z) < 1.5)
   // What the ground is painted with: 0 which of two greens, 1 path, 2 shingle, 3 long grass and flowers.
@@ -56,12 +56,12 @@ export function land(g: Game, o: LandOptions) {
     const cut = Math.min(o.mown(x, z), way); m[k * 4] *= 0.75 + 0.25 * smooth(0, 2, cut)
     m[k * 4 + 3] = 235 * smooth(0, 1.2, cut) * smooth(-0.3, -0.05, y)
   })
-  world.ground.wet(0.03); world.clear([0, 0], 1); gulls(g); if (g.render.quality.name !== 'low') g.fx('smoke', [-31.4, world.height(-34, 78) + 9.4, 79], { scale: 0.9, color: '#f2eee8' })
+  world.ground.wet(0.03); world.clear([0, 0], 1); gulls(g);
 }
 /** Gulls over the shore. They glide in wide rings, lean into the turn, and beat their wings now and then. */
 function gulls(g: Game) {
   const N = 6, half = [[0, 0, 0.36], [0, 0.07, 0], [0.07, 0.01, 0.02], [0, 0.01, -0.34], [0.04, 0.03, 0.14], [0.04, 0.03, -0.09], [0.4, 0.15, 0.2], [0.4, 0.14, 0.01], [1, 0.03, -0.12]], tris = [0, 1, 2, 3, 2, 1, 4, 5, 7, 4, 7, 6, 6, 7, 8]
   const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([1, -1].flatMap((s) => tris.flatMap((i) => [half[i][0] * s, half[i][1], half[i][2]])), 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute([1, -1].flatMap(() => tris.flatMap((i) => i === 8 ? [0.1, 0.12, 0.15] : i > 3 ? [0.72, 0.76, 0.8] : [0.95, 0.96, 0.97])), 3))
-  const all = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), N), o = new THREE.Object3D(); o.rotation.order = 'YXZ'; all.frustumCulled = false; g.scene.add(all)
+  geo.computeVertexNormals(); const all = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), N), o = new THREE.Object3D(); o.rotation.order = 'YXZ'; all.frustumCulled = false; g.scene.add(all)
   g.frame(() => { for (let i = 0; i < N; i++) { const t = g.time + i * 37, r = 11 + (i * 7) % 12, a = t * 3.4 / r + i * 2.1, beat = Math.max(0, Math.sin(t * 0.7) - 0.6) * 2.5; o.position.set(-24 + (i % 3) * 11 + Math.cos(a) * r, 8 + (i * 5) % 7 + Math.sin(t * 0.3) * 1.5, -36 + Math.sin(a) * r); o.rotation.set(0, -a, 0.35); o.scale.set(1.3, 1.3 + beat * 4 * Math.sin(t * 11), 1.3); o.updateMatrix(); all.setMatrixAt(i, o.matrix) } all.instanceMatrix.needsUpdate = true })
 }

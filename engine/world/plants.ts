@@ -9,12 +9,13 @@ import { partsOf, type Part } from '../render/batch'
 import { Prop } from './props'
 import { dropPictures, flatFrom, flatPicture } from './far'
 import { Crowd, type CrowdItem, type CrowdKind } from './crowd'
-import { crystalMaterial, floraMaterial, leafPictures, rockMaterial, Shape } from './flora'
+import { crystalMaterial, floraMaterial, leafPictures, rockMaterial, Shape, type Stem } from './flora'
 import { looseStone, type Ground } from './ground'
 import type { Ember } from './glow'
 import type { Land } from './land'
 import { SPECIES, type Species } from './species'
 import type { Terrain } from './terrain'
+import { gearOf, type Bar, type Trunk } from '../char/skills'
 import type { Woods } from './wide/woods'
 
 export interface PlantRule {
@@ -31,10 +32,21 @@ export interface PlantRule {
   /** Lies on the water instead of the ground. */ float?: boolean
 }
 /** A circle of ground that is taken. */
-export interface Taken { x: number; z: number; r: number; tree?: boolean; rock?: boolean; item?: CrowdItem; body?: any; entity?: Entity; /** How far below the ground it stands. */ sink?: number; /** Kept free for a building: only what the game itself puts there may stand on it. */ site?: boolean; /** Grew by itself; nobody placed it. */ wild?: boolean; /** Has a height of its own, whatever the ground under it does. */ high?: boolean; /** Lies on water, and rises and falls with it. */ afloat?: boolean; /** An entity: how high the ground was where it was set down. */ foot?: number; /** Is not there any more. */ gone?: boolean; /** Light it throws on the ground. */ ember?: Ember }
+export interface Taken { x: number; z: number; r: number; tree?: boolean; rock?: boolean; item?: CrowdItem; body?: any; entity?: Entity; /** How far below the ground it stands. */ sink?: number; /** Kept free for a building: only what the game itself puts there may stand on it. */ site?: boolean; /** Grew by itself; nobody placed it. */ wild?: boolean; /** Has a height of its own, whatever the ground under it does. */ high?: boolean; /** Lies on water, and rises and falls with it. */ afloat?: boolean; /** An entity: how high the ground was where it was set down. */ foot?: number; /** Is not there any more. */ gone?: boolean; /** Light it throws on the ground. */ ember?: Ember; /** Its trunk as it grew here, for whoever climbs it, and what that is to him once he is near. */ stem?: { of: Stem; yaw: number; wide: number; high: number; y: number }; pole?: Bar }
 /** Shapes of plants and stones: a landscape has some two hundred. */ const grown = new Kept<BufferGeometry>(400), names = new Map<Species, number>()
 const NONE: Taken[] = [], weed = (t: Taken) => !!t.wild && !t.tree && t.r < 1.3
 const _m = new Matrix4(), _q = new Quaternion(), _q2 = new Quaternion(), _p = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0), _n = new Vector3()
+
+/** A trunk as somebody climbs it: along the very pieces it is drawn of. */
+function poleOf(t: Taken): Bar {
+  const { of, yaw, wide, high, y: foot } = t.stem!, c = Math.cos(yaw) * wide, s = Math.sin(yaw) * wide, n = of.pieces, X: number[] = [], Y: number[] = [], Z: number[] = [], R: number[] = []
+  for (let k = 0; k <= n; k++) { const [x, y, z] = k ? of.axis(k / n) : [0, -0.25, 0]; X.push(x * c + z * s); Y.push(y * high); Z.push(z * c - x * s); R.push(of.thick(k / n) * wide) }
+  let i = 1, u = 0; const find = (y: number) => { i = 1; while (i < n && Y[i] < y) i++; u = clamp((y - Y[i - 1]) / (Y[i] - Y[i - 1])) }, mix = (a: number[]) => a[i - 1] + (a[i] - a[i - 1]) * u
+  const trunk: Trunk = { leaf: of.leaf, thick(y) { find(y); return mix(R) }, at(y, out) { find(y); return out.set(mix(X), 0, mix(Z)) } }
+  // What stands here is no entity: it only has a place, and is there until somebody fells it.
+  const _ob = new Object3D(), e = { _ob, pos: _ob.position.set(t.x, foot, t.z), quat: _ob.quaternion, scale: _ob.scale, yaw: 0, data: { surface: 'wood' }, get alive() { return !t.gone } } as unknown as Entity
+  return Object.freeze({ e, kind: 'pole', long: of.tall * high - of.under, half: R[1], rise: 0, every: 0, trunk })
+}
 
 export class Plants {
   readonly crowd: Crowd; readonly taken: Taken[] = []; /** What glows and lights the ground. */ readonly embers: Ember[] = []; private crystalLight: Color
@@ -42,7 +54,12 @@ export class Plants {
   private grid = new Map<number, Taken[]>(); private mats: Material[] = []
   constructor(readonly g: Game, readonly terrain: Pick<Terrain, 'height' | 'gradient'>, ground: Ground | null, o: { crystals?: [string, string, string]; mossy?: number; glow?: number; toy?: boolean } = {}) {
     const light = o.crystals ?? ['#2a3aa8', '#5a8cff', '#d8f4ff']; this.crystalLight = new Color(light[1]).lerp(new Color(light[2]), 0.25); this.toy = !!o.toy; this.plain = g.render.quality.name === 'low' && !g.net?.enabled /* online, stones must have the same shape on every machine */
-    this.crowd = new Crowd(g); g.scene.add(this.crowd.root); this.flora = floraMaterial(g, o.glow ?? 0.6); this.rock = () => rockMaterial(o.toy ? null : ground ?? looseStone(g), { top: o.mossy ?? 0.6, color: o.toy ? ground?.spec.layers.cliff.colors[1] : undefined }); this.crystal = crystalMaterial(light as [string, string, string], 0.95); this.mats.push(this.flora, this.crystal)
+    this.crowd = new Crowd(g); g.scene.add(this.crowd.root); this.flora = floraMaterial(g, o.glow ?? 0.6); this.rock = () => rockMaterial(o.toy ? null : ground ?? looseStone(g), { top: o.mossy ?? 0.6, color: o.toy ? ground?.spec.layers.cliff.colors[1] : undefined }); this.crystal = crystalMaterial(light as [string, string, string], 0.95); this.mats.push(this.flora, this.crystal); gearOf(g).woods.push(this)
+  }
+  /** The first tree here that somebody can climb. Trunks lean, so those that stand a little further off count as well. */
+  trunk<T>(x: number, z: number, who: T, ok: (who: T, r: Bar) => boolean): Bar | undefined {
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const t of this.grid.get(this.key(x + i * 8, z + j * 8)) ?? NONE) if (t.stem && Math.abs(t.x - x) < 4 && Math.abs(t.z - z) < 4 && ok(who, t.pole ??= poleOf(t))) return t.pole
+    return this.woods?.near(x, z, (t) => ok(who, t.pole ??= poleOf(t)))?.pole
   }
   private rock: () => Material; private _stone?: Material
   /** What rocks are made of. */
@@ -55,7 +72,7 @@ export class Plants {
   /** @internal */ kind(sp: Species, variant: number, name = ''): CrowdKind {
     if (sp.model) { const k = this.model(name); return { ...k, shadow: sp.shadow, far: sp.far ?? k.far, detail: sp.detail ?? k.detail, tinted: true } }
     const material = sp.skin === 'stone' ? this.stone : sp.skin === 'crystal' ? this.crystal : this.flora
-    const lods: CrowdKind['lods'] = [0, 1, 2].map((l) => [{ geo: this.shape(sp, variant, l), material }]), radius = lods[0][0].geo.boundingSphere!.radius, k: CrowdKind = { lods, radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary, yields: !sp.skin }
+    const lods: CrowdKind['lods'] = [0, 1, 2].map((l) => [{ geo: this.shape(sp, variant, l), material }]), radius = lods[0][0].geo.boundingSphere!.radius, k: CrowdKind = { lods, radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary, yields: !sp.skin && !sp.flat }
     // From where on a tree is no higher than its photo a photo does as well: the simplest shape is only left for shadows.
     if (name && !sp.skin && radius > 2.2) { k.mid = k.flat = flatFrom(this.g.render.quality, radius) * (sp.detail ?? 1); lods.push([flatPicture(this.g, `${name}/${variant}/${this.toy}`, lods[this.toy ? 1 : 0] /* as a toy it has knobs only close by */, leafPictures(this.g), this.crowd.horizon)]) } return k
   }
@@ -93,7 +110,7 @@ export class Plants {
       const v = rng.int(0, (sp.variants ?? 1) - 1), k = this.kind(sp, v), p = k.lods[0][0], parts = (): Part[] => [{ lods: k.lods.map((l) => l[0].geo), material: p.material, local: new Matrix4(), shadow: sp.shadow !== false }], real = () => { const h = new Object3D(), m = new Mesh(p.geo, p.material); m.castShadow = m.receiveShadow = true; h.add(m); return h }
       const e = new Prop(this.g, { pos: [x, (o.y ?? this.terrain.height(x, z)) - (sp.sink ?? 0), z], rot: Math.round(rng.next() * 6283) / 1000, scale: o.scale, tag: o.tag, hp: o.hp, name }, `flora:${name}/${v}/${p.material.uuid}`, parts, real)
       if (o.solid !== false && (sp.solid || sp.hull)) { const s = (o.scale ?? 1), h = (sp.high ?? 1.5) * s, body = new Mesh(sp.hull ? this.shape(sp, v, 2) : new CylinderGeometry(sp.solid!, sp.solid!, h / s, 8).translate(0, h / s / 2, 0)); const hold = new Object3D(); hold.add(body); this.g.physics.add(e, { body: 'static', shape: sp.hull ? 'hull' : 'cylinder' }, hold) }
-      e.tree = !sp.skin; e._batch(); return this.take(this.kindle({ x, z, r: (sp.room ?? 0.4) * (o.scale ?? 1), entity: e, high: o.y !== undefined, tree: !!sp.solid }, sp, o.scale ?? 1))
+      e.tree = !sp.skin; e._batch(); const s = o.scale ?? 1; return this.take(this.kindle({ x, z, r: (sp.room ?? 0.4) * s, entity: e, high: o.y !== undefined, tree: !!sp.solid, stem: sp.stem && o.solid !== false ? { of: sp.stem(v), yaw: e.yaw, wide: s, high: s, y: e.pos.y + (sp.sink ?? 0) } : undefined }, sp, s))
     }
     const md = this.g.assets.model(name, 'g.scatter'), s = o.scale ?? 1, y = this.terrain.height(x, z), size = md.meta.size ?? [1, 1, 1], col = md.meta.col ?? 'hull', yaw = Math.round(rng.next() * 6283) / 1000, tilt = o.tilt ?? (col === 'trunk' || size[1] > 2.5 ? 0 : 0.5)
     _q.setFromAxisAngle(UP, yaw); if (tilt) { const g = this.terrain.gradient(x, z); _n.set(-g.x, 1, -g.z).normalize().lerp(UP, 1 - tilt).normalize(); _q.premultiply(_q2.setFromUnitVectors(UP, _n)) } _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s))
@@ -109,7 +126,7 @@ export class Plants {
     const w = scale * (1 + (rng.next() - 0.5) * 0.12); _m.compose(_p.set(x, y - (sp.sink ?? 0) * scale, z), _q, _s.set(w, scale, w))
     const k = sp.vary ?? 0, a = rng.next() - 0.5, b = rng.next() - 0.5, tint: [number, number, number] = [1 + (a * 2 + b * 0.8) * k, 1 + a * 1.6 * k, 1 + (a - b * 1.2) * k]
     const item = this.crowd.add(`${name}/${v}`, () => this.kind(sp, v, name), _m, tint), t: Taken = { x, z, r: (sp.room ?? 0.4) * scale, item, sink: (sp.sink ?? 0) * scale, high: o.y !== undefined, tree: !!sp.solid && !sp.hull && sp.skin === undefined, rock: sp.skin === 'stone' }
-    if (o.solid !== false && (sp.solid || sp.hull)) t.body = this.collide(sp, name, v, scale, w, y)
+    if (o.solid !== false && (sp.solid || sp.hull)) { t.body = this.collide(sp, name, v, scale, w, y); if (sp.stem) t.stem = { of: sp.stem(v), yaw, wide: w, high: scale, y } }
     return this.take(this.kindle(t, sp, scale))
   }
   /** @internal Where the next one stands that firm() makes solid. */ lay(at: Vector3, turn: Quaternion) { _p.copy(at); _q.copy(turn) }

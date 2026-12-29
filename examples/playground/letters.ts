@@ -1,31 +1,38 @@
-// All that is written in the yard: the names on the boards, and heights and distances on walls and ground. One picture, one draw.
-import { THREE, type Game } from 'geco'
+// All that is written in the yard: heights and distances in chalk on walls and ground, and the boards of the signs. One picture, two draws.
+import { boxGeometry, THREE, type Game } from 'geco'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { thinning } from './mason'
 
-interface Word { text: string; /** Metres: width of a board, height of both. */ wide?: number; tall: number; at: THREE.Matrix4 }
-const PX = 216, WIDE = 1536
+interface Word { text: string; /** Metres that it is high. */ tall: number; /** Where it stands; a board has a place of its own. */ at?: THREE.Matrix4 }
+/** A board: metres wide and high, how far its middle is over the ground, and how far it leans back towards whoever reads it, in radians. */
+const BOARD = { wide: 1.12, tall: 0.46, up: 0.68, back: 0.42 }, PX = 216, WIDE = 1536
+/** The signs as they stand: each is put somewhere, bent, and made to thin out by its number. */
+export interface Boards { put(i: number, at: THREE.Matrix4, there: number): void }
+
 export class Letters {
-  private words: Word[] = []
+  private readonly words: Word[] = []; private readonly boards: Word[] = []
   constructor(private readonly g: Game) {}
   /** Chalk on a wall or on the ground, digits so many metres high. face: the way one looks who reads it. */
   paint(text: string, [x, y, z]: readonly [number, number, number], o: { tall?: number; face?: number; flat?: boolean } = {}) {
     const at = new THREE.Matrix4().makeRotationY((o.face ?? 0) + Math.PI); if (o.flat) at.multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2)); this.words.push({ text, tall: (o.tall ?? 0.34) / 0.6, at: at.setPosition(x, y, z) })
   }
-  /** The face of a board of this size. */
-  board(text: string, wide: number, tall: number, at: THREE.Matrix4) { this.words.push({ text, wide, tall, at }) }
+  /** The words of a sign: gives back its number. */
+  board(text: string) { return this.boards.push({ text, tall: BOARD.tall }) - 1 }
   /** Draws what was written. */
-  done() {
-    const { g, words } = this; if (!words.length) return; const cv = document.createElement('canvas'), c = cv.getContext('2d')!, family = g.assets.meta('font', g.ui.current.title)?.family ?? 'sans-serif', font = (px: number) => { c.font = `700 ${px}px '${family}', sans-serif` }
-    // Cells in rows, all equally high.
-    let px = 0, py = 0; font(186); const cells = words.map((w) => { const wide = Math.ceil(w.wide ? w.wide / w.tall * PX : c.measureText(w.text).width + 24); if (px + wide > WIDE) { px = 0; py += PX } px += wide; return { x: px - wide, y: py, wide } }); cv.width = WIDE; cv.height = py + PX
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; const pos: number[] = [], uv: number[] = [], idx: number[] = [], v = new THREE.Vector3()
-    words.forEach((w, i) => {
-      const { x, y, wide } = cells[i], half = w.tall * wide / PX / 2; let size = 186; c.fillStyle = '#f6f3ea'
-      if (w.wide) { size = 118; c.fillStyle = '#efe5c8'; c.fillRect(x, y, wide, PX); c.strokeStyle = '#2c5f93'; c.lineWidth = 9; c.beginPath(); c.roundRect(x + 16, y + 16, wide - 32, PX - 32, 20); c.stroke(); c.fillStyle = '#14293f' }
-      do { font(size); size -= 6 } while (w.wide && c.measureText(w.text).width > wide - 72); c.strokeStyle = c.fillStyle; c.lineWidth = 4; c.strokeText(w.text, x + wide / 2, y + PX / 2 + 8); c.fillText(w.text, x + wide / 2, y + PX / 2 + 8)
-      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { v.set(sx * half, sy * w.tall / 2, 0).applyMatrix4(w.at); pos.push(v.x, v.y, v.z); uv.push((x + (sx + 1) / 2 * wide) / WIDE, 1 - (y + (1 - sy) / 2 * PX) / cv.height) }
-      const k = i * 4; idx.push(k, k + 1, k + 2, k, k + 2, k + 3)
-    })
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals()
-    const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; g.mesh(geo, { pos: [0, 0, 0], mat: new THREE.MeshStandardMaterial({ map, roughness: 1, alphaTest: 0.5 }), body: 'none', shadow: false })
+  done(): Boards {
+    const { g, words, boards } = this, cv = document.createElement('canvas'), c = cv.getContext('2d')!, family = g.assets.meta('font', g.ui.current.title)?.family ?? 'sans-serif', font = (px: number) => { c.font = `700 ${px}px '${family}', sans-serif` }, full = Math.ceil(BOARD.wide / BOARD.tall * PX)
+    // Cells in rows, all equally high; the first is white, for wood that is only painted.
+    let px = 0, py = 0; font(186); const cells = [{ text: '' }, ...words, ...boards].map((w, i) => { const wide = !i ? 40 : i > words.length ? full : Math.ceil(c.measureText(w.text).width + 24); if (px + wide > WIDE) { px = 0; py += PX } px += wide; return { x: px - wide, y: py, wide, text: w.text, board: i > words.length } }); cv.width = WIDE; cv.height = py + PX
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.fillStyle = '#ffffff'; c.fillRect(0, 0, 40, PX); for (const { x, y, wide, text, board } of cells) {
+      let size = 186; c.fillStyle = '#f6f3ea'; if (board) { size = 124; c.fillStyle = '#f4ead0'; c.fillRect(x, y, wide, PX); c.strokeStyle = '#8a5f38'; c.lineWidth = 8; c.beginPath(); c.roundRect(x + 15, y + 15, wide - 30, PX - 30, 22); c.stroke(); c.fillStyle = '#3a2718' }
+      do { font(size); size -= 6 } while (board && c.measureText(text).width > wide - 76); c.strokeStyle = c.fillStyle; c.lineWidth = 4; c.strokeText(text, x + wide / 2, y + PX / 2 + 8); c.fillText(text, x + wide / 2, y + PX / 2 + 8)
+    }
+    const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const mat = new THREE.MeshStandardMaterial({ map, roughness: 1, alphaTest: 0.5, vertexColors: true })
+    /** The picture of a cell on a rectangle that looks along +z, and wood in one colour. */ const sheet = (i: number, tall: number) => { const { x, y, wide } = cells[i], s = new THREE.PlaneGeometry(tall * wide / PX, tall), { uv } = s.attributes; for (let k = 0; k < 4; k++) uv.setXY(k, (x + uv.getX(k) * wide) / WIDE, 1 - (y + (1 - uv.getY(k)) * PX) / cv.height); return paint(s, '#ffffff') }
+    const paint = (s: THREE.BufferGeometry, color: string) => { const { r, g, b } = new THREE.Color(color), n = s.attributes.position.count; s.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, k) => [r, g, b][k % 3]), 3)); return s }, wood = (w: number, h: number, d: number, color: string) => { const s = boxGeometry(w, h, d, 0.02), { uv } = s.attributes; for (let k = 0; k < uv.count; k++) uv.setXY(k, 20 / WIDE, 1 - 100 / cv.height); return paint(s, color) }
+    if (words.length) g.mesh(mergeGeometries(words.map((w, i) => sheet(i + 1, w.tall).applyMatrix4(w.at!))), { pos: [0, 0, 0], mat, body: 'none', shadow: false })
+    if (!boards.length) return { put() {} }; const shapes = boards.map((w, i) => { const { wide, tall, up, back } = BOARD, face = [wood(wide + 0.09, tall + 0.09, 0.05, '#9a6a3c'), sheet(1 + words.length + i, w.tall).rotateY(Math.PI).translate(0, 0, -0.027)].map((s) => s.rotateX(back).translate(0, up, 0)); return mergeGeometries([wood(0.09, up, 0.09, '#7d5631').translate(0, up / 2 - 0.02, 0.03), ...face]) })
+    const all = new THREE.BatchedMesh(boards.length, shapes.reduce((n, s) => n + s.attributes.position.count, 0), shapes.reduce((n, s) => n + s.index!.count, 0), mat), looks = shapes.map((s) => { all.addInstance(all.addGeometry(s)); return { paint: { there: 1 } } }); all.castShadow = all.receiveShadow = true; g.scene.add(all); thinning(g, all, looks)
+    return { put(i, at, there) { all.setMatrixAt(i, at); looks[i].paint.there = there } }
   }
 }

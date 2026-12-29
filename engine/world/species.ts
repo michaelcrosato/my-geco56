@@ -1,6 +1,6 @@
 // What grows and lies about: every kind of plant and rock by name, as a recipe for the generators in flora.ts.
 import type { BufferGeometry } from 'three'
-import { bamboo, bush, cactus, crystals, lily, log, merge, mushroom, palm, pine, reeds, rock, rosette, strange, tree, type LeafColors } from './flora'
+import { bamboo, bush, cactus, crystals, ivy, lily, log, merge, mushroom, palm, palmStem, pine, pineStem, reeds, rock, rosette, strange, tree, treeStem, type LeafColors, type Stem } from './flora'
 
 export interface Species {
   /** Builds one variant at one level of detail (0 is nearest). */ make: (variant: number, lod: number) => BufferGeometry
@@ -8,16 +8,19 @@ export interface Species {
   /** How many different shapes there are. */ variants?: number
   /** Which surface: 'flora', 'stone' (like the cliffs around it) or 'crystal'. */ skin?: 'flora' | 'stone' | 'crystal'
   /** Radius of the part that stops people, 0 for none. */ solid?: number; /** Its height. */ high?: number; /** Solid in its real shape (rocks). */ hull?: boolean
+  /** The way the trunk of a variant goes, for whoever climbs it. */ stem?: (variant: number) => Stem
   /** Radius of ground it needs for itself. */ room?: number
   shadow?: boolean; far?: number; detail?: number; /** How much copies differ in tone. */ vary?: number
+  /** Grows on a wall: whoever is before that is seen without it making way. */ flat?: boolean
   /** Lights the ground around it: how many metres far, how strongly, and in which colour. Crystals have their own. */ glow?: [number, number, string?]
   /** Leans with the ground: 0 upright, 1 flat on it. */ tilt?: number; /** Metres it sits in the ground. */ sink?: number
   /** Metres of water it may stand in; Infinity: it lies on top. Everything else keeps to dry land. */ wades?: number
 }
 const C = (s: string): LeafColors => { const [dark, mid, light] = s.split(' '); return { dark, mid, light } }
 const GREEN = C('#1f4418 #47842a #9ccb46'), DEEP = C('#17371a #2f6a2c #74a83e'), FRESH = C('#2f5a1c #67a030 #bfe05a'), OLIVE = C('#39431c #6b7a30 #aab458'), GOLD = C('#8a4a10 #dd9220 #ffd35a'), RED = C('#6e1410 #cc3a1c #ff8a3c'), RUST = C('#6b2a10 #bf5a1c #f2a044'), PINK = C('#b4527a #f29cbc #ffe2ea'), WHITE = C('#b58a9a #f3cdd8 #fffafc'), PINE = C('#102b1c #245238 #5f8f56'), FROST = C('#1b3a36 #3f6b62 #9cc0b4'), DRY = C('#5a4a24 #94803c #cdb964'), JUNGLE = C('#0f3314 #267025 #7fbf3c'), TROPIC = C('#1c4a18 #3f8f28 #b0d84a'), HEATH = C('#4a2438 #8a4a68 #c98aa0'), DARK = C('#141c18 #2c3a30 #56684e'), TEAL = C('#0d3b44 #1f8a88 #7ff0d0'), VIOLET = C('#32174e #7a3f9e #e09af0')
-const broad = (o: Parameters<typeof tree>[1], more: Partial<Species> = {}): Species => ({ make: (v, l) => tree(v * 7 + 1, o, l), variants: 3, solid: o.trunk * 1.15, high: o.tall * 0.6, room: o.r * 0.62, vary: 0.12, ...more })
-const conifer = (o: Parameters<typeof pine>[1], more: Partial<Species> = {}): Species => ({ make: (v, l) => pine(v * 5 + 2, o, l), variants: 3, solid: o.trunk * 1.2, high: o.tall * 0.6, room: o.r * 0.75, vary: 0.1, ...more })
+const broad = (o: Parameters<typeof tree>[1], more: Partial<Species> = {}): Species => ({ make: (v, l) => tree(v * 7 + 1, o, l), stem: (v) => treeStem(v * 7 + 1, o), variants: 3, solid: o.trunk * 1.15, high: o.tall * 0.6, room: o.r * 0.62, vary: 0.12, ...more })
+const conifer = (o: Parameters<typeof pine>[1], more: Partial<Species> = {}): Species => ({ make: (v, l) => pine(v * 5 + 2, o, l), stem: (v) => pineStem(v * 5 + 2, o), variants: 3, solid: o.trunk * 1.2, high: o.tall * 0.6, room: o.r * 0.75, vary: 0.1, ...more })
+const palms = (from: number, o: Parameters<typeof palm>[1], more: Partial<Species>): Species => ({ make: (v, l) => palm(v * 3 + from, o, l), stem: (v) => palmStem(v * 3 + from, o), vary: 0.1, ...more })
 const stone = (size: [number, number, number], o: Partial<Parameters<typeof rock>[1]> = {}, more: Partial<Species> = {}): Species => ({ make: (v, l) => rock(v * 11 + 3, { size, ...o }, l), variants: 3, skin: 'stone', hull: true, room: Math.max(size[0], size[2]) * 0.5, tilt: 0.7, sink: size[1] * 0.08, ...more })
 const herb = (make: Species['make'], more: Partial<Species> = {}): Species => ({ make, variants: 2, room: 0.25, shadow: false, far: 75, vary: 0.12, ...more })
 
@@ -52,8 +55,7 @@ export const SPECIES: Record<string, Species> = {
   pine: conifer({ tall: 10, r: 2.5, trunk: 0.23, leaf: PINE }), pine_tall: conifer({ tall: 16, r: 3, trunk: 0.34, leaf: PINE, from: 0.3 }), pine_small: conifer({ tall: 4.2, r: 1.5, trunk: 0.1, leaf: C('#143421 #2f6440 #79a860'), from: 0.08 }, { variants: 2 }),
   pine_snow: conifer({ tall: 10, r: 2.6, trunk: 0.23, leaf: FROST, snow: 0.82 }), pine_snow_tall: conifer({ tall: 15, r: 3.1, trunk: 0.32, leaf: FROST, snow: 0.72, from: 0.24 }), pine_snow_small: conifer({ tall: 3.8, r: 1.5, trunk: 0.1, leaf: FROST, snow: 0.95, from: 0.06 }, { variants: 2 }),
   cypress: conifer({ tall: 9, r: 1.05, trunk: 0.18, leaf: DARK, from: 0.05, droop: -0.5 }),
-  palm: { make: (v, l) => palm(v * 3 + 1, { tall: 8, r: 3.1, trunk: 0.19, leaf: TROPIC, nuts: true }, l), variants: 3, solid: 0.24, high: 5, room: 1.7, vary: 0.1 },
-  palm_small: { make: (v, l) => palm(v * 3 + 9, { tall: 3.4, r: 2.3, trunk: 0.16, leaf: TROPIC, fronds: 11 }, l), variants: 2, solid: 0.2, high: 2.4, room: 1.3, vary: 0.1 },
+  palm: palms(1, { tall: 8, r: 3.1, trunk: 0.19, leaf: TROPIC, nuts: true }, { variants: 3, solid: 0.24, high: 5, room: 1.7 }), palm_small: palms(9, { tall: 3.4, r: 2.3, trunk: 0.16, leaf: TROPIC, fronds: 11 }, { variants: 2, solid: 0.2, high: 2.4, room: 1.3 }),
   // low plants
   bush: { make: (v, l) => bush(v + 1, { r: 1.05, tall: 1.25, leaf: GREEN }, l), variants: 2, room: 0.9, vary: 0.14, far: 170 }, bush_flower: { make: (v, l) => bush(v + 4, { r: 1.0, tall: 1.2, leaf: DEEP, bloom: ['#ff7fa8', '#ffd0dc', '#f2508a'] }, l), variants: 2, room: 0.9, vary: 0.1, far: 150 }, bush_white: { make: (v, l) => bush(v + 8, { r: 0.9, tall: 1.1, leaf: FRESH, bloom: ['#ffffff', '#fff4d0'] }, l), variants: 1, room: 0.8, vary: 0.1, far: 150 },
   bush_gold: { make: (v, l) => bush(v + 12, { r: 0.95, tall: 1.1, leaf: GOLD }, l), variants: 2, room: 0.8, vary: 0.16, far: 150 }, bush_red: { make: (v, l) => bush(v + 15, { r: 0.9, tall: 1.0, leaf: RUST }, l), variants: 1, room: 0.8, vary: 0.16, far: 150 }, bush_dry: { make: (v, l) => bush(v + 18, { r: 0.8, tall: 0.8, leaf: DRY, card: 0.85 }, l), variants: 2, room: 0.7, vary: 0.14, far: 130 }, bush_dark: { make: (v, l) => bush(v + 21, { r: 0.95, tall: 1.05, leaf: DARK }, l), variants: 2, room: 0.8, vary: 0.1, far: 130 }, bush_snow: { make: (v, l) => bush(v + 24, { r: 0.9, tall: 0.95, leaf: C('#4f6f74 #b9cede #ffffff') }, l), variants: 2, room: 0.8, vary: 0.05, far: 150 }, heather: herb((v, l) => bush(v + 27, { r: 0.55, tall: 0.42, leaf: HEATH, card: 0.9 }, l), { room: 0.4, vary: 0.18 }), hedge: { make: (v, l) => bush(v + 30, { r: 1.2, tall: 1.7, leaf: DEEP }, l), variants: 2, room: 0.7, solid: 0.9, high: 1.4, vary: 0.08, far: 260 }, bush_teal: { make: (v, l) => bush(v + 33, { r: 0.9, tall: 1, leaf: TEAL }, l), variants: 2, room: 0.8, vary: 0.14, far: 130 }, bush_violet: { make: (v, l) => bush(v + 36, { r: 0.9, tall: 0.95, leaf: VIOLET, pic: 'blossom' }, l), variants: 1, room: 0.8, vary: 0.14, far: 130 },
@@ -62,6 +64,7 @@ export const SPECIES: Record<string, Species> = {
   bamboo: { make: (v, l) => bamboo(v + 1, { tall: 8, canes: 11, r: 0.95, leaf: C('#2a5a20 #5f9a34 #b0d65c'), cane: ['#4a6a24', '#a8b84a'] }, l), variants: 2, room: 1.1, solid: 0.7, high: 4, vary: 0.1 },
   reeds: herb((v, l) => reeds(v, { tall: 1.7, n: 26, r: 0.7, col: ['#3f5220', '#a8b45a'], head: '#5a3820' }, l), { room: 0.5, far: 110, wades: 0.4 }), reeds_dark: herb((v, l) => reeds(v + 4, { tall: 1.9, n: 24, r: 0.7, col: ['#2a3218', '#7a8240'], head: '#38261a' }, l), { room: 0.5, far: 110, wades: 0.4 }), reeds_dry: herb((v, l) => reeds(v + 8, { tall: 1.3, n: 24, r: 0.55, col: ['#7a5c2c', '#e0c070'] }, l), { room: 0.5, far: 110 }),
   lily: herb((v, l) => lily(v + 1, { r: 0.9, n: 5 + v, leaf: C('#1f5226 #43883a #8cbf55'), bloom: ['#ffc4dc', '', '#fff6fa'][v] || undefined }, l), { variants: 3, room: 0.7, far: 120, wades: Infinity }),
+  ivy: herb((v, l) => ivy(v + 1, { wide: 1.3, tall: 1.3, leaf: C('#122c16 #2c5f26 #7fb048') }, l), { variants: 3, room: 0, far: 260, vary: 0.3, flat: true }), ivy_gold: herb((v, l) => ivy(v + 1, { wide: 1.3, tall: 1.3, leaf: C('#122c16 #2c5f26 #7fb048'), bloom: ['#ffc020', '#ffd85a', '#fff0b0'] }, l), { variants: 3, room: 0, far: 260, vary: 0.3, flat: true }),
   // dry places
   saguaro: { make: (v, l) => cactus(v + 1, { tall: 5, r: 0.3, arms: 2 + v, col: ['#25451f', '#6f9a4c'], bloom: '#fff0d8' }, l), variants: 3, solid: 0.36, high: 4.4, room: 1.3, vary: 0.08 }, barrel_cactus: { make: (v, l) => cactus(v + 5, { tall: 0.75, r: 0.38, arms: 0, col: ['#2d4d24', '#7ea656'], bloom: '#ff5a86' }, l), variants: 1, solid: 0.4, high: 0.7, room: 0.6, vary: 0.1, far: 130 }, cactus_small: { make: (v, l) => cactus(v + 7, { tall: 1.7, r: 0.2, arms: 3, col: ['#2f5228', '#80a85a'], bloom: '#ff8ab0' }, l), variants: 2, solid: 0.24, high: 1.5, room: 0.8, vary: 0.1, far: 150 },
   // mushrooms

@@ -25,5 +25,5 @@ const dials = (of: string, t: Table, read: () => Table, before = '', parts?: str
   return v && typeof v === 'object' ? Object.entries(dials(of, v as Table, read, name, PARTS[`${of}.${name}`] ?? PARTS[name])) : []
 }))
 const T: Table = tune(Object.fromEntries(Object.entries(TABLES).map(([name, t]) => [name, dials(name, t, () => T[name] as Table)])))
-/** Puts what the sliders say where the rules read it, on every step: so each works at once. */
-export function feel(g: Game) { const put = () => { for (const { of, key, read } of spots) of[key] = read() }; put(); g.update(put) }
+/** Puts what the sliders say where the rules read it: at once while the game stands still beside them, else four times a second, for these are many numbers. */
+export function feel(g: Game) { const put = () => { for (const { of, key, read } of spots) of[key] = read() }; let still = false; put(); g.frame(() => { still ||= g.paused }); g.update(() => { if (still || g.clock.tick % 15 === 0) { still = false; put() } }) }
