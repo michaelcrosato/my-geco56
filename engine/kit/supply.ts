@@ -10,7 +10,7 @@ import { t } from '../ui/lines'
 import { casterOf, type PlayerAbility } from './ability'
 import type { PickupShape } from './combat'
 import type { TossOptions } from './deeds'
-import { CARRIED, type Carried } from './supplies'
+import { CARRIED, thrown, type Carried } from './supplies'
 
 export type SupplyKind = 'flare' | 'stone' | 'bottle' | 'can' | 'battery' | 'medkit'
 export interface SupplyOptions {
@@ -91,6 +91,7 @@ export class Supply implements Carried {
     const { g, o, kind } = this, p = g.players[this.place(e)], say = o.hint ?? kind?.hint(this.action); if (this.told.has(e) || !say || !p || p.bot || !p.local) return; this.told.add(e); const from = g.time
     void (p.hud ?? g.hud)?.hint(say, { icon: this.icon, once: `supply ${this.name}`, when: () => g.time - from > LOOK && this.of(e) > 0 && (o.hint !== undefined || kind?.now?.(g, e) !== false) })
   }
+  /** @internal What it looks like in the air. */ get flies() { return this.o.run ? undefined : this.kind?.toss?.look }
   /** @internal Whoever plays now has them at hand. */
   join() {
     const { g, o, kind } = this; for (const p of g.players) {
@@ -111,5 +112,7 @@ export const supplyPlugin: Plugin = {
     g.on('resume', () => { for (const s of CARRIED.get(g)!.values()) (s as Supply).back() })
   },
   sceneStart(g) { CARRIED.get(g)!.clear() },
+  // The first one that is thrown must not come late.
+  sceneReady(g) { const looks = [...CARRIED.get(g)!.values()].flatMap((s) => (s as Supply).flies ?? []); if (looks.length) void g.prepare(() => looks.map(thrown)) },
   tick(g) { const all = CARRIED.get(g)!; if (all.size && g.clock.tick % 6 === 0) for (const s of all.values()) (s as Supply).join() },
 }

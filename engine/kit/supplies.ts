@@ -13,12 +13,13 @@ const gunFor = (c: any) => (c.guns ?? []).filter((x: any) => x.o.kind !== 'melee
 export interface Carried { readonly label: string; readonly icon: string; readonly max: number; of(who: Entity): number; give(n?: number, who?: Entity): number }
 export const CARRIED = new WeakMap<Game, Map<string, Carried>>()
 /** What is thrown: g.toss, and what lies there to be thrown. */
-export const THROWN: Record<'bottle' | 'stone' | 'can' | 'flare', (m: Maker) => void> = {
+const THROWN: Record<'bottle' | 'stone' | 'can' | 'flare', (m: Maker) => void> = {
   bottle: (m) => { m.paint('#3f5a34', 'gloss'); m.lathe([[0, 0], [0.036, 0.002], [0.038, 0.02], [0.038, 0.15], [0.03, 0.18], [0.014, 0.21], [0.013, 0.265], [0.016, 0.268], [0.016, 0.28], [0, 0.28]], 12); m.paint('#b9ab88', 'cloth'); m.cylinder(0.0388, 0.07).at(0, 0.09, 0) },
   stone: (m) => { m.paint('#6d675d', 'stone'); m.rock(0.09, 0.07).at(0, 0, 0) },
   can: (m) => { m.paint('#7c2a20', 'metal'); m.cylinder(0.034, 0.11).at(0, 0.055, 0) },
   flare: (m) => { m.paint('#b3261a', 'paint'); m.cylinder(0.013, 0.2).at(0, 0.1, 0); m.paint('#ffd0b0', 'glow'); m.cylinder(0.011, 0.02).at(0, 0.21, 0) },
 }
+export const thrown = (look: keyof typeof THROWN): Object3D => { const m = new Maker(3); THROWN[look](m); return finishSculpt(m, { fade: 0.05, vary: 0.05, shade: 0.8 }, 10) }
 const never = () => false, LIES = Math.PI / 2
 /** What lies there to be carried: nobody takes it who has all he can carry. */
 const lies = (say: string, icon: string, build: (m: Maker) => void): Supply => ({ say, icon, amount: 1, wants: never, give: never, build })

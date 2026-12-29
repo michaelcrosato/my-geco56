@@ -22,7 +22,7 @@ export class Boards {
   private readonly names = new Map<string, number>(); private readonly x: CanvasRenderingContext2D; private readonly mat: MeshStandardMaterial; private readonly rng: Rng; private readonly high: number
   constructor(private readonly l: Level) {
     // One line for every station; the sheet grows with them.
-    this.rng = new Rng(`${l.seed}/boards`); const list = this.rng.shuffle([...NAMES]), stations = l.rooms.filter((r) => r.theme === 'platform'); for (const r of stations) this.names.set(this.nameOf(r, list), this.names.size)
+    this.rng = new Rng(`${l.seed}/boards`); const list = this.rng.shuffle([...NAMES]), stations = l.rooms.filter((r) => r.theme === 'platform'); for (const r of stations) { const n = this.nameOf(r, list); if (!this.names.has(n)) this.names.set(n, this.names.size) } // a station that is there at two times has one name
     this.high = H + Math.max(0, this.names.size - 1) * 176; const [c, x] = canvas(W, this.high); this.x = x; x.fillStyle = '#2a2a28'; x.fillRect(0, 0, W, this.high)
     for (const [n, i] of this.names) this.name(n, i ? [0, H + (i - 1) * 176, W, 176] : [0, 0, W, 176]); SIGNS.forEach((a, i) => this.sign(a, i ? -1 : 1)); POSTERS.forEach((a, i) => this.poster(a, i)); this.plan(PLAN)
     const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = 8; this.mat = new MeshStandardMaterial({ map, roughness: 0.42 }); this.mat.name = 'boards'; l.ends.push(() => { map.dispose(); this.mat.dispose() })

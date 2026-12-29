@@ -5,11 +5,10 @@ import { canvas } from '../core/canvas'
 import { Entity } from '../core/entity'
 import { check, pickNamed } from '../core/errors'
 import { angleTo, clamp, fxRng, noise2, yawOf } from '../core/math'
-import { finishSculpt, Maker } from '../render/sculpt'
 import { Character } from '../char/character'
 import { woundOf } from '../char/throats'
 import type { Lamp } from '../render/renderer'
-import { THROWN } from './supplies'
+import { thrown } from './supplies'
 
 export interface TossOptions {
   /** Default 'bottle': breaks. 'stone' and 'can' bounce and roll, 'flare' burns where it comes to rest. */ look?: 'bottle' | 'stone' | 'can' | 'flare'
@@ -21,7 +20,6 @@ export interface TossOptions {
 }
 declare module '../game' { interface Game { /** Throws something the way somebody looks: g.toss(hero, { look: 'bottle' }). It flies, breaks, bounces or burns, and hunters go and look where it fell. */ toss(who: Character, o?: TossOptions): Entity } }
 const THINGS = { bottle: 16, stone: 10, can: 12, flare: 10 }
-const thing = (look: keyof typeof THINGS) => { const m = new Maker(3); THROWN[look](m); return finishSculpt(m, { fade: 0.05, vary: 0.05, shade: 0.8 }, 10) }
 interface Room { holes?: InstancedMesh; next: number; flash?: Lamp; left: number; peak: number; wounds: Map<Entity, Mesh[]>; still: Map<Entity, { pose: any; unseen: number; n: number; jerk: number }>; shapes?: { geo: DodecahedronGeometry; mats: Map<string, MeshStandardMaterial> } }
 /** Where a body was opened: colour, glow, how dull. */
 const RAW: Record<string, [string, string, number]> = { blood: ['#1c0204', '#000000', 0.3], wound_dark: ['#0b0202', '#000000', 0.35], wound_ice: ['#7d8d95', '#000000', 0.55], wound_ash: ['#0a0504', '#8a2206', 0.95], wound_dust: ['#12100d', '#000000', 1] }
@@ -33,7 +31,7 @@ const real = (e: any) => e instanceof Character && /^real_/.test(e.modelName)
 
 export function installDeeds(g: Game) {
   g.toss = (who, o = {}) => {
-    check(o, 'TossOptions', 'g.toss'); const look = o.look ?? 'bottle'; pickNamed(THINGS, look, 'thing to throw', 'g.toss()'); const dir = who.aim.clone(), from = who.eyes.clone().addScaledVector(dir, 0.45).addScaledVector(who.right, 0.16), e = g.add(thing(look), { pos: from as any, body: 'dynamic', shape: look === 'stone' ? 'ball' : 'box', mass: 0.6, tag: 'tossed', name: look } as any)
+    check(o, 'TossOptions', 'g.toss'); const look = o.look ?? 'bottle'; pickNamed(THINGS, look, 'thing to throw', 'g.toss()'); const dir = who.aim.clone(), from = who.eyes.clone().addScaledVector(dir, 0.45).addScaledVector(who.right, 0.16), e = g.add(thrown(look), { pos: from as any, body: 'dynamic', shape: look === 'stone' ? 'ball' : 'box', mass: 0.6, tag: 'tossed', name: look } as any)
     e.vel.copy(dir).multiplyScalar(o.speed ?? 13); e.vel.y += 2.4; e.body?.rb.setAngvel?.({ x: g.range(-9, 9), y: g.range(-4, 4), z: g.range(-9, 9) }, true); if (who.can('throw')) who.play('throw', { upper: 1, speed: 1.6 }); if ((who as unknown) instanceof Character) (who as any).reach(from.clone().addScaledVector(dir, 0.5), 'push'); g.sfx?.('whoosh', { at: who, volume: 0.4 })
     let down = false, lamp: Lamp | undefined; const born = g.time, land = (hit?: Entity) => {
       if (down) return; down = true; const at = e.pos.clone(); g.noise(at, o.noise ?? THINGS[look], who); o.land?.(at); if (hit && hit !== who && (hit as any).hurt && hit.hp > 0 && hit.hp < Infinity) hit.hurt(o.damage ?? 6, { from: who, point: at, push: 3, kind: 'throw' })
