@@ -1,9 +1,9 @@
 import { Nerves, makeStatue, type StatueOptions } from './nerves'
-import { type Bone, Box3, Mesh, Object3D, Vector3, Sphere, type SkinnedMesh } from 'three'
+import { type Bone, Box3, Matrix4, Mesh, Object3D, Quaternion, Vector3, Sphere, type SkinnedMesh } from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import type { Game, Plugin } from '../game'
 import { Entity, standing, type EntityOptions, type Hurt } from '../core/entity'
-import { check, closest, fail, warn } from '../core/errors'
+import { check, closest, fail, suggest, warn } from '../core/errors'
 import { clamp, toSpeed, wrapAngle, type Place, type Tint } from '../core/math'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import type { MaterialLike } from '../render/materials'
@@ -21,7 +21,7 @@ import { Mantle } from './mantle'
 import { madePose } from './poses'
 import { Skills, type HeroOptions } from './skills'
 import { Veil } from './veil'
-import { heldObject, isHeld, type Held, type HeldOptions } from './held'
+import { heldObject, HOLDS, isHeld, WORN, type Held, type HeldOptions, type HoldPlace } from './held'
 import type { Gate } from '../physics/gates'
 import { Cues, type Note } from './motion/cue'
 import { renewed, type Look, type Rules } from './motion/halves'
@@ -36,7 +36,7 @@ import { ShowToday } from './motion/show-today'
 import { WalkToday } from './motion/walk-today'
 export { POSES } from './motion/walk-today'
 
-export interface HoldOptions { /** In the right hand: a library model, one of your own from g.model, or a three.js object. */ right?: Held; /** In the left hand, such as a shield or a torch. */ left?: Held; /** On the back. */ back?: Held; /** On the head. */ head?: Held }
+export interface HoldOptions { /** In the right hand: a library model, one of your own from g.model, or a three.js object. */ right?: Held; /** In the left hand, such as a shield or a torch. */ left?: Held; /** On the back. */ back?: Held; /** On the head. */ head?: Held; /** Before the face: a mask, a pipe. */ face?: Held; /** On the chest. */ chest?: Held; /** On the left shoulder. */ shoulderL?: Held; /** On the right shoulder. */ shoulderR?: Held; /** Behind the hips, at the belt. */ hips?: Held; /** On the left foot. */ footL?: Held; /** On the right foot. */ footR?: Held }
 export interface CharacterOptions extends EntityOptions, HeroOptions {
   /** Control in the air, 0..1. Default 0.55. */
   air?: number
@@ -99,7 +99,7 @@ export class Character extends Entity {
   /** Seconds it cannot walk, during attacks and rolls. */ rooted = 0
   crouching = false; blocking = false
   /** Multiplies its speed. */ pace = 1
-  /** Entity or place its head turns to. */ watching?: Place
+  /** What its head turns to. */ watching?: Place
   private resting = 'idle'
   /** How it stands about: 'guard', 'sit_idle'. */ get rest(): string { return this.resting }
   set rest(move: string) { if (move === this.resting) return; this.resting = move; if (!this.can(move)) warn(...this.lacks(move, `rest = '${move}'`)) }
@@ -115,7 +115,7 @@ export class Character extends Entity {
 
   constructor(g: Game, model: string, o: CharacterOptions) {
     super(g, standing(o), new Object3D())
-    this.opts = o; this.modelName = model; const md = g.assets.model(model, 'g.character')
+    this.opts = o; const md = g.assets.model(model, 'g.character'); this.modelName = md.name; if (md.whole) this.dense = 1.4
     this.model = cloneSkinned(md.root); this.pivot.add(this.model); this._ob.add(this.pivot)
     const own = md.meta.tall ?? md.meta.size?.[1] ?? new Box3().setFromObject(this.model).getSize(new Vector3()).y, fam = md.meta.rig, k = o.tall ? o.tall / own : (fam && (g.assets.manifest[`data:rig/${fam}`] as any)?.fit) || 1 // toys are made for a world of their own, a third larger than life
     this.model.scale.multiplyScalar(this.fit = k); this.height = own * k; this.eye = (md.meta.eye ?? own * 0.92) * k; this.radius = o.radius ?? clamp(this.height * 0.19, 0.2, 0.9); if (this._rests) { this.pos = [this.pos.x, this.pos.z]; this._snap() } // now that he is so tall one knows whether he can stand there
@@ -150,14 +150,14 @@ export class Character extends Entity {
     return this
   }
 
-  /** Its size, beside the model's own. */ private fit = 1
+  /** Its size, beside the model's own. */ private fit = 1; /** Bodies of the game's own are made of three times as many triangles: they take the simpler form sooner. */ private dense = 1
   /** @internal Metres of walking per metre of the recorded walk: long legs take long steps. */ readonly stride: number = 1
   /** Its expression, for the painted people. */ mood: Face
   private hidden: SkinnedMesh[] = []; private ghosted?: Object3D; private veil = new Veil(this)
   private levels: Object3D[] = []; private lv = 0; /** What casts the shadow at each level of detail. */ private shades: (Object3D | null)[] = []
   /** Sorts the meshes by level of detail, leaves out what is not worn, joins what can be drawn together and paints it. */
   private dress(from: Object3D) {
-    const meta = this.g.assets.meta('model', this.modelName)!, all = skinnedIn(from), rigid: Mesh[] = []; from.traverse((x) => { const m = x as Mesh; if (m.isMesh && !(m as any).isSkinnedMesh) rigid.push(m) }); for (const l of [...this.levels, ...this.shades]) l?.removeFromParent(); this.levels = []; this.shades = []
+    if (this.opts.colors) this.g.assets.model(this.modelName).whole?.(); const meta = this.g.assets.meta('model', this.modelName)!, all = skinnedIn(from), rigid: Mesh[] = []; from.traverse((x) => { const m = x as Mesh; if (m.isMesh && !(m as any).isSkinnedMesh) rigid.push(m) }); for (const l of [...this.levels, ...this.shades]) l?.removeFromParent(); this.levels = []; this.shades = []
     if (meta.rig === 'toy') Cape.fit(this.model, all)
     else if (renewed(this.g, 'look')) Mantle.fit(this.model, all, !this.off.has('cape'))
     const nameOf = (m: Object3D) => /_lod\d$/.test(m.parent?.name ?? '') || (m.parent as any)?.isGroup && m.parent !== from ? m.parent!.name : m.name, of = all.map((m) => { const n = nameOf(m), i = /_lod(\d)$/.exec(n); return { m, n: n.replace(/_lod\d$/, ''), i: i ? +i[1] : 0 } }), groups = [...from.children].filter((c) => (c as any).isGroup && !c.children.some((x) => (x as Bone).isBone))
@@ -265,7 +265,7 @@ export class Character extends Entity {
     for (const q of [before, now] as Note[]) { on(q.pos); on(q.eyes); way(q.vel); way(q.push); way(q.wind); q.yaw = wrapAngle(q.yaw + turn); if (!gate.flat && !gate.other.flat) { way(q.floor.out); way(q.floor.push) } } now.still = true; now.leaps++ /* what holds on to the world lets go */; this._rules.through?.()
   }
   /** @internal When everybody has moved: writes down what a look may know, also of those who are carried. */ _tell() { this._rules.tell(this.cues.next(this, this.lifted > 9)) }
-  /** Does deep water carry it? Jump leaps out of it. */ swimming = false
+  /** Does deep water carry it? */ swimming = false
   /** @internal keeps bodies from standing inside each other */ _apart(o: Character) {
     if (!this.weight || !o.weight || paired(this, o)) return
     const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, foes = !this.player && !o.player && this.alive && o.alive && !!(this as any).brain && !!(o as any).brain && /^real_/.test(this.modelName), r = (this.radius + o.radius) * (foes ? 1.5 : 0.94) /* long arms need room */, d2 = dx * dx + dz * dz
@@ -289,8 +289,8 @@ export class Character extends Entity {
     if (veil && from && this.ghosted !== from) { this.hidden[0]?.removeFromParent(); this.ghosted = from; this.model.add(this.hidden[0] = hiddenBody(from)); this._ob.traverse((x) => { if ((x as Mesh).isMesh && x !== this.hidden[0]) x.renderOrder = 2 }) }
     if (this.hidden.length) showHidden(this.hidden, veil, this.veil.color)
     this.levels[this.lv].visible = seen; const shade = this.shades[this.lv]; if (shade) shade.visible = near && (seen || d < 14); if (!seen && (!this.unseen || (frame + this.id) % 16 === 0 /* somebody may have given it one meanwhile */)) { this.unseen = true; this.shines = false; this.pivot.traverse((x) => { if ((x as any).isLight) this.shines = true }) } this.pivot.visible = seen || this.shines || !!shade?.visible; if (!seen) return
-    const far = d / Math.max(0.6, this.height) * (Q.name === 'low' ? 1.7 : Q.view < 1 ? 1.3 : 1), lv = Math.min(this.levels.length - 1, far > 26 ? 2 : far > 11 ? 1 : 0); if (lv !== this.lv && lv >= 0) { this.levels[this.lv].visible = false; if (shade) shade.visible = false; this.levels[this.lv = lv].visible = true; if (this.shades[lv]) this.shades[lv]!.visible = near } const every = d > 60 ? 4 : d > 32 ? 2 : 1; if (!this.unseen && (frame + this.id) % every) return
-    if (this.unseen) { this.unseen = false; this.pivot.updateWorldMatrix(true, true); this._look.snap?.() } const { before, now } = this.cues; this._look.frame(before, now, this.g.alpha, dt * every, careFor(this, d / Math.max(0.6, this.height), Q.name === 'low' || Q.view < 1)); if (far < 9) this.mood.update(dt * every)
+    const far = d / Math.max(0.6, this.height) * (Q.name === 'low' ? 1.7 : Q.view < 1 ? 1.3 : 1) * this.dense, lv = Math.min(this.levels.length - 1, far > 26 ? 2 : far > 11 ? 1 : 0); if (lv !== this.lv && lv >= 0) { this.levels[this.lv].visible = false; if (shade) shade.visible = false; this.levels[this.lv = lv].visible = true; if (this.shades[lv]) this.shades[lv]!.visible = near } const every = d > 60 ? 4 : d > 32 ? 2 : 1; if (!this.unseen && (frame + this.id) % every) return
+    if (this.unseen) { this.unseen = false; this.pivot.updateWorldMatrix(true, true); this._look.snap?.() } const { before, now } = this.cues; this._look.frame(before, now, this.g.alpha, dt * every, careFor(this, d / Math.max(0.6, this.height), Q.name === 'low' || Q.view < 1)); if (far < 9 * this.dense) this.mood.update(dt * every)
   }
   /** @internal Nobody has seen him in the last picture. */ unseen = false; /** Carries a lamp, whose light may fall into the picture when the hand does not. */ private shines = false
   /** @internal Breath, twitches, jolts and falls of realistic bodies. */ nerves?: Nerves
@@ -301,19 +301,26 @@ export class Character extends Entity {
   /** @internal */ get clinging() { return !!this.nerves?.clinging }
 
   // ---- hands ----
-  /** Puts something in a hand, on the back or on the head: hero.hold('right', 'sword_long'). Nothing empties it. */
-  hold(slot: 'right' | 'left' | 'back' | 'head', what?: Held | null, o: HeldOptions = {}): Object3D | undefined {
-    if (!['right', 'left', 'back', 'head'].includes(slot)) fail(`${this.label}.hold('${slot}'): there is no such place.`, "Use 'right', 'left', 'back' or 'head'.")
-    if (!what) { this.held.get(slot)?.removeFromParent(); this.held.delete(slot); return }
-    let mesh: Object3D, how: string | undefined; if (typeof what === 'string') { const md = this.g.assets.model(what, 'hold'); mesh = md.root.clone(true); how = md.meta.hold; for (const c of [...mesh.children]) if (/_lod\d$/.test(c.name)) mesh.remove(c) } else mesh = heldObject(what, `${this.label}.hold('${slot}')`)
-    if (o.pos) mesh.position.fromArray(o.pos); if (o.rot) mesh.rotation.set(...o.rot); if (o.scale) mesh.scale.multiplyScalar(o.scale)
+  /** Puts something in a hand or on the body: hero.hold('right', sword), hero.hold('shoulderL', parrot). Nothing empties it. */
+  hold(slot: HoldPlace, what?: Held | Entity | null, o: HeldOptions = {}): Object3D | undefined {
+    if (!Object.hasOwn(HOLDS, slot)) fail(`${this.label}.hold('${slot}'): there is no such place.`, suggest(String(slot), Object.keys(HOLDS))); slot = HOLDS[slot]
+    /* What was there goes only when it is clear that the new thing can be held. */ const drops = () => { const had = this.held.get(slot); if (had) { had.removeFromParent(); this.held.delete(slot); this.lets(had.userData.entity) } }; if (!what) { drops(); return }
+    if (what instanceof Entity) { if (what !== this) drops(); return this.takes(slot, what, o) } let mesh: Object3D, how: string | undefined; if (typeof what === 'string') { const md = this.g.assets.model(what, 'hold'); mesh = md.root.clone(true); how = md.meta.hold; for (const c of [...mesh.children]) if (/_lod\d$/.test(c.name)) mesh.remove(c) } else mesh = heldObject(what, `${this.label}.hold('${slot}')`)
+    drops(); if (o.pos) mesh.position.fromArray(o.pos); if (o.rot) mesh.rotation.set(...o.rot); if (o.scale) mesh.scale.multiplyScalar(o.scale)
     return this._grip(slot, mesh, how, typeof what === 'string' ? what : mesh.name || 'something of its own')
   }
+  /** An entity goes along as his child: it has no body of its own any more until he lets go of it. */
+  private takes(slot: HoldPlace, e: Entity, o: HeldOptions) {
+    if (e === this) fail(`${this.label}.hold(): nobody holds himself.`, 'Give another entity.'); const item = this._grip(slot, e.object, undefined, e.label); if (!item) return; if (e.parent !== this) { e.parent = this; this.children.push(e) } e.body?.remove(); e.body = undefined
+    e.pos.fromArray(o.pos ?? [0, 0, 0]); e.setRot(o.rot ?? 0); if (o.scale) e.scale.multiplyScalar(o.scale); e._snap(); e._place(1); item.userData.entity = e; return item
+  }
+  /** Lets go of an entity: it stands beside him. Not where the hand is drawn, for that differs from machine to machine. */
+  private lets(e?: Entity) { if (!e?.alive || e.parent !== this) return; e.parent = undefined; const i = this.children.indexOf(e); if (i >= 0) this.children.splice(i, 1); this.g.scene.add(e._ob); e.pos.copy(this.local(this.radius + 0.3, 0, 0.2)); e._snap() }
   /** @internal Puts any object in a hand. how says how it is held: gun, long, bow, shield, one, two. */
-  _grip(slot: 'right' | 'left' | 'back' | 'head', mesh: Object3D, how: string | undefined, name: string): Object3D | undefined {
+  _grip(slot: HoldPlace, mesh: Object3D, how: string | undefined, name: string): Object3D | undefined {
     const old = this.held.get(slot); if (old) { old.removeFromParent(); this.held.delete(slot) }
     const item = new Object3D(); item.add(mesh)
-    const meta = this.g.assets.meta('model', this.modelName)!, at = slot === 'right' && (how === 'gun' || how === 'long') || slot === 'left' && (how === 'bow' || how === 'shield') ? how : slot, so = meta.sockets?.[at] ?? meta.sockets?.[slot], B = this.rig.bones, i = so?.bone !== undefined ? this.rig.index.get(so.bone) ?? -1 : slot === 'right' ? B.handR : slot === 'left' ? B.handL : slot === 'head' ? B.head : B.chest
+    const meta = this.g.assets.meta('model', this.modelName)!, at = slot === 'right' && (how === 'gun' || how === 'long') || slot === 'left' && (how === 'bow' || how === 'shield') ? how : slot, so = meta.sockets?.[at] ?? meta.sockets?.[slot] ?? this.spot(slot), B = this.rig.bones, i = so?.bone !== undefined ? this.rig.index.get(so.bone) ?? -1 : slot === 'right' ? B.handR : slot === 'left' ? B.handL : slot === 'head' ? B.head : B.chest
     if (i < 0) { warn(`${this.label} has no ${slot === 'back' ? 'back' : slot + ' hand'} to hold "${name}".`, 'Pick another character or leave it out.'); return }
     if (so?.pos) item.position.fromArray(so.pos); if (so?.rot) item.quaternion.fromArray(so.rot)
     const bone = this.anim.bones[i]; bone.updateWorldMatrix(true, false); const k = bone.getWorldScale(_v).x / this._ob.getWorldScale(_w).x || 1; item.scale.setScalar(so?.scale ?? (/^toy/.test(name) && /^toy/.test(meta.rig ?? '') ? this.fit / k : 1 / k)) // toy things were made for toy hands
@@ -324,8 +331,14 @@ export class Character extends Entity {
     const was = this.held.get(slot), bone = was?.parent; was?.removeFromParent(); this.held.delete(slot); const item = this.hold(slot, what, o)
     return { item, back: () => { if (this.held.get(slot) !== item) return; this.hold(slot); if (was && bone) { bone.add(was); this.held.set(slot, was) } } }
   }
-  /** What it holds in a place, as a three.js object. */
-  holding(slot: 'right' | 'left' | 'back' | 'head') { return this.held.get(slot) }
+  /** Where something is worn of which the model says nothing: beside a joint, upright as he stands at rest. */
+  private spot(slot: HoldPlace): { bone: string; pos: number[]; rot: number[] } | undefined {
+    const w = WORN[slot]; if (!w) return; const { root, meta } = this.g.assets.model(this.modelName), B = this.rig.bones, i = w[0].startsWith('clavicle') ? this.rig.parent[B[w[0] === 'clavicleL' ? 'armL' : 'armR']] ?? -1 : B[w[0]] ?? -1, bone = root.getObjectByName(this.rig.names[i] ?? ''); if (!bone) return
+    root.updateMatrixWorld(true); const m = new Matrix4().copy(root.matrixWorld).invert().multiply(bone.matrixWorld), at = new Vector3().setFromMatrixPosition(m), q = new Quaternion(), h = (meta.tall ?? this.height) as number, from = w[0].startsWith('clavicle') ? this.rig.names[B[w[0] === 'clavicleL' ? 'armL' : 'armR']] : undefined, other = from && root.getObjectByName(from); if (other) at.setFromMatrixPosition(new Matrix4().copy(root.matrixWorld).invert().multiply(other.matrixWorld))
+    m.decompose(_w, q, _v); at.x += w[1] * h; at.y += w[2] * h; at.z += w[3] * h; return { bone: bone.name, pos: at.applyMatrix4(m.invert()).toArray(), rot: q.invert().toArray() }
+  }
+  /** What it holds there. */
+  holding(slot: HoldPlace): Object3D | undefined { return this.held.get(HOLDS[slot]) }
   /** World position of a hand, the head, or a bone by name. */
   part(name: string, out = new Vector3()) { const i = this.rig.bones[name === 'right' ? 'handR' : name === 'left' ? 'handL' : name] ?? this.rig.index.get(name) ?? -1; if (i < 0) return out.copy(this.pos).setY(this.pos.y + this.height * 0.6); return this._look.plain && this.g._inTick ? this._look.plain(this.cues.now, this.rig.names[i], out) : this.anim.bones[i].getWorldPosition(out) }
   /** Shows or hides a named part, such as a cape or helmet. */
@@ -348,7 +361,7 @@ export class Character extends Entity {
     this.lv = 0; this.dress(copy); this.mood.redress(this.model); return this
   }
   private off = new Set<string>()
-  /** Middle of the body, for aiming and effects. */
+  /** Middle of the body. */
   get center() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.height * 0.55, p.z) }
   /** Where the eyes are. */
   get eyes() { const L = (this.peek ?? 0) * 0.42, p = this.parent ? this.place : this.pos; return new Vector3(p.x - Math.cos(this.yaw) * L, p.y + this.eye * (this.swimming ? 0.2 : this.crouching ? 0.65 : 1), p.z + Math.sin(this.yaw) * L) }

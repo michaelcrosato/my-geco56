@@ -13,7 +13,7 @@ export interface Blob {
   /** Turn in radians, x then y then z. */ rot?: V3
   /** How softly it joins what is already there. */ k?: number
   /** Edge rounding of a box. */ round?: number
-  /** Squeezes a limb along its own z axis: 0.5 is half as thick. */ flat?: number
+  /** Squeezes a limb along its own z axis: 0.5 is half as thick, 3 three times. */ flat?: number
   /** Lengthwise ribs, as on a pumpkin: [count, depth]. */ ribs?: [number, number]
   /** Cuts everything below this height of its own frame: [height, softness, waves round the edge, their depth]. */ cut?: [number, number, number?, number?]
   /** Hollows out instead of adding. */ carve?: boolean; /** A detail only the finest level shows. */ fine?: boolean
@@ -71,7 +71,7 @@ export class Field {
       v = k1 < 1e-9 ? d[o + 17] : k0 * (k0 - 1) / k1; if (v < d[o + 17]) v = d[o + 17]
       if (d[o + 20] > 0) { const h = Math.sqrt(u * u + q * q), t = Math.atan2(c, a) * d[o + 20] * 0.5; const g = 1 - Math.sqrt(Math.sin(t) ** 2 + 0.012); v += d[o + 21] * g * g * Math.min(1, h * 1.6) }
     } else if (form === 1) {
-      const l = d[o + 15]; let t = b / l, f = d[o + 18]; t = t < 0 ? 0 : t > 1 ? 1 : t; b -= t * l; const r = d[o + 13] + (d[o + 14] - d[o + 13]) * t * t * (3 - 2 * t); if (f < 1) { f = Math.max(f, Math.min(1, d[o + 27] / r)); c /= f }
+      const l = d[o + 15]; let t = b / l, f = d[o + 18]; t = t < 0 ? 0 : t > 1 ? 1 : t; b -= t * l; const r = d[o + 13] + (d[o + 14] - d[o + 13]) * t * t * (3 - 2 * t); if (f < 1) { f = Math.max(f, Math.min(1, d[o + 27] / r)); c /= f } else if (f > 1) { c /= f; f = 1 }
       v = (Math.sqrt(a * a + b * b + c * c) - r) * f
     } else if (form === 2) {
       a = Math.abs(a) - d[o + 13]; b = Math.abs(b) - d[o + 14]; c = Math.abs(c) - d[o + 15]
@@ -114,6 +114,8 @@ export class Field {
     }
     g[0] = vx; g[1] = vy; g[2] = vz; return v
   }
+  /** Those that count within r of a place. */
+  near(x: number, y: number, z: number, r: number): Int32Array { const l: number[] = [], H = this.hull; for (let i = 0; i < this.n; i++) { const q = i * 4, m = H[q + 3] + this.d[i * N + 16] + r; if ((x - H[q]) ** 2 + (y - H[q + 1]) ** 2 + (z - H[q + 2]) ** 2 < m * m) l.push(i) } return Int32Array.from(l) }
   k(i: number) { return this.d[i * N + 16] }
   carves(i: number) { return this.d[i * N + 19] > 0 }
 }
@@ -159,17 +161,22 @@ export function slope(f: Field, p: V3, e = 0.004): V3 {
 const BLOCK = 4, SKIN = 0.085, SKY = [0.045, 0.62, 0.11, 0.38, 0.24, 0.26]
 /** Everything a level of detail needs to be drawn, in plain lists: see form() in creature-draw.ts for what they mean. ball: what it fits in, middle and radius. */
 export interface Net { pos: Float32Array; nor: Int8Array; bone: Uint8Array; wei: Uint8Array; pai: Int8Array; par: Uint8Array; uv: Int16Array; idx: Uint16Array | Uint32Array; ball: [number, number, number, number] }
-export function net(shape: Shape, h: number, level: number): Net {
-  const blobs = level ? shape.blobs.filter((b) => !b.fine) : shape.blobs, f = new Field(blobs, h * 0.76, shape.rocky), nb = f.n, all = Array.from({ length: nb }, (_, i) => i)
-  // The box it fits in. Only the half with x above 0 is worked out.
-  let hx = 0, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9
-  blobs.forEach((b, i) => { if (b.carve) return; const r = b.form === 'limb' ? Math.max(b.r[0], b.r[1] ?? 0, h) : f.reach[i]; for (const p of b.to ? [b.at, b.to] : [b.at]) { hx = Math.max(hx, p[0] + r); y0 = Math.min(y0, p[1] - r); y1 = Math.max(y1, p[1] + r); z0 = Math.min(z0, p[2] - r); z1 = Math.max(z1, p[2] + r) } })
-  y0 -= h * 1.5; z0 -= h * 1.5
-  const cells = (len: number) => Math.ceil((len / h + 3) / BLOCK) * BLOCK, cx = cells(hx), cy = cells(y1 - y0), cz = cells(z1 - z0), nx = cx + 1, ny = cy + 1, nz = cz + 1, sy = nx, sz = nx * ny
+/** The skin of a field: n corners, where they are and which way they face, the blobs near each, squares of four corners, whether a corner lies in the middle of the body, and the box round all of it (y, then z). */
+export interface Hide { n: number; at: Float64Array; way: Float64Array; near: Int32Array[]; quads: number[]; seam: number[]; box: [number, number, number, number] }
+/** Finds it in cells of h metres. half: only where x is above 0, for whoever is alike on both sides. wants: does anybody need what lies within r metres of a place? */
+export function hide(f: Field, blobs: readonly Blob[], h: number, half = true, part?: { /** It lies within r of c. */ c?: V3; r?: number; wants(x: number, y: number, z: number, r: number): boolean }): Hide {
+  const nb = f.n
+  // The box it fits in.
+  let x0 = half ? 0 : 1e9, hx = half ? 0 : -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9
+  blobs.forEach((b, i) => { if (b.carve) return; const r = b.form === 'limb' ? Math.max(b.r[0], b.r[1] ?? 0, h) : f.reach[i]; for (const p of b.to ? [b.at, b.to] : [b.at]) { if (!half) x0 = Math.min(x0, p[0] - r); hx = Math.max(hx, p[0] + r); y0 = Math.min(y0, p[1] - r); y1 = Math.max(y1, p[1] + r); z0 = Math.min(z0, p[2] - r); z1 = Math.max(z1, p[2] + r) } })
+  if (part?.c) { const { c, r = 0 } = part, m = r + h * 2; if (!half) x0 = Math.max(x0, c[0] - m); hx = Math.min(hx, c[0] + m); y0 = Math.max(y0, c[1] - m); y1 = Math.min(y1, c[1] + m); z0 = Math.max(z0, c[2] - m); z1 = Math.min(z1, c[2] + m) }
+  if (!(hx > x0 && y1 > y0 && z1 > z0)) return { n: 0, at: new Float64Array(0), way: new Float64Array(0), near: [], quads: [], seam: [], box: [0, 0, 0, 0] } // nothing is there
+  if (!half) x0 -= h * 1.5; y0 -= h * 1.5; z0 -= h * 1.5; const X = half ? (i: number) => (i - 0.5) * h : (i: number) => x0 + i * h
+  const cells = (len: number) => Math.ceil((len / h + 3) / BLOCK) * BLOCK, cx = cells(hx - x0), cy = cells(y1 - y0), cz = cells(z1 - z0), nx = cx + 1, ny = cy + 1, nz = cz + 1, sy = nx, sz = nx * ny
   const F = new Float32Array(nx * ny * nz).fill(1), seen = new Uint8Array(F.length), bx = cx / BLOCK, by = cy / BLOCK, bz = cz / BLOCK
   const lists: (Int32Array | null)[] = new Array(bx * by * bz).fill(null), rad = BLOCK * h * 0.8661, ds = new Float64Array(nb), hold = new Int32Array(nb), active: number[] = []
   for (let c = 0; c < bz; c++) for (let b = 0; b < by; b++) for (let a = 0; a < bx; a++) {
-    const x = ((a + 0.5) * BLOCK - 0.5) * h, y = y0 + (b + 0.5) * BLOCK * h, z = z0 + (c + 0.5) * BLOCK * h; let lo = 1e9
+    const x = X((a + 0.5) * BLOCK), y = y0 + (b + 0.5) * BLOCK * h, z = z0 + (c + 0.5) * BLOCK * h; let lo = 1e9; if (part && !part.wants(x, y, z, rad)) continue
     for (let i = 0; i < nb; i++) { ds[i] = f.one(i, x, y, z); if (!f.carves(i) && ds[i] < lo) lo = ds[i] }
     if (lo > rad * 1.35 + 0.02) continue
     let n = 0; for (let i = 0; i < nb; i++) if (f.carves(i) ? ds[i] < rad * 1.4 + f.k(i) : ds[i] < lo + rad * 2.3 + f.k(i)) hold[n++] = i
@@ -179,7 +186,11 @@ export function net(shape: Shape, h: number, level: number): Net {
   }
   for (const id of active) {
     const a = id % bx, b = Math.floor(id / bx) % by, c = Math.floor(id / (bx * by)), l = lists[id]!
-    for (let k = c * BLOCK; k <= (c + 1) * BLOCK; k++) for (let j = b * BLOCK; j <= (b + 1) * BLOCK; j++) for (let i = a * BLOCK, q = i + j * sy + k * sz; i <= (a + 1) * BLOCK; i++, q++) if (!seen[q]) { seen[q] = 1; F[q] = f.at((i - 0.5) * h, y0 + j * h, z0 + k * h, l) }
+    // From the middle of a cube of two cells one sees whether the surface can be in it at all: half of them need no closer look.
+    for (let k = c * BLOCK; k < (c + 1) * BLOCK; k += 2) for (let j = b * BLOCK; j < (b + 1) * BLOCK; j += 2) for (let i = a * BLOCK; i < (a + 1) * BLOCK; i += 2) {
+      const m = i + 1 + (j + 1) * sy + (k + 1) * sz; if (!seen[m]) { seen[m] = 1; F[m] = f.at(X(i + 1), y0 + (j + 1) * h, z0 + (k + 1) * h, l) } const v = F[m], far = v > 3.2 * h ? 1 : v < -3.2 * h ? -1 : 0; if (far > 0) continue
+      for (let w = 0; w < 3; w++) for (let u = 0; u < 3; u++) for (let t = 0, q = i + (j + u) * sy + (k + w) * sz; t < 3; t++, q++) if (!seen[q]) { if (far) { F[q] = -1; continue } seen[q] = 1; F[q] = f.at(X(i + t), y0 + (j + u) * h, z0 + (k + w) * h, l) }
+    }
   }
   // One vertex in every cell the surface passes through.
   const cell = new Int32Array(F.length).fill(-1), P: number[] = [], L: Int32Array[] = [], seam: number[] = []
@@ -192,10 +203,10 @@ export function net(shape: Shape, h: number, level: number): Net {
       if (!bits || bits === 255) continue
       let x = 0, y = 0, z = 0, n = 0
       for (let e = 0; e < 24; e += 2) { const u = E[e], w = E[e + 1]; if ((co[u] < 0) === (co[w] < 0)) continue; const t = co[u] / (co[u] - co[w]); x += (u & 1) + ((w & 1) - (u & 1)) * t; y += (u >> 1 & 1) + ((w >> 1 & 1) - (u >> 1 & 1)) * t; z += (u >> 2) + ((w >> 2) - (u >> 2)) * t; n++ }
-      cell[q] = P.length / 3; P.push(i === 0 ? 0 : (i - 0.5 + x / n) * h, y0 + (j + y / n) * h, z0 + (k + z / n) * h); L.push(lists[id]!); seam.push(i === 0 ? 1 : 0)
+      cell[q] = P.length / 3; const mid = half && i === 0; P.push(mid ? 0 : half ? (i - 0.5 + x / n) * h : X(i + x / n), y0 + (j + y / n) * h, z0 + (k + z / n) * h); L.push(lists[id]!); seam.push(+mid)
     }
   }
-  const half = P.length / 3, quads: number[] = []
+  const n = P.length / 3, quads: number[] = []
   for (const id of active) {
     const a = id % bx, b = Math.floor(id / bx) % by, c = Math.floor(id / (bx * by))
     for (let k = Math.max(1, c * BLOCK); k < (c + 1) * BLOCK; k++) for (let j = Math.max(1, b * BLOCK); j < (b + 1) * BLOCK; j++) for (let i = Math.max(1, a * BLOCK); i < (a + 1) * BLOCK; i++) {
@@ -209,22 +220,26 @@ export function net(shape: Shape, h: number, level: number): Net {
   // Pull the vertices onto the true surface, even them out along it, and pull again.
   const Q = new Float64Array(P), M = new Float64Array(P.length), G = new Float64Array(3), e = h * 0.35
   const settle = (steps: number, normals = false) => {
-    for (let v = 0; v < half; v++) for (let s = 0; s < steps; s++) {
+    for (let v = 0; v < n; v++) for (let s = 0; s < steps; s++) {
       const o = v * 3, d = f.slope(Q[o], Q[o + 1], Q[o + 2], L[v], G, e), gx = seam[v] ? 0 : G[0], gy = G[1], gz = G[2], gl = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1e-9
       M[o] = gx / gl; M[o + 1] = gy / gl; M[o + 2] = gz / gl; if (normals) continue
       const t = Math.max(-h, Math.min(h, d / Math.max(0.5, gl))); Q[o] -= gx / gl * t; Q[o + 1] -= gy / gl * t; Q[o + 2] -= gz / gl * t
     }
   }
   settle(2)
-  const sum = new Float64Array(half * 3), cnt = new Float64Array(half)
+  const sum = new Float64Array(n * 3), cnt = new Float64Array(n)
   for (let pass = 0; pass < 2; pass++) {
     sum.fill(0); cnt.fill(0)
     for (let i = 0; i < quads.length; i += 4) for (let m = 0; m < 4; m++) { const v = quads[i + m], w = quads[i + (m + 1 & 3)]; for (let c = 0; c < 3; c++) { sum[v * 3 + c] += Q[w * 3 + c]; sum[w * 3 + c] += Q[v * 3 + c] } cnt[v]++; cnt[w]++ }
-    for (let v = 0; v < half; v++) if (cnt[v]) { const o = v * 3, x = seam[v] ? 0 : sum[o] / cnt[v] - Q[o], y = sum[o + 1] / cnt[v] - Q[o + 1], z = sum[o + 2] / cnt[v] - Q[o + 2], n = x * M[o] + y * M[o + 1] + z * M[o + 2]; Q[o] += (x - n * M[o]) * 0.55; Q[o + 1] += (y - n * M[o + 1]) * 0.55; Q[o + 2] += (z - n * M[o + 2]) * 0.55 }
+    for (let v = 0; v < n; v++) if (cnt[v]) { const o = v * 3, x = seam[v] ? 0 : sum[o] / cnt[v] - Q[o], y = sum[o + 1] / cnt[v] - Q[o + 1], z = sum[o + 2] / cnt[v] - Q[o + 2], n = x * M[o] + y * M[o + 1] + z * M[o + 2]; Q[o] += (x - n * M[o]) * 0.55; Q[o + 1] += (y - n * M[o + 1]) * 0.55; Q[o + 2] += (z - n * M[o + 2]) * 0.55 }
     settle(1)
   }
   settle(1, true)
-
+  return { n, at: Q, way: M, near: L, quads, seam, box: [y0, y1, z0, z1] }
+}
+export function net(shape: Shape, h: number, level: number): Net {
+  const blobs = level ? shape.blobs.filter((b) => !b.fine) : shape.blobs, f = new Field(blobs, h * 0.76, shape.rocky), nb = f.n, all = Array.from({ length: nb }, (_, i) => i), ds = new Float64Array(nb)
+  const { n: half, at: Q, way: M, near: L, quads, seam, box: [y0, y1, z0, z1] } = hide(f, blobs, h) // only one half of it, for all of them are alike on both sides
   // Write it out: this half, its mirror image, then the hard pieces.
   const twin = new Int32Array(half); let total = half; for (let v = 0; v < half; v++) twin[v] = seam[v] ? v : total++
   const pieces = shape.pieces(level).filter((p) => p.drop === undefined || level < p.drop)

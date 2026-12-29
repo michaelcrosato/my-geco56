@@ -2424,6 +2424,77 @@
     }
    ]
   },
+  "BodyMaker": {
+   "file": "engine/char/flesh/maker.ts",
+   "doc": "Describes a body, part by part: whatever is not said is as his name has it. Every method gives the body back, so calls can be chained.",
+   "members": [
+    {
+     "name": "add",
+     "sig": "add(place: FleshPlace): LumpMaker",
+     "doc": "More flesh that melts into the body: b.add('back').ball(0.14).at(0, 0.1, -0.05) is a hump."
+    },
+    {
+     "name": "bare",
+     "sig": "bare(...what: ('top' | 'legs' | 'feet' | 'hair')[]): this",
+     "doc": "Takes off what he would wear by himself: 'top', 'legs', 'feet', 'hair', or everything."
+    },
+    {
+     "name": "brows",
+     "sig": "brows(kind?: BrowKind | FleshHairOptions, o?: Tint | FleshHairOptions): this",
+     "doc": "Brows. Their colour is that of the hair unless you say another."
+    },
+    {
+     "name": "eyes",
+     "sig": "eyes(kind?: EyeKind | FleshEyesOptions, o?: Tint | FleshEyesOptions): this",
+     "doc": "Eyes that look and blink."
+    },
+    {
+     "name": "feet",
+     "sig": "feet(kind?: FeetKind | FleshFeetOptions, o?: FleshFeetOptions): this",
+     "doc": "Bare feet of a kind; shoes are something to wear."
+    },
+    {
+     "name": "hair",
+     "sig": "hair(kind?: HairKind | FleshHairOptions, o?: Tint | FleshHairOptions): this",
+     "doc": "Hair, with its colour: b.hair('bun', '#ddd'). What hangs down swings."
+    },
+    {
+     "name": "hands",
+     "sig": "hands(kind?: HandsKind | FleshHandsOptions, o?: FleshHandsOptions): this",
+     "doc": "Hands that close round what they hold: 'four' fingers, 'three', 'mitten', 'paw', 'claw', 'hook'. b.hands({ left: 'hook' }) changes one."
+    },
+    {
+     "name": "head",
+     "sig": "head(kind?: HeadKind | FleshHeadOptions, o?: FleshHeadOptions): this",
+     "doc": "The shape of the head. Heads of animals bring their ears, nose and mouth; 'none' leaves room for one of your own: b.put('head', (m) => …)."
+    },
+    {
+     "name": "mouth",
+     "sig": "mouth(kind?: MouthKind | FleshMouthOptions, o?: FleshMouthOptions): this",
+     "doc": "A mouth that speaks."
+    },
+    {
+     "name": "put",
+     "sig": "put(place: FleshPlace, make: (m: Maker) => void, o?: FleshPutOptions): this",
+     "doc": "Something of your own, made with the words of g.model: b.put('head', (m) => { m.paint('copper'); m.ball(0.16).at(0, 0.16) }). Each place has its own zero: x to his left, y up, z ahead, as he stands with his arms down; sizes are metres of somebody 1.8 m tall."
+    },
+    {
+     "name": "skin",
+     "sig": "skin(o: Tint | FleshSkinOptions): this",
+     "doc": "Skin: a colour, or { color, of: 'scales', belly, spots, blush, freckles, age }."
+    },
+    {
+     "name": "wear",
+     "sig": "wear(kind: WearKind, o?: Tint | FleshWearOptions): this",
+     "doc": "Puts something on, over all that belongs under it, in whatever order you say it: b.wear('coat', '#2f4a6b'), b.wear('shirt', { color: 'white', pattern: 'stripes' })."
+    },
+    {
+     "name": "without",
+     "sig": "without(...what: ('trunk' | 'arms' | 'legs' | 'hands' | 'feet' | 'neck')[]): this",
+     "doc": "Leaves out flesh, for whoever is put together from parts of your own: b.without('arms', 'legs')."
+    }
+   ]
+  },
   "Bot": {
    "file": "engine/play/bot.ts",
    "doc": "Plays for one player, with that player's own buttons.",
@@ -4053,7 +4124,7 @@
     {
      "name": "center",
      "sig": "center: Vector3",
-     "doc": "Middle of the body, for aiming and effects."
+     "doc": "Middle of the body."
     },
     {
      "name": "cling",
@@ -4127,13 +4198,13 @@
     },
     {
      "name": "hold",
-     "sig": "hold(slot: 'right' | 'left' | 'back' | 'head', what?: Held | null, o?: HeldOptions): Object3D",
-     "doc": "Puts something in a hand, on the back or on the head: hero.hold('right', 'sword_long'). Nothing empties it."
+     "sig": "hold(slot: HoldPlace, what?: Held | Entity | null, o?: HeldOptions): Object3D",
+     "doc": "Puts something in a hand or on the body: hero.hold('right', sword), hero.hold('shoulderL', parrot). Nothing empties it."
     },
     {
      "name": "holding",
-     "sig": "holding(slot: 'right' | 'left' | 'back' | 'head'): Object3D<Object3DEventMap>",
-     "doc": "What it holds in a place, as a three.js object."
+     "sig": "holding(slot: HoldPlace): Object3D",
+     "doc": "What it holds there."
     },
     {
      "name": "inspect",
@@ -4308,7 +4379,7 @@
     {
      "name": "strike",
      "sig": "strike(o?: StrikeOptions): boolean",
-     "doc": "Swings a weapon or a fist. Returns false if it is not ready."
+     "doc": "Swings a weapon or a fist. False: it is not ready."
     },
     {
      "name": "stun",
@@ -4318,7 +4389,7 @@
     {
      "name": "swimming",
      "sig": "swimming: boolean",
-     "doc": "Does deep water carry it? Jump leaps out of it."
+     "doc": "Does deep water carry it?"
     },
     {
      "name": "talk",
@@ -4358,7 +4429,7 @@
     {
      "name": "watching",
      "sig": "watching: Place",
-     "doc": "Entity or place its head turns to."
+     "doc": "What its head turns to."
     },
     {
      "name": "wear",
@@ -7960,6 +8031,12 @@
      "sig": "board(o?: BoardOptions): Board",
      "doc": "A living board for games seen from above, in one call: ground, roads, water, plots, trees, houses, people at work, and a camera that shows all of it on any screen.",
      "file": "engine/world/board.ts"
+    },
+    {
+     "name": "body",
+     "sig": "body(name: string, o?: FleshOptions | ((b: BodyMaker) => void), make?: (b: BodyMaker) => void): string",
+     "doc": "Makes a body of your own and gives its name, which works wherever the name of a person of the library does: g.body('baker', { build: 'dwarf' }, (b) => { b.wear('chef') }). See: ./geco docs bodies",
+     "file": "engine/char/flesh.ts"
     },
     {
      "name": "bot",
@@ -12203,6 +12280,57 @@
      "name": "words",
      "sig": "words: string",
      "doc": "What is being done now."
+    }
+   ]
+  },
+  "LumpMaker": {
+   "file": "engine/char/flesh/maker.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at(x: number, y?: number, z?: number): this",
+     "doc": "Moves the last shape: x to his left, y up, z ahead."
+    },
+    {
+     "name": "ball",
+     "sig": "ball(x: number, y?: number, z?: number): this",
+     "doc": "A ball, or an egg with three radii."
+    },
+    {
+     "name": "blend",
+     "sig": "blend(metres: number): this",
+     "doc": "How softly it melts into what is there, in metres. Default 0.04."
+    },
+    {
+     "name": "box",
+     "sig": "box(w: number, h?: number, d?: number): this",
+     "doc": "A box with round edges."
+    },
+    {
+     "name": "carve",
+     "sig": "carve(): this",
+     "doc": "Takes away instead of adding: dents, holes."
+    },
+    {
+     "name": "color",
+     "sig": "color(c: Tint): this",
+     "doc": "Another colour where it comes to the surface."
+    },
+    {
+     "name": "limb",
+     "sig": "limb(to: [number, number, number], from: number, end?: number): this",
+     "doc": "A limb from its place to another one beside it: b.add('head').limb([0, 0.3, -0.2], 0.05, 0.01) is a tail of hair."
+    },
+    {
+     "name": "ring",
+     "sig": "ring(r: number, thick: number): this",
+     "doc": "A ring that lies flat."
+    },
+    {
+     "name": "turn",
+     "sig": "turn(x: number, y?: number, z?: number): this",
+     "doc": "Turns it, in radians about x, y and z."
     }
    ]
   },
@@ -27239,6 +27367,11 @@
      "optional": true,
      "doc": "How many people walk there. Default: as many as fit, up to 220; none where cars is 0."
     },
+    "folk": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Who they are: names of painted people, or of bodies of your own: ['baker', 'granny']. Default: people of the library in many colours."
+    },
     "take": {
      "type": "boolean",
      "optional": true,
@@ -29991,6 +30124,491 @@
     }
    }
   },
+  "FleshEarsOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "FleshEyesOptions": {
+   "doc": "",
+   "props": {
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the iris; of glowing eyes the light."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "Size, 1 as usual."
+    },
+    "apart": {
+     "type": "number",
+     "optional": true,
+     "doc": "Distance from each other, 1 as usual."
+    },
+    "up": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres higher, for a grown head."
+    },
+    "lids": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far the upper lids hang down, 0 wide awake to 1 closed. Default 0.3."
+    },
+    "lashes": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Long lashes."
+    },
+    "tilt": {
+     "type": "number",
+     "optional": true,
+     "doc": "Tilt of the outer corners, in radians. Up is positive."
+    },
+    "white": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the white of the eye."
+    },
+    "count": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many: 1 stands in the middle, more than 2 in rows. Default 2."
+    }
+   }
+  },
+  "FleshFeetOptions": {
+   "doc": "",
+   "props": {
+    "left": {
+     "type": "FeetKind",
+     "optional": true,
+     "doc": ""
+    },
+    "right": {
+     "type": "FeetKind",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "FleshHairOptions": {
+   "doc": "",
+   "props": {
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Its colour."
+    },
+    "long": {
+     "type": "number",
+     "optional": true,
+     "doc": "Length, 1 as usual."
+    },
+    "full": {
+     "type": "number",
+     "optional": true,
+     "doc": "How full it is, 1 as usual."
+    }
+   }
+  },
+  "FleshHandsOptions": {
+   "doc": "",
+   "props": {
+    "left": {
+     "type": "HandsKind",
+     "optional": true,
+     "doc": "Another kind for the left hand: { left: 'hook' }."
+    },
+    "right": {
+     "type": "HandsKind",
+     "optional": true,
+     "doc": "Another kind for the right one."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of nails, claws or the hook."
+    }
+   }
+  },
+  "FleshHeadOptions": {
+   "doc": "",
+   "props": {
+    "wide": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width, 1 as usual."
+    },
+    "high": {
+     "type": "number",
+     "optional": true,
+     "doc": "Height."
+    },
+    "deep": {
+     "type": "number",
+     "optional": true,
+     "doc": "Depth from the face to the back."
+    },
+    "jaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of the jaw."
+    },
+    "chin": {
+     "type": "number",
+     "optional": true,
+     "doc": "Length of the chin."
+    },
+    "cheeks": {
+     "type": "number",
+     "optional": true,
+     "doc": "How full the cheeks are."
+    },
+    "brow": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far the brows stand out."
+    }
+   }
+  },
+  "FleshHornsOptions": {
+   "doc": "",
+   "props": {
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "FleshMouthOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width, 1 as usual."
+    },
+    "lips": {
+     "type": "number",
+     "optional": true,
+     "doc": "How full the lips are, 1 as usual."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the lips."
+    },
+    "smile": {
+     "type": "number",
+     "optional": true,
+     "doc": "Corners up (1) or down (-1) when he does nothing."
+    },
+    "teeth": {
+     "type": "'none' | 'fangs' | 'sharp' | 'even' | 'gap' | 'buck'",
+     "optional": true,
+     "doc": "'even' (default), 'gap', 'buck', 'fangs', 'sharp' or 'none'."
+    }
+   }
+  },
+  "FleshNoseOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "FleshOptions": {
+   "doc": "",
+   "props": {
+    "build": {
+     "type": "FleshBuild",
+     "optional": true,
+     "doc": "Proportions by a word: 'person' (default), 'hero', 'child', 'toy' (large head, short legs), 'elder' (stoops), 'dwarf', 'giant' or 'ghost' (long and thin)."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the soles to the top of the head, without a hat. Default from the build: a person 1.78."
+    },
+    "head": {
+     "type": "number",
+     "optional": true,
+     "doc": "Size of the head, 1 as his build has it."
+    },
+    "neck": {
+     "type": "number",
+     "optional": true,
+     "doc": "Length of the neck."
+    },
+    "trunk": {
+     "type": "number",
+     "optional": true,
+     "doc": "Length of the trunk."
+    },
+    "legs": {
+     "type": "number",
+     "optional": true,
+     "doc": "Length of the legs."
+    },
+    "arms": {
+     "type": "number",
+     "optional": true,
+     "doc": "Length of the arms: 1.5 reaches the knees."
+    },
+    "shoulders": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of the shoulders."
+    },
+    "hips": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of the hips."
+    },
+    "hands": {
+     "type": "number",
+     "optional": true,
+     "doc": "Size of the hands."
+    },
+    "feet": {
+     "type": "number",
+     "optional": true,
+     "doc": "Size of the feet."
+    },
+    "thick": {
+     "type": "number",
+     "optional": true,
+     "doc": "How thick his limbs are, 1 as his build has it."
+    },
+    "fat": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 thin, 0.22 as most are, 1 as round as a barrel."
+    },
+    "muscle": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 to 1."
+    },
+    "bust": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 (default) to 1."
+    },
+    "hunch": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far he stoops, 0 to 1."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Another number or word, another face, hair and clothes wherever you say nothing. Default: his name."
+    },
+    "voice": {
+     "type": "string",
+     "optional": true,
+     "doc": "Whose voice he has by himself, for efforts and speech without a recording: 'woman', 'man', 'child', 'elder', 'giant', 'robot', 'critter'."
+    },
+    "moves": {
+     "type": "Record<string, string>",
+     "optional": true,
+     "doc": "Moves of his own in place of the usual ones, wherever he is used: { walk: 'zombie_walk', idle: 'idle_calm' }."
+    },
+    "mood": {
+     "type": "string",
+     "optional": true,
+     "doc": "The face he makes when nothing happens: 'calm' (default), 'smile', 'stern', 'sad' …"
+    }
+   }
+  },
+  "FleshPutOptions": {
+   "doc": "",
+   "props": {
+    "soft": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It goes with the skin under it, corner by corner, as a sash does. Default false: it is stiff and goes with one bone."
+    }
+   }
+  },
+  "FleshSkinOptions": {
+   "doc": "",
+   "props": {
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of all that is bare."
+    },
+    "of": {
+     "type": "FleshStuff",
+     "optional": true,
+     "doc": "What it is made of: 'skin' (default), 'fur', 'scales', 'wet' (frogs, slime), 'stone', 'wood', 'metal' … Whoever has no human skin wears nothing by himself."
+    },
+    "belly": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Another colour for belly, throat and palms."
+    },
+    "spots": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of spots strewn over it: a leopard, moss on a stone."
+    },
+    "blush": {
+     "type": "number",
+     "optional": true,
+     "doc": "How red cheeks, nose and ears are, 0 to 2. Default 1."
+    },
+    "freckles": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Freckles on nose and cheeks."
+    },
+    "age": {
+     "type": "number",
+     "optional": true,
+     "doc": "Wrinkles and spots of age, 0 to 1."
+    }
+   }
+  },
+  "FleshTailOptions": {
+   "doc": "",
+   "props": {
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "tip": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "long": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "full": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "FleshWearOptions": {
+   "doc": "",
+   "props": {
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Its colour."
+    },
+    "second": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "A second colour: of a pattern, of the band of a hat, of glass."
+    },
+    "trim": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of hems, cuffs, collar and laces. Default a darker one of its own."
+    },
+    "metal": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of buttons, buckles and clasps."
+    },
+    "pattern": {
+     "type": "FleshPattern",
+     "optional": true,
+     "doc": "'stripes', 'hoops' (round the body), 'checks', 'tartan', 'dots', 'diamonds' or 'patches'."
+    },
+    "print": {
+     "type": "number",
+     "optional": true,
+     "doc": "How large the pattern is, 1 as usual."
+    },
+    "of": {
+     "type": "FleshStuff",
+     "optional": true,
+     "doc": "What it is made of: 'cloth', 'wool', 'silk', 'leather', 'rubber', 'fur', 'metal' …"
+    },
+    "long": {
+     "type": "number",
+     "optional": true,
+     "doc": "Length, 1 as usual: 0.6 makes a coat a jacket, 1.4 lets it touch the ground."
+    },
+    "sleeves": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 none, 1 to the elbow, 2 to the wrist."
+    },
+    "wide": {
+     "type": "number",
+     "optional": true,
+     "doc": "How loose it is, 1 as usual."
+    },
+    "open": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It stands open in front."
+    },
+    "side": {
+     "type": "'left' | 'right'",
+     "optional": true,
+     "doc": "'left' or 'right', for what one has on one side only: a patch, a monocle, a glove."
+    },
+    "folds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Folds: 0 smooth, 1 as usual, 2 crumpled."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "Size of a hat, a buckle or a ruff, 1 as usual."
+    }
+   }
+  },
+  "FleshWingsOptions": {
+   "doc": "",
+   "props": {
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "FloatOptions": {
    "doc": "",
    "props": {
@@ -31028,6 +31646,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where it sees nothing with a body; true keeps it."
+    },
+    "bodies": {
+     "type": "Record<string, ((b: BodyMaker) => void) | [o: FleshOptions, make?: (b: BodyMaker) => void]>",
+     "optional": true,
+     "doc": "Bodies of your own that are there from the title on, for menus and players' choices: { baker: (b) => { b.wear('chef') }, kid: [{ build: 'child' }, (b) => { b.hair('braids') }] }. The same as g.body."
     },
     "town": {
      "type": "true | TownOptions",
@@ -32190,6 +32813,41 @@
      "doc": ""
     },
     "head": {
+     "type": "Held",
+     "optional": true,
+     "doc": ""
+    },
+    "face": {
+     "type": "Held",
+     "optional": true,
+     "doc": ""
+    },
+    "chest": {
+     "type": "Held",
+     "optional": true,
+     "doc": ""
+    },
+    "shoulderL": {
+     "type": "Held",
+     "optional": true,
+     "doc": ""
+    },
+    "shoulderR": {
+     "type": "Held",
+     "optional": true,
+     "doc": ""
+    },
+    "hips": {
+     "type": "Held",
+     "optional": true,
+     "doc": ""
+    },
+    "footL": {
+     "type": "Held",
+     "optional": true,
+     "doc": ""
+    },
+    "footR": {
      "type": "Held",
      "optional": true,
      "doc": ""
@@ -44050,6 +44708,11 @@
      "optional": true,
      "doc": "People on the pavements. Default: one for every 7 m, 220 at most."
     },
+    "folk": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Who walks the streets and sits in the cars: names of painted people, or of bodies of your own: ['baker', 'granny']. Default: people of the library in many colours."
+    },
     "parked": {
      "type": "number",
      "optional": true,
@@ -45905,6 +46568,10 @@
    "is": "((b: Brain, dt: number) => unknown) | { enter?: (b: Brain) => unknown; tick?: (b: Brain, dt: number) => unknown; exit?: (b: Brain) => unknown }",
    "doc": "What a state may be: a function that runs on every step, or an object with enter, tick and exit. Return another state's name to go there."
   },
+  "BrowKind": {
+   "is": "'soft' | 'none' | 'thin' | 'bushy' | 'thick' | 'stern'",
+   "doc": ""
+  },
   "BuildModel": {
    "is": "string | Sculpture | (() => any)",
    "doc": ""
@@ -46017,6 +46684,10 @@
    "is": "string | (string & {})",
    "doc": ""
   },
+  "EyeKind": {
+   "is": "'none' | 'glow' | 'cat' | 'round' | 'dots' | 'buttons' | 'slits' | 'goat'",
+   "doc": ""
+  },
   "EyeValues": {
    "is": "ReturnType<typeof eyeValues>",
    "doc": ""
@@ -46024,6 +46695,10 @@
   "Facts": {
    "is": "Record<string, string | number | ((save: any) => string | number)>",
    "doc": "Short rows on a card, by name: { Star: '0:48', Jewels: (save) => `${save.jewels ?? 0} / 3` }."
+  },
+  "FeetKind": {
+   "is": "'none' | 'paw' | 'claw' | 'hoof' | 'bare' | 'webbed' | 'peg'",
+   "doc": ""
   },
   "FieldSeason": {
    "is": "'spring' | 'summer' | 'autumn' | 'winter'",
@@ -46040,6 +46715,22 @@
   "Flags": {
    "is": "Record<string, boolean | number | string>",
    "doc": "Switches for #if, and what stands for $NAME."
+  },
+  "FleshBuild": {
+   "is": "'elder' | 'child' | 'giant' | 'ghost' | 'toy' | 'hero' | 'person' | 'dwarf'",
+   "doc": ""
+  },
+  "FleshPattern": {
+   "is": "'stripes' | 'dots' | 'patches' | 'hoops' | 'checks' | 'tartan' | 'diamonds'",
+   "doc": ""
+  },
+  "FleshPlace": {
+   "is": "'back' | 'top' | 'face' | 'foot' | 'head' | 'shoulder' | 'chest' | 'arm' | 'neck' | 'hand' | 'hips' | 'belly' | 'seat' | 'forearm' | 'thigh' | 'shin' | 'footL' | 'footR' | 'shoulderL' | 'shoulderR' | 'armL' | 'armR' | 'handL' | 'handR' | 'forearmL' | 'forearmR' | 'thighL' | 'thighR' | 'shinL' | 'shinR'",
+   "doc": "Places on a body. Without L or R: both sides, the right one mirrored."
+  },
+  "FleshStuff": {
+   "is": "'metal' | 'wood' | 'stone' | 'skin' | 'glow' | 'wool' | 'plain' | 'cloth' | 'silk' | 'leather' | 'rubber' | 'fur' | 'scales' | 'wet'",
+   "doc": "What skin or cloth is made of."
   },
   "FloorPick": {
    "is": "FloorPiece | FloorPiece[] | Place | ((p: FloorPiece) => boolean)",
@@ -46097,12 +46788,28 @@
    "is": "'mood' | 'reach' | 'trail' | 'palms' | 'beam' | 'teeter' | 'flail' | 'ready' | 'look' | 'nod' | 'shoulder' | 'hill' | 'breath' | 'hang' | 'traces' | 'idle'",
    "doc": ""
   },
+  "HairKind": {
+   "is": "'short' | 'long' | 'none' | 'mohawk' | 'crop' | 'swept' | 'spiky' | 'curly' | 'bob' | 'bun' | 'ponytail' | 'braids' | 'afro' | 'rim'",
+   "doc": ""
+  },
   "Hand": {
    "is": "'touch' | 'mouse' | 'keyboard' | 'gamepad'",
    "doc": ""
   },
+  "HandsKind": {
+   "is": "'none' | 'paw' | 'claw' | 'hook' | 'four' | 'three' | 'mitten'",
+   "doc": ""
+  },
+  "HatKind": {
+   "is": "'top' | 'santa' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'chef' | 'helmet' | 'hood' | 'flatcap' | 'straw' | 'bowler' | 'tricorne' | 'captain' | 'rainhat' | 'headscarf' | 'beret'",
+   "doc": ""
+  },
   "HazardKind": {
    "is": "'saw' | 'laser' | 'fire' | 'roller' | 'spikes' | 'crusher' | 'blade'",
+   "doc": ""
+  },
+  "HeadKind": {
+   "is": "'square' | 'heart' | 'long' | 'none' | 'skull' | 'pig' | 'cat' | 'dog' | 'bear' | 'frog' | 'mouse' | 'egg' | 'round' | 'pear' | 'bird' | 'lizard'",
    "doc": ""
   },
   "Held": {
@@ -46111,6 +46818,10 @@
   },
   "HoldLook": {
    "is": "'none' | 'ice' | 'sleep' | 'web' | 'vines' | 'fire'",
+   "doc": ""
+  },
+  "HoldPlace": {
+   "is": "'back' | 'left' | 'right' | 'face' | 'head' | 'chest' | 'hips' | 'footL' | 'footR' | 'shoulderL' | 'shoulderR' | 'handL' | 'handR'",
    "doc": ""
   },
   "HoleTop": {
@@ -46174,7 +46885,7 @@
    "doc": ""
   },
   "LimbName": {
-   "is": "'handL' | 'handR' | 'footL' | 'footR'",
+   "is": "'footL' | 'footR' | 'handL' | 'handR'",
    "doc": ""
   },
   "Local": {
@@ -46212,6 +46923,10 @@
   "MotorName": {
    "is": "'real_sedan' | 'real_police_car' | 'real_pickup' | 'real_van' | 'real_ambulance' | 'real_truck' | 'real_jeep' | 'real_bus' | 'real_tractor' | 'real_forklift' | 'real_snowcat' | 'real_motorbike' | 'real_helicopter' | 'real_boat'",
    "doc": "The realistic vehicles."
+  },
+  "MouthKind": {
+   "is": "'small' | 'none' | 'wide' | 'usual' | 'grin' | 'stitched'",
+   "doc": ""
   },
   "MusicStyle": {
    "is": "'orchestral' | 'battle' | 'dungeon' | 'folk' | 'pirate' | 'chiptune' | 'synthwave' | 'lofi' | 'techno' | 'horror' | 'jazz' | 'western' | 'ambient' | 'tribal' | 'puzzle' | 'heavymetal' | 'calm' | 'funk' | 'eastern' | 'winter' | (string & {})",
@@ -46536,6 +47251,10 @@
   "Way": {
    "is": "'skin' | 'solid' | 'late' | 'shadow'",
    "doc": "Which way a thing is drawn. skin: only its depth, once more after all that is late: see Pipeline.render()."
+  },
+  "WearKind": {
+   "is": "'top' | 'santa' | 'patch' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'chef' | 'helmet' | 'hood' | 'shirt' | 'tshirt' | 'blouse' | 'jumper' | 'hoodie' | 'tunic' | 'dress' | 'gown' | 'robe' | 'skirt' | 'trousers' | 'shorts' | 'breeches' | 'leggings' | 'dungarees' | 'waistcoat' | 'jacket' | 'tailcoat' | 'coat' | 'raincoat' | 'cape' | 'apron' | 'scarf' | 'shawl' | 'ruff' | 'tie' | 'bowtie' | 'belt' | 'sash' | 'armour' | 'gloves' | 'shoes' | 'boots' | 'wellies' | 'trainers' | 'clogs' | 'slippers' | 'pointed' | 'heavy' | 'glasses' | 'monocle' | 'bag' | 'satchel' | 'flatcap' | 'straw' | 'bowler' | 'tricorne' | 'captain' | 'rainhat' | 'headscarf' | 'beret'",
+   "doc": "Clothes, hats and what else somebody wears."
   },
   "WeatherName": {
    "is": "'clear' | 'snow' | 'rain' | 'dust' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'storm' | 'blizzard' | 'ash'",
