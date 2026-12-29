@@ -214,16 +214,22 @@ function cloth() {
   for (let i = 0; i < n; i++) { const light = (i >> 1) % 2, base = pos.length / 3; for (const u of [i / n, (i + 1) / n]) for (let j = 0; j <= m; j++) { const x = u * 2 - 1, v = j / m - 0.5, y = 0.3 * (1 - x * x) - 0.32 * v * v * (1 + x * x) - 0.05 * v - (Math.abs(x) > 0.99 ? 0.03 : 0); pos.push(x * 0.5, y, v * 0.5 * (1 - 0.35 * x * x)); col.push(light ? 1 : 0.0, light ? 1 : 0, light ? 1 : 0) } for (let j = 0; j < m; j++) { const a = base + j, b = base + m + 1 + j; idx.push(a, b, a + 1, b, b + 1, a + 1) } }
   canopy = new BufferGeometry(); canopy.setAttribute('position', new Float32BufferAttribute(pos, 3)); canopy.setAttribute('color', new Float32BufferAttribute(col, 3)); canopy.setIndex(idx); canopy.computeVertexNormals(); return canopy
 }
-interface Glider { mesh: Mesh; bar: Mesh; open: number }
+interface Glider { mesh: Mesh; bar: Mesh; open: number; /** Where the wind has got to that runs over the cloth. */ blown: number }
 const gliders = new WeakMap<Entity, Glider>()
 /** Opens and folds the glider of a person. Only for looks. */
 export function showGlider(g: Game, e: any, dt: number) {
   const on = e.skills.state === 'glide' && e.skills.glider !== false; let x = gliders.get(e); if (!on && !x) return
   if (!x) {
     const geo = cloth().clone(), c = new Color(e.skills.glider ?? e.player?.color ?? '#ff8a4c'), w = new Color('#fff6e2'), a = geo.attributes.color; for (let i = 0; i < a.count; i++) { const k = a.getX(i) > 0.5 ? w : c; a.setXYZ(i, k.r, k.g, k.b) }
-    const mat = (g.mat({ color: '#ffffff', rough: 0.85 }) as any).clone(); mat.vertexColors = true; mat.side = 2; const mesh = new Mesh(geo, mat); mesh.castShadow = true; mesh.frustumCulled = false; mesh.userData.noCollide = true; mesh.name = 'glider'; const bar = made(3, (k) => { k.paint('#4a3a2c', 'cloth'); for (const s of [-1, 1]) for (const z of [-0.13, 0.13]) k.tube([[s * 0.2, 0, 0], [s * 0.42, 0.24, z]], 0.004, 4); k.paint('#d8b04a', 'metal'); k.cylinder(0.011, 0.46, { sides: 9 }).turn(0, 0, Math.PI / 2) }); e.pivot.add(mesh, bar); gliders.set(e, x = { mesh, bar, open: 0 })
+    const mat = (g.mat({ color: '#ffffff', rough: 0.85 }) as any).clone(); mat.vertexColors = true; mat.side = 2; const mesh = new Mesh(geo, mat); mesh.castShadow = true; mesh.frustumCulled = false; mesh.userData.noCollide = true; mesh.name = 'glider'; const bar = made(3, (k) => { k.paint('#4a3a2c', 'cloth'); for (const s of [-1, 1]) for (const z of [-0.13, 0.13]) k.tube([[s * 0.2, 0, 0], [s * 0.42, 0.24, z]], 0.004, 4); k.paint('#d8b04a', 'metal'); k.cylinder(0.011, 0.46, { sides: 9 }).turn(0, 0, Math.PI / 2) }); e.pivot.add(mesh, bar); gliders.set(e, x = { mesh, bar, open: 0, blown: 0 })
   }
   x.open += ((on ? 1 : 0) - x.open) * (1 - Math.exp(-(on ? 13 : 20) * dt)); const k = x.open, H = e.height, t = g.time; x.mesh.visible = k > 0.03; x.mesh.scale.set(H * 1.35 * k, H * (1.1 + Math.sin(t * 9) * 0.03) * (0.4 + 0.6 * k), H * 1.5 * k); x.mesh.position.set(0, H * (e._reach + 0.02), 0.08 * H); x.bar.visible = x.mesh.visible; x.bar.scale.setScalar(H * k); x.bar.position.set(0, H * (e._reach - GLIDES), 0.08 * H); const roll = on ? e.skills.tilt : 0; x.bar.rotation.z = roll; x.mesh.rotation.set(-0.12 + Math.sin(t * 2.6) * 0.03, 0, roll + Math.sin(t * 1.9) * 0.02)
+  if (x.mesh.visible) flutters(x, Math.hypot(e.vel.x, e.vel.y, e.vel.z), dt)
+}
+/** Waves run over the cloth from its front edge to the one behind, which flaps: the more wind, the quicker and the higher. */
+function flutters(x: Glider, fast: number, dt: number) {
+  const at = x.mesh.geometry.attributes.position, now = at.array as Float32Array, rest = canopy!.attributes.position.array, k = Math.min(1, fast / 9), high = 0.006 + 0.02 * k; x.blown += dt * (7 + 15 * k)
+  for (let i = 0; i < now.length; i += 3) { const z = 0.5 - 2 * rest[i + 2], u = rest[i]; now[i + 1] = rest[i + 1] + high * z * z * (Math.sin(x.blown - 5 * z + 9 * u) + 0.5 * Math.sin(1.7 * x.blown - 7 * z - 13 * u)) } at.needsUpdate = true
 }
 
 /** So much lower than he reaches is the bar under a cloth, and the one under the wheel on a line: shares of his height, and metres. */

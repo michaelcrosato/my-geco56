@@ -37,7 +37,7 @@ export const walls: Station[] = [
   station({ id: 'terrace', at: [25.4, 26.2], from: [0, -5.4], post: [-1.5, -4], sign: 'The terrace', moves: ['scramble', 'hop_down'], say: 'Up over the edge in one go, and down on the other side.', show: 'run 0.55, jump 0.3, until go, right+walk 0.62, jump, until land, walk 0.4, stop 0.5',
     build(y) { tower(y, 0, 0, 2.4, 2.6, LOW) } }),
 
-  station({ id: 'twosteps', at: [20.6, 27.2], from: [0, -7.4], post: [-1.7, -5.1], sign: 'Two steps up', moves: ['two_steps'], say: 'Too high for a jump, unless you run straight at it.', show: 'run 0.62, jump 0.35, until hang, until go, run 0.3, stop 0.6',
+  station({ id: 'twosteps', at: [20.6, 27.2], from: [0, -7.4], post: [-1.7, -5.1], sign: 'Two steps up', moves: ['two_steps'], say: 'Too high for a jump, unless you run straight at it.', show: 'run 0.62, jump 0.35, until scramble, until go, run 0.3, stop 0.6',
     build(y) { tower(y, 0, 0, 3.4, 3.6, TWO); blue(y, [0, 1.65, -1.79], [1.5, 2.3, 0.04]) } }),
   station({ id: 'lower', at: [20.6, 27.4], face: BACK, from: [0.6, 1.1], post: [-1.2, 0.6], sign: 'Over the edge', moves: ['lower', 'let_go'], say: 'Nobody has to jump down from here.', show: 'walk 1.4, stop 0.15, crouch 0.2, until hang, wait 0.6, crouch, until land, run 0.6, stop 0.6' }),
 

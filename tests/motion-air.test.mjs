@@ -166,8 +166,8 @@ test('by name: code has every trick at once, from a stand and at a sprint, and a
 })
 
 test('from head to head: springy, hard or soft ones, four in a row without a step between them, each sound higher than the last; and it hurts them', async () => {
-  const s = await lawn(`for (let k = 0; k < 4; k++) { const e: any = g.box({ pos: [0, 0.5, 4.6 + k * 3.62], size: [0.8, 1, 0.8], hp: 1000, body: k % 2 ? 'none' : 'static' }); e.height = 1; e.radius = 0.4 }`), { g } = s, trod = [], tones = [], sfx = g.sfx; g.sfx = (n, o) => { if (n === 'bounce') tones.push(o.pitch); return sfx.call(g, n, o) }; s.h.on('stomp', (o) => trod.push(o))
-  await run(s, 'run 0.4, jump 2.9, until land'); assert.equal(trod.length, 4); assert.ok(tones.every((x, i) => !i || x > tones[i - 1]), `${tones}`); assert.ok(trod.every((o) => o.hp === 980)); await put(s); await run(s, 'run 0.4, jump 0.35, until stomp'); assert.ok(tones.at(-1) < tones[1], 'on the ground it starts anew'); g.sfx = sfx; await clean(s)
+  const s = await lawn(`for (let k = 0; k < 4; k++) { const e: any = g.box({ pos: [0, 0.5, 4.6 + k * 4.12], size: [0.8, 1, 0.8], hp: 1000, body: k % 2 ? 'none' : 'static' }); e.height = 1; e.radius = 0.4 }`), { g } = s, trod = [], tones = [], sfx = g.sfx; g.sfx = (n, o) => { if (n === 'bounce') tones.push(o.pitch); return sfx.call(g, n, o) }; s.h.on('stomp', (o) => trod.push(o))
+  await run(s, 'run 0.4, jump 3.3, until land'); assert.equal(trod.length, 4); assert.ok(tones.every((x, i) => !i || x > tones[i - 1]), `${tones}`); assert.ok(trod.every((o) => o.hp === 980)); await put(s); await run(s, 'run 0.4, jump 0.35, until stomp'); assert.ok(tones.at(-1) < tones[1], 'on the ground it starts anew'); g.sfx = sfx; await clean(s)
 })
 
 test('what an animator would see, on a woman, a knight, a toy and a goblin: hands and feet do not leap, held feet stay, soles stay over the ground, and nobody has his head in it', async () => {

@@ -23,7 +23,7 @@ export function linesOf(g: Game, s: Station) {
 }
 
 /** Where the sign of a station stands: to the right of where he begins and two steps ahead, if it does not say so itself. */
-function post({ at, from, face: a = 0, post: own }: Station) { const side = -1.75, on = 1.5; return own ? { x: at[0] + own[0], z: at[1] + own[1], a } : { x: at[0] + from[0] + Math.cos(a) * side + Math.sin(a) * on, z: at[1] + from[1] - Math.sin(a) * side + Math.cos(a) * on, a } }
+function post({ at, from, face = 0, look: a = face, post: own }: Station) { const side = -1.75, on = 1.5; return own ? { x: at[0] + own[0], z: at[1] + own[1], a } : { x: at[0] + from[0] + Math.cos(a) * side + Math.sin(a) * on, z: at[1] + from[1] - Math.sin(a) * side + Math.cos(a) * on, a } }
 
 export function signs(g: Game, place: Place, mason: Mason, letters: Letters) {
   const all = place.stations; if (!all.length) return; const spots = all.map(post)
