@@ -28174,7 +28174,7 @@
     "traces": {
      "type": "boolean",
      "optional": true,
-     "doc": "Water, mud and embers leave traces on whoever is played: wet clothes that drip and dry, dirty boots, smoking soles, and prints behind him."
+     "doc": "Water, mud and embers leave traces on whoever is played: wet clothes that drip and dry, dirty boots, smoking soles, and footprints behind him."
     },
     "idle": {
      "type": "boolean",

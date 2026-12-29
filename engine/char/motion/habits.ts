@@ -39,7 +39,7 @@ export interface HabitsOptions {
   /** Leans into a hill, and back on the way down. */ hill?: boolean
   /** Breathes, and gets his breath back after a run. */ breath?: boolean
   /** Carries himself by the face that he keeps: feel('sad', 0) hangs his shoulders, feel('joy', 0) puts a spring in his step. */ mood?: boolean
-  /** Water, mud and embers leave traces on whoever is played: wet clothes that drip and dry, dirty boots, smoking soles, and prints behind him. */ traces?: boolean
+  /** Water, mud and embers leave traces on whoever is played: wet clothes that drip and dry, dirty boots, smoking soles, and footprints behind him. */ traces?: boolean
   /** Shifts his weight, stretches, taps his foot: by mood, health and weather. Left alone for long he sits down and nods off. */ idle?: boolean
 }
 export type Habit = Exclude<keyof HabitsOptions, 'all'>
