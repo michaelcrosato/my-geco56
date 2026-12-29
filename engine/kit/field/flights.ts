@@ -3,7 +3,9 @@
 import { Vector3, type Mesh } from 'three'
 import type { Game } from '../../game'
 import type { Entity } from '../../core/entity'
-import { clamp, damp } from '../../core/math'
+import { clamp, damp, fxRng } from '../../core/math'
+import type { Character } from '../../char/character'
+import { eyes } from '../bag/eyes'
 import type { Field } from '../field'
 import type { Crop } from './crops'
 import type { Worker } from './hands'
@@ -30,7 +32,7 @@ export class Flights {
   frame(dt: number) {
     for (const f of [...this.all]) {
       if ((f.wait -= dt) > 0) continue; f.t += dt / f.long; const u = f.t, m = f.mesh; if (u >= 1 || !f.to.alive) { m.removeFromParent(); this.all.splice(this.all.indexOf(f), 1); continue }
-      const p = f.to.drawnAt, h = (f.to as { height?: number }).height ?? 1.6, k = u * u * (3 - 2 * u); m.visible = true; _w.set(p.x, p.y + h * 0.62, p.z); m.position.lerpVectors(f.from, _w, k); m.position.y += Math.sin(Math.PI * Math.min(1, u * 1.05)) * 0.75; m.rotation.set(0.4 * Math.sin(u * 5), f.spin * u, 0); m.scale.setScalar(f.size * (u < 0.25 ? 0.5 + 2.4 * u : 1.1 - 0.75 * clamp((u - 0.55) / 0.45)))
+      const p = f.to.drawnAt, h = (f.to as { height?: number }).height ?? 1.6, k = u * u * (3 - 2 * u), own = eyes((f.to as Character).player) /* below his view, not into his face */; m.visible = true; _w.set(p.x, p.y + h * (own ? 0.3 : 0.62), p.z); m.position.lerpVectors(f.from, _w, k); m.position.y += Math.sin(Math.PI * Math.min(1, u * 1.05)) * (own ? 0.4 : 0.75); m.rotation.set(0.4 * Math.sin(u * 5), f.spin * u, 0); m.scale.setScalar(f.size * (u < 0.25 ? 0.5 + 2.4 * u : 1.1 - 0.75 * clamp((u - 0.55) / 0.45)))
     }
   }
   clear() { for (const f of this.all) f.mesh.removeFromParent(); this.all = [] }
@@ -38,6 +40,10 @@ export class Flights {
 
 /** The can bows while somebody waters, and water runs out of its rose for as long. */
 export function pours(w: Worker, dt: number) {
-  const item = w.tool?.item?.children[0]; if (!item || w.doing !== 'water') { w.tilt = 0; return } const on = w.pouring; w.tilt = damp(w.tilt, on ? 1 : 0, on ? 9 : 5, dt); item.rotation.x = -Math.PI / 2 + 0.95 * w.tilt
-  const { g } = w.field; if (on && w.tilt > 0.45 && !w.shower) { item.updateWorldMatrix(true, false); w.shower = g.fx?.('shower', [0, 0, 0], { seconds: 8 }) } if (w.shower) { if (!on) { w.shower.stop(); w.shower = undefined } else if (w.at) { item.updateWorldMatrix(true, false); const from = item.localToWorld(_v.copy(ROSE)), to = w.field.place(w.at, _w); w.shower.pos.copy(from); w.shower.dir?.subVectors(to, from).normalize() } }
+  const item = w.tool?.item?.children[0]; if (!item || w.doing !== 'water') { w.tilt = 0; return } const on = w.pouring, own = eyes(w.player) ? (w.e as Character)._fp : undefined, { g } = w.field
+  w.tilt = damp(w.tilt, on ? 1 : 0, on ? 9 : 5, dt); item.rotation.x = -Math.PI / 2 + 0.95 * w.tilt; if (on) own?.pour(0.15); if (on && w.tilt > 0.45 && !w.shower) w.shower = g.fx?.('shower', [0, 0, 0], { seconds: 8, ...(own && { scale: 1.25, amount: 2.5 }) })
+  const { shower: S } = w; if (!S) return; if (!on) { S.stop(); w.shower = undefined; return } if (!w.at) return
+  // Whoever sees through his own eyes stands further off than a drop flies: there they come into being all along their bow.
+  item.updateWorldMatrix(true, false); const from = own ? own.outOf(ROSE, _v) : item.localToWorld(_v.copy(ROSE)), u = own ? fxRng.next() * 0.85 : 0; S.dir.subVectors(w.field.place(w.at, _w), from); const bow = own ? 0.7 * S.dir.length() : 0
+  S.pos.copy(from).addScaledVector(S.dir, u); S.pos.y += bow * u * (1 - u); S.dir.y += bow * (1 - 2 * u); S.dir.normalize()
 }

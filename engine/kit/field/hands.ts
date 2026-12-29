@@ -6,6 +6,7 @@ import { angleTo } from '../../core/math'
 import { Character } from '../../char/character'
 import type { Effect } from '../../fx/effects'
 import type { Player } from '../../input/input'
+import { before, eyes } from '../bag/eyes'
 import { bagOf } from '../bag/of'
 import type { Field } from '../field'
 import type { FieldSquare, FieldWork } from './rules'
@@ -31,8 +32,8 @@ export class Worker {
   /** Metres to the next square that he takes without a step of his own. A person's feet carry him along the row; those of the computer do not, nor those of whoever sees through his own eyes: he walks himself. */
   private get arm() { const { player: p } = this, { cell } = this.field; return !p ? Infinity : p.bot ? cell + 0.6 : p.input.view === 'first' ? cell + 1.4 : Infinity }
   /** Has he begun on a square? */ get busy() { return !!this.on }
-  /** Does water run out of his can just now? Not on his way to the square. */
-  get pouring() { const { on, e } = this, at = this.spots.get('water')?.pos; return this.doing === 'water' && !!on && !!at && Math.hypot(at.x - e.pos.x, at.z - e.pos.z) < 0.75 + this.field.cell * 0.6 && (on.struck < 0 || this.g.time - on.struck < 0.45) }
+  /** Does water run out of his can just now? Not on his way to the square; whoever sees through his own eyes stays where he is. */
+  get pouring() { const { on, e } = this, at = this.spots.get('water')?.pos; return this.doing === 'water' && !!on && !!at && (eyes(this.player) || Math.hypot(at.x - e.pos.x, at.z - e.pos.z) < 0.75 + this.field.cell * 0.6) && (on.struck < 0 || this.g.time - on.struck < 0.45) }
 
   tick() {
     const { g, player: p, on } = this, now = g.time; if (on) {
@@ -69,13 +70,19 @@ export class Worker {
   private takes(work: FieldWork) {
     if (this.doing === work) return; this.empty(); this.doing = work; const { e, field: F } = this, W = WORKS[work]; if (!(e instanceof Character)) return; const own = F.tool(e, work)
     if (W.right) { const t = own ?? F.made(W.right); this.lent.push(this.tool = e._borrow('right', t.what, t.o)) } if (W.left) { const t = own ?? F.made(W.left); this.lent.push(e._borrow('left', t.what, t.o)) }
+    const name = W.right ?? W.left; if (!name || !eyes(this.player) || bagOf(this.g, e)?.held(e)?.item.tool === work /* he has it before him already */) return
+    const was = e._shows, t = F.tool(e, work) ?? F.made(name); before(e, t.what, t.o?.rot); const mine = e._shows; this.lent.push({ back: () => { if (e._shows === mine) { e._shows = was; e._carry() } } })
   }
   private empty() { if (!this.doing) return; for (const l of this.lent.reverse()) l.back(); this.lent = []; this.doing = this.tool = undefined; this.shower?.stop(); this.shower = undefined }
 
   /** The blow: the square under it, and those beside it that his tool takes along. */
   private strikes(work: FieldWork) {
     const { field: F, g, e } = this, s = this.on?.s ?? this.at; this.wish = undefined; if (!s) return; if (!this.on) this.begins(s, work); if (this.row === 0) this.along(); if (work === 'sow') this.crop = F.seed(e)
-    let any = false; for (const q of F.covers(s, work, e, this.c, this.r)) if (F.act(work, q, e, this.row) >= 0) any = true; if (any) { this.last = work; if (this.player?.input.view === 'first') (e as Character)._fp?.strike(); this.row++; this.on!.struck = g.time; this.stop = g.time + KEEPS } else this.leaves(false)
+    let any = false; for (const q of F.covers(s, work, e, this.c, this.r)) if (F.act(work, q, e, this.row) >= 0) any = true; if (any) { this.last = work; this.moves(work, s); this.row++; this.on!.struck = g.time; this.stop = g.time + KEEPS } else this.leaves(false)
+  }
+  /** What his own hands do, for whoever sees through his own eyes: a spade strikes, a can tips over (flights.ts), a free hand strews and picks. */
+  private moves(work: FieldWork, s: FieldSquare) {
+    const f = eyes(this.player) ? (this.e as Character)._fp : undefined; if (!f) return; f.rest(); if (work === 'dig' || work === 'clear') f.strike(); else if (work !== 'water') { if (work === 'sow') f.pour(0.3); f.reach(this.field.place(s, new Vector3()), 'take') }
   }
   /** On to the next square of the row, as long as the button is held or was pressed again. At the end of it he turns round into the next one. */
   private goesOn({ s, work }: { s: FieldSquare; work: FieldWork }): boolean {

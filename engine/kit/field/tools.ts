@@ -16,7 +16,7 @@ const MADE = {
   // It hangs from its bow: whoever holds it has the bow in his hand and the spout before him.
   can: (m: Maker) => {
     m.paint('#4f9aa8', 'paint'); m.lathe([[0.02, -0.36], [0.115, -0.36], [0.125, -0.34], [0.12, -0.2], [0.105, -0.14], [0.085, -0.125]]); m.pipe([[0, -0.32, 0.1], [0, -0.26, 0.19], [0, -0.13, 0.31]], 0.021); m.cone(0.055, 0.06, 14).turn(Math.PI + 0.72, 0, 0).at(0, -0.11, 0.335)
-    m.paint('#2f6470', 'metal'); m.ring(0.12, 0.008).at(0, -0.33); m.ring(0.108, 0.008).at(0, -0.15); m.tube([[0, -0.15, 0.09], [0, -0.03, 0.07], [0, 0.012, 0], [0, -0.03, -0.09], [0, -0.17, -0.125]], 0.012)
+    m.paint('#2f6470', 'metal'); m.ring(0.128, 0.009).at(0, -0.33); m.ring(0.112, 0.008).at(0, -0.15); m.tube([[0, -0.15, 0.09], [0, -0.03, 0.07], [0, 0.012, 0], [0, -0.03, -0.09], [0, -0.17, -0.125]], 0.012)
   },
   sickle: (m: Maker) => { ash(m); m.cylinder(0.018, 0.17, { sides: 8 }).at(0, 0); m.paint('#c8452f', 'paint'); m.cylinder(0.021, 0.03, { sides: 8 }).at(0, 0.09); steel(m); m.tube(Array.from({ length: 12 }, (_, i) => { const a = -0.5 + i / 11 * 3.4; return [0, 0.25 - Math.cos(a) * 0.15, 0.06 + Math.sin(a) * 0.15] as [number, number, number] }), (t) => 0.013 * (1 - t * 0.8)) },
   trowel: (m: Maker) => { ash(m); m.cylinder(0.017, 0.11, { sides: 8 }).at(0, 0); steel(m); m.cylinder(0.008, 0.07).at(0, 0.09); m.loft([[0, 0.035, 0.016], [0.06, 0.075, 0.012], [0.13, 0.05, 0.008], [0.17, 0.008, 0.004]], { square: 3 }).turn(-Math.PI / 2, 0, 0).at(0, 0.11) },
