@@ -35,7 +35,7 @@ export interface SfxOptions {
   priority?: number
 }
 /** Something that people in the game may turn to. */
-export interface Noise { name: string; time: number; x: number; y: number; z: number; volume: number; who?: Entity }
+export interface Noise { name: string; time: number; x: number; y: number; z: number; volume: number; /** Its number, for whoever is gone must not be held here. */ who?: number }
 /** One line of g.audio.log. */
 export interface Heard { name: string; /** Seconds since the scene began. */ time: number; /** What the player hears, after distance: 0 is nothing. */ volume: number; at?: [number, number, number]; bus: Bus; from: 'library' | 'synth'; /** What was said, for voices. */ text?: string; /** Why it was not heard: 'far', 'busy', 'off'. */ lost?: string }
 
@@ -339,7 +339,7 @@ export class Mixer {
     }
   }
   /** @internal What sounded in the world just now and who made it, for people near by. It goes by the clock of the game, also where no loudspeaker had room for it: the log tells what was played, and that goes by the sound card. */ readonly noises: Noise[] = []
-  /** @internal */ sounded(name: string, p: Vector3, volume: number, who?: Entity) { this.noises.push({ name, time: this.g.time, x: p.x, y: p.y, z: p.z, volume, who }); if (this.noises.length > 24) this.noises.shift() }
+  /** @internal */ sounded(name: string, p: Vector3, volume: number, who?: Entity) { this.noises.push({ name, time: this.g.time, x: p.x, y: p.y, z: p.z, volume, who: who?.id }); if (this.noises.length > 24) this.noises.shift() }
   /** @internal */ note(h: Heard) { this.log.push(h); if (this.log.length > 4000) this.log.splice(0, 1000); return h }
 
   /** While the game is held the world is silent. What starts then and has no place in the world belongs to a screen, and is heard. */

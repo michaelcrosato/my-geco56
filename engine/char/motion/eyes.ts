@@ -34,7 +34,7 @@ class Eyes {
   /** Did something make itself heard near him just now? Not he himself, nothing faint, no steps, and in a din he soon does not mind any more. */
   private hears({ at, who, speed, dt }: Feels): boolean {
     this.hark -= dt; this.dull -= dt; const all = who.g.audio?.mixer.noises, now = who.g.time; if (all && this.dull < 0) for (let i = all.length - 1; i >= 0 && all[i].time <= now /* not those of the scene before */ && all[i].time > this.heard && all[i].time > now - 0.25; i--) {
-      const h = all[i]; if (h.volume < 0.12 || h.who === who /* online his own may come from where he was */ || /^(foot)?step/.test(h.name)) continue; const x = h.x - at.x, z = h.z - at.z, d2 = x * x + z * z; if (d2 > FAR * FAR || d2 < 1.2 || Math.abs(h.y - at.y) > 5) continue
+      const h = all[i]; if (h.volume < 0.12 || h.who === who.id /* online his own may come from where he was */ || /^(foot)?step/.test(h.name)) continue; const x = h.x - at.x, z = h.z - at.z, d2 = x * x + z * z; if (d2 > FAR * FAR || d2 < 1.2 || Math.abs(h.y - at.y) > 5) continue
       this.noise.set(h.x, h.y < at.y + 0.3 ? at.y + 0.8 : h.y, h.z); this.hark = fxRng.range(0.6, 1.3) * (speed > 4 ? 0.5 : 1); this.dull = this.hark + fxRng.range(0.6, 2.6); break
     } this.heard = now; return this.hark > 0
   }
