@@ -293,6 +293,8 @@ const ride = (hang: boolean): Pick<HeroMove, 'starts' | 'when' | 'begin' | 'step
 const looks = (b: Body, y: number, quick: number) => { if (b.speed > 0.4 * b.run && !b.e.strafe) b.yaw = y + clamp(angleTo(y, b.course), -quick * STEP, quick * STEP) }
 
 // ---- under a cloth ----
+/** Seconds until he is down on what is right under him: where a wall, or somebody's side, is in the way of his flight. */
+const drops = (b: Body) => { const v = Math.max(0, -b.vel.y), g = b.m.pull(-9, false); return (Math.sqrt(v * v + 2 * g * b.around.deep()) - v) / g }
 /** Sails for so long. In no time at all, as he opens the cloth, he only looks about: is there a floor, an edge? */
 function sails(b: Body, dt: number): string | undefined {
   const { e, m } = b, S = e.skills, v = e.vel, w = e.wish, s = e.speed * 1.1, x = w.x * s - v.x, z = w.z * s - v.z, l = Math.hypot(x, z), a = Math.min(l, (w.lengthSq() > 0.05 ? 16 : 7) * dt); if (l > 1e-5) { v.x += x / l * a; v.z += z / l * a }
@@ -433,7 +435,7 @@ export const climb: MoveSet = {
     when: (b: Body) => { const x = heldBy(b); b.found = x; return !x ? 'he holds on to nothing that he could leap from' : 'kind' in x && x.kind === 'climb' && b.e.wish.dot(x.out) < -0.3 ? 'the stick points at the ladder: he goes up it faster' : undefined },
     begin: leaps, step: flown, look: { effort: 'hah', face: strains, stance: 'flies_off', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   glide: { of: 'glide', like: 'glide', on: 'air', say: text`[jump] again in the air, and hold it.`, hands: 2, starts: { jump: 'air' }, cut: { dash: 0, jump: false, roll: 0, crouch: 0, world: false }, nums: { most: Infinity },
-    when: (b: Body) => !b.armed || !b.pad.down('jump') ? 'jump is not held' : b.flows && wallSoon(b) ? 'a wall is near' : b.flows && (b.around.landing()?.t ?? 9) < 0.45 /* else a press for the next jump that comes too early would open it */ ? 'the ground is near' : b.e.rooted > 0.3 ? 'he is held' : !(b.vel.y < 0.4 || b.e.skills.lift) ? 'still rising' : b.sailed < b.n.most ? undefined : 'the cloth has carried him long enough',
+    when: (b: Body) => !b.armed || !b.pad.down('jump') ? 'jump is not held' : b.flows && wallSoon(b) ? 'a wall is near' : b.flows && (b.around.landing()?.t ?? drops(b)) < 0.45 /* else a press for the next jump that comes too early would open it */ ? 'the ground is near' : b.e.rooted > 0.3 ? 'he is held' : !(b.vel.y < 0.4 || b.e.skills.lift) ? 'still rising' : b.sailed < b.n.most ? undefined : 'the cloth has carried him long enough',
     begin: (b: Body) => { b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.3 }); b.moved = true; if (b.flows) b.e.skills.tilt = 0; const next = sails(b, 0); if (next !== undefined) { b.becomes(next); return } if (b.e.skills.glider !== false) { takesBar(b, 1, 0, 0.1); takesBar(b, -1, 0, 0.1) } },
     step: (b: Body) => {
       if (b.pad.waits('crouch')) { b.pad.eat('crouch'); return '' } b.sailed += STEP; if (b.m.grounded || b.sailed > b.n.most) return ''; const { vel: v, e } = b, x = v.x, z = v.z, y = b.yaw, next = sails(b, STEP); if (!b.flows) return next; looks(b, y, 7); banks(b, ((v.z - z) * Math.sin(e.yaw) - (v.x - x) * Math.cos(e.yaw)) / STEP)
@@ -442,7 +444,7 @@ export const climb: MoveSet = {
       // His legs come forward for the ground in time.
       const d = b.around.deep(); b.due = v.y < -0.5 && d < 1 ? Math.max(1e-3, d / -v.y) : 0; b.brim = e.pos.y - d; return next
     },
-    end: (b: Body) => { b.tell('glide', false); if (b.m.grounded && b.moved) b.tell('land', 2) }, look: { clip: 'glide', stance: 'sails', palm: 'bar', feet: 'free' } },
+    end: (b: Body) => { b.tell('glide', false); if (b.m.grounded && b.moved) b.tell('land', 2) }, look: { face: 'smile', clip: 'glide', stance: 'sails', palm: 'bar', feet: 'free' } },
 }
 /** A hand on the bar under his cloth, so many of his heights further out than usual. */
 const takesBar = (b: Body, side: number, out: number, seconds: number) => b.hold(side > 0 ? 'handL' : 'handR', own(b, 'bar', (0.14 + out) * side * b.h, b.h * (b.e._reach - GLIDES), 0.08 * b.h), seconds)

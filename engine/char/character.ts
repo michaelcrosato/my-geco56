@@ -356,7 +356,7 @@ export class Character extends Entity {
     this.g.after(stay, () => { if (still()) this.g.tween(this.model.position, { y: -this.height * 0.5 }, 1.1, { ease: 'in', done: () => { if (still()) this.remove() } }) })
   }
   /** @internal What it carried and what only it was drawn with goes with it. */
-  _dispose() { const { torches } = this.g; torches?.get(this)?.remove(); torches?.delete(this); this._fp?.dispose(); this._fp = undefined; this.model.traverse((x) => (x as SkinnedMesh).skeleton?.dispose()) }
+  _dispose() { this._look.snap?.() /* what lies on the ground for his sake goes with him */; const { torches } = this.g; torches?.get(this)?.remove(); torches?.delete(this); this._fp?.dispose(); this._fp = undefined; this.model.traverse((x) => (x as SkinnedMesh).skeleton?.dispose()) }
   /** Brings it back to life. */
   revive(hp = this.maxHp) { this.removeTag('corpse'); this.nerves?.rise(); this.model.position.y = 0; this.alive = true; this.hp = hp; this.rooted = 0; this.anim.stop(undefined, 0.2); if (this.body) for (const c of this.body.colliders) c.setEnabled(true); return this }
 }
