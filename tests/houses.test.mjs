@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { bare } from '../tools/bare.mjs'
 import { play } from './harness.mjs'
 
-const STYLES = ['house', 'tavern', 'manor', 'castle', 'dungeon', 'crypt', 'temple', 'cave', 'mine', 'sewer', 'asylum', 'hospital', 'office', 'school', 'lab', 'bunker', 'warehouse', 'plant', 'outpost', 'scifi', 'station', 'spaceship', 'toy']
+const STYLES = ['house', 'barn', 'tavern', 'manor', 'castle', 'dungeon', 'crypt', 'temple', 'cave', 'mine', 'sewer', 'asylum', 'hospital', 'office', 'school', 'lab', 'bunker', 'warehouse', 'plant', 'outpost', 'scifi', 'station', 'spaceship', 'toy']
 const HUT = ['##=##', '#...#', '=...=', '#...#', '##+##'], PLANS = {
   L: ['###=##=###', '#..#.....#', '=..+.....=', '#..#.....#', '#####+#..#', '    =....#', '    #....=', '    ##+###'], U: ['###=####=###', '#..........#', '=..........=', '#...####...#', '#...#  #...#', '=...+  #...=', '#...#  #...#', '##=##  ##=##'],
   court: ['##=##+##=##', '#.........#', '=.........=', '#..#=+=#..#', '#..=   =..#', '+..+   +..=', '#..=   =..#', '#..#=+=#..#', '=.........=', '#.........#', '##=##=##=##'],

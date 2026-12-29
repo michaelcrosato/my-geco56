@@ -40463,7 +40463,7 @@
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
-   "is": "'scifi' | 'wood' | 'glass' | 'stone' | 'wall' | 'planks' | 'manor' | 'office' | 'panel' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
+   "is": "'scifi' | 'wood' | 'glass' | 'stone' | 'wall' | 'planks' | 'barn' | 'manor' | 'office' | 'panel' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
    "doc": ""
   },
   "DreadKind": {
@@ -40635,7 +40635,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'mine' | 'plant' | 'toy' | 'temple' | 'crypt' | 'blocks' | 'asylum' | 'bunker' | 'outpost' | 'manor' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'mine' | 'plant' | 'toy' | 'temple' | 'crypt' | 'blocks' | 'barn' | 'asylum' | 'bunker' | 'outpost' | 'manor' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
   "LimbName": {

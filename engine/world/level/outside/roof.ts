@@ -1,6 +1,7 @@
 // Roofs over any plan: every wing gets slopes, gables or hips, and where wings meet they cut each other, which gives clean valleys. Flat ones have a parapet or battlements.
 import { DIRS } from '../map'
 import type { Surf } from '../surface'
+import { hatch } from './extras'
 import type { Outside } from './house'
 import { paint, type ShapeName } from './looks'
 import { area, cross, dot, facesOf, grown, holds, lines, outside, side, unit, type Face, type Side, type Solid, type V3 } from './solid'
@@ -129,8 +130,8 @@ function valleys(p: V3[], f: Face, all: Built[], i: number, seams: Seam[]) {
 /** The window up in a gable, if there is room for one. */
 function peek(H: Outside, { w }: Built, f: Face, others: Solid[]) {
   const { eye } = H.look, xz = f.p.map((p) => f.n[0] ? p[2] : p[0]), high = Math.max(...f.p.map((p) => p[1])) - w.y, wide = Math.max(...xz) - Math.min(...xz); if (eye === 'none' || high < 1.7 || wide < 2.6) return
-  const round = eye === 'round', a = round ? Math.min(0.55, high * 0.17) : Math.min(0.42, wide * 0.1), h = round ? a : Math.min(0.62, high * 0.22), c: V3 = [f.n[0] ? f.p[0][0] : (w.x0 + w.x1) / 2, w.y + high * 0.4, f.n[2] ? f.p[0][2] : (w.z0 + w.z1) / 2]
-  if (![[0, h * 1.5], [0, -h * 1.5], [a * 1.6, 0], [-a * 1.6, 0]].some(([o, v]) => others.some((s) => holds(s, [c[0] + (f.n[0] ? f.n[0] * 0.05 : o), c[1] + v, c[2] + (f.n[2] ? f.n[2] * 0.05 : o)])))) H.eye(c, f.n, a, h, round)
+  const round = eye === 'round', a = round ? Math.min(0.55, high * 0.17) : Math.min(eye === 'hatch' ? 0.7 : 0.42, wide * 0.1), h = round ? a : Math.min(eye === 'hatch' ? 0.8 : 0.62, high * 0.22), c: V3 = [f.n[0] ? f.p[0][0] : (w.x0 + w.x1) / 2, w.y + high * (eye === 'hatch' ? 0.34 : 0.4), f.n[2] ? f.p[0][2] : (w.z0 + w.z1) / 2]
+  if (![[0, h * 1.5], [0, -h * 1.5], [a * 1.6, 0], [-a * 1.6, 0]].some(([o, v]) => others.some((s) => holds(s, [c[0] + (f.n[0] ? f.n[0] * 0.05 : o), c[1] + v, c[2] + (f.n[2] ? f.n[2] * 0.05 : o)])))) eye === 'hatch' ? hatch(H, c, f.n, a, h) : H.eye(c, f.n, a, h, round)
 }
 /** The walls of a dormer, and its window. */
 function cheeks(H: Outside, { w, foot, front }: Built, others: Solid[]) {

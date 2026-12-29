@@ -115,6 +115,15 @@ const table = {
     },
     light(d) { if (d.big > 4) ceilingLights(d, 'chandelier', 6, { power: 0.6 }); wallLights(d, 'torch', 1.65, 6, { power: 0.4 }) }, rooms: { taproom: 3, kitchen: 0.9, sleep: 1, cellar: 0.9 }, above: { sleep: 1 }, corridor: 'gallery',
   },
+  barn: {
+    era: 'old', star: 'lantern', about: 'Planks, posts and beams: stalls with straw, hay up to the roof, tools and tack.', ground: 'dirt', door: 'barn', doorColor: '#8a6a48', mood: { haze: 0.009, air: '#2e2114', fill: '#c4ac8c', fillPower: 0.32, bounce: 1.7 }, windows: { ...DAY, glow: '#ffe2b4', light: '#ffe8c8', strength: 3.4, sun: { color: '#ffd596', power: 18, high: 0.6 }, shafts: 1, bar: wood('#8a6a48') },
+    skin: {
+      cell: 2.5, thick: 0.26, tall: 4.2, wallGap: 0.05, wall: two({ map: 'stone_wall', tile: 2.6, tint: '#b9b1a2', grime: 0.5, tone: 0.4 }, 0.62, { map: 'planks_old', tile: 2, tint: '#d2b490', grime: 0.4, tone: 0.35 }, 0.05), cap: wood('#5a4230'), floor: { map: 'dirt_dry', tile: 3, tint: '#cdb795', tone: 0.35, grime: 0.3 }, other: { map: 'planks_old', tile: 2, tint: '#c0a07c' }, ceil: { map: 'planks_dark', tile: 2.6, tint: '#c09c74' },
+      moldings: [rail(wood('#94724e'), 2.75, 0.16, 0.06)], door: { w: 2.1, h: 2.8, top: 'flat', frame: { s: wood('#94724e'), w: 0.16, out: 0.05 } }, window: { w: 1.1, h: 2.55, sill: 1.7, top: 'flat', frame: { s: wood('#94724e'), w: 0.1, out: 0.04 } }, pool: { kind: 'water', depth: 0.4, level: 0.1, s: { map: 'planks_old', tint: '#8a7050' } }, stairs: { s: { map: 'planks_old', tint: '#c8aa84' }, side: wood('#7a5c3e'), open: true },
+      ribs: { s: wood('#94724e'), kind: 'beam', w: 0.22, h: 0.26, every: 1, max: 14, post: { s: wood('#94724e'), w: 0.2, d: 0.14 }, pillar: { s: wood('#8a6844'), r: 0.13, every: 2.6, base: 0.12, cap: 0.16 } },
+    },
+    light(d) { wallLights(d, 'lantern', 1.95, 5, { power: 0.7 }) }, rooms: { haybarn: 2, stable: 2.4 }, above: { hayloft: 1 }, corridor: 'feedway',
+  },
   house: {
     era: 'new', star: 'lamp', about: 'A home with daylight: living room, kitchen, bedrooms, bath.', ground: 'wood', door: 'panel', mood: { haze: 0, air: '#c8d0d8', fill: '#dfe8f4', fillPower: 0.95, bounce: 1.2 }, windows: { ...DAY, strength: 6, bar: paint('#d8d6cf') },
     skin: {
@@ -239,6 +248,6 @@ const table = {
   },
   ...GRIM,
 } satisfies Record<string, Style>
-export type LevelStyle = 'asylum' | 'bunker' | 'outpost' | 'plant' | 'manor' | 'dungeon' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'village' | 'scifi' | 'station' | 'lab' | 'spaceship' | 'office' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'
+export type LevelStyle = 'asylum' | 'bunker' | 'outpost' | 'plant' | 'manor' | 'dungeon' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'barn' | 'tavern' | 'village' | 'scifi' | 'station' | 'lab' | 'spaceship' | 'office' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'
 for (const [n, s] of Object.entries(table)) finish(n, s as Style)
 export const STYLES: Record<string, Style> = table

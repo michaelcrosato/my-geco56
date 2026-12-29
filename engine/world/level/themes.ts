@@ -192,7 +192,17 @@ export const THEMES: Record<string, Theme> = {
   loading(d) { lines(d, [['#d9a92c', -1.6, 0.1], ['#d9a92c', 1.6, 0.1]]); const m = d.middle(3, 4); if (m) d.put('forklift', m.x, m.z, m.yaw + 0.5); rows(d, 'pallet_boxes', 2.3, 2.3, 0, { margin: 1.4, skip: 0.45 }); d.corner(['drum', 'drum', 'drum', 'drum'], 5); d.corner(['box_card_2', 'box_card_1', 'box_card_2'], 4); d.strew(['cone', 'pallet'], 5, { edge: true, free: false }) },
   workshop(d) { d.wall(['workbench_steel', 'cabinet_files', 'workbench_steel', 'rack_pallet'], 5); d.corner(['drum', 'crate_metal'], 3); d.corner(['ladder'], 1); const m = d.middle(2, 1.2); if (m) d.put('workbench_steel', m.x, m.z, m.yaw); d.adorn('clock', 1, 2.4) },
 }
-for (const [name, k] of Object.entries(KINDS)) THEMES[name] = Object.assign((d: Dresser) => { furnishKind(d, k); fit(d, d.level.o.style ?? '') }, { kind: k })
+/** Stalls along the walls, wherever they leave the ways clear: two sides, a manger with hay, and straw to stand on. */
+function stalls(d: Dresser) {
+  const C = d.level.cell, sides = new Set<string>(), T = 2.36
+  for (const b of [...d.bays].sort((p, q) => q.run.len - p.run.len || p.s - q.s)) {
+    if (b.pool || d.used.has(b) || b.hole && (b.hole.cell.kind !== 'window' || b.hole.y0 - d.y < 1.3)) continue; const at = (u: number, v: number): [number, number] => [b.x + b.dx * u + b.nx * v, b.z + b.dz * u + b.nz * v], g = 0.06 + T / 2, [x, z] = at(0, g); if (d.space.box(x, z, C / 2 - 0.16, T / 2, b.yaw) || d.space.box(...at(0, T + 0.6), 0.5, 0.45, b.yaw) & 5) continue
+    for (const e of [-1, 1]) { const [px, pz] = at(e * C / 2, g), key = `${Math.round(px * 4)},${Math.round(pz * 4)}`; if (!sides.has(key) && d.put('stall_side', px, pz, b.yaw, { gap: -0.03, with: true })) sides.add(key) }
+    if (d.rng.chance(0.8)) d.put('manger', ...at(0, 0.42), b.yaw, { gap: -0.05, with: true }); else { d.put('hay', ...at(-C * 0.2, 0.4), b.yaw, { gap: -0.05, with: true }); d.put('bucket_wood', ...at(C * 0.28, 0.4), b.yaw, { gap: -0.05, with: true }) }
+    d.level.place('straw_bed', ...((p) => [p[0], d.y, p[1]] as [number, number, number])(at(0, g + 0.12)), b.yaw, { room: d.room.id, floor: d.room.floor, far: 40 }); d.space.box(x, z, C / 2, T / 2, b.yaw, 4); d.used.add(b)
+  }
+}
+for (const [name, k] of Object.entries(KINDS)) THEMES[name] = Object.assign((d: Dresser) => { if (name === 'stable') stalls(d); furnishKind(d, k); fit(d, d.level.o.style ?? '') }, { kind: k })
 // Rooms of the modern styles get their big thing before the rest, and after it what belongs together there and hangs on their walls.
 for (const name of new Set([...Object.keys(FINISH), ...Object.keys(MORE_SETS), 'dining', 'bedroom', 'bathroom', 'canteen', 'reception', 'hallway', 'office_hall', 'lockerhall', 'ward_hall'])) if (!KINDS[name] && THEMES[name]) {
   const base = THEMES[name], f = (FINISH[name] ?? {}) as Kind, big = f.face || f.back || f.mid || f.glow, own = { kind: undefined as Kind | undefined, toString: () => base.toString() }

@@ -60,6 +60,12 @@ export function towers(H: Outside, corners: Corner[]) {
     else for (let f = 0; f <= l.read.storeys.length; f++) for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + 0.26, p = round(a, r + 0.6, 0), v = f === l.read.storeys.length ? high - 1.15 : y + f * l.shell.rise + 1.75; if (H.taken(p[0], p[2]) || v < y + 1) continue; let g = Math.min(f, l.read.storeys.length - 1); const x = c.x + Math.sin(c.into) * 2.4, z = c.z + Math.cos(c.into) * 2.4; while (g > 0 && !l.under([x, y, z], g)?.room) g--; H.eye(round(a, r * Math.cos(Math.PI / sides) + 0.01, v), [Math.sin(a), 0, Math.cos(a)], 0.28, f === l.read.storeys.length ? 0.55 : 0.72, false, -1, [x, z, g]) }
   }
 }
+/** The way hay goes up into a loft: a hatch in the gable, and over it a beam with a hook. */
+export function hatch(H: Outside, at: V3, n: V3, w: number, h: number) {
+  const { stuff, look: K } = H, T = { top: true }, yaw = Math.atan2(n[0], n[2]), P = (a: number, v: number, d: number): V3 => [at[0] + n[2] * a + n[0] * d, at[1] + v, at[2] - n[0] * a + n[2] * d], box = (s: Surf, a: number, b: number, d: number, p: V3) => stuff.box(s, a, b, d, ...p, { ...T, yaw })
+  box(K.leaf, w * 2, h * 2, 0.04, P(0, 0, 0.02)); for (const e of [-1, 1]) { box(K.trim, 0.12, h * 2 + 0.24, 0.06, P(e * (w + 0.05), 0, 0.03)); box(K.trim, w * 2 + 0.22, 0.12, 0.06, P(0, e * (h + 0.05), 0.031)); stuff.beam(K.trim, P(-w, -h * e, 0.055), P(w, h * e, 0.055), 0.1, 0.02, n, T); box(IRON, w * 0.7, 0.04, 0.02, P(-w * 0.62, e * h * 0.62, 0.065)) }
+  const y = h + 0.5, out = 1.15; stuff.beam(K.roof.rafters ?? K.deck, P(0, y, -0.2), P(0, y, out), 0.13, 0.17, [0, 1, 0], T); stuff.tube(IRON, P(0, y - 0.08, out - 0.14), P(0, y - 0.2, out - 0.14), 0.07, { ...T, sides: 8 }); stuff.tube(H.look.deck, P(0, y - 0.2, out - 0.14), P(0, y - 0.75, out - 0.14), 0.013, { ...T, sides: 5 }); stuff.lump(IRON, P(0, y - 0.78, out - 0.14), 0.045, 0, T)
+}
 /** Stairs of the top storey come out on a flat roof in a little house of their own, through a door. Its roof falls as the stairs do; on a castle it is a turret. */
 export function stairhead(H: Outside, q: Exit) {
   const { stuff, look: K, l } = H, { y, dir, w, h, back } = q.out!, t = HEAD, b: Box = { x0: q.x0 - t, z0: q.z0 - t, x1: q.x1 + t, z1: q.z1 + t }, [dx, dz] = DIRS[dir], long = dir % 2 ? b.x1 - b.x0 : b.z1 - b.z0, from = dx + dz > 0 ? (dx ? b.x0 : b.z0) : dx ? -b.x1 : -b.z1, foot = y - 0.05, lid = K.snow ?? K.roof.parapet.cope

@@ -491,6 +491,27 @@
    "texture:village/cobble_n",
    "texture:village/cobble_orm"
   ],
+  ".level|.dungeon+barn": [
+   "material:dirt_dry",
+   "material:planks_dark",
+   "material:planks_old",
+   "material:stone_wall",
+   "material:thatch",
+   "material:wood_dark",
+   "model:barrel",
+   "model:bucket_wood",
+   "model:cart",
+   "model:crate_wood",
+   "model:lantern_wall",
+   "model:sack"
+  ],
+  ".arena+barn": [
+   "material:dirt_dry",
+   "material:fabric_canvas",
+   "material:planks_old",
+   "material:stone_wall",
+   "material:wood_dark"
+  ],
   ".level|.dungeon+house": [
    "material:carpet",
    "material:fabric_wool",
@@ -1910,6 +1931,15 @@
    "material:thatch",
    "material:wood_dark"
   ],
+  ".level|.dungeon+.world|.plane+barn": [
+   "material:brick_red",
+   "material:concrete_worn",
+   "material:metal_corrugated",
+   "material:planks_old",
+   "material:roof_dark",
+   "material:stone_wall",
+   "material:wood_dark"
+  ],
   ".level|.dungeon+.world|.plane+house": [
    "material:brick_red",
    "material:concrete_worn",
@@ -2334,7 +2364,31 @@
    "model:real_aircon_unit",
    "model:real_drum_blue"
   ],
+  ".level|.dungeon+stable": [
+   "material:thatch",
+   "model:barrel",
+   "model:bucket_wood",
+   "model:lantern_wall",
+   "model:sack"
+  ],
+  ".level|.dungeon+haybarn": [
+   "material:thatch",
+   "model:barrel",
+   "model:bucket_wood",
+   "model:cart",
+   "model:crate_wood",
+   "model:lantern_wall",
+   "model:sack"
+  ],
+  ".level|.dungeon+hayloft": [
+   "material:planks_old",
+   "material:thatch",
+   "model:lantern_wall"
+  ],
   ".door+planks": [
+   "material:planks_dark"
+  ],
+  ".door+barn": [
    "material:planks_dark"
   ],
   ".door+stone": [

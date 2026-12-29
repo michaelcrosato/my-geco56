@@ -18,7 +18,7 @@ import { curve } from './shell'
 import type { Surfaces } from './surface'
 import { t } from '../../ui/lines'
 
-export type DoorLook = 'wall' | 'wood' | 'planks' | 'panel' | 'office' | 'glass' | 'bars' | 'steel' | 'stone' | 'scifi' | 'scifi_white' | 'shutter' | 'rusty' | 'blast' | 'manor'
+export type DoorLook = 'wall' | 'wood' | 'planks' | 'panel' | 'office' | 'glass' | 'bars' | 'steel' | 'stone' | 'scifi' | 'scifi_white' | 'shutter' | 'rusty' | 'blast' | 'manor' | 'barn'
 export interface DoorOptions {
   /** Middle of the doorway, on the floor. */
   at: Place
@@ -46,7 +46,7 @@ export interface DoorOptions {
   /** @internal surface and thickness of the wall a hidden door is part of */
   wall?: any
 }
-const SLIDES: Record<string, 'swing' | 'slide' | 'rise'> = { wall: 'rise', wood: 'swing', planks: 'swing', panel: 'swing', office: 'swing', glass: 'slide', bars: 'rise', steel: 'slide', stone: 'rise', scifi: 'slide', scifi_white: 'slide', shutter: 'rise', rusty: 'swing', blast: 'swing', manor: 'swing' }
+const SLIDES: Record<string, 'swing' | 'slide' | 'rise'> = { wall: 'rise', wood: 'swing', planks: 'swing', panel: 'swing', office: 'swing', glass: 'slide', bars: 'rise', steel: 'slide', stone: 'rise', scifi: 'slide', scifi_white: 'slide', shutter: 'rise', rusty: 'swing', blast: 'swing', manor: 'swing', barn: 'swing' }
 const KEY: Record<string, string> = { gold: '#ffc42e', silver: '#d4dbe4', bronze: '#d08a4a', iron: '#8a8f98', bone: '#e8dcc0', crystal: '#7fd8ff' }
 /** The colour a key's name stands for. */
 export const keyColor = (key: string): string => { const k = KEY[key]; if (k) return k; const c = new Color(); try { return key.toLowerCase() in Color.NAMES || key.startsWith('#') ? '#' + c.set(key as any).getHexString() : '#ffc42e' } catch { return '#ffc42e' } }
@@ -55,7 +55,7 @@ const _m = new Matrix4(), _n = new Matrix4(), _q = new Quaternion(), _p = new Ve
 /** Radians that a leaf swings when it is all the way open. Metres that it keeps ahead of whoever pushes it: an arm's length at first, and out of his way when he is past it. */
 const WIDE = 1.72, AHEAD = [0.3, 0.07]
 /** What there is to take hold of: how high, in heights of the doorway or in metres, and how far out of the leaf. */
-const LATCH: Partial<Record<DoorLook, [high: number, out: number]>> = { wood: [0.4, 0.07], planks: [0.4, 0.07], panel: [1.02, 0.065], office: [1.02, 0.065], glass: [1.1, 0.04], rusty: [1.08, 0.075], blast: [1.05, 0.17], manor: [1.08, 0.08], steel: [1.02, 0.065], scifi: [1.1, 0.06], scifi_white: [1.1, 0.06] }
+const LATCH: Partial<Record<DoorLook, [high: number, out: number]>> = { barn: [0.4, 0.07], wood: [0.4, 0.07], planks: [0.4, 0.07], panel: [1.02, 0.065], office: [1.02, 0.065], glass: [1.1, 0.04], rusty: [1.08, 0.075], blast: [1.05, 0.17], manor: [1.08, 0.08], steel: [1.02, 0.065], scifi: [1.1, 0.06], scifi_white: [1.1, 0.06] }
 interface Leaf { slot: PoolSlot; /** +1 or -1: which way it moves. */ side: number; x: number }
 type Walker = Entity & { radius?: number; mover?: object; skills?: { by?: Maker } }
 /** A place on a leaf for a hand: its origin is the latch, and z points to whoever stands on that side of it. */
@@ -239,6 +239,11 @@ function leafParts(g: Game, surfaces: Surfaces, look: DoorLook, h: number, w: nu
     if (look === 'stone') { m.paint('#8f8b80', 'stone'); m.ring(Math.min(W, h) * 0.26, 0.035).turn(Math.PI / 2, 0, 0).at(mid, h * 0.52, 0.15); m.ring(Math.min(W, h) * 0.26, 0.035).turn(Math.PI / 2, 0, 0).at(mid, h * 0.52, -0.15) }
     else { m.paint('#3b3a3d', 'metal'); for (const y of [0.32, low * 0.52, low - 0.18]) for (const s of [-1, 1]) { m.box(W * 0.94, 0.085, 0.014, 0.004).at(mid, y, s * 0.044); for (let i = 0; i < 4; i++) m.ball(0.017, 8).at(mid - W * 0.38 + i * W * 0.25, y, s * 0.052) } for (const s of [-1, 1]) { m.ring(0.075, 0.011).turn(Math.PI / 2, 0, 0).at(free + shift, h * 0.4, s * 0.062); m.box(0.07, 0.07, 0.03, 0.008).at(free + shift, h * 0.4 + 0.08, s * 0.05) } }
     badge(h * 0.4 + 0.02, look === 'stone' ? 0.16 : 0.055); sculpt()
+  } else if (look === 'barn') {
+    // Painted boards in a white frame with a cross, on long hinges.
+    const S = new Sheet(1.5); slab(S, 0.05); add(S.geometry(), surfaces.get({ map: 'planks_dark', plain: true, tint: o.color ?? '#9c4030', tone: 0.2, grime: 0.35 })); const b = Math.min(0.15, W * 0.15), y0 = 0.06, y1 = low - 0.05, H2 = y1 - y0, half = W - b, up = H2 * 0.5 - b, a = Math.atan2(up, half - b), bar = Math.hypot(up, half - b)
+    for (const s of [-1, 1]) { const z = s * 0.034; m.paint('#e9e3d3', 'wood'); for (const y of [y0 + b / 2, y0 + H2 * 0.5, y1 - b / 2]) m.box(W - 0.02, b, 0.022, 0.004).at(mid, y, z); for (const x of [-1, 1]) m.box(b, H2, 0.023, 0.004).at(mid + x * (W - b - 0.02) / 2, y0 + H2 / 2, z); for (const [k, c] of [[1, 0.25], [-1, 0.25], [1, 0.75], [-1, 0.75]]) m.box(bar, b * 0.8, 0.018, 0.003).turn(0, 0, k * a).at(mid, y0 + H2 * c + (c < 0.5 ? b / 4 : -b / 4), z); m.paint('#3b3a3d', 'metal'); for (const y of [y0 + b / 2, y1 - b / 2]) m.box(W * 0.6, 0.05, 0.01, 0.003).at((swing ? 0 : x0) + Math.sign(mid) * W * 0.31, y, s * 0.049); m.pipe([[free + shift, h * 0.4, s * 0.045], [free + shift, h * 0.4, s * 0.09], [free + shift, h * 0.4 + 0.18, s * 0.09], [free + shift, h * 0.4 + 0.18, s * 0.045]], 0.011, 0.03) }
+    badge(h * 0.4 + 0.09, 0.06); sculpt()
   } else if (look === 'rusty' || look === 'blast' || look === 'manor') {
     // Paint that flakes off steel, or dark panels: a scanned surface on the leaf, and what a hand would find on it.
     const old = look === 'manor', S = new Sheet(old ? 1.6 : 1.5), t = look === 'blast' ? 0.1 : 0.05, hand = free + shift, in_ = hand > mid ? -1 : 1, s0 = surfaces.get(old ? { map: 'wood_dark', tint: o.color ?? '#6d472f', rough: 0.5 } : { map: look === 'blast' ? 'steel_grey_rusted' : 'steel_white_chipped', tint: o.color ?? '#aab5a3', tile: 1.5, plate: [9, 9] }), put = (w2: number, h2: number, d2: number, x: number, y: number, z: number, bevel = 0.008) => S.add(boxGeometry(w2, h2, d2, bevel, 1.5), new Matrix4().makeTranslation(x, y, z)), win = look === 'rusty', wy = h * 0.7, gw = 0.32, bare = old ? s0 : surfaces.get({ map: 'steel_dark_worn', tint: '#9a9b95', tile: 0.8, plate: [9, 9] }), B = new Sheet(0.8), plate2 = (w2: number, h2: number, d2: number, x: number, y: number, z: number, bevel = 0.004) => B.add(boxGeometry(w2, h2, d2, bevel, 0.8), new Matrix4().makeTranslation(x, y, z))
