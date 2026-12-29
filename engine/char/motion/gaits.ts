@@ -97,7 +97,7 @@ const BRAKE = { lean: -0.17, knee: 0.1, low: 0.01, back: 0.045, heel: 0.35 }
 /** The legs of one body. */
 export class Legs {
   /** The first of the rows that mix with one another, twice, and one more when he goes backwards. A change of this is a leap. */ gait = 0
-  /** How hurt he is, 0..1. */ hurt = 0; /** How hard he brakes to stand, 0..1. */ brake = 0; /** Metres that he lifts his feet higher than that: out of water and mud, off hot coals. */ raise = 0
+  /** How hurt he is, 0..1. */ hurt = 0; /** How hard he brakes to stand, 0..1. */ brake = 0; /** So many times the steps that his speed asks for on level ground: stairs make him take more. */ quick = 1; /** Metres that he lifts his feet higher than that: out of water and mud, off hot coals. */ raise = 0
   private readonly rows: { row: Gait; legs: Step[]; arms: Step[] }[] = []; private readonly limp?: Step; private readonly under = new Float32Array(4); private readonly go: Going = { stand: 0, lame: 0, heel: 0, knee: 1, long: 0, stretch: 1, on: [0, 0], off: [0, 0], lift: 0, over: 0, low: 0, turn: 0, way: 0, come: [0, 0], leave: [0, 0] }; /** The hips at the moment of each leg. */ private readonly hung = [0, 1].map(() => ({ q: new Float32Array(4), hip: new Vector3() })); private readonly falls: { stand: number; lame: number; ahead: [number, number] } = { stand: 0, lame: 0, ahead: [0, 0] }
   /** 1 for a toy, 0 for whoever has the legs of somebody grown. */ private readonly short: number
   constructor(readonly body: Build, get: (clip: string) => Table | null, rows = GAITS) {
@@ -118,9 +118,10 @@ export class Legs {
     const back = Math.abs(way) > (was & 1 ? 1.83 : 2); if (back) way -= Math.sign(way) * Math.PI; this.gait = first * 2 + +back
     let i = first; while (i + 1 < rows.length && !rows[i + 1].row.change && rows[i + 1].row.at < s) i++; const a = rows[i], b = rows[i + 1] && !rows[i + 1].row.change ? rows[i + 1] : a, m = a === b ? 0 : clamp((s - a.row.at) / (b.row.at - a.row.at), 0, 1), mix = (x: number, y: number) => x + (y - x) * m
     const S = airs / Math.sqrt(size); i = first; while (i + 1 < rows.length && !rows[i + 1].row.change && rows[i + 1].row.at < S) i++; const from = rows[i], to = rows[i + 1] && !rows[i + 1].row.change ? rows[i + 1] : from, much = from === to ? 0 : clamp((S - from.row.at) / (to.row.at - from.row.at), 0, 1)
-    const { hip } = body.size, bob = mix(a.row.bob ?? 1, b.row.bob ?? 1), ahead = Math.max(0.2, Math.cos(back ? way + Math.PI : way)); go.knee = mix(a.row.knee ?? 1, b.row.knee ?? 1); go.low = mix(a.row.low ?? 0, b.row.low ?? 0) * hip; const { brake } = this; go.knee += (BRAKE.knee - go.knee) * brake; let far = 0, high = 0, n = 0, u = 0, level = 0; const { on, off, come, leave } = go; for (let k = 0; k < 2; k++) on[k] = off[k] = come[k] = leave[k] = 0; go.heel = ((from.row.heel ?? 0) * (1 - much) + (to.row.heel ?? 0) * much) * size; go.turn = clamp(way, -TWIST, TWIST); go.way = way; go.long = v * 2 / Math.max(0.2, pace)
-    // A foot stays down for as long as the leg can follow: aside that is not so far.
-    go.stand = Math.min(mix(stood(a), stood(b)), (1.2 - 0.5 * Math.abs(Math.sin(way - go.turn))) * body.size.footL / Math.max(0.01, go.long))
+    const { hip } = body.size, { quick } = this, bob = mix(a.row.bob ?? 1, b.row.bob ?? 1) / Math.max(1, quick / 1.3) ** 2, ahead = Math.max(0.2, Math.cos(back ? way + Math.PI : way)); go.knee = mix(a.row.knee ?? 1, b.row.knee ?? 1); go.low = mix(a.row.low ?? 0, b.row.low ?? 0) * hip; const { brake } = this; go.knee += (BRAKE.knee - go.knee) * brake; let far = 0, high = 0, n = 0, u = 0, level = 0; const { on, off, come, leave } = go; for (let k = 0; k < 2; k++) on[k] = off[k] = come[k] = leave[k] = 0; go.heel = ((from.row.heel ?? 0) * (1 - much) + (to.row.heel ?? 0) * much) * size; go.turn = clamp(way, -TWIST, TWIST); go.way = way; go.long = v * 2 / Math.max(0.2, pace)
+    // A foot stays down for as long as the leg can follow: aside that is not so far. Who takes far more steps than his speed asks for, as up a flight of stairs, leaves it there for more of the round.
+    const usual = mix(stood(a), stood(b))
+    go.stand = Math.min(Math.max(usual, Math.min(0.42, usual * quick / 1.5)), (1.2 - 0.5 * Math.abs(Math.sin(way - go.turn))) * body.size.footL / Math.max(0.01, go.long))
     // Braking holds his last foot on the ground longer. The arm swing still has
     // the full stride, even if there is almost no time between the two contacts.
     const swingStand = go.stand

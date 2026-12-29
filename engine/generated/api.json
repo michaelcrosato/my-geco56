@@ -5065,8 +5065,8 @@
     },
     {
      "name": "floor",
-     "sig": "floor: { host?: Entity; out: V3; push: V3; grade: number }",
-     "doc": "What he stands on: out of the ground, how it is pushed itself (m/s²), and how steep it is the way he goes (1: as high as far)."
+     "sig": "floor: { host?: Entity; out: V3; push: V3; grade: number; treads: number }",
+     "doc": "What he stands on: out of the ground, how it is pushed itself (m/s²), and how steep it is the way he goes (1: as high as far); on stairs how many treads he takes with one step."
     },
     {
      "name": "going",

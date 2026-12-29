@@ -52,8 +52,21 @@ export function hurry(b: Body, v: number) { const { asked: a, quick } = b; retur
 export const limpOf = (c: { alive: boolean; hp: number; maxHp: number }) => c.alive && c.maxHp > 0 && c.hp < Infinity ? clamp((0.5 - c.hp / c.maxHp) / 0.35) : 0
 /** Shares of a round by which the good leg of somebody who limps, the left one, stands longer than on sound legs, and the bad one comes down later and stands shorter: at a walk, at a run. */
 export const LAME = [0.1, 0.05]
-/** Steps a second on stairs: a third more than on the level, and each of them so many whole treads long that every foot comes down on the middle of one. */
-export const onTreads = (b: Body, v: number, steps: number) => b.tread > 0 && b.asked > 0 ? v / (b.tread * Math.max(1, Math.round(v / (1.35 * steps * b.tread) - 0.2 /* sooner one than two */))) : steps
+/** m/s from which on somebody grown leaps over stairs by the round of his gait: just above a run. Below that he takes them two at a time at most. */
+export const LEAPS = 5.7
+/** Nobody gets further up with one step than so many times the length of his leg. */
+export const SHORT = 1.1
+/** On stairs his feet go so many times a second at most, and more so with each m/s: up and down, and never more than the last. Whoever leaps goes on leaping until he is so slow. */
+const STAIRS = { up: [3.2, 1.1], down: [1.12, 1.6], most: 8.4, still: 4.8 }
+/** How many treads he takes with one step: no more than he has to for that. So at a run he takes two at a time, and at a sprint he leaps up three; down he then flies over nearly as many as on the level. was: how many it has been so far on these stairs. */
+export function treadsAt(v: number, tread: number, up: boolean, height = 1.78, was = 0, rise = 0) {
+  // Legs too short for two of them take each one by itself, and one hears every one of them as long as an ear can follow.
+  if (up && 2 * rise > SHORT * 0.44 * height) return Math.max(1, Math.ceil(v / (tread * 9.5)))
+  const k = Math.sqrt(height / 1.78), s = v / k, { most } = STAIRS; if (!up && s > 6.75) return Math.max(1, Math.round(v / (1.35 * stepsAt(v, height) * tread) - 0.2), Math.ceil(v / (tread * most)))
+  const [still, more] = up ? STAIRS.up : STAIRS.down, x = v / (tread * Math.min(most, (still + more * s) / Math.min(1, k))), n = was && Math.abs(x - was + 0.5) < 0.62 ? was /* not to and fro */ : Math.max(1, Math.ceil(x - 0.02)); return s > (was > 2 ? STAIRS.still : LEAPS) ? n : Math.min(2, n)
+}
+/** Steps a second on stairs: each of them is so many whole treads long that every foot comes down on the middle of one. */
+export const onTreads = (b: Body, v: number, steps: number) => (b.treads = b.tread > 0 && b.asked > 0 ? treadsAt(v, b.tread, b.flight.rise > 0, b.leggy, b.treads, b.flight.rise) : 0) ? v / (b.tread * b.treads) : steps
 /** Counts the stairs that he goes up or down, when his way has taken him so many metres on and so much higher than the ground is steep. */
 function stairs(b: Body, far: number, up: number) {
   const F = b.flight; F.since += far; if (Math.abs(up) > 0.06 && Math.abs(up) < 0.45) { if (F.since > 1 || F.rise * up < 0) F.n = F.long = 0; else { F.n += Math.max(1, Math.round(up / (F.rise || up))); F.long += F.since } if (!F.n) F.rise = up; F.since = 0; b.tread = F.n ? F.long / F.n : 0 }

@@ -83,11 +83,13 @@ test('small things that come between never move it; a wall made of the same crat
   const crates = await lawn(`for (let x = -3; x <= 3; x++) for (let y = 0; y < 3; y++) g.box({ pos: [x, y + 0.5, -2.6], size: [1, 1, 1] });`), W = await watch(crates, 'stop 0.5, back+run 0.2, stop 0.6'); assert.ok(W.every((f) => !f.inside && f.p[2] > -3.2 || f.p[1] > 3), 'nobody looks through a wall of crates'); await fine(crates)
 })
 
-test('small things may pass before the lens, but not stay: a board that has hidden him for a third of a second is stepped past, until he has gone on', async () => {
-  // He walks off and stands still where the board is right between the two, near the eye.
-  const s = await lawn(`g.box({ pos: [0, 2.32, -0.1], size: [1.5, 0.9, 0.08] })`), F = await watch(s, 'run 0.62, stop 1.6'), hides = F.map((f) => f.shown && !f.seen), last = F.at(-1); let long = 0, run = 0; for (const x of hides) { run = x ? run + STEP : 0; long = Math.max(long, run) }
-  assert.ok(long > 0.1, 'the board is between them'); assert.ok(long < 0.6, `hidden for ${long.toFixed(2)} s`); assert.ok(last.seen && last.p[2] > -0.1, `the eye is at ${last.p.map((v) => v.toFixed(1))}`); const own = operator(F).ownMost; assert.ok(own < 24, `it steps past at ${own.toFixed(0)} m/s`)
+test('small things may pass before the lens, but not stay: what has hidden him for a third of a second is stepped past or looked over, until he has gone on', async () => {
+  // He walks off and stands still where a narrow wall is right between the two, near the eye.
+  const s = await lawn(`g.box({ pos: [0, 1.45, -0.1], size: [0.5, 2.9, 0.08] })`), F = await watch(s, 'run 0.62, stop 1.6'), hides = F.map((f) => f.shown && !f.seen), last = F.at(-1); let long = 0, run = 0; for (const x of hides) { run = x ? run + STEP : 0; long = Math.max(long, run) }
+  assert.ok(long > 0.1, 'the board is between them'); assert.ok(long < 0.6, `hidden for ${long.toFixed(2)} s`); assert.ok(last.seen && (last.p[2] > -0.1 || last.p[1] > 2.9), `the eye is at ${last.p.map((v) => v.toFixed(1))}`); const own = operator(F).ownMost; assert.ok(own < 26 /* 24 closing up, and it rises meanwhile */, `it steps past at ${own.toFixed(0)} m/s`)
   const G = await watch(s, 'run 1.2, stop 0.8'); assert.ok(G.at(-1).far > 4.3 && G.at(-1).seen, `then it is as far as ever: ${G.at(-1).far.toFixed(1)} m`); assert.equal(s.g.physics.stays.size, 0); await fine(s)
+  // One that hangs over the way it looks at him under, and stays where it is.
+  const u = await lawn(`g.box({ pos: [0, 2.32, -0.1], size: [1.5, 0.9, 0.08] })`), U = await watch(u, 'run 0.62, stop 1.6'), gone = U.filter((f) => f.shown && !f.seen).length * STEP; assert.ok(U.at(-1).seen && gone < 0.5 && Math.min(...U.map((f) => f.far)) > 4.4, `hidden for ${gone.toFixed(2)} s, ${Math.min(...U.map((f) => f.far)).toFixed(1)} m`); await fine(u)
 })
 
 test('out in the open a wall that comes between never throws it up to look straight down, and it rises no faster than one can follow', async () => {
@@ -115,6 +117,44 @@ test('a click of the right stick, X or two taps put it behind him at once, and a
   const o = await lawn('', { controls: ['hero', 'aim', 'fire'] }); assert.equal(o.g.inputs.devices.view.ahead(o.g.player, 'gamepad'), undefined); assert.equal(o.g.inputs.devices.view.ahead(o.g.player, 'touch'), 'tap'); await fine(o)
 })
 
+/** The stick of a controller itself, held so for so many steps; with what is written down after each. */
+const stick = async (s) => { const pad = await thumbs(s, 'pad'); return async (move, n, { click, note } = {}) => { const l = []; for (let i = 0; i < n; i++) { pad.press({ move: typeof move === 'function' ? move(i) : move }); if (click && i < 6) navigator.getGamepads()[0].buttons[11] = { pressed: true, touched: true, value: 1 }; await s.tick(1); s.frame(); l.push(note?.()) } return l } }
+test('a thumb that keeps still runs straight on while the view comes round by itself, and one that comes forward with it after the click never breaks his run', async () => {
+  const s = await lawn(), h = s.g.state.hero, go = await stick(s); await go([0, -1], 240); assert.ok(Math.abs(h.pos.x) < 0.1 && h.pos.z < -19, `he ran to ${h.pos.x.toFixed(1)}, ${h.pos.z.toFixed(1)}`); assert.ok(Math.abs(s.g.player.camera.yaw) > 1.4, `it looks to ${s.g.player.camera.yaw}`)
+  // Steered from there it is what one sees that counts: a stick to the right goes to the right of the picture.
+  await go([0, 0], 30); await go([1, 0], 25); const right = turned(s.g.player.camera.yaw, Math.atan2(h.vel.x, h.vel.z)); assert.ok(Math.abs(right + Math.PI / 2) < 0.3, `${right}`); await fine(s)
+  // Round the rim to the front, quickly and at leisure, to either side.
+  for (const n of [8, 12, 18, 60]) for (const side of [-1, 1]) {
+    const c = await lawn(), he = c.g.state.hero, to = await stick(c), note = () => ({ v: Math.hypot(he.vel.x, he.vel.z), way: Math.atan2(he.vel.x, he.vel.z), move: he.motion.name }); await to([0, -1], 45); await to([0, -1], 24, { click: true })
+    const F = [...await to((i) => { const a = side * Math.PI * (1 - (i + 1) / n); return [Math.sin(a), Math.cos(a)] }, n, { note }), ...await to([0, 1], 30, { note })], slow = Math.min(...F.map((f) => f.v)), off = Math.abs(turned(Math.PI, F.at(-1).way)); assert.ok(F.every((f) => f.move === 'go') && slow > 4.4 && off < 0.3, `round in ${n} steps: ${slow.toFixed(1)} m/s, ${off.toFixed(2)} beside his way, ${[...new Set(F.map((f) => f.move))]}`); await fine(c)
+  }
+})
+
+test('the click never swings it through a wall at his back: it comes along the wall and stays beside him, and has him in sight all the time', async () => {
+  const bad = []; for (const [name, code] of [['a wall', wall(0, -0.65, 30, 0.4, 3.4)], ['a corner', wall(0, -0.65, 30, 0.4, 3.4) + wall(-0.75, 5, 0.4, 12, 3.4)]]) for (const from of [Math.PI, 2.6, -2.6, 1.6, -1.6]) {
+    const s = await lawn(code), cam = s.g.player.camera; if (name === 'a corner' && from > 0 && from < 3) { await fine(s); continue /* there it would have to stand in the other wall */ } cam.yaw = from; cam.cut(); await s.tick(2); s.frame(); const go = await stick(s), h = s.g.state.hero, V = h.pos.constructor
+    const F = await go([0, 0], 60, { click: true, note: () => { const e = cam.three.position, at = h.drawnAt, sees = [0.9, 1.5].some((y) => { const d = new V(at.x, at.y + y, at.z).sub(e), l = d.length(); return !s.g.physics.ray(e, d, { max: l, ignore: h }) }); return { sees, z: e.z, far: Math.hypot(e.x - at.x, e.z - at.z), way: cam.yaw } } })
+    if (F.some((f) => !f.sees || f.z < -0.45) || F.at(-1).far < 1.9 || Math.abs(F.at(-1).way) > 2) bad.push(`${name}, from ${from}: ${told({ blind: F.filter((f) => !f.sees).length, z: Math.min(...F.map((f) => f.z)), end: F.at(-1) })}`); await fine(s)
+  } assert.deepEqual(bad, [])
+})
+
+test('what hides him for a blink passes before the lens though it is larger than a board; what would hide him longer does not', async () => {
+  // Towards the view past a target on its stand, close beside his way, and slantwise past a shed.
+  for (const [code, view] of [['g.box({ pos: [0.62, 1.05, -5.5], size: [1.24, 2.1, 0.12] })', 0], ['g.box({ pos: [-1.6, 1.1, -5.5], size: [2.2, 2.2, 0.6] })', 0.45]]) for (const keys of ['back+sprint 1.8', 'back+run 1.8']) {
+    const s = await lawn(code); s.g.player.camera.yaw = view; s.g.player.camera.cut(); s.frame(); const F = await watch(s, keys), r = operator(F), pitch = most(F.map((f) => f.pitch)); assert.ok(r.near > 3.5 && pitch < 0.8 && r.hidden < 0.12 && !r.inside, `${keys}, from ${view}: ${told({ ...r, pitch })}`); await fine(s)
+  }
+  // The long side of a house is no such thing: it is on his side of that all the time, but for a moment.
+  const w = await lawn(wall(0, -7, 14, 0.4, 3.2)), W = await watch(w, 'left+run 0.5, back+run 0.75, left+run 1.6, stop 0.4'); assert.ok(operator(W).hidden < 0.05, told(operator(W))); await fine(w)
+})
+
+test('round the corner of a building it swings after him, wide and quickly; for a mouse, and for whoever has just looked about himself, it does not', async () => {
+  // Close along the wall and close round its end, as one does.
+  for (const [high, keys] of [[1.9, 'run 1.5, left+run 1.1, stop 0.4'], [3.2, 'run 1.5, left+run 1.1, stop 0.4'], [3.2, 'sprint 1.15, left+sprint 0.8, stop 0.5']]) {
+    const block = wall(2.75, 3, 4, 4, high), s = await lawn(block), F = await watch(s, keys, { by: 'pad', ahead: 0.5 }), r = operator(F), pitch = most(F.map((f) => f.pitch)), by = turned(F[0].way, F.at(-1).way); assert.ok(r.near > 4 && pitch < 0.72 && r.hidden < 0.05 && !r.inside && r.ownMost < 24 && by > 0.7, `${keys}, ${high} m high: ${told({ ...r, pitch, by })}`); await fine(s)
+  }
+  const m = await lawn(wall(2.75, 3, 4, 4)); m.g.inputs.devices.keys.movedAt = performance.now(); const M = await watch(m, 'run 1.5, left+run 0.25', { by: 'keys', ahead: 0.5 }); assert.equal(turned(M[0].way, M.at(-1).way), 0); await fine(m)
+})
+
 /** Narrow and uneven places, what he does there, and how much of an operator's care that may cost. */
 const roof = (y, w, z = 0, d = w) => `g.box({ pos: [0, ${y + 0.1}, ${z}], size: [${w}, 0.2, ${d}], mat: 'stone_wall' });`
 const PLACES = {
@@ -122,7 +162,7 @@ const PLACES = {
   alley: { code: wall(1.4, 0, 0.4, 30, 5) + wall(-1.4, 0, 0.4, 30, 5), keys: 'run 0.6, back+run 1.6, stop 0.6, left+run 0.3, stop 1', turn: 0.5, own: 4.5 /* it stands back from whoever runs towards it */, gone: 0 },
   'a wall behind it': { code: wall(0, -3.2, 14, 0.4), keys: 'stop 0.3, back+run 0.9, stop 1.4, ahead+run 0.6, stop 0.5', turn: 1.9, own: 25, gone: 0.03 },
   'the same under a roof': { code: wall(0, -3.2, 14, 0.4) + roof(2.75, 14), keys: 'stop 0.3, back+run 0.9, stop 1.4, ahead+run 0.6, stop 0.5', turn: 1.9, own: 25, gone: 0.1 },
-  room: { code: wall(0, 2.5, 5.4, 0.4, 2.8) + wall(0, -2.5, 5.4, 0.4, 2.8) + wall(2.5, 0, 0.4, 5, 2.8) + wall(-2.5, 0, 0.4, 5, 2.8) + roof(2.8, 5.4), keys: 'stop 0.4, run 0.3, left+run 0.35, back+run 0.7, right+run 0.7, ahead+run 0.7, stop 1, back+run 0.6, stop 1', turn: 1.9, own: 25, gone: 0.08 },
+  room: { code: wall(0, 2.5, 5.4, 0.4, 2.8) + wall(0, -2.5, 5.4, 0.4, 2.8) + wall(2.5, 0, 0.4, 5, 2.8) + wall(-2.5, 0, 0.4, 5, 2.8) + roof(2.8, 5.4), keys: 'stop 0.4, run 0.3, left+run 0.35, back+run 0.7, right+run 0.7, ahead+run 0.7, stop 1, back+run 0.6, stop 1', turn: 3 /* it swings round with him, instead of looking at him from straight above */, own: 25, gone: 0.02 },
   door: { code: wall(3.4, 6, 5.6, 0.3, 2.8) + wall(-3.4, 6, 5.6, 0.3, 2.8) + wall(0, 6, 1.2, 0.3, 0.7, 2.1) + wall(0, 13, 12.4, 0.3, 2.8) + wall(6.2, 9.5, 0.3, 7.3, 2.8) + wall(-6.2, 9.5, 0.3, 7.3, 2.8) + roof(2.8, 12.7, 9.5, 7.3), keys: 'run 1.55, left+run 0.8, stop 0.4, right+run 0.85, back+run 1.4, stop 0.6', turn: 1.5, own: 31, gone: 0.08 },
   tunnel: { code: wall(1, 4.5, 0.6, 5, 1.4) + wall(-1, 4.5, 0.6, 5, 1.4) + roof(1, 2.6, 4.5, 5), keys: 'run 0.3, hold crouch, wait 4, drop crouch, run 0.5, stop 0.5', turn: 0.3, own: 20, gone: 0 },
   tower: { code: wall(0, 0, 4, 8, 7), at: [0, 7, 0], keys: 'run 1.2, until land, run 0.8, stop 0.8', turn: 0.3, own: 25, gone: 0 },
@@ -179,7 +219,7 @@ test('a controller, two thumbs and keys do on the lawn what it shows, and the ca
       // Eight ways are too few to run round a post by the numbers, to come down a hill just where it is steep, or to go once round and find the same steps again.
       if (by === 'keys' && /^(target|hill|drops)$/.test(id) || by && !FIRST.has(id)) continue; Y.begin(Y.start(id)); await s.tick(24); s.frame(); const F = await watch(s, show, { by, ahead: face }), moves = movesOf(F), r = operator(F), end = F.at(-1).at; if (!by) g.player.input.free(); await s.tick(20)
       if (!by) seen[id] = { moves, end }; else { assert.equal(moves, seen[id].moves, `${id} by ${by}`); assert.ok(by === 'keys' || Math.hypot(end[0] - seen[id].end[0], end[2] - seen[id].end[2]) < 0.8 /* alone each station ends at the same place; one after another it matters which foot was ahead at the end of the one before */, `${id} by ${by}: he ends at ${end} instead of ${seen[id].end}`); assert.equal(g.player.device, { pad: 'gamepad', touch: 'touch', keys: 'keyboard' }[by]) }
-      assert.ok(FIRST.has(id) && by !== 'keys' ? !r.inside && !r.gone && r.hidden < 0.06 && r.off < 0.02 && r.far < 7.6 && r.near > 1.85 /* whoever leaps up a block goes towards the eye over it */ && (id === 'target' ? r.turn < 3.7 : r.turn < 1.5 && r.own < 11 && r.jerk < 120) : r.inside < 4 && r.gone < 0.035 && r.hidden < (id === 'door' ? 0.13 /* the lintels of its doors pass before the lens, one after the other */ : 0.11) && r.off < 0.02 && r.far < 7.6 && r.near > 1.1 && r.turn < 1.5 && r.own < 21 && r.jerk < 380, `${id} by ${by || 'the book'}: ${told(r)}`)
+      assert.ok(FIRST.has(id) && by !== 'keys' ? !r.inside && !r.gone && r.hidden < 0.06 && r.off < 0.02 && r.far < 7.6 && r.near > 1.85 /* whoever leaps up a block goes towards the eye over it */ && (id === 'target' ? r.turn < 3.7 : r.turn < 1.5 && r.own < 11 && r.jerk < 120) : r.inside < 4 && r.gone < 0.035 && r.hidden < 0.11 && r.off < 0.02 && r.far < 7.6 && r.near > 1.1 && r.turn < (id === 'bank' ? 3 /* he swims back to a wall: it swings round to his side */ : 1.5) && r.own < 21 && r.jerk < 380, `${id} by ${by || 'the book'}: ${told(r)}`)
     } await fine(s)
   }
 })

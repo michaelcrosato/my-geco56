@@ -6,8 +6,12 @@ const PADS = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'select', 'start', 'l3
 /** by: 'pad', 'touch' or 'keys'. What an action has no button for, on this device, is left out, or it says so. */
 export async function thumbs({ g, tick, frame }, by) {
   const I = g.inputs, cam = g.player.camera, act = (n) => I.actions.find((a) => a.name === n) ?? (() => { throw new Error(`The game has no action called "${n}".`) })()
-  /** The push as a stick sees it, x to the right and y away from the eye. */
-  const stick = ({ move, dir }) => { if (move) return move; if (!dir) return [0, 0]; const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw); return [-c * dir.x + s * dir.z, s * dir.x + c * dir.z] }, wanted = ({ hold = [], press = [] }) => [...new Set([...hold, ...press])]
+  /** The push as a stick sees it, x to the right and y away from the eye. While the view comes round by itself a stick goes on meaning what it meant (camera.reads), so one has to look for the place that means this. */
+  const stick = ({ move, dir }) => {
+    if (move) return move; if (!dir) return [0, 0]; const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), x = -c * dir.x + s * dir.z, y = s * dir.x + c * dir.z, l = Math.hypot(x, y); if (!cam.kept || !cam.reads || l < 0.01) return [x, y]
+    const to = Math.atan2(x, y), off = (a) => Math.abs(Math.atan2(Math.sin(cam.reads(a) - to), Math.cos(cam.reads(a) - to))) + 1e-3 * Math.abs(Math.atan2(Math.sin(a - cam.kept.was), Math.cos(a - cam.kept.was))); let best = to
+    for (const [span, n] of [[Math.PI, 180], [0.04, 80]]) { const from = best; for (let i = -n; i <= n; i++) { const a = from + span * i / n; if (off(a) < off(best)) best = a } } return [Math.sin(best) * l, Math.cos(best) * l]
+  }, wanted = ({ hold = [], press = [] }) => [...new Set([...hold, ...press])]
   // An event of a page, with what this one says of itself.
   const send = (to, type, say) => { const e = new Event(type, { bubbles: true, cancelable: true }); for (const k in say) Object.defineProperty(e, k, { value: say[k] }); to.dispatchEvent(e) }
   if (by === 'keys') {

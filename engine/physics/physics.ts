@@ -300,12 +300,10 @@ export class Physics {
     const cast = (groups: number) => this.world.castShape(from, NO_TURN, dir, this.lens, 0, max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups, undefined, undefined, this.hides_)?.time_of_impact ?? max; let far = cast(GROUPS.eyeQuery); if (this.doubts.length && this.mistaken()) far = cast(GROUPS.eyeQuery)
     return far > 0.02 ? far : cast(GROUPS.solidQuery) // whoever stands under a rib is seen as if it were not there
   }
-  /** @internal The small thing that hides two places on somebody from an eye, if it does and is so far from him that an eye has room before it. */
-  hides(eye: Vector3, high: Vector3, low: Vector3, room: number, hero?: Entity): RAPIER.Collider | undefined {
-    this.flush(); this.hero = hero; const first = (to: Vector3) => {
-      const d = _v.subVectors(to, eye), l = d.length(); if (l < room) return; const hit = this.world.castRay(new RAPIER.Ray(eye, d.divideScalar(l)), l - room, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.eyeQuery, undefined, undefined, this.bars); return hit && this.lone.get(hit.collider) ? hit.collider : undefined
-    }
-    const c = first(high); return c && first(low) === c ? c : undefined
+  /** @internal The small thing that hides a place on somebody from an eye, if it does and is at least so far from there. */
+  hides(eye: Vector3, at: Vector3, room: number, hero?: Entity): RAPIER.Collider | undefined {
+    this.flush(); this.hero = hero; const d = _v.subVectors(at, eye), l = d.length(); if (l < room) return
+    const hit = this.world.castRay(new RAPIER.Ray(eye, d.divideScalar(l)), l - room, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.eyeQuery, undefined, undefined, this.bars); return hit && this.lone.get(hit.collider) ? hit.collider : undefined
   }
   /** @internal Is something that stops a camera within r of a place? */
   tight(at: Vector3, r: number, hero?: Entity): boolean {
