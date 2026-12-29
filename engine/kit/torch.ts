@@ -3,6 +3,7 @@
 import { Color, CustomBlending, CylinderGeometry, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, Vector3, ZeroFactor, type BufferGeometry, type Object3D } from 'three'
 import type { Game } from '../game'
 import type { Character } from '../char/character'
+import type { Gate } from '../physics/gates'
 import type { Lamp } from '../render/renderer'
 import { clamp, damp, fxRng, noise2, toColor, type Tint } from '../core/math'
 import { finishSculpt, Maker } from '../render/sculpt'
@@ -22,7 +23,7 @@ export interface TorchOptions {
 /** Where else the eye looks for what is near: to both sides, wide and close, and lower, at tables and beds. The third number says how much more
  *  light may fall there than on what it looks at: the beam is weaker beside its middle. */
 const ROUND = [[-0.17, 0.02, 2.2], [0.17, 0.02, 2.2], [0, 0.2, 2.6], [-0.31, 0.05, 4.2], [0.31, 0.05, 4.2]] as const
-const _v = new Vector3(), _w = new Vector3(), _s = new Vector3(), _a = new Vector3()
+const _v = new Vector3(), _w = new Vector3(), _s = new Vector3(), _a = new Vector3(), _e = new Vector3()
 /** Width of the beam itself, as a share of the whole cone with its spill. It does not start in a point: it fades as if it came from so many metres behind the lens, and what is near is not burnt. How fast it fades, as the hand reckons. */
 /** @internal Width of the beam itself, as a share of the whole cone with its spill: rules about light count with it too (world/lit.ts). */ export const CORE = 0.44
 const BACK = 1.2, FALL = 1.85
@@ -78,8 +79,10 @@ export class Torch {
   /** @internal */ frame(dt: number) {
     const c = this.who, g = this.g, l = this.lamp, fp = c._fp?.on ? c._fp : undefined, aim = c.player && !c.player.bot ? c.aim : c.forward, eye = fp ? _w.copy(c.player!.camera.three.position) : _w.copy(c.eyes), lit = this.on && !c.hiding, by = c.alive ? undefined : fallen(g)?.by
     this.dir.lerp(aim, 1 - Math.exp(-13 * dt)).normalize(); const T = g.time; _v.copy(this.dir); if (fp) { _v.x += (noise2(T * 0.5, 1)) * 0.012; _v.y += noise2(T * 0.5, 7) * 0.012 }
-    const h = g.physics.ray(eye, aim, { max: 22, ignore: [c] }), ahead = Math.min(14, h?.dist ?? 14); let wall = ahead
-    for (const [side, low, more] of ROUND) { _s.set(aim.x * Math.cos(side) - aim.z * Math.sin(side), aim.y - low, aim.x * Math.sin(side) + aim.z * Math.cos(side)).normalize(); const d = Math.min(14, g.physics.ray(eye, _s, { max: 14, ignore: [c] })?.dist ?? 14); wall = Math.min(wall, (Math.max(0.2, d - 0.4) + BACK) * more ** (1 / FALL) - BACK + 0.4) } // somebody at the edge of the beam counts too
+    // Through an opening it shines on what lies behind the other end, as far away as that is. As long as the eye has not quite come out of one, it looks from there.
+    const { gates } = g.physics, from = _e.copy(eye); if (gates?.all.length && !gates.cross(eye, aim, 1)) for (const x of gates.all) { const d = x.before(eye), to = aim.dot(x.front); if (x.open && x.walk && d < 0.02 && d > -0.6 && to > 0.1 && x.holds(eye)) { from.addScaledVector(aim, (0.03 - d) / to); break } }
+    const h = g.physics.ray(from, aim, { max: 22, ignore: [c], through: true }), ahead = Math.min(14, h?.dist ?? 14); let wall = ahead
+    for (const [side, low, more] of ROUND) { _s.set(aim.x * Math.cos(side) - aim.z * Math.sin(side), aim.y - low, aim.x * Math.sin(side) + aim.z * Math.cos(side)).normalize(); const d = Math.min(14, g.physics.ray(from, _s, { max: 14, ignore: [c], through: true })?.dist ?? 14); wall = Math.min(wall, (Math.max(0.2, d - 0.4) + BACK) * more ** (1 / FALL) - BACK + 0.4) } // somebody at the edge of the beam counts too
     this.near += (wall - this.near) * (1 - Math.exp(-7 * dt))
     // A weak battery browns out and stutters; a full one never does.
     const low = isFinite(this.battery) ? clamp((0.2 - this.charge) / 0.2) : 0; if (low > 0 && this.stutter <= 0 && fxRng.next() < dt * (0.5 + low * 3)) this.stutter = 0.05 + fxRng.next() * 0.16; this.stutter -= dt; const want = lit ? (1 - low * 0.45) * (this.stutter > 0 ? 0.2 : 1) : 0; this.level = damp(this.level, want, lit ? 40 : 60, dt)
@@ -90,6 +93,7 @@ export class Torch {
     if (fp) _v.multiplyScalar(clamp(this.near, 2.5, 9)).add(eye).sub(l.pos).normalize()
     // The eye gets used to a wall close by: without this it would be a white hole. And what is close fills more of the picture than a spot far away, so it gets half the light.
     const k = this.level * 0.017 * (clamp(this.near - head, 0.2, 13) + BACK) ** FALL * (0.5 + 0.5 * clamp((this.near - 2) / 8)) * open; l.dir.copy(_v); l.enabled = this.level > 0.01; l._f = k; l.power = this.power * 13
+    if (gates?.all.length) for (const x of gates.all) if (x.open && x.walk && x.before(eye) > 0 && x.before(l.pos) < 0.01 && x.holds(eye, 0.2)) { x.place(l.pos); x.way(l.dir); break } // the hand is through before the eye
     if (!c.alive) { // it lies on the floor and shines on whoever did it
       l.pos.set(c.pos.x + cos * 0.35, c.pos.y + 0.14, c.pos.z - sin * 0.35); if (by) l.dir.set(by.pos.x, by.pos.y + 1.1, by.pos.z).sub(l.pos).normalize(); l._f = this.level * 0.3 }
     const b = this.bounce; b.enabled = !!h && this.level > 0.01 && D < 12; if (h) { const o = clamp(D * 0.6, 0.4, 1.6), E = l.power * 60 * l._f / Math.max(0.3, D) ** 1.6; b.pos.copy(h.point).addScaledVector(h.normal, o); b.power = E * 0.0008 * Math.min(D, 6) ** 1.4 * (this.g.render.pipeline.bounces ? 0.35 : 1); b._f = 1 }
@@ -98,5 +102,6 @@ export class Torch {
     const H = this.haze; if (H) { if (H.parent !== g.scene) g.scene.add(H); H.visible = this.level > 0.02 && c.alive; H.position.copy(l.pos); H.lookAt(_a.copy(l.pos).add(l.dir)); H.material.uniforms.power.value = this.dust * this.level * clamp(this.near / 4, 0.12, 1) * Math.sqrt(open) }
     const M = this.motes; if (M) { const late = g.render.pipeline.late; if (M.parent !== late) late.add(M); const u = M.material.uniforms; M.visible = this.level > 0.02; u.power.value = this.level * clamp(this.near / 3, 0.2, 1) * 8 * this.power; u.lamp.value.copy(l.pos); u.dir.value.copy(l.dir) }
   }
+  /** @internal Whoever carries it has gone through an opening: it goes on shining where it shone. */ through(x: Gate) { x.way(this.dir) }
   remove() { this.who._fp?.lighten(0); this.lamp.remove(); this.bounce.remove(); this.body.removeFromParent(); for (const m of [this.haze, this.motes]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose() } this.gauge?.remove() }
 }

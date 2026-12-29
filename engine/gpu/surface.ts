@@ -57,6 +57,9 @@ struct In {
   w += pushAt(w, in.gSway);
 #endif
 #endif
+#if GATES
+  w = pressed(o.more.w, w);
+#endif
   return g.viewProj * vec4f(w, 1);
 }
 `
@@ -159,6 +162,9 @@ struct Vary {
 #endif
 #endif
   //!world
+#if GATES && (PEOPLE || SKIN || SHADOW)
+  w = pressed(o.more.w, w);
+#endif
 #if UVMAT
   uv = (m.uvMat * vec3f(uv, 1)).xy;
 #endif
@@ -254,7 +260,10 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #if CUT
   if (s.alpha < m.cut) { discard; }
 #endif
-  let more = moreOf(v.id);
+  var more = moreOf(v.id);
+#if GATES
+  if (cutOff(more.w, v.at) < -0.006) { discard; } more.w = more.w % 2.0;
+#endif
 #if PEOPLE || PARTLY
   if (more.w < 0.996 && more.w <= dots(px)) { discard; }
 #endif

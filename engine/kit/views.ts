@@ -123,7 +123,7 @@ export function paneOn(g: Game, kind: PaneKind, what: Entity | Object3D | LevelT
   const p = new Pane(g, kind, f.shape, f.place, f.w, f.h, look); f.mesh.add(p.mesh); return g.render.panes.add(p)
 }
 export function paneAt(g: Game, kind: PaneKind, w: number, h: number, round: boolean, look: PaneLook): Pane {
-  const shape = round ? new CircleGeometry(0.5, 64).scale(w, h, 1) : new PlaneGeometry(w, h); return g.render.panes.add(new Pane(g, kind, shape, new Matrix4(), w, h, look))
+  const shape = round ? new CircleGeometry(0.5, 64).scale(w, h, 1) : new PlaneGeometry(w, h); return g.render.panes.add(new Pane(g, kind, shape, new Matrix4(), w, h, { ...look, round }))
 }
 /** A frame of four strips round something, or an oval one, and a back. */
 function framed(g: Game, w: number, h: number, round: boolean, name: keyof typeof FRAMES): Group {
@@ -177,7 +177,7 @@ export class Mirror extends Shows {
       hit.addScaledVector(s.front, 0.04); return g.physics.clear(eye, hit, but) && g.physics.clear(hit, to, but)
     })
   }
-  /** 0 new, 1 blind with age. */ get age(): number { return this.pane.mesh.material.uniforms.age.value } set age(v: number) { this.pane.mesh.material.uniforms.age.value = v }
+  /** 0 new, 1 blind with age. */ get age(): number { return this.pane.age } set age(v: number) { this.pane.age = v }
 }
 /** A camera whose picture is shown somewhere. Made by g.view(). */
 export class SceneView extends Shows {

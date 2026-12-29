@@ -64,6 +64,8 @@ export class Stills {
   get count() { return this.list.length }
   between(a: number, b: number) { return this.list.slice(a, b) }
   copy(l: Still[], by: Matrix4, room: number): Still[] { const out = l.map((s) => ({ ...s, m: s.m.clone().premultiply(by), room })); this.list.push(...out); return out }
+  /** Draws them again after hide(). */
+  show(l: Still[]) { for (const s of l) if (s.gone) { s.gone = false; this.list.push(s) } }
   /** Draws them no more: somebody took them. */
   hide(l: Still[]) { const gone = new Set(l); for (const s of l) s.gone = true; this.list = this.list.filter((s) => !gone.has(s)); for (const d of this.drawn) for (const it of d.items) if (gone.has(it.still) && it.shown) { it.shown = false; d.mesh.setVisibleAt(it.id, false) } }
 

@@ -1,7 +1,7 @@
 // Panes: flat things that show the scene as another eye sees it. A mirror, the screen of a camera, one end of a portal. For whoever looks at a pane there is a glimpse: the picture that an eye of its own takes of the scene, of just
 // that part of the display which the pane covers, and just as fine as it is seen there. Every shader finds its place in it by where a point of the pane was when the picture was taken, so an older one still lies right.
 // Each has its own rate, at most two are painted in one picture of the game, the largest first, and none that nobody can see. What a pane shows in the picture of another pane is the picture before: so two that face each other go on and on.
-import { type BufferGeometry, type Color, Matrix4, Mesh, type Object3D, PerspectiveCamera, Plane, Vector2, Vector3, Vector4 } from 'three'
+import { type BufferGeometry, Color, Matrix4, Mesh, type Object3D, PerspectiveCamera, Plane, Vector2, Vector3, Vector4 } from 'three'
 import type { Entity } from '../core/entity'
 import type { Game } from '../game'
 import { clamp } from '../core/math'
@@ -44,6 +44,8 @@ const MOST = { low: 3, medium: 5, high: 8, ultra: 8 }
 const EACH = { low: 1, medium: 1, high: 2, ultra: 2 }
 /** How fine: pixels for each pixel of the display. */
 const FINE = { low: 0.5, medium: 0.75, high: 1, ultra: 1 }
+/** Mirrors and doors that cover more of the display than this show the light in the air of their room, as all else does. */
+const AIRY = 0.012
 /** Pictures of the game after which nobody has seen it any more until it rests. One ray may pass by a leaf or meet a post. */
 const PATIENCE = 4
 const X = new Vector3(), Y = new Vector3(), Z = new Vector3(), _v = new Vector3(), _m = new Matrix4(), _n = new Matrix4(), TURN = new Matrix4().makeRotationY(Math.PI), FLIP = new Matrix4().makeScale(-1, 1, 1), BACK = new Matrix4().makeScale(1, 1, -1)
@@ -64,29 +66,30 @@ export class Glimpse {
   end() { this.sheet?.dispose(); this.spare?.dispose(); this.sheet = this.spare = undefined; this.at = -1; for (const w of this.within.values()) w.end(); this.within.clear() }
 }
 
-export interface PaneLook { /** Colour of the glass, or of what shines there. */ tint?: Color; /** 0 new to 1 blind with age. */ age?: number; /** Is its rim cut at a slant? */ slant?: boolean; /** Lines of a screen. */ lines?: number }
+export interface PaneLook { /** Colour of the glass, or of what shines there. */ tint?: Color; /** 0 new to 1 blind with age. */ age?: number; /** Is its rim cut at a slant? */ slant?: boolean; /** Lines of a screen. */ lines?: number; /** An oval. */ round?: boolean }
 /** Something flat that shows what another eye sees. Its front is the side to which z points. */
 export class Pane {
   readonly mesh: Mesh<BufferGeometry, Shader>; /** Metres from side to side and from foot to top. */ readonly size = new Vector2(1, 1); /** Its middle in the world, turned as it is: x to the right for whoever stands before it, z towards them. */ readonly frame = new Matrix4()
-  readonly at = new Vector3(); readonly front = new Vector3(0, 0, 1)
+  readonly at = new Vector3(); readonly front = new Vector3(0, 0, 1); readonly right = new Vector3(1, 0, 0); readonly up = new Vector3(0, 1, 0); /** An oval. */ readonly round: boolean
   /** Pixels for each pixel of the display. */ fine = 1; /** Seconds between two pictures; 0: as often as it needs, by its size; Infinity: one, and that stays. */ every = 0; /** Its picture is wanted in this moment, whether anybody sees it or not. */ now = false; /** Show nothing. */ on = true
   /** Where one comes out who goes in: for a portal. */ exit?: Pane; /** What a screen shows: a camera of its own, and how many pixels high that is taken. */ camera?: { three: PerspectiveCamera; high: number; rig?: CameraRig; /** Metres that a lamp beside its lens reaches whose light nobody else sees: infrared. */ lamp?: number }
   /** Its own rim, which whoever looks out of it does not see. */ rim?: Object3D; /** Whom only this one shows, and whom it does not show. */ readonly only = new Set<Entity>(); readonly not = new Set<Entity>()
   /** Left and right turned round. */ flip = false; readonly glimpses = new Map<Eye | undefined, Glimpse>()
   /** What a screen shows, for materials: as colours, not as light. */ private skin?: { sheet: Sheet; paint: Shader }; /** The last picture in which one of them was drawn. */ worn = -9
   constructor(readonly g: Game, readonly kind: PaneKind, shape: BufferGeometry, private readonly place: Matrix4, w: number, h: number, o: PaneLook = {}) {
-    this.size.set(w, h); this.mesh = new Mesh(shape, new Shader({ name: `pane, ${kind}`, code: FACE, flags: { GLASS: kind === 'glass', SCREEN: kind === 'screen' }, uniforms: {
-      picture: { value: null }, look: { value: new Matrix4() }, on: { value: 0 }, size: { value: new Vector3(w, h, o.slant ? 1 : 0) }, front: { value: this.front }, right: { value: new Vector3() }, up: { value: new Vector3() }, tint: { value: o.tint?.clone() ?? new Vector3(1, 1, 1) },
+    this.round = !!o.round; this.size.set(w, h); this.mesh = new Mesh(shape, new Shader({ name: `pane, ${kind}`, code: FACE, flags: { GLASS: kind === 'glass', SCREEN: kind === 'screen' }, uniforms: {
+      picture: { value: null }, look: { value: new Matrix4() }, on: { value: 0 }, size: { value: new Vector3(w, h, o.slant ? 1 : 0) }, front: { value: this.front }, right: { value: this.right }, up: { value: this.up }, tint: { value: o.tint?.clone() ?? new Color(1, 1, 1) },
       age: { value: o.age ?? 0 }, gain: { value: 1 }, lines: { value: o.lines ?? 240 }, /** How grey, how strong its lines, how much noise. */ plain: { value: new Vector3() },
     } })); this.mesh.name = 'pane'; this.mesh.castShadow = false; this.mesh.userData.noCollide = true
   }
   /** Where it is now. */
   settle() {
     this.mesh.updateWorldMatrix(true, false); this.frame.multiplyMatrices(this.mesh.matrixWorld, this.place); const e = this.frame.elements, U = this.mesh.material.uniforms; X.set(e[0], e[1], e[2]); Y.set(e[4], e[5], e[6]); Z.crossVectors(X, Y)
-    U.size.value.x = this.size.x * X.length(); U.size.value.y = this.size.y * Y.length(); X.normalize(); Z.normalize(); Y.crossVectors(Z, X); this.at.setFromMatrixPosition(this.frame); this.frame.makeBasis(X, Y, Z).setPosition(this.at); this.front.copy(Z); U.right.value.copy(X); U.up.value.copy(Y)
+    U.size.value.x = this.size.x * X.length(); U.size.value.y = this.size.y * Y.length(); X.normalize(); Z.normalize(); Y.crossVectors(Z, X); this.at.setFromMatrixPosition(this.frame); this.frame.makeBasis(X, Y, Z).setPosition(this.at); this.front.copy(Z); this.right.copy(X); this.up.copy(Y)
   }
   /** Its middle and sides as whatever carries it has them, or the world: put together from the steps between the two, so it is the same on every machine wherever that is drawn now. */
   within(top?: Object3D): Matrix4 { const M = this.place.clone(); for (let o: Object3D | null = this.mesh; o && o !== top; o = o.parent) { if (o.matrixAutoUpdate) o.updateMatrix(); M.premultiply(o.matrix) } return M }
+  /** Colour of the glass, and how blind it is. */ get tint(): Color { return this.mesh.material.uniforms.tint.value } get age(): number { return this.mesh.material.uniforms.age.value } set age(v: number) { this.mesh.material.uniforms.age.value = v }
   /** Its true size, however the thing is scaled that carries it. */ get wide(): number { return this.mesh.material.uniforms.size.value.x } get tall(): number { return this.mesh.material.uniforms.size.value.y }
   /** Takes the world before it to where it is seen behind it: for a mirror turned inside out, for a portal behind its other end. */
   way(to: Matrix4): Matrix4 { const X = this.exit; return X ? to.copy(X.frame).multiply(TURN).multiply(_n.copy(this.frame).invert()) : to.copy(this.frame).multiply(BACK).multiply(_n.copy(this.frame).invert()) }
@@ -106,7 +109,7 @@ export class Pane {
 export class Panes {
   readonly all: Pane[] = []; /** Those that are looked at in this picture. */ readonly on: Glimpse[] = []; /** Their eyes. */ readonly eyes: Eye[] = []; private time = 0; private count = 0; /** So many were painted for the last picture of the game. */ painted = 0
   constructor(readonly g: Game) {}
-  add(p: Pane): Pane { this.all.push(p); return p }
+  add(p: Pane): Pane { this.all.push(p); if (p.kind !== 'screen') void this.g.render.pipeline.outlets /* asked for ahead: a torch may shine into it */; return p }
   remove(p: Pane) { const i = this.all.indexOf(p); if (i >= 0) this.all.splice(i, 1); p.dispose(); for (const q of this.all) if (q.exit === p) q.exit = undefined }
   clear() { for (const p of this.all.splice(0)) p.dispose(); this.on.length = this.eyes.length = 0 }
   private get name() { return this.g.render.quality.name as keyof typeof MOST }
@@ -121,7 +124,7 @@ export class Panes {
     for (const s of on) eyes.push(s.eye); return eyes
   }
   /** Is it in the scene? What carries it may have been taken away, or hidden. One without a place is only worn. */
-  private there({ mesh, exit }: Pane): boolean { if (!mesh.parent) return true; let o: Object3D | null = mesh; for (; o; o = o.parent) if (o === this.g.scene) return !exit || !!exit.mesh.parent; else if (!o.visible && o !== mesh) return false; return false }
+  there({ mesh, exit }: Pane): boolean { if (!mesh.parent) return true; let o: Object3D | null = mesh; for (; o; o = o.parent) if (o === this.g.scene) return !exit || !!exit.mesh.parent; else if (!o.visible && o !== mesh) return false; return false }
   /** The screen of a camera is wanted when somebody sees one, or wears what it shows. */
   private wants(p: Pane, own: readonly Eye[], fresh: boolean): boolean {
     const s = this.glimpse(p, undefined); s.share = p.now ? 1 : p.worn >= this.g.render.gpu.frame - 60 ? 0.05 : 0; if (!p.on) return false
@@ -131,7 +134,7 @@ export class Panes {
   private readonly box = new Vector4()
   /** The part of an eye's lens that a pane covers, or nothing: left, top, right, bottom, 0 to 1. */
   private part(p: Pane, e: Eye, r = this.box): Vector4 | undefined {
-    if (!e.sees(p.at.x, p.at.y, p.at.z, Math.hypot(p.wide, p.tall) / 2) || _v.copy(e.at).sub(p.at).dot(p.front) < 0.004) return; const V = e.three.matrixWorldInverse, k = 1 / Math.tan(e.three.fov * Math.PI / 360), a = k / e.three.aspect, near = 0.02; r.set(1, 1, 0, 0); let last: Vector3 | undefined
+    if (!e.sees(p.at.x, p.at.y, p.at.z, Math.hypot(p.wide, p.tall) / 2) || _v.copy(e.at).sub(p.at).dot(p.front) < 0.004) return; const V = e.three.matrixWorldInverse, k = 1 / Math.tan(e.three.fov * Math.PI / 360), a = k / e.three.aspect, near = Math.min(0.02, e.three.near / 2); r.set(1, 1, 0, 0); let last: Vector3 | undefined
     const put = (q: Vector3) => { const x = 0.5 + 0.5 * a * q.x / -q.z, y = 0.5 - 0.5 * k * q.y / -q.z; r.x = Math.min(r.x, x); r.y = Math.min(r.y, y); r.z = Math.max(r.z, x); r.w = Math.max(r.w, y) }
     for (let i = 0; i <= 4; i++) { const [x, y] = CORNERS[i % 4], q = CUT[i % 2].set(x * p.wide / 2, y * p.tall / 2, 0).applyMatrix4(p.frame).applyMatrix4(V); if (last && (q.z < -near) !== (last.z < -near)) put(_v.lerpVectors(last, q, (-near - last.z) / (q.z - last.z))); if (q.z < -near) put(q); last = q }
     r.set(clamp(r.x), clamp(r.y), clamp(r.z), clamp(r.w)); return r.z - r.x > 0.003 && r.w - r.y > 0.003 ? r : undefined
@@ -182,7 +185,7 @@ export class Panes {
     const { g } = this, R = g.render, { pipeline: P, gpu } = R, { pane: p, eye } = s, c = eye.three, { width: w, height: h } = c.view!, out = p.exit ?? p, self = (!!p.exit || !!p.camera) && this.inside(p, s) === s && (!!p.camera && !p.mesh.parent || !!this.part(p, eye)), sheet = s.canvas(g, w, h, self)
     const G = GLOBALS, fog = G.gFog.value, start = fog.w, held = [G.gGap, G.gHole, G.gEyeLight, G.gEyeLightAt].map((u) => [u.value, u.value.clone()] as const), was = out.mesh.visible; g.emit('view', eye, eye); if (!p.camera) out.mesh.visible = false; const rim = p.exit?.rim, had = rim?.visible; if (rim) rim.visible = false; for (const q of this.all) { const x = this.inside(q, s); q.show(x === s && !self ? undefined /* nobody paints on what he looks at */ : x) } this.cast(p)
     G.gGap.value.w = G.gHole.value.w = 0; if (p.camera) { const { lamp = 0 } = p.camera; G.gEyeLight.value.set(8, 8, 8, lamp); G.gEyeLightAt.value.copy(eye.at) } else { if (eye.root) R.eyeLight(eye.root); else G.gEyeLight.value.set(0, 0, 0, 0); if (p.exit) G.gEyeLightAt.value.applyMatrix4(p.way(_m)); fog.w = Math.max(fog.w, eye.at.distanceTo(out.at)) } // the air before the glass counts where the glass is seen
-    P.glimpse(g.scene, c, sheet, eye.cut); R.spent(gpu.shown); out.mesh.visible = was; if (rim) rim.visible = had!; fog.w = start; for (const [v, old] of held) v.copy(old as any)
+    P.glimpse(g.scene, c, sheet, eye.cut, !p.camera && s.share > AIRY); R.spent(gpu.shown); out.mesh.visible = was; if (rim) rim.visible = had!; fog.w = start; for (const [v, old] of held) v.copy(old as any)
     s.turn(sheet); s.at = this.time; p.now = false; this.painted++; if (p.camera) p.taken(s); else s.look.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).multiply(p.way(_m))
   }
   /** What a pane shows in a glimpse, or to a player: its own picture for that eye, or an older one of the same pane, from the glimpse in which this one is seen. */

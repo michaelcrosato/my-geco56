@@ -268,10 +268,18 @@ export class Level {
   as(t: LevelThing): Object3D { const o = new Object3D(), root = this.rootOf(t.name).clone(true), high = t.name in FURNITURE ? this.furniture(t.name).size[1] : this.g.assets.meta('model', t.name)?.size?.[1]; o.add(root); o.scale.setScalar(high ? t.size[1] / high : 1); return o }
   /** @internal A copy of a thing as a model of its own. */
   lift(t: LevelThing): Object3D { const o = new Object3D(), m = t.stills[0]?.m; o.add(this.rootOf(t.name).clone(true)); o.name = t.name; if (m) { m.decompose(o.position, o.quaternion, o.scale) } else o.position.copy(t.pos); return o }
+  /** Does it stand in anybody's way? */
+  private bodily(t: LevelThing, on: boolean) { for (const i of [t.solid, ...t.solids]) { const c = i >= 0 ? this.block?.body?.colliders[i] : undefined; if (c) { c.setEnabled(on); this.g.physics.dirty = true; (this.g as any).nav?.dirty?.(t.pos, Math.hypot(t.size[0], t.size[2]) / 2 + 1) } } }
   /** @internal */
   drop(t: LevelThing) {
-    this.stills.hide(t.stills); if (t.lamp) { t.lamp.on = false; t.lamp.power = 0 } for (const i of [t.solid, ...t.solids]) { const c = i >= 0 ? this.block?.body?.colliders[i] : undefined; if (c) { c.setEnabled(false); this.g.physics.dirty = true; (this.g as any).nav?.dirty?.(t.pos, Math.hypot(t.size[0], t.size[2]) / 2 + 1) } }
+    this.stills.hide(t.stills); if (t.lamp) { t.lamp.on = false; t.lamp.power = 0 } this.bodily(t, false)
     if (t.low) this.freed.push(t.low); if (!t.base && t.solid >= 0) this.spaces[t.room.floor]?.box(t.pos.x, t.pos.z, t.size[0] / 2, t.size[2] / 2, t.yaw, -4); this.things.splice(this.things.indexOf(t), 1)
+  }
+  /** @internal Things make way, with their light and all that stands on them, until what this gives is called: then they are back. */
+  away(on: (t: LevelThing) => boolean): (() => void) | undefined {
+    const all = this.things.filter((t) => !t.base && on(t)).flatMap((t) => [t, ...t.holds]), lit = all.filter((t) => t.lamp?.on); if (!all.length) return
+    for (const t of all) { this.stills.hide(t.stills); this.bodily(t, false) } for (const t of lit) t.lamp!.on = false
+    return () => { for (const t of all) if (t.here) { this.stills.show(t.stills); this.bodily(t, true) } for (const t of lit) if (t.here) t.lamp!.on = true }
   }
   /** Is there room to stand at a place? */
   free(p: Place, r = 0.4) { const v = toVec(p), c = this.under(p); return !!c && !(this.spaces[c.floor]?.box(v.x, v.z, r, r, 0)! & 5) }

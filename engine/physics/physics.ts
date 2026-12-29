@@ -77,7 +77,7 @@ export const GROUPS = {
   /** What a walker cannot pass: also the unseen walls around a landscape. The land itself it asks directly (Physics.land). */ walkQuery: groups(0xffff, L.world | L.body | L.fence), anyQuery: groups(0xffff, L.world | L.body | L.character | L.ghost | L.land),
 }
 
-const NO_TURN = { x: 0, y: 0, z: 0, w: 1 }, DOWN = { x: 0, y: -1, z: 0 }, _n = new Vector3(), _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _inv = new Matrix4(), _s = new Vector3(), _w = new Vector3()
+const NO_TURN = { x: 0, y: 0, z: 0, w: 1 }, DOWN = { x: 0, y: -1, z: 0 }, _n = new Vector3(), _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _inv = new Matrix4(), _s = new Vector3(), _w = new Vector3(), NONE: readonly Gate[] = []
 const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.z - b.z) < 1e-6
 
 /** Square metres that hide a person: a camera looks past what stands alone and has no larger side. */
@@ -298,18 +298,24 @@ export class Physics {
     this.world.intersectionsWithShape({ x: t.x, y: t.y + 0.1, z: t.z }, NO_TURN, new RAPIER.Cuboid(wide(0) + 0.12, wide(1), wide(2) + 0.12), (o) => { if (o.handle !== c.handle && this.bars(o)) all += faceOf(o.shape); return all < BOARD }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery)
     return all >= BOARD
   }
-  /** @internal How far a camera can move away from a place, up to max. Nothing is made: cameras ask several times a frame. */
+  /** @internal How far a camera can move away from a place, up to max: into an opening only after whom it follows, see Gates.held. */
   room(from: Vector3, dir: Vector3, thin: number, max: number, hero?: Entity): number {
-    const G = this.gates; if (!G?.all.length) return this.clearance(from, dir, thin, max, hero); const on = hero && this.beyondFrom(hero, from); if (on) return this.room(on.place(from.clone()), on.way(dir.clone()), thin, max) // where he will be in a moment
-    const x = G.cross(from, dir, max); if (x) return this.past(x.gate, from, dir, x.d, thin, max, hero)
-    const held = hero && G.held.get(hero), c = held?.open ? G.inside(held, from, _s.copy(from).addScaledVector(dir, max), new Vector3()) : undefined; if (!c) return this.clearance(from, dir, thin, max, hero); const d = c.sub(from).length(); return this.past(held!, from, c.divideScalar(d), d, thin, max, hero)
+    const G = this.gates; if (!hero || !G?.all.length) return this.clearance(from, dir, thin, max, hero); const held = G.held.get(hero) ?? NONE, on = this.beyondFrom(hero, from)
+    return on ? this.trail(on.place(from.clone()), on.way(dir.clone()), thin, max, [on.other, ...held]) /* where he will be in a moment */ : this.trail(from, dir, thin, max, held, hero)
   }
-  /** The opening that lies between somebody and a place, as he sees it: then that place is elsewhere. */
+  /** The same through the openings behind him. */
+  private trail(from: Vector3, dir: Vector3, thin: number, max: number, held: readonly Gate[], hero?: Entity): number {
+    const [x] = held, G = this.gates!; if (!x?.open) return this.clearance(from, dir, thin, max, hero); const k = G.cross(from, dir, max); if (k?.gate === x) return this.past(held, from, dir, k.d, thin, max, hero)
+    const c = G.inside(x, from, _s.copy(from).addScaledVector(dir, max), new Vector3()); if (!c) return this.clearance(from, dir, thin, max, hero); const d = c.sub(from).length(); return this.past(held, from, c.divideScalar(d), d, thin, max, hero)
+  }
+  /** The opening that lies between somebody and a place where he will be. */
   private beyondFrom(hero: Entity, at: Vector3): Gate | undefined { const from = _w.copy(hero.pos); from.y += ((hero as { height?: number }).height ?? 1) * 0.55; const l = from.distanceTo(at); return l > 0.01 ? this.gates!.cross(from, _s.subVectors(at, from).divideScalar(l), l)?.gate : undefined }
-  /** The same through an opening after d metres: the wall round it does not touch a ball that fits through. */
-  private past(gate: Gate, from: Vector3, dir: Vector3, d: number, thin: number, max: number, hero?: Entity): number {
-    const by = (thin + 0.02) / Math.max(0.2, -dir.dot(gate.front)), first = d - by, near = first > 0.02 ? this.clearance(from, dir, thin, first, hero) : first; if (near < first - 0.01) return near
-    return max - d <= by ? max : d + by + this.room(gate.place(from.clone().addScaledVector(dir, d + by)), gate.way(dir.clone()), thin, max - d - by)
+  /** The opening through which his camera sees him from there. */
+  private seenBy(hero: Entity | undefined, eye: Vector3): Gate | undefined { const x = hero && this.gates?.held.get(hero)?.[0]; return x && this.beyondFrom(hero, eye) === x ? x : undefined }
+  /** Through an opening after d metres: the wall round it does not touch a ball that fits through. */
+  private past(held: readonly Gate[], from: Vector3, dir: Vector3, d: number, thin: number, max: number, hero?: Entity): number {
+    const [gate] = held, by = (thin + 0.02) / Math.max(0.2, -dir.dot(gate.front)), first = d - by, near = first > 0.02 ? this.clearance(from, dir, thin, first, hero) : first; if (near < first - 0.01) return near
+    return max - d <= by ? max : d + by + this.trail(gate.place(from.clone().addScaledVector(dir, d + by)), gate.way(dir.clone()), thin, max - d - by, held.slice(1), hero)
   }
   private clearance(from: Vector3, dir: Vector3, thin: number, max: number, hero?: Entity): number {
     this.flush(); this.hero = hero; this.lens.radius = thin; const n = this.world.colliders.len(); if (n !== this.count) { this.count = n; this.lone = new WeakMap() }
@@ -318,13 +324,12 @@ export class Physics {
   }
   /** @internal The small thing that hides a place on somebody from an eye, if it does and is at least so far from there. */
   hides(eye: Vector3, at: Vector3, room: number, hero?: Entity): RAPIER.Collider | undefined {
-    if (this.gates?.all.length) { const l = eye.distanceTo(at); if (this.gates.cross(at, _w.subVectors(eye, at).divideScalar(l || 1), l)) return /* he is seen through an opening */ } this.flush(); this.hero = hero; const d = _v.subVectors(at, eye), l = d.length(); if (l < room) return
+    if (this.seenBy(hero, eye)) return; this.flush(); this.hero = hero; const d = _v.subVectors(at, eye), l = d.length(); if (l < room) return
     const hit = this.world.castRay(new RAPIER.Ray(eye, d.divideScalar(l)), l - room, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.eyeQuery, undefined, undefined, this.bars); return hit && this.lone.get(hit.collider) ? hit.collider : undefined
   }
   /** @internal Is something that stops a camera within r of a place? */
   tight(at: Vector3, r: number, hero?: Entity): boolean {
-    const k = hero && this.gates?.all.length ? this.beyondFrom(hero, at) : undefined; if (k) return this.tight(k.place(at.clone()), r)
-    this.flush(); this.hero = hero; this.lens.radius = r; let on = false; this.world.intersectionsWithShape(at, NO_TURN, this.lens, () => { on = true; return false }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, undefined, this.blocks); return on
+    const k = this.seenBy(hero, at); if (k) return this.tight(k.place(at.clone()), r); this.flush(); this.hero = hero; this.lens.radius = r; let on = false; this.world.intersectionsWithShape(at, NO_TURN, this.lens, () => { on = true; return false }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, undefined, this.blocks); return on
   }
 
   /** @internal Closest solid surface to a joint. Ignore scenery too

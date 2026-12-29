@@ -42,7 +42,7 @@ export class Gates {
     WAY.gate = undefined; WAY.d = max; for (const x of this.all) if (x.open) { const into = -dir.dot(x.front), d = into > 1e-6 ? x.before(from) / into : -1; if (d < 0 || d > WAY.d) continue; if (x.holds(_c.copy(from).addScaledVector(dir, d))) { WAY.d = d; WAY.gate = x } }
     return WAY.gate ? WAY as { d: number; gate: Gate } : undefined
   }
-  /** Through which opening a camera looks at its hero: it does so until it has come through itself, even where the straight line would pass beside the hole. */ readonly held = new Map<Entity, Gate>()
+  /** The openings out of which somebody has come and his camera has not, the last one first: only through these it looks at him. Whatever else stands between the two is for it what it is for everybody, a wall or a frame in the air. */ readonly held = new Map<Entity, Gate[]>()
   /** The point of an opening, a hand's breadth inside its rim, that is nearest to where a line from a to b meets its plane; nothing where it does not, or more than so many metres beside it. */
   inside(x: Gate, a: Vector3, b: Vector3, to: Vector3, most = 2.5): Vector3 | undefined {
     const u = x.before(a), v = x.before(b); if (!(u > 0.02 && v < -0.02)) return; to.lerpVectors(a, b, u / (u - v)); const p = x.across(to), q = x.above(to), k = x.round ? 0.7 : 1, w = Math.max(0.05, x.half[0] - 0.2) * k, h = Math.max(0.05, x.half[1] - 0.2) * k, dp = clamp(p, -w, w) - p, dq = clamp(q, -h, h) - q
@@ -70,6 +70,8 @@ export class Gates {
     const c = middle(e, e.pos, _b), flat = x.flat, d = x.before(c); if (Math.abs(d) > (flat ? h / 2 : r)) return; const a = x.across(c), b = x.above(c), wide = Math.max(0, x.half[0] - r), tall = Math.max(0, x.half[1] - r)
     const most = flat ? 0.1 : 9 /* metres a step: over the edge of a hole one slips, a doorpost stands */, by = (v: number, to: number) => clamp(clamp(v, -to, to) - v, -most, most); e.pos.addScaledVector(x.right, by(a, wide)); if (flat) e.pos.addScaledVector(x.up, by(b, tall)); else if (b - h / 2 < -x.half[1]) { e.pos.y += -x.half[1] - b + h / 2; if (e.vel.y < 0) e.vel.y = 0 }
   }
+  /** Where somebody is seen a second time who stands in an opening, or so near before one that some of him may be through: his middle at the other end. Only for what is drawn. */
+  second(mid: Vector3, reach: number, to: Vector3): Vector3 | undefined { for (const x of this.all) if (x.open && x.walk && Math.abs(x.before(mid)) < reach && x.holds(mid, 0.1)) return x.place(to.copy(mid)) }
   /** Before bodies meet: loose things in an opening do not touch what lies behind it. */
   loosen() {
     const { apart, marked, g } = this, P = g.physics; for (const c of marked.splice(0)) if (P.world.getCollider(c.handle)) c.setActiveHooks(0); if (apart.size) apart.clear()

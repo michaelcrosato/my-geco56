@@ -64,7 +64,7 @@ fn raised(n: vec3f, flat: vec3f, ax: vec3f, ay: vec3f, h: vec2f) -> vec3f { let 
 // ---- the thing that is drawn ----
 part('object', /* wgsl */`
 #include globals
-/// What the engine keeps of every thing: where it stands (three rows of its matrix; of a sprite the third column says where its middle is), its own colour, tint and flash (colour and how much), and more: light of its own, the first of its bones, a number to tell it from others, how much of it is there.
+/// What the engine keeps of every thing: where it stands (three rows of its matrix; of a sprite the third column says where its middle is), its own colour, tint and flash (colour and how much), and more: light of its own, the first of its bones, a number to tell it from others, how much of it is there, and twice the number of the opening that cuts it off (see cutOff()).
 struct Obj { a: vec4f, b: vec4f, c: vec4f, color: vec4f, tint: vec4f, flash: vec4f, more: vec4f }
 #if GL
 // WebGL2 has no buffers that a shader can read where it likes: there these are textures, 1024 rows of four in a line.
@@ -84,6 +84,12 @@ fn thing(i: u32) -> Obj { return objs[i]; }
 fn tintOf(i: u32) -> vec4f { return objs[i].tint; }
 fn flashOf(i: u32) -> vec4f { return objs[i].flash; }
 fn moreOf(i: u32) -> vec4f { return objs[i].more; }
+#endif
+#if GATES
+/// So many metres before the opening in which a thing stands, if it stands in one: less than 0 is somewhere else. there: Obj.more.w.
+fn cutOff(there: f32, at: vec3f) -> f32 { let k = u32(max(there, 0.0) * 0.5); if (k == 0u) { return 1.0; } let c = g.cut[k - 1u]; return dot(c.xyz, at) + c.w; }
+/// Of what bends that is pressed flat against the opening, for then it has no open end.
+fn pressed(there: f32, at: vec3f) -> vec3f { let k = u32(max(there, 0.0) * 0.5); if (k == 0u) { return at; } let c = g.cut[k - 1u]; return at - c.xyz * min(dot(c.xyz, at) + c.w + 0.004, 0.0); }
 #endif
 /// From the thing's own metres to the world.
 fn place(o: Obj, p: vec3f) -> vec3f { let q = vec4f(p, 1); return vec3f(dot(o.a, q), dot(o.b, q), dot(o.c, q)); }
@@ -232,7 +238,7 @@ fn sunPlain(at: vec3f, depth: f32) -> f32 { if (depth >= g.sunParts.y) { return 
 
 part('lamps', /* wgsl */`
 #include globals, maths
-/// A lamp: kind 0 shines all around, 1 is a cone, 2 a hand torch. Its light stays inside the box lo … hi. 3 stands in a room and shines out of its window, which has the corners lo and hi and is deep metres before it. 4 shines through a hole that may be turned as it likes: lo is its middle, hi the way to its right rim, inner half its height, m1 is 1 if it is round.
+/// A lamp: kind 0 shines all around, 1 is a cone, 2 a hand torch. Its light stays inside the box lo … hi. 3 stands in a room and shines out of its window, which has the corners lo and hi and is deep metres before it. 4 shines through a hole that may be turned as it likes: lo is its middle, hi the way to its right rim, inner half its height, m1 is 1 if it is round. For all others m1 is 1 if what their map does not show is dark: they shine out of an opening, at which it begins.
 struct Lamp { at: vec3f, range: f32, color: vec3f, decay: f32, dir: vec3f, outer: f32, lo: vec3f, inner: f32, hi: vec3f, kind: f32, shade: f32, deep: f32, m1: f32, m2: f32 }
 #if GL
 struct LampList { list: array<Lamp, 16> }
@@ -266,11 +272,11 @@ fn lampPlace(l: Lamp, at: vec3f) -> vec3f {
 }
 /// The shadow of a lamp that has a map of it, 1 where it shines.
 fn lampShade(l: Lamp, at: vec3f, n: vec3f) -> f32 {
-  let p = lampPlace(l, at + n * 0.03); if (p.z < 0.0) { return 1.0; } let t = 1.0 / vec2f(textureDimensions(lampMap)); var s = 0.0;
+  let p = lampPlace(l, at + n * 0.03); if (p.z < 0.0) { return 1.0 - l.m1; } let t = 1.0 / vec2f(textureDimensions(lampMap)); var s = 0.0;
   for (var i = 0; i < 4; i++) { s += textureSampleCompareLevel(lampMap, sunS, p.xy + (vec2f(f32(i & 1), f32(i >> 1)) - 0.5) * t * 1.5, i32(l.shade), p.z); } return s * 0.25;
 }
 /// The same with a harder edge, for a quarter of the work.
-fn lampTap(l: Lamp, at: vec3f) -> f32 { let p = lampPlace(l, at); if (p.z < 0.0) { return 1.0; } return textureSampleCompareLevel(lampMap, sunS, p.xy, i32(l.shade), p.z); }
+fn lampTap(l: Lamp, at: vec3f) -> f32 { let p = lampPlace(l, at); if (p.z < 0.0) { return 1.0 - l.m1; } return textureSampleCompareLevel(lampMap, sunS, p.xy, i32(l.shade), p.z); }
 /// What dust throws on of light that comes from one side, as a share of what it would if it threw it evenly all around. c: 1 looking straight at the lamp, -1 looking the way it shines.
 fn thrownOn(c: f32) -> f32 { return 0.84 / pow(1.16 - 0.8 * c, 1.5); }
 /// What is seen in the air of a naked flame or bulb whose light arrives at a place: a glow right around it, larger where it is wet (0..1). In dry air hardly any of it is seen farther away: the glows of a few torches would add up to a bright veil that takes the shadows out of a room.
