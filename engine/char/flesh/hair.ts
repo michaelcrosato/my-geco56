@@ -2,7 +2,7 @@
 // end. A comb leads every lock over the head: it starts at its root, goes where the style wants it, stays outside of the skin and falls down
 // where there is no head under it any more. Whatever hangs lower than the chin swings (sway.ts).
 import { Rng } from '../../core/math'
-import { slope, type Blob, type V3 } from '../creature-mesh'
+import type { Blob, V3 } from '../creature-mesh'
 import { band, cross, hang, pinned, strand } from './cloth'
 import { add, HEAD, shade, size, sub, unit, type Figure } from './figure'
 import type { Head } from './head'
@@ -41,8 +41,8 @@ type Comb = (p: V3, t: number, out: V3) => V3
 export const shaven = (h: Head, c: V3, much: number): Dab => ({ at: h.at(0, 0.17, -0.045), r: [0.095 * h.K * h.s.wide, 0.125 * h.K * h.s.high, 0.125 * h.K * h.s.deep], c, much, soft: 0.13 })
 /** Puts hair on a head. Gives what else is as hard as the head to whoever has to fit on it. */
 export function hair(f: Figure, h: Head, o: HairPlan) {
-  const { K } = h, H = new Heap(), rng = new Rng(`hair ${o.seed}`), F = f.field(o.kind === 'long' || o.kind === 'bob' ? [...h.blobs, ...o.over] : h.blobs), all = Array.from({ length: F.n }, (_, i) => i), region = f.region('hair', o.c), C = h.at(0, 0.135, -0.004), full = o.full, look = { region, c: o.c, rough: 0.5, stuff: 6 }
-  const deep = (p: V3) => F.at(p[0], p[1], p[2], all), away = (p: V3): V3 => slope(F, p, 0.004 * K)
+  const { K } = h, H = new Heap(), rng = new Rng(`hair ${o.seed}`), F = f.field(o.kind === 'long' || o.kind === 'bob' ? [...h.blobs, ...o.over] : h.blobs), { all } = F, region = f.region('hair', o.c), C = h.at(0, 0.135, -0.004), full = o.full, look = { region, c: o.c, rough: 0.5, stuff: 6 }
+  const deep = (p: V3) => F.at(p[0], p[1], p[2], all), G = new Float64Array(3), away = (p: V3): V3 => { F.slope(p[0], p[1], p[2], all, G, 0.004 * K); return unit([G[0], G[1], G[2]]) }
   /** Where a line from the middle of the skull to the outside comes out: a turns to his left from ahead, b is how high, both in degrees. */
   const scalp = (a: number, b: number): V3 => { const x = a * Math.PI / 180, y = b * Math.PI / 180, d: V3 = [Math.sin(x) * Math.cos(y), Math.sin(y), Math.cos(x) * Math.cos(y)]; return f.meet(h.blobs, add(C, d, 0.4 * K), [-d[0], -d[1], -d[2]]) ?? add(C, d, 0.09 * K) }
   /** Leads a lock over the head. lift: metres that it stays off the skin, at its root and at its end. */

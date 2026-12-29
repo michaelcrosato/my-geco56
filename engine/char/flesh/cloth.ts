@@ -6,11 +6,12 @@ import { add, mix, size, sub, unit, type Figure } from './figure'
 import type { Heap } from './hair'
 
 export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const G = new Float64Array(3)
 /** A place on something and the way out of it there. */ export interface Spot { p: V3; out: V3 }
 
 /** Where a line of places lies on what is under it: each is looked for from outside, along a way. lift: metres above it. */
 export function onto(f: Figure, blobs: Blob[], from: V3, dir: V3, lift = 0): Spot | null {
-  const p = f.meet(blobs, from, dir, 1.5 * f.n.tall); if (!p) return null; const F = f.field(blobs), all = blobs.map((_, i) => i), e = 0.006 * f.k, g = (x: number, y: number, z: number) => F.at(p[0] + x, p[1] + y, p[2] + z, all), out = unit([g(e, 0, 0) - g(-e, 0, 0), g(0, e, 0) - g(0, -e, 0), g(0, 0, e) - g(0, 0, -e)]); return { p: add(p, out, lift), out }
+  const p = f.meet(blobs, from, dir, 1.5 * f.n.tall); if (!p) return null; const F = f.field(blobs); F.slope(p[0], p[1], p[2], F.all, G, 0.006 * f.k); const out = unit([G[0], G[1], G[2]]); return { p: add(p, out, lift), out }
 }
 /** All the way round the trunk at a height, from his left side over the front: at(turn) tilts it, metres up for a turn in radians (0 ahead, grows to his left). */
 export function girth(f: Figure, blobs: Blob[], y: number, n = 32, lift = 0, tilt: (a: number) => number = () => 0): Spot[] {

@@ -2,7 +2,7 @@
 import type { Game } from '../game'
 
 type What = 'sound' | 'shape' | 'open' | 'body' | 'flesh' | 'land' | 'picture'
-/** How long each takes, roughly: a sound may take a second. */ const MUCH: Record<What, number> = { sound: 100, shape: 10, open: 1, body: 5, flesh: 40, land: 4, picture: 1 }
+/** How long each takes, roughly: a sound may take a second. */ const MUCH: Record<What, number> = { sound: 100, shape: 10, open: 1, body: 5, flesh: 20, land: 4, picture: 1 }
 interface Hand { thread?: Worker; /** It was started, and has not said a word yet. */ soon?: boolean; waits: Map<number, { what: What; done(got?: any): void }> }
 const hands: Record<'sound' | 'shape', Hand> = { sound: { waits: new Map() }, shape: { waits: new Map() } }; let last = 0, early = true, come = () => {}
 /** Resolves as soon as the first is there; never, if there will be none. */ export const here = new Promise<void>((r) => { come = r })

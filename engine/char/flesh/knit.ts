@@ -122,7 +122,6 @@ const shorter = (b: Blob, m: number): Blob => b.carve ? { ...b, r: b.r.map((r) =
 
 /** One more whenever something else comes out of the same plan: browsers keep what was made. */ export const EDITION = 3
 /** Degrees of detail. */ export const LEVELS = COARSE.length
-/** Makes all of them, from fine to coarse. */ export const knitted = (plan: Plan): Knit[] => COARSE.map((_, level) => knit(plan, level))
 /** Makes one degree of detail: 0 is the finest. */
 export function knit(plan: Plan, level: number): Knit {
   const { chains, zones, tall } = plan, layers = plan.layers.filter((l) => level <= l.last), k = COARSE[level], big = tall / 1.78, cell = layers.map((l) => Math.min(l.h * k * big, l.most ?? 1)), blobsOf = layers.map((l) => level ? l.blobs.filter((b) => !b.fine) : l.blobs), fields = layers.map((l, i) => new Field(blobsOf[i], cell[i] * LEAST, l.rocky)), covers = layers.map((l, i) => l.covers && !l.zone ? i : -1).filter((i) => i >= 0)
@@ -196,9 +195,9 @@ export function knit(plan: Plan, level: number): Knit {
 /** Points on the outside of a body, with their bones: how far his soles, hands, back and hat reach is known from them long before he is knitted. */
 export function outline(plan: Plan): Pick<Knit, 'pos' | 'bone' | 'wei'> {
   const pos: number[] = [], bone: number[] = [], wei: number[] = [], weigher = new Weigher(plan.chains), b4 = new Uint8Array(4), w4 = new Uint8Array(4), put = (x: number, y: number, z: number) => { b4.fill(0); w4.fill(0); weigher.write(b4, w4, 0); pos.push(x, y, z); bone.push(...b4); wei.push(...w4) }
-  for (const l of plan.layers) { if (l.zone) continue; const f = new Field(l.blobs), all = l.blobs.map((_, i) => i); l.blobs.forEach((b, i) => { // from outside towards the middle of each blob, until it is met
-    if (b.carve || b.fine) return
-    for (const c of b.to ? [b.at, b.to] : [b.at]) for (let q = 0; q < 26; q++) { const n = q < 13 ? q : q + 1, X = n % 3 - 1, Y = Math.floor(n / 3) % 3 - 1, Z = Math.floor(n / 9) - 1, m = 1 / Math.hypot(X, Y, Z); let t = f.reach[i] + 0.02; let v = 1; for (let k = 0; k < 24 && Math.abs(v) > 5e-4; k++) t -= v = f.one(i, c[0] + X * m * t, c[1] + Y * m * t, c[2] + Z * m * t); if (Math.abs(v) > 3e-3) continue; const x = c[0] + X * m * t, y = c[1] + Y * m * t, z = c[2] + Z * m * t; if (f.at(x, y, z, all) < -0.004) continue; weigher.at(f, l.blobs, all, x, y, z); put(x, y, z) }
+  const soft = Math.max(...plan.chains.map((c) => c.soft)) + 0.004; for (const l of plan.layers) { if (l.zone) continue; const f = new Field(l.blobs); l.blobs.forEach((b, i) => { // from outside towards the middle of each blob, until it is met
+    if (b.carve || b.fine) return; const small = f.reach[i] < 0.04 * plan.tall / 1.78 // of a finger six sides are enough
+    for (const c of b.to ? [b.at, b.to] : [b.at]) for (let q = 0; q < 26; q++) { const n = q < 13 ? q : q + 1, X = n % 3 - 1, Y = Math.floor(n / 3) % 3 - 1, Z = Math.floor(n / 9) - 1, m = 1 / Math.hypot(X, Y, Z); if (small && m < 1) continue; let t = f.reach[i] + 0.02; let v = 1; for (let k = 0; k < 24 && Math.abs(v) > 5e-4; k++) t -= v = f.one(i, c[0] + X * m * t, c[1] + Y * m * t, c[2] + Z * m * t); if (Math.abs(v) > 3e-3) continue; const x = c[0] + X * m * t, y = c[1] + Y * m * t, z = c[2] + Z * m * t; const by = f.near(x, y, z, soft) /* asking all of them would take ten times as long */; if (f.at(x, y, z, by) < -0.004) continue; weigher.at(f, l.blobs, by, x, y, z); put(x, y, z) }
   }) }
   for (const p of plan.patches) { const n = p.pos.length / 3, step = Math.max(1, Math.floor(n / 160)); if (p.last < 1) continue; for (let v = 0; v < n; v += step) { let left = 255; const at = [0, 1, 2, 3].map((q) => p.bones ? p.bones[v * 4 + q] : q ? 0 : p.bone ?? -1), s = [3, 2, 1, 0].map((q) => { const x = p.bones ? q ? Math.min(left, Math.round(p.shares![v * 4 + q] * 255)) : left : q ? 0 : 255; left -= x; return x }).reverse(); if (at[0] < 0) continue; pos.push(p.pos[v * 3], p.pos[v * 3 + 1], p.pos[v * 3 + 2]); bone.push(...at); wei.push(...s) } }
   return { pos: Float32Array.from(pos), bone: Uint8Array.from(bone), wei: Uint8Array.from(wei) }

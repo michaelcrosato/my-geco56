@@ -116,6 +116,7 @@ export class Field {
   }
   /** Those that count within r of a place. */
   near(x: number, y: number, z: number, r: number): Int32Array { const l: number[] = [], H = this.hull; for (let i = 0; i < this.n; i++) { const q = i * 4, m = H[q + 3] + this.d[i * N + 16] + r; if ((x - H[q]) ** 2 + (y - H[q + 1]) ** 2 + (z - H[q + 2]) ** 2 < m * m) l.push(i) } return Int32Array.from(l) }
+  private every?: Int32Array; /** The numbers of all of them. */ get all(): Int32Array { return this.every ??= Int32Array.from({ length: this.n }, (_, i) => i) }
   k(i: number) { return this.d[i * N + 16] }
   carves(i: number) { return this.d[i * N + 19] > 0 }
 }
@@ -149,12 +150,12 @@ export const flipBlob = (b: Blob, mirror: number[]): Blob => ({ ...b, at: flip(b
 
 /** Walks from a point along a direction until it meets the surface. */
 export function march(f: Field, from: V3, dir: V3, max = 2): V3 | null {
-  const all = Array.from({ length: f.n }, (_, i) => i), d = norm(dir); let t = 0
+  const { all } = f, d = norm(dir); let t = 0
   for (let i = 0; i < 90 && t < max; i++) { const v = f.at(from[0] + d[0] * t, from[1] + d[1] * t, from[2] + d[2] * t, all); if (v < 0.0006) return add(from, d, t); t += Math.max(0.0012, v * 0.8) }
   return null
 }
 export function slope(f: Field, p: V3, e = 0.004): V3 {
-  const all = Array.from({ length: f.n }, (_, i) => i), g = (x: number, y: number, z: number) => f.at(p[0] + x, p[1] + y, p[2] + z, all)
+  const { all } = f, g = (x: number, y: number, z: number) => f.at(p[0] + x, p[1] + y, p[2] + z, all)
   return norm([g(e, 0, 0) - g(-e, 0, 0), g(0, e, 0) - g(0, -e, 0), g(0, 0, e) - g(0, 0, -e)])
 }
 
