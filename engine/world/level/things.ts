@@ -22,7 +22,7 @@ export class LevelThing {
   /** A model of its own in place of the one that is drawn with the level: move it, turn it, tint it. */
   get object(): Object3D { if (this.own) return this.own; const o = this.own = this.level.lift(this); this.level.stills.hide(this.stills); if (this.here) this.g.scene.add(o); return o }
   /** An entity at its place, for what needs one: tag it, hurt it, let it follow. Made when first asked for. */
-  get entity(): Entity { return this.ent ??= Object.assign(new Entity(this.g, { pos: this.pos.clone(), rot: this.yaw, tag: 'thing' }), { name: this.name }) }
+  get entity(): Entity { return this.ent ??= Object.assign(new Entity(this.g, { pos: this.pos.clone(), rot: this.yaw, tag: 'thing' }), { name: this.name, data: { $size: this.size, $made: () => this.level.as(this) } }) }
   /** Takes it away, with what stands on it: picked up, sold, burnt. Its light goes out and the way is free. */
   take(): this { if (!this.here) return this; for (const t of [...this.holds]) t.take(); this.level.drop(this); this.end(); const l = this.base?.holds; if (l) l.splice(l.indexOf(this), 1); return this }
   /** @internal What became of it goes: the model and the entity of its own. */ end() { this.here = false; this.own?.removeFromParent(); this.ent?.remove() }

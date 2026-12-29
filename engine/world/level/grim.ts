@@ -1,6 +1,6 @@
 // Realistic places with a past: asylum, bunker, outpost, plant, manor. A room is a short list: its own walls, floor and lamp, what stands
 // at the walls, in the middle and in corners, what hangs and what lies about. Wear (wgsl.ts, surface.ts) does the rest.
-import { BufferGeometry, Color, Float32BufferAttribute } from 'three'
+import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three'
 import { toColor } from '../../core/math'
 import type { Dresser } from './dress'
 import type { Ribs } from './ribs'
@@ -88,7 +88,7 @@ export const KINDS: Record<string, Kind> = {
   manor_hall: { lamp: ['cage', 6, 0.85, '#ffb870'], high: 1.95, back: [[['clock_tall', 'real_chair_white', 'radiator', 'sheeted'], 0.22]], hang: [['portrait', 1.8, 5]], strew: [['papers', 'debris'], 2] },
 }
 const NIGHT = { glass: '#8fa0a4', light: '#7f9fd8', strength: 0.55, sun: { color: '#9db8f4', power: 2.2, high: 0.6 }, shafts: 0.4 }
-export const lit = (d: Dresser) => { const k = KINDS[d.room.theme]; if (!k || k.on || /^(fire|nightstand|candelabra)$/.test(k.lamp[0])) return; if (k.face) { const b = faceWall(d), w = d.size(k.face)[0]; if (b) for (const o of d.bays) if (o.run === b.run && Math.abs(o.s - b.s) < w / 2 + 0.4) d.used.add(o) } /* no lamp where the great thing of the room will stand */ const [kind, every, power, color] = k.lamp; if (kind === 'mast') wallLights(d, kind, 0, every, { power, color }); else if (k.high) wallLights(d, kind, Math.min(k.high, d.tall - 0.4), every, { power, color }); else ceilingLights(d, kind, every, { power, color, min: 1 }) }
+export const lit = (d: Dresser) => { const k = KINDS[d.room.theme]; if (!k || k.on || /^(fire|nightstand|candelabra)$/.test(k.lamp[0])) return; if (k.face) { const b = faceWall(d, k), w = d.size(k.face)[0]; if (b) for (const o of d.bays) if (o.run === b.run && Math.abs(o.s - b.s) < w / 2 + 0.4) d.used.add(o) } /* no lamp where the great thing of the room will stand */ const [kind, every, power, color] = k.lamp; if (kind === 'mast') wallLights(d, kind, 0, every, { power, color }); else if (k.high) wallLights(d, kind, Math.min(k.high, d.tall - 0.4), every, { power, color }); else ceilingLights(d, kind, every, { power, color, min: 1 }) }
 const rooms = (...names: string[]) => Object.fromEntries(names.map((n) => [n, 1])), paints = (...names: string[]) => Object.fromEntries(names.filter((n) => { const k = KINDS[n]; return k.wall || k.floor || k.ceil }).map((n) => { const { wall, floor, ceil, moldings } = KINDS[n]; return [n, { wall, floor, ceil, moldings } as Paint] }))
 const place = (hall: string, names: string[]) => ({ light: lit, lamps: { power: 2.3, range: 1.15 }, rooms: rooms(...names), corridor: hall, paint: paints(hall, ...names) })
 const frame = (s: Surf, w = 0.09, out = 0.03) => ({ s, w, out })
@@ -112,20 +112,21 @@ export const GRIM = {
   },
   manor: {
     era: 'old', spare: ['bulb', 5.6, 0.95, '#ffc684'], star: 'candelabra', wear: 0.55, about: 'An old house left in a hurry: panelling, damp wallpaper, portraits, sheeted chairs.', ground: 'wood', ambience: 'wind', door: 'manor', locked: 'manor', mood: { haze: 0.007, air: '#0f0d0c', night: '#7590d8', lift: 0.5, fill: '#8d9ab8', fillPower: 0.2, bounce: 1.5 }, windows: { ...NIGHT, view: 'wood', strength: 0.7, bar: S.wood('#4a3324') },
-    skin: SKINS.manor, ...place('manor_hall', ['drawing', 'banquet', 'master', 'nursery', 'library_old', 'scullery', 'attic', 'music']),
+    skin: SKINS.manor, ...place('manor_hall', ['drawing', 'banquet', 'master', 'nursery', 'library_old', 'scullery', 'attic', 'music']), above: { master: 1.5, nursery: 1.2, attic: 1, library_old: 1, music: 0.8 },
   },
 } satisfies Record<string, Style>
 
 /** The stretch of wall furthest from the doors: what stands there is seen first. */
-function faceWall(d: Dresser): Bay | undefined {
+function faceWall(d: Dresser, k: Kind): Bay | undefined {
   const doors = d.bays.filter((b) => b.hole && b.hole.cell.kind !== 'window'), away = (b: Bay) => doors.reduce((m, q) => Math.min(m, Math.hypot(q.x - b.x, q.z - b.z)), 99) + doors.reduce((m, q) => m - (q.nx * b.nx + q.nz * b.nz), 0)
-  return d.bays.filter((b) => !b.hole && !b.pool).map((b) => ({ b, v: away(b) - Math.abs(b.s - b.run.len / 2) * 1.2 })).sort((a, b) => b.v - a.v)[0]?.b
+  // A window looks out: in a house on a land it belongs into an outer wall.
+  const s = d.level.read.storeys[d.room.floor], out = k.face === 'window_round' && d.level.dressed; return d.bays.filter((b) => !b.hole && !b.pool && !(out && s.kind(b.cell.col - b.nx, b.cell.row - b.nz) !== 'void')).map((b) => ({ b, v: away(b) - Math.abs(b.s - b.run.len / 2) * 1.2 })).sort((a, b) => b.v - a.v)[0]?.b
 }
 /** Puts it there, narrower where the wall is short, and keeps the wall behind it free. */
 function standFace(d: Dresser, name: string, b: Bay) {
   const [w, , q] = d.size(name), wide = Math.min(1, (b.run.len - 0.3) / w), mid = Math.min(Math.max(b.s, w * wide / 2 + 0.1), b.run.len - w * wide / 2 - 0.1) - b.s, x = b.x + b.dx * mid, z = b.z + b.dz * mid, wall = /cinema|shutter|round|glass/.test(name), off = wall ? 0.04 : q / 2 + 0.06
   if (wide < 0.45 || (!wall && d.space.box(x + b.nx * off, z + b.nz * off, w * wide / 2 - 0.1, q / 2 - 0.05, b.yaw) & 6)) return false
-  if (name === 'window_round') d.level.place(name, x + b.nx * 0.03, d.y + Math.min(1.9, d.tall - 0.95), z + b.nz * 0.03, b.yaw, { room: d.room.id, floor: d.room.floor })
+  if (name === 'window_round') { const y = d.y + Math.min(1.9, d.tall - 0.95), real = d.level.dressed; d.level.place(real ? 'window_ring' : name, x + b.nx * 0.03, y, z + b.nz * 0.03, b.yaw, { room: d.room.id, floor: d.room.floor }); if (real) d.level.rounds.push({ at: new Vector3(x, y, z), nx: b.nx, nz: b.nz, room: d.room.id }) }
   else d.level.place(name, x + b.nx * off, d.y, z + b.nz * off, b.yaw, { room: d.room.id, floor: d.room.floor, stretch: wide, solid: !wall, low: !wall })
   d.space.box(x + b.nx * 0.5, z + b.nz * 0.5, w * wide / 2, 0.6, b.yaw, 4); for (const o of d.bays) if (o.run === b.run && Math.abs(o.s - b.s - mid) < w * wide / 2 + 0.4) d.used.add(o); return true
 }
@@ -142,7 +143,7 @@ function fairy(d: Dresser, colors: string[], out = false) {
 export function furnishKind(d: Dresser, k: Kind, sets = true) {
   const area = d.w * d.d, note = (name: string, x: number, z: number, yaw: number, top?: string[]) => { if (k.glow && name === (k.glow[5] ?? k.mid)) { const [a, b, c, color, power] = k.glow; d.lamp('shine', x + (k.glow[5] ? 0 : a) * Math.cos(yaw) + c * Math.sin(yaw), b, z - (k.glow[5] ? 0 : a) * Math.sin(yaw) + c * Math.cos(yaw), 0, { power, color }) } const t = d.last; if (!t || !top) return; if (d.kit) d.on(top, top.length > 2 ? 5 : 3); else { const [w, h, q] = t.size; d.top(top, 3, x, z, yaw, w * 0.7, q * 0.8, h) } if (lamp) { lamp = false; d.lampOn(t, 'pipe', { power: k.lamp[2], color: k.lamp[3] }) } }; let lamp = !!k.on
   const seats = (x: number, z: number, yaw: number, name: string) => { if (!k.seat) return; const [w, , q] = d.size(name), [, , s] = d.size(k.seat), long = Math.max(1, Math.round((w - 0.2) / 0.8)), one = /desk/.test(name); for (const e of one ? [1] : [1, -1]) for (let i = 0; i < (one ? 1 : long); i++) { if (!one && d.rng.chance(0.2)) continue; const u = ((i + 0.5) / (one ? 1 : long) - 0.5) * (w - 0.3), v = e * (q / 2 + s * 0.32 + d.rng.range(0, 0.22)); d.put(k.seat, x + u * Math.cos(yaw) + v * Math.sin(yaw), z - u * Math.sin(yaw) + v * Math.cos(yaw), yaw + (e > 0 ? Math.PI : 0) + d.rng.range(-0.35, 0.35), { with: true, gap: -0.12 }) || (d.level.wear > 0.3 && d.put(k.seat, x + u * Math.cos(yaw) + v * 1.7 * Math.sin(yaw), z - u * Math.sin(yaw) + v * 1.7 * Math.cos(yaw), d.rng.range(0, 6), { with: true, lie: /chair/.test(k.seat) })) } }
-  if (k.face) { const b = faceWall(d); if (b && standFace(d, k.face, b)) { if (k.shine) { const [y, color, power] = k.shine; d.lamp('shine', b.x + b.nx * 1.1, y, b.z + b.nz * 1.1, 0, { power, color }) } } }
+  if (k.face) { const b = faceWall(d, k); if (b && standFace(d, k.face, b)) { if (k.shine) { const [y, color, own] = k.shine, sky = d.level.dressed && k.face === 'window_round', power = sky ? own * (d.level.night ? 0.25 : 0.7) : own; d.lamp('shine', b.x + b.nx * 1.1, y, b.z + b.nz * 1.1, 0, { power, color }) } } }
   if (k.over?.[1]) { const [name, every] = k.over, nx = Math.max(1, Math.round(d.w / every)), nz = Math.max(1, Math.round(d.d / every)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = d.room.min.x + (i + 0.5) * d.w / nx, z = d.room.min.z + (j + 0.5) * d.d / nz; if (d.level.under([x, z], d.room.floor)?.room === d.room) d.level.place(name, x, d.y + d.tall, z, name === 'meat_rail' ? 0 : d.rng.range(0, 6), { room: d.room.id, floor: d.room.floor, top: true, far: 60 }) } }
   if (k.fairy) fairy(d, k.fairy, !!k.sky)
   if (k.sky === 'snow') for (const b of d.bays.filter((b) => b.hole?.cell.kind === 'door').slice(0, 3)) d.level.place('footprints', b.x + b.nx * 2, d.y + 0.006, b.z + b.nz * 2, b.yaw + d.rng.range(-0.15, 0.15), { room: d.room.id, floor: d.room.floor, far: 40 })

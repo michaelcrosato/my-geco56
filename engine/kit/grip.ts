@@ -13,7 +13,7 @@ export interface PuddleOptions {
   at: Place
   /** Metres from the middle to its ragged edge. Default 1.6. */
   r?: number
-  /** A rectangle instead: width and depth in metres. */
+  /** A rectangle with soft corners instead: width and depth in metres. */
   size?: [number, number]
   /** Turns a rectangle, in radians. */
   rot?: number
@@ -37,6 +37,9 @@ export function gripAt(g: Game, on: Entity | undefined, at: Vector3): number {
   const own = on?.data.grip; return own === undefined ? 1 : typeof own === 'function' ? own(at.x, at.z) : own
 }
 
+/** What lies at a place, if anything does: the one on top. */
+export function puddleAt(g: Game, at: Vector3): Puddle | undefined { const l = lying.get(g); if (l) for (let i = l.length - 1; i >= 0; i--) if (l[i].has(at)) return l[i]; return undefined }
+
 /** What is drawn on each kind: frost and cracks, colours of a thin film, ripples, clods, bubbles. */
 const PUDDLE: Hook = {
   name: 'puddle', attrs: 'aRim: f32', vary: 'rim: f32, own: vec2f', vertex: 'v.rim = in.aRim; v.own = in.position.xz; ',
@@ -51,18 +54,30 @@ fn cellar(p: vec2f) -> vec2f { let i = floor(p); let f = p - i; var a = 9.0; var
   else { let c = cellar(p * 2.4 + vec2f(0.0, g.time * 0.04)); let bubble = smoothstep(0.26, 0.18, c.x); s.albedo = mix(s.albedo * vec3f(0.95, 0.72, 0.4), s.albedo * 1.12, deep); n = n * 0.12 + (fract(p * 2.4) - 0.5) * 0.25 * bubble; s.albedo += vec3f(0.12) * bubble; }
   s.normal = normalize(s.normal + vec3f(n.x, 0, n.y)); s.alpha *= smoothstep(0.0, 0.05, v.rim) * m.dry;`,
 }
+/** Places round a rectangle of half that size with corners as round as r, half a metre apart, and which way its edge faces there: x, z, x, z. */
+function around(H: readonly [number, number], r: number): [number, number, number, number][] {
+  const out: [number, number, number, number][] = []; for (let s = 0; s < 4; s++) {
+    const nx = [0, 1, 0, -1][s], nz = [1, 0, -1, 0][s], tx = nz, tz = -nx, long = H[s % 2] - r, far = H[1 - s % 2], n = Math.max(1, Math.ceil(long * 4))
+    for (let i = 0; i < n; i++) { const a = long * (2 * i / n - 1); out.push([nx * far + tx * a, nz * far + tz * a, nx, nz]) } for (let i = 0; i < 6; i++) { const a = i * Math.PI / 12, c = Math.cos(a), k = Math.sin(a), x = nx * c + tx * k, z = nz * c + tz * k; out.push([nx * (far - r) + tx * long + x * r, nz * (far - r) + tz * long + z * r, x, z]) }
+  } return out
+}
 /** A patch of ice, oil, water, mud or glue on any ground. */
 export class Puddle {
-  /** Its middle now. */ readonly pos = new Vector3(); /** How firmly feet hold on it. */ grip: number; /** Metres from the middle to its edge. */ readonly r: number; alive = true
-  private mesh?: Mesh; private on?: Entity; private own = new Vector3(); private yaw: number; private half?: [number, number]; private until: number; private dry = { value: 1 }; private side = { c: 1, s: 0 }
+  /** Its middle now. */ readonly pos = new Vector3(); /** How firmly feet hold on it. */ grip: number; /** Metres from the middle to its edge. */ readonly r: number; alive = true; /** What colour it has. */ readonly hue: Color
+  private mesh?: Mesh; private on?: Entity; private own = new Vector3(); private yaw: number; private half?: [number, number]; private until: number; private dry = { value: 1 }; private side = { c: 1, s: 0 }; /** How round the corners of a rectangle are, and what makes the edge of a round one ragged. */ private readonly soft: number; private readonly seed: number
   constructor(readonly g: Game, readonly kind: PuddleKind, readonly o: PuddleOptions) {
     const K = pickNamed(KINDS, kind, 'puddle', 'g.puddle'); if (o.at === undefined) fail('g.puddle() was not told where.', "Example: g.puddle('ice', { at: [0, 8], r: 3 }).")
-    this.grip = o.grip ?? K.grip; if (o.size) this.half = [o.size[0] / 2, o.size[1] / 2]; this.r = this.half ? Math.hypot(...this.half) : o.r ?? 1.6; if (!(this.r > 0)) fail(`g.puddle: r is ${o.r}.`, 'Give metres: 1.6 is a puddle, 6 a pond.'); this.yaw = o.rot ?? 0; this.until = o.seconds ? g.time + o.seconds : Infinity
-    toVec(o.at, this.pos, (x, z) => g.groundAt(x, z), 'g.puddle'); const h = g.physics.ground(this.pos.x, this.pos.z, this.pos.y + 1); if (h && Math.abs(h.y - this.pos.y) < 1) { this.pos.y = h.y; if (h.entity?.body?.kind === 'kinematic') this.on = h.entity } this.own.copy(this.pos); if (this.on) this.own.sub(this.on.pos).applyQuaternion(_q.copy(this.on.quat).invert()); this.turn(); this.show(K)
+    this.hue = toColor(o.color ?? K.color, new Color()); this.grip = o.grip ?? K.grip; if (o.size) this.half = [o.size[0] / 2, o.size[1] / 2]; this.r = this.half ? Math.hypot(...this.half) : o.r ?? 1.6; if (!(this.r > 0)) fail(`g.puddle: r is ${o.r}.`, 'Give metres: 1.6 is a puddle, 6 a pond.'); this.yaw = o.rot ?? 0; this.until = o.seconds ? g.time + o.seconds : Infinity
+    toVec(o.at, this.pos, (x, z) => g.groundAt(x, z), 'g.puddle'); const h = g.physics.ground(this.pos.x, this.pos.z, this.pos.y + 1); if (h && Math.abs(h.y - this.pos.y) < 1) { this.pos.y = h.y; if (h.entity?.body?.kind === 'kinematic') this.on = h.entity } this.own.copy(this.pos); if (this.on) this.own.sub(this.on.pos).applyQuaternion(_q.copy(this.on.quat).invert()); this.soft = this.half ? Math.min(1.2, 0.5 * Math.min(...this.half)) : 0; this.seed = this.pos.x * 3.1 + this.pos.z * 1.7; this.turn(); this.show(K)
   }
   private turn() { this.side.c = Math.cos(this.yaw); this.side.s = Math.sin(this.yaw) }
-  /** Metres from the edge inwards, below 0 outside. */
-  private depth(x: number, z: number) { const { c, s } = this.side, u = x * c - z * s, v = x * s + z * c, H = this.half; return H ? Math.min(H[0] - Math.abs(u), H[1] - Math.abs(v)) : this.r - Math.hypot(u, v) }
+  /** Metres from the edge inwards, below 0 outside: it holds feet exactly where it is seen. */
+  private depth(x: number, z: number) {
+    const { c, s } = this.side, u = x * c - z * s, v = x * s + z * c, H = this.half; if (!H) return this.edge(u, v) - Math.sqrt(u * u + v * v)
+    const r = this.soft, a = Math.abs(u) - H[0] + r, b = Math.abs(v) - H[1] + r; return r - (a > 0 && b > 0 ? Math.sqrt(a * a + b * b) : Math.max(a, b))
+  }
+  /** How far a round one reaches that way: its edge is ragged. */
+  private edge(u: number, v: number) { const l = Math.sqrt(u * u + v * v) || 1, x = u / l, z = v / l, { seed } = this; return this.r * (1 + 0.1 * noise2(x * 1.7 + seed, z * 1.7) + 0.04 * noise2(x * 6, z * 6 + seed)) }
   /** Is a place on it? */
   has(at: Place) { const p = toVec(at, _v); if (Math.abs(p.y - this.pos.y) > 0.9) return false; return this.depth(p.x - this.pos.x, p.z - this.pos.z) > 0 }
   /** @internal */ tick() { const on = this.on; if (on?.alive) { this.pos.copy(this.own).applyQuaternion(on.quat).add(on.pos) } if (on && !on.alive || this.g.time > this.until) this.remove() }
@@ -70,15 +85,16 @@ export class Puddle {
   /** Takes it away. */
   remove() { if (!this.alive) return; this.alive = false; const l = lying.get(this.g)!; l.splice(l.indexOf(this), 1); this.mesh?.removeFromParent(); this.mesh?.geometry.dispose(); (this.mesh?.material as MeshPhysicalMaterial | undefined)?.dispose() }
   private show(K: typeof KINDS.ice) {
-    const { g, half: H, on } = this; if (!g.materials) return; const rings = 7, n = 44, pos: number[] = [], rim: number[] = [], idx: number[] = [], seed = this.pos.x * 3.1 + this.pos.z * 1.7, _p = new Vector3(), look = { value: K.look }
+    const { g, half: H, on } = this; if (!g.materials) return; const rings = 7, line = H && around(H, this.soft), n = line?.length ?? 44, pos: number[] = [], rim: number[] = [], idx: number[] = [], _p = new Vector3(), look = { value: K.look }, { c, s } = this.side
     for (let i = 0; i <= rings; i++) for (let k = 0; k < n; k++) {
-      // Round, with a ragged edge; a rectangle reaches as far as its sides, with soft corners.
-      const a = k / n * Math.PI * 2, X = Math.sin(a), Z = Math.cos(a), edge = H ? Math.min(H[0] / Math.max(1e-6, Math.abs(X)), H[1] / Math.max(1e-6, Math.abs(Z)), Math.min(...H) * 0.42 + Math.hypot(...H) * 0.6) : this.r * (1 + 0.1 * noise2(X * 1.7 + seed, Z * 1.7) + 0.04 * noise2(X * 6, Z * 6 + seed)), q = edge * Math.pow(i / rings, 0.72), { c, s } = this.side, u = X * q, v = Z * q
+      // Lines one inside the other, each as deep in from the edge all the way round.
+      let u: number, v: number, d: number; const f = Math.pow(i / rings, 0.72)
+      if (line) { const [x, z, nx, nz] = line[k], [w, h] = H!; d = Math.min(w, h) * (1 - f); const by = Math.min(d, this.soft); u = clamp(x - nx * by, d - w, w - d); v = clamp(z - nz * by, d - h, h - d) } else { const a = k / n * Math.PI * 2, X = Math.sin(a), Z = Math.cos(a), far = this.edge(X, Z); u = X * far * f; v = Z * far * f; d = far * (1 - f) }
       _p.set(u * c + v * s, 0, -u * s + v * c); if (on) _p.applyQuaternion(on.quat); _p.add(this.pos); const y = on ? _p.y : g.physics.ground(_p.x, _p.z, this.pos.y + 1)?.y ?? this.pos.y, lift = Math.abs(y - this.pos.y) < 1 ? y : this.pos.y, high = K.high * (1 - (i / rings) ** 5) + 0.006
-      pos.push(_p.x - this.pos.x, lift - this.pos.y + high, _p.z - this.pos.z); rim.push(edge - q); if (i) { const j = (k + 1) % n, o = i * n; idx.push(o - n + k, o + k, o + j, o - n + k, o + j, o - n + j) }
+      pos.push(_p.x - this.pos.x, lift - this.pos.y + high, _p.z - this.pos.z); rim.push(d); if (i) { const j = (k + 1) % n, o = i * n; idx.push(o - n + k, o + k, o + j, o - n + k, o + j, o - n + j) }
     }
     const geo = new BufferGeometry(); geo.setAttribute('position', new Float32BufferAttribute(pos, 3)); geo.setAttribute('aRim', new Float32BufferAttribute(rim, 1)); geo.setIndex(idx); geo.computeVertexNormals()
-    const mat = hook(new MeshPhysicalMaterial({ color: toColor(this.o.color ?? K.color, new Color()), roughness: K.rough, metalness: 0, clearcoat: 1, clearcoatRoughness: K.look === 3 ? 0.35 : 0.04, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { ...PUDDLE, uniforms: { look, dry: this.dry } }); mat.name = `puddle of ${this.kind}`
+    const mat = hook(new MeshPhysicalMaterial({ color: this.hue, roughness: K.rough, metalness: 0, clearcoat: 1, clearcoatRoughness: K.look === 3 ? 0.35 : 0.04, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { ...PUDDLE, uniforms: { look, dry: this.dry } }); mat.name = `puddle of ${this.kind}`
     const m = this.mesh = new Mesh(geo, mat); m.receiveShadow = true; m.renderOrder = -20; m.name = mat.name; m.userData.noCollide = true
     if (on) { m.position.copy(this.own); m.quaternion.copy(_q.copy(on.quat).invert()); on.object.add(m) } else { m.position.copy(this.pos); g.scene.add(m) }
   }

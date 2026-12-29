@@ -125,6 +125,8 @@ export class Climb {
  * drawn falling on as fast as he fell, until he is there himself, and what begins with a landing begins at that moment.
  */
 export class Fall {
+  /** ground: how high it is at a place, looked for from a height downwards, and which way it faces. */
+  constructor(private readonly ground: (x: number, z: number, from: number) => { y: number; normal: Vector3 } | undefined) {}
   /** The step on which the rules have him down; how high he was before it, and how fast he falls, m/s. */ tick = -9; private from = 0; speed = 1; /** The moment he is down, in steps, as the clock counts them. */ private down = -9
   /** His flight as it was on the step before, and where he was in the round of his feet. */ readonly flew = showing(); phase = 0
   /** Height at impact. A moving support may already be lower by the time a boot reaches it. */
@@ -132,17 +134,20 @@ export class Fall {
   /** Speed the hands were preparing for just before contact. */
   expected = 0
   support?: Entity
+  /** Where he came down; out of the ground there, and the landing for which that was looked for. */ private readonly spot = new Vector3(); readonly out = new Vector3(0, 1, 0); private felt = -9
   private base = 0
   /** The step on which a leap began that follows at once on this landing, and how high the rules had taken him by the moment at which his foot has pushed him off. */ private leapt = -9; private lag = 0
   get surface() {
     const e = this.support
     return this.floor + (e?.alive ? e.drawnAt.y - this.base : 0)
   }
+  /** The same at a place close by, for whoever leaps again: up a slope the toe stands higher than his middle, down it lower. */
+  under(x: number, z: number) { const { out: n, spot: p } = this; return this.surface - (n.x * (x - p.x) + n.z * (z - p.z)) / n.y }
   /** He has landed between these two. pull: gravity, m/s². */
   see(b: Cue, n: Cue, pull: number) {
     if (n.tick === this.tick) return
     const drop = Math.max(0, b.pos.y - n.pos.y)
-    this.floor = n.pos.y; this.support = n.floor.host
+    this.floor = n.pos.y; this.support = n.floor.host; this.spot.copy(n.pos as Vector3)
     this.base = this.support ? (this.support.parent ? this.support.place.y : this.support.pos.y) : 0
     this.tick = n.tick; this.from = b.pos.y; this.speed = Math.max(1, pull * STEP - b.vel.y, drop / (3 * STEP))
     // A pound can hit a raised surface on its first downward step, while the last cue still points up.
@@ -153,15 +158,18 @@ export class Fall {
   }
   /** A leap has begun before any picture could show him on the ground: he stands there all the same for as long as a foot needs to push him off, and catches up with the rules in the air. Counted in steps, and asked for the one that is drawn. */
   springs(b: Cue, n: Cue) {
-    if (n.on !== 'air' || n.still) { this.leapt = -9; return } if (n.body.t < b.body.t || n.body.name !== b.body.name) this.leapt = n.body.move.rise !== undefined && b.on === 'ground' && this.flew.name !== 'pound' /* that has a way of its own to spring up again */ && n.tick - 1 - this.down < PUSH / STEP && n.tick - this.tick < 6 ? n.tick : -9
-    const off = this.down + PUSH / STEP - n.tick + 1; if (this.leapt > 0 && off > 0 && off <= 1) this.lag = lerp(b.pos.y, n.pos.y, off) - this.floor
+    const { spot, out } = this; if (n.on !== 'air' || n.still) { this.leapt = -9; return } if (n.body.t < b.body.t || n.body.name !== b.body.name) this.leapt = n.body.move.rise !== undefined && b.on === 'ground' && this.flew.name !== 'pound' /* that has a way of its own to spring up again */ && n.tick - 1 - this.down < PUSH / STEP && n.tick - this.tick < 6 ? n.tick : -9
+    if (this.leapt < 0) return
+    // On a slope rules stop him where the first edge of his foot meets it, a little over the place under his middle, and as if it were level.
+    if (this.felt !== this.tick) { this.felt = this.tick; const h = this.ground(spot.x, spot.z, this.floor + 0.3); if (h && h.normal.y > 0.7 && Math.abs(h.y - this.floor) < 0.3) { this.floor = h.y; out.copy(h.normal) } else out.copy(UP) }
+    const off = this.down + PUSH / STEP - n.tick + 1; if (off > 0 && off <= 1) this.lag = lerp(b.pos.y, n.pos.y, off) - this.under(lerp(b.pos.x, n.pos.x, off), lerp(b.pos.z, n.pos.z, off))
   }
   /** Seconds since he was down, while such a leap is behind the rules; NaN: he is where they have him. */ late(n: Cue, alpha: number) { const t = this.since(n, alpha); return this.leapt > 0 && n.tick >= this.leapt && t < PUSH + CATCH ? t : NaN }
   /** Seconds since he was down, alpha of the way through a step; below 0: until he is. */ since(n: Cue, alpha: number) { return (n.tick - 1 + alpha - this.down) * STEP }
   /** Seconds since the last step of his flight was over. */ gone(n: Cue, alpha: number) { return (n.tick - this.tick + alpha) * STEP }
   /** Metres that he is over the place where the rules have him. */
   over(b: Cue, n: Cue, alpha: number) {
-    const t = this.gone(n, alpha), late = this.late(n, alpha); if (late >= PUSH) return -this.lag * (1 - smooth(PUSH, PUSH + CATCH, late)); if (late >= 0) return this.surface - lerp(b.pos.y, n.pos.y, alpha); if (n.still || !(t < 0.1)) return 0; const high = this.from - this.speed * t, y = lerp(b.pos.y, n.pos.y, alpha); return n.tick === this.tick ? Math.max(n.pos.y, high) - y : late < 0 ? Math.max(this.floor, high) - y : Math.max(0, high - y)
+    const t = this.gone(n, alpha), late = this.late(n, alpha); if (late >= PUSH) return -this.lag * (1 - smooth(PUSH, PUSH + CATCH, late)); if (late >= 0) return this.under(lerp(b.pos.x, n.pos.x, alpha), lerp(b.pos.z, n.pos.z, alpha)) - lerp(b.pos.y, n.pos.y, alpha); if (n.still || !(t < 0.1)) return 0; const high = this.from - this.speed * t, y = lerp(b.pos.y, n.pos.y, alpha); return n.tick === this.tick ? Math.max(n.pos.y, high) - y : late < 0 ? Math.max(this.floor, high) - y : Math.max(0, high - y)
   }
 }
 /** Seconds that he stands between a landing and a leap at the least, and in which he catches up after that. */

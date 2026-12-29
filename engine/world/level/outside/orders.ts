@@ -46,7 +46,7 @@ function chapel(H: Outside) {
 }
 /** A doorway that stands out from the wall under a steep little gable of stone. */
 function portal(H: Outside, r: Front, s: number, w: number, top: number, d: number) {
-  const { stuff, look: K } = H, a = w / 2 + 0.62, y = top + 0.5; for (const e of [-1, 1]) { const m = s + e * (w / 2 + 0.36); slab(H, K.stone, r, m - 0.27, m + 0.27, r.y0, y, 0, d, T); slab(H, K.stone, r, m - 0.33, m + 0.33, r.y, r.y + 0.35, 0, d + 0.06, T); H.block(r, m - 0.27, m + 0.27, r.y, y, 0, d) }
+  const { stuff, look: K } = H, a = w / 2 + 0.62, y = top + 0.5; H.board = { d: d + 0.05, y: y - 0.21, wide: a * 2 - 0.12, high: 0.36, top: true }; for (const e of [-1, 1]) { const m = s + e * (w / 2 + 0.36); slab(H, K.stone, r, m - 0.27, m + 0.27, r.y0, y, 0, d, T); slab(H, K.stone, r, m - 0.33, m + 0.33, r.y, r.y + 0.35, 0, d + 0.06, T); H.block(r, m - 0.27, m + 0.27, r.y, y, 0, d) }
   slab(H, K.stone, r, s - a, s + a, y - 0.42, y, 0, d, T); const P = (q: number, v: number, o: number) => place(r, q, v, o), h = Math.min(a * 1.15, r.y1 - y - 0.05); if (h < 0.4) return
   for (const o of [d]) stuff.face([P(s - a, y, o), P(s + a, y, o), P(s, y + h, o)], [r.nx, 0, r.nz], K.main, T); for (const e of [-1, 1]) { const l = Math.hypot(a, h), n: V3 = [r.dx * e * h / l, a / l, r.dz * e * h / l]; stuff.face([P(s + e * (a + 0.1), y - 0.1 * h / a, 0), P(s + e * (a + 0.1), y - 0.1 * h / a, d + 0.12), P(s, y + h, d + 0.12), P(s, y + h, 0)], n, H.roof.form === 'flat' ? K.stone : H.roof.cover, T); stuff.beam(K.stone, P(s + e * (a + 0.1), y - 0.1 * h / a - 0.02, d + 0.07), P(s, y + h - 0.02, d + 0.07), 0.14, 0.14, n, T) }
 }
@@ -57,8 +57,9 @@ function gate(H: Outside) {
   for (const e of [-1, 1]) { const m = s + e * (half + wide / 2), a = m - wide / 2, b = m + wide / 2; slab(H, K.main, r, a, b, r.y0, top, -0.35, d, T); if (K.base) slab(H, K.base, r, a - 0.12, b + 0.12, r.y0, r.y + K.foot, -0.1, d + 0.12, T); slab(H, Q.cope, r, a - 0.1, b + 0.1, top - 0.42, top - 0.2, -0.45, d + 0.1, T); slab(H, K.main, r, a - 0.1, b + 0.1, top - 0.2, top + 0.12, -0.45, d + 0.1, T); teeth(a - 0.1, b + 0.1, top + 0.12, d - 0.2, d + 0.1); teeth(a - 0.1, b + 0.1, top + 0.12, -0.45, -0.15); H.block(r, a, b, r.y0, top, -0.35, d)
     slab(H, DARK, r, m - 0.07, m + 0.07, r.y + 1.7, r.y + 2.7, d - 0.02, d + 0.012, T); slab(H, DARK, r, m - 0.2, m + 0.2, r.y + 2.2, r.y + 2.34, d - 0.02, d + 0.012, T); if (r.y1 - r.y > 4) cloth(H, r, m, r.y + 3.1, Math.min(top - 0.6, r.y + 5.6), d + 0.05) }
   // Torches on the towers, a lantern under the arch.
-  const n: V3 = [r.nx, 0, r.nz], v = Math.min(y + 0.75, r.y1 - 0.4), others = H.lamps.filter((l) => !l.main); H.lamps.length = 0; H.lamps.push(...others, { at: place(r, s, v - 0.14, 0.5), n, hang: true, main: true }, ...[-1, 1].map((e) => ({ at: place(r, s + e * (half + 0.3), r.y + 2.1, d), n, hang: false, main: false })))
-  // The arch between them carries a gallery; its underside is dark.
+  const n: V3 = [r.nx, 0, r.nz], v = Math.min(y + 0.75, r.y1 - 0.4), others = H.lamps.filter((l) => !l.main); H.lamps.length = 0; H.lamps.push(...others, { at: place(r, s, v - 0.14, 0.5), n, off: 0.5, hang: true, main: true }, ...[-1, 1].map((e) => ({ at: place(r, s + e * (half + 0.3), r.y + 2.1, d), n, off: d, hang: false, main: false })))
+  // The arch between them carries a gallery, on which a name may stand; its underside is dark.
+  H.board = { d: d - 0.18, y: Math.min(v + 0.42, r.y1 + Q.high - 0.3), wide: half * 2 - 0.1, high: 0.5, top: true }
   slab(H, K.main, r, s - half, s + half, v, r.y1 + Q.high + 0.1, 0, d - 0.25, T); slab(H, Q.cope, r, s - half, s + half, v - 0.14, v, 0, d - 0.2, T); teeth(s - half, s + half, r.y1 + Q.high + 0.1, d - 0.5, d - 0.25); for (let i = 0; i < 5; i++) { const q = s + (i - 2) * w / 5; slab(H, IRON, r, q - 0.025, q + 0.025, v - 0.62, v - 0.1, 0.28, 0.33, T); stuff.beam(IRON, place(r, q, v - 0.62, 0.305), place(r, q, v - 0.76, 0.305), 0.03, 0.03, [r.nx, 0, r.nz], T) } slab(H, IRON, r, s - half, s + half, v - 0.42, v - 0.37, 0.28, 0.33, T)
 }
 /** A long banner with a lozenge, on a rod. */

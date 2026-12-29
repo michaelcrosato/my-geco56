@@ -1,5 +1,5 @@
 name: test
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch] # the last: gh workflow run test.yml --ref <branch>, for a state whose commits said [skip ci]
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true

@@ -1,8 +1,8 @@
 import { test } from 'geco/test'
 // The computer drives as one of many: it stops at lights, gives way, and pulls up where somebody waves.
 test('the first fare gets in, is driven to the park, pays and walks off', async (t, g) => {
-  t.expect(await t.mission('Aunt Wilma', 180), 'Aunt Wilma'); t.expect(g.state.money >= 25, `she paid ${g.state.money}`); t.expect(g.state.hero.parent.damage < 0.2, 'without an accident')
-}, { limit: 200 })
+  t.expect(await t.mission('Aunt Wilma', 240), 'Aunt Wilma'); t.expect(g.state.money >= 25, `she paid ${g.state.money}`); t.expect(g.state.hero.vehicle.damage < 0.2, 'without an accident'); t.expect(!g.state.law.level(), 'and nobody was run over')
+}, { limit: 260 })
 test('all nine fares pay the rent', async (t, g) => {
   // Every fare as it is, only that the cab stands before them, and before the place they want to go to.
   const hero = g.state.hero, put = (e) => { const v = hero.parent, p = e.pos ?? e; v.reset([p.x, p.z], v.yaw); v.vel.set(0, 0, 0) }

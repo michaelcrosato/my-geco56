@@ -222,7 +222,7 @@ export class Runner implements Rules, Maker {
   /** What has come of the step, and what follows from it. */
   private facts(over: boolean) {
     const { b, c } = this, l = b.body, m = l.x.m, T = m.then, on = stanceOf(m), M = b.m; let why: End | undefined
-    if ((on === 'water') !== (this.ways.afloat(b) || on === 'air' && b.flows && !!this.ways.douses?.(b))) why = 'water'; else if (on === 'hold' && T?.gone && gone(b)) why = 'gone'
+    if ((on === 'water') !== (this.ways.afloat(b) || (on === 'air' || on === 'down') && b.flows && !!this.ways.douses?.(b))) why = 'water'; else if (on === 'hold' && T?.gone && gone(b)) why = 'gone'
     else if (on === 'air' && M.grounded && (T?.land || !c.skills.state)) why = 'land'; else if ((on === 'ground' || on === 'down') && T?.left && !M.grounded && M.air > 0.05) why = 'left'
     else if (T?.wall && (b.met > HEAD_ON * c.speed || on === 'air' && this.headlong(T.wall)) && this.find(T.wall)) why = 'wall'; else if (over) why = 'time'
     else if (on === 'ground' && (m.open !== undefined || m.cut?.stick !== undefined) && b.pad.push > 0.3 && this.open(l, 'stick')) why = 'time'
@@ -270,7 +270,7 @@ export class Runner implements Rules, Maker {
     if (own > 0.2) { v.x *= s / own; v.z *= s / own } else { v.x = Math.sin(a) * s; v.z = Math.cos(a) * s }
   }
   private side(m: HeroMove): Side {
-    const { b } = this, y = b.yaw; switch (m.look.side) { case 'wall': return Math.cos(y) * b.out.x - Math.sin(y) * b.out.z < 0 ? 0 : 1; case 'turn': { const n = b.pad.round; return (Math.abs(n) > 0.5 ? n < 0 : b.pad.turn > 0) ? 0 : 1 } default: return b.phase < 0.5 ? 0 : 1 }
+    const { b } = this, y = b.yaw; switch (m.look.side) { case 'wall': return Math.cos(y) * b.out.x - Math.sin(y) * b.out.z < 0 ? 0 : 1; case 'turn': { const n = b.pad.round; return (Math.abs(n) > 0.5 ? n < 0 : b.pad.turn > 0) ? 0 : 1 } case 'way': return b.vel.x * Math.sin(y) + b.vel.z * Math.cos(y) < 0 ? 1 : 0; default: return b.phase < 0.5 ? 0 : 1 }
   }
   /** Does anybody listen for this? Moves come and go all the time; nobody pays for telling who does not ask. */
   private heard(event: string) { return this.c._has(event) || (this.c.g as any).listeners.has(event) }
@@ -288,8 +288,8 @@ export class Runner implements Rules, Maker {
   /** His feet: half a round for each step, as many steps a second as his speed asks for. */
   private feet() {
     const { b, c } = this, { name } = b.body, heavy = name in LOW, stride = (this.low() ?? b.body.x.m).stride, swims = b.on === 'water' && !!this.ways.dives, m = b.m
-    // In the water arms and legs go on although a wall holds him; on ice his feet are quicker than he is; against a wind he takes the steps that bring him on.
-    const pace = swims ? Math.max(c.pacing, Math.abs(c.vel.y), 0.6 * b.asked) : m.grip < 0.7 && name === 'go' ? Math.max(c.pacing, 0.75 * b.asked) : m.gust.x || m.gust.z ? Math.hypot(c.vel.x + m.gust.x, c.vel.z + m.gust.z) : c.pacing, s = Math.max(pace, b.body.x.m.treads ?? 0)
+    // In the water arms and legs go on although a wall holds him; on ice his feet are quicker than he is; against a wind he takes the steps that bring him on, or treads on the spot where it holds him.
+    const pace = swims ? Math.max(c.pacing, Math.abs(c.vel.y), 0.6 * b.asked) : m.grip < 0.7 && name === 'go' ? Math.max(c.pacing, 0.75 * b.asked) : m.gust.x || m.gust.z ? Math.max(Math.hypot(c.vel.x + m.gust.x, c.vel.z + m.gust.z), b.flows ? Math.min(0.62 * b.asked, 1.4) : 0) : c.pacing, s = Math.max(pace, b.body.x.m.treads ?? 0)
     b.going = (m.grounded || swims) && s > (heavy ? 0.05 : 0.25) && !c.burst && (name === 'go' || name === 'crouch' || !!stride || heavy || name in ON); if (b.flows) b.limp += (limpOf(c) - b.limp) * 0.07; if (!b.going) { b.quick = 0; return }
     // Who limps takes shorter and quicker steps, and his bad foot, the right one, comes down later.
     const half = 0.5 + b.limp * LAME[s < 2.2 ? 0 : 1], was = b.phase < half ? 0 : 1, steps = paceOf(stride, b.flows && !stride && !heavy ? hurry(b, s) : s, c.height, b.leggy) * (heavy ? QUICK : 1), p = b.phase + (b.flows ? onTreads(b, s, steps) * (1 + 0.3 * b.limp) : steps) / 2 * STEP; b.phase = p >= 1 ? p - 1 : p; if (p < 1 && (p < half ? 0 : 1) === was) return
@@ -344,7 +344,7 @@ export class Runner implements Rules, Maker {
   move(dir: { x: number; z: number }, run: boolean) { const w = this.c.wish; w.set(dir.x, 0, dir.z); if (w.lengthSq() > 1) w.normalize(); this.b.runs = run }
   leap(height: number, how: string) {
     if (height <= 0) return false; const { b } = this, c = this.c as unknown as Character, m = b.m
-    c.vel.y = m.rise(height) + clamp(m.carry.y, 0, 8); m.free = 0.12; m.grounded = false; b.off = 1; this.flies(how); c.cues.jolt('jump', 0.3, 0, c.vel.y); c.emit('jump', how); if (how !== 'stomp') c.g.sfx?.('jump', { at: c, volume: 0.5, ...(CHIRP[how] && { pitch: CHIRP[how], vary: 0.1 }) }); if (b.flows) prompt(b, how); return true
+    c.vel.y = m.rise(height) + clamp(m.carry.y, 0, 8); m.free = 0.12; m.grounded = false; b.off = 1; if (b.flows && b.leaping && how !== 'air') b.armed = false /* a press that came a little early was for this leap, not for the cloth */; this.flies(how); c.cues.jolt('jump', 0.3, 0, c.vel.y); c.emit('jump', how); if (how !== 'stomp') c.g.sfx?.('jump', { at: c, volume: 0.5, ...(CHIRP[how] && { pitch: CHIRP[how], vary: 0.1 }) }); if (b.flows) prompt(b, how); return true
   }
   /** He has left the ground. If no move of his own did that, somebody has thrown him up, and he flies. */
   flies(how: string) { const { b } = this; b.rising = PRESSED.has(how); if (this.ways.jump) b.pad.eat('jump'); if (!b.leaping) this.to(this.find(FLIGHTS[how] ?? 'jump'), true, true) }

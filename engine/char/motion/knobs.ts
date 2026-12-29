@@ -48,10 +48,12 @@ const ALSO: Partial<Record<How, RegExp>> = { valve: PARTS.lever, crank: /wheel|h
 interface Piece { box: Box3; rest: Matrix4; tip: Vector3 }
 interface Shape { box: Box3; /** Without the parts that hands move: what stands in his way. */ core: Box3; pieces: Map<string, Piece> }
 const shapes = new WeakMap<Entity, Shape>(), alike = new Map<string, Shape>(), _box = new Box3()
+/** A prop, or a thing that is drawn with its level, at the origin and as large as it stands there. */
+function madeOf(e: Entity): Object3D | undefined { const p = e instanceof Prop, root = p ? e._made() : (e.data.$made as (() => Object3D) | undefined)?.(); if (!root) return; root.position.set(0, 0, 0); root.quaternion.identity(); if (p) root.scale.copy(e.scale); root.updateMatrixWorld(true); return root }
 /** What a thing looks like, in metres and its own axes, as it was made: nothing here may hang on what pictures have moved since. */
 function shapeOf(e: Entity): Shape {
   let s = shapes.get(e); if (s) return s; const p = e instanceof Prop ? e : undefined, key = p && `${p._like}|${e.scale.toArray().join()}`; if (key && (s = alike.get(key))) { shapes.set(e, s); return s }
-  const root = p ? p._made() : e._ob, undo = new Matrix4(), pieces = new Map<string, Piece>(), box = new Box3(), size = e.data.$size as [number, number, number] | undefined; if (p) { root.position.set(0, 0, 0); root.quaternion.identity(); root.scale.copy(e.scale); root.updateMatrixWorld(true) } else { e._true(); undo.compose(e.pos, e.quat, ONE).invert() }
+  const made = madeOf(e), root = made ?? e._ob, undo = new Matrix4(), pieces = new Map<string, Piece>(), box = new Box3(), size = e.data.$size as [number, number, number] | undefined; if (!made) { e._true(); undo.compose(e.pos, e.quat, ONE).invert() }
   const over = (o: Object3D, back: Matrix4, to: Box3) => { o.traverse((x) => { const g = (x as Mesh).geometry; if (!g || (x as Mesh).userData.noCollide || /_lod\d$/.test(x.name)) return; g.boundingBox ?? g.computeBoundingBox(); to.union(_box.copy(g.boundingBox!).applyMatrix4(_m.multiplyMatrices(back, x.matrixWorld))) }); return to }
   over(root, undo, box); if (box.isEmpty()) { const [w, h, d] = size ?? [0.3, 0.3, 0.3]; box.set(new Vector3(-w / 2, 0, -d / 2), new Vector3(w / 2, h, d / 2)) }
   root.traverse((o) => { if (!o.name || o === root || /_lod\d$/.test(o.name) || !Object.values(PARTS).some((r) => r.test(o.name.toLowerCase()))) return; const back = new Matrix4().copy(o.matrixWorld).invert(), b = over(o, back, new Box3()); if (!b.isEmpty()) pieces.set(o.name, { box: b, rest: new Matrix4().multiplyMatrices(undo, o.matrixWorld), tip: tipOf(o, back) }) })
@@ -64,11 +66,11 @@ export const boxOf = (e: Entity): Box3 => shapeOf(e).box
 export interface Seat { at: Vector3; wide: Vector3; out: Vector3; pillow?: Vector3 }
 const seats = new WeakMap<Shape, Seat>()
 export function seatOf(e: Entity): Seat {
-  const s = shapeOf(e); let S = seats.get(s); if (S) return S; const { box } = s, size = box.getSize(new Vector3()), top = Math.min(0.85, size.y), flat = new Map<number, { a: number; x: number; z: number; y: number; box: Box3 }>(), high: Vector3[] = [], p = e instanceof Prop ? e : undefined, a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3()
-  if (p) { const root = p._made(); root.position.set(0, 0, 0); root.quaternion.identity(); root.scale.copy(e.scale); root.updateMatrixWorld(true); root.traverse((o) => {
+  const s = shapeOf(e); let S = seats.get(s); if (S) return S; const { box } = s, size = box.getSize(new Vector3()), top = Math.min(0.85, size.y), flat = new Map<number, { a: number; x: number; z: number; y: number; box: Box3 }>(), high: Vector3[] = [], a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3()
+  madeOf(e)?.traverse((o) => {
     const g = (o as Mesh).geometry, P = g?.attributes.position; if (!P || /_lod\d$/.test(o.name)) return; const count = g.index?.count ?? P.count, at = (i: number, v: Vector3) => v.fromBufferAttribute(P as BufferAttribute, g.index ? g.index.getX(i) : i).applyMatrix4(o.matrixWorld)
     for (let i = 0; i + 2 < count; i += 3) { at(i, a); at(i + 1, b); at(i + 2, c); n.subVectors(b, a).cross(_v.subVectors(c, a)); const area = n.length() / 2, y = (a.y + b.y + c.y) / 3 - box.min.y; if (y > 0.18 && y <= top && n.y > 1.6 * area) { const k = Math.round(y / 0.05), f = flat.get(k) ?? { a: 0, x: 0, z: 0, y: 0, box: new Box3() }; f.a += area; f.x += (a.x + b.x + c.x) / 3 * area; f.z += (a.z + b.z + c.z) / 3 * area; f.y += (y + box.min.y) * area; f.box.expandByPoint(a).expandByPoint(b).expandByPoint(c); flat.set(k, f) } high.push(a.clone()) }
-  }) }
+  })
   let best: { a: number; x: number; z: number; y: number; box: Box3 } | undefined; for (const f of flat.values()) if (!best || f.a > best.a * 1.15) best = f
   const at = best ? new Vector3(best.x / best.a, best.y / best.a, best.z / best.a) : box.getCenter(new Vector3()).setY(box.min.y + top), wide = (best?.box ?? box).getSize(new Vector3()), back = new Vector3(); let k = 0; for (const v of high) if (v.y > at.y + 0.2) { back.add(v); k++ }
   const out = new Vector3(); if (k > 5) { back.divideScalar(k).sub(at); if (Math.abs(back.x) / wide.x > 0.22 || Math.abs(back.z) / wide.z > 0.22) { if (Math.abs(back.x) / wide.x > Math.abs(back.z) / wide.z) out.x = -Math.sign(back.x); else out.z = -Math.sign(back.z) } }

@@ -242,7 +242,7 @@ test('while somebody plays the browser reads one text at a time, and then the pi
 })
 test('a picture that may come later is not drawn while a shader of it is missing, and forces none; when all are there it is', async () => {
   const k = await strict({ patient: false, slow: 20 }), { THREE, P, gpu } = k, { device } = gpu, photo = new THREE.RenderTarget(8, 8); const forced = [], now = device.createRenderPipeline.bind(device); device.createRenderPipeline = (d) => { forced.push(d.label); return now(d) }; k.draw(); forced.length = 0; k.mesh(); let n = 0
-  while (!P.picture(k.scene, k.camera, photo, { later: true })) { assert.ok(n++ < 200); await new Promise((r) => setTimeout(r, 5)) } assert.ok(n > 0, 'it was there at once'); assert.deepEqual(forced, []); assert.equal(gpu.pending().length, 0); assert.deepEqual(await k.said(), [])
+  while (!P.picture(k.scene, k.camera, photo, { later: true })) { assert.ok(n++ < 200); await new Promise((r) => setTimeout(r, 5)) } assert.ok(n > 0, 'it was there at once'); assert.deepEqual(forced, []); assert.ok([...gpu.pipes.values()].every((p) => p.made || p.dead || !p.asked), 'one of its shaders was still on its way') /* what else the card has been asked for may take longer */; assert.deepEqual(await k.said(), [])
 })
 test('pictures that nobody has asked for go to the card a few at a time, and none while another one is being unpacked: a driver has crashed over that', async () => {
   const k = await strict(), was = globalThis.createImageBitmap, waits = []; try {
