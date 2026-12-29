@@ -67,7 +67,7 @@ export class Wakes {
   tick() {
     const { waves, g } = this, { tiles } = waves; if (++this.n < EVERY) { waves.work(this.n); return } this.n = 0
     this.who = g.players?.filter((p) => !p.bot && p.entity?.alive).map((p) => p.entity!.place) ?? []; if (!this.who.length) this.who = g.players?.filter((p) => p.entity?.alive).map((p) => p.entity!.place) ?? []
-    waves.begin(); for (const e of g.entities) if (e.alive && !e.parent) this.weigh(e)
+    waves.begin(); for (const e of g.entities) if (e.alive && !e.parent && !e.asleep) this.weigh(e)
     for (const w of this.waters) this.boil(w); let k = 0; for (const h of this.holds) { waves.push(h.x, h.z, h.r, h.r, 0, 1, h.depth); if (h.foam > 0) waves.whiten(h.x, h.z, h.r * 0.8, h.foam); if (--h.n > 0) this.holds[k++] = h } this.holds.length = k
     waves.work(0); if (!tiles.length) return // where a gate has moved one looks at once whether the water is open, everywhere else now and then: tides come slowly
     const t = this.moved.shift(); if (t && tiles.includes(t)) waves.look(t); else if (waves.turn % 3 === 0) waves.look(tiles[this.next = (this.next + 1) % tiles.length])

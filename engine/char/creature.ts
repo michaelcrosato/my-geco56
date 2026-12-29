@@ -509,6 +509,7 @@ export class Creature extends Entity {
   }
   /** @internal drawn once per frame */
   _show(dt: number, alpha: number, turn: number) {
+    if (this.asleep && this.unseen) return // it rests far away, and its row is empty already
     const herd = this.g.herd, ob = this._ob, P = this._pose, R = this.plant.rig, M = this.walker?.mover; if (M?.lift && !this.parent) ob.position.y += M.lift; if (this.runner) this.round.lay(this, this.runner.spun, this.height / 1.8, dt); // Moved by the game itself: it stands on what is near below it, or holds on to an edge.
     const plan = this.made.look.plan, led = !M && !this.parent && this.alive && !this.grab && plan !== 'fly' && plan !== 'float' && plan !== 'swim' && this.mime?.grounded !== false; if (led || this.perch) { const p = this.perch ??= new Perch(this, () => this.height, () => this.radius, () => this._reach); p.update(dt, led, this.acting); ob.position.add(p.off); if (p.turn) ob.quaternion.multiply(_q.setFromAxisAngle(_up, p.turn)); const on = p.kind === 'hang'; if (on !== !!this.clings) { if (on) this._pose.plays.push(this.clings = { move: findMove('hang', false)!, t: 0, speed: 1, w: 0, ending: false, upper: false, fade: 0.2, loop: true }); else { this.clings!.ending = true; this.clings = undefined } } if (this.clings) this.clings.t += dt }
     if (this.parent) ob.updateWorldMatrix(true, false); else ob.updateMatrix(); let seen = ob.visible; for (let x = ob.parent; seen && x && this.parent; x = x.parent) seen = x.visible
