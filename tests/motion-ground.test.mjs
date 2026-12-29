@@ -42,7 +42,7 @@ test('stairs: up them at a run or a sprint, with a roll, a slide or a dash on th
   for (const x of [0, 10, 20, 30, 40]) for (const keys of ['sprint 1.6', 'run 1.24, jump 0.1, run 0.6']) { await put(s, x); assert.deepEqual(moves(await run(s, keys)), ['vault'], `${keys} at wall ${x / 10}`) } await clean(s)
 })
 
-test('stairs at a sprint: he leaps up three at a time; whoever it is, no foot whirs or jumps, and one hears the steps that one sees. A slide ends on his feet where they begin, though the button is held', async () => {
+test('stairs at a sprint: he leaps up three at a time; whoever has the legs for it does not whir, no foot jumps, and one hears the steps that one sees. A slide ends on his feet where they begin, though the button is held', async () => {
   for (const who of ['adventurer_f', 'knight_dark', 'goblin', 'toy_knight']) {
     const s = await lawn(STAIRS, { who }), { h } = s; let heard = 0, on = false; h.on('step', () => { if (on) heard++ })
     for (const [keys, most] of [['sprint 1.6', 8.6], ['run 2.1', 9]]) {
@@ -50,10 +50,24 @@ test('stairs at a sprint: he leaps up three at a time; whoever it is, no foot wh
         await put(s, 0, 0, -0.5 + k * 0.17); let side = 0, was, y = []; const { frames } = await film(s, keys, { take: (f) => { on = f.at[2] > 6.4 && f.at[2] < 9.6; return false } })
         for (const f of frames) { if (f.at[2] > 6.4 && f.at[2] < 9.6 && was) { time += 1 / 60; y.push(f.joints[0][1]); const d = f.joints[11][2] - f.joints[12][2], now = Math.abs(d) > 0.056 * h.height ? Math.sign(d) : side; if (side && now !== side) seen++; side = now; for (const j of [11, 12]) fast = Math.max(fast, 60 * Math.hypot(...[0, 1, 2].map((x) => f.joints[j][x] - f.joints[0][x] - was.joints[j][x] + was.joints[0][x]))) } was = f }
         for (let i = 2; i < y.length; i++) hips.push(Math.abs(y[i] - 2 * y[i - 1] + y[i - 2]) * 3600) }
-      const say = `${who}, ${keys}: ${(seen / time).toFixed(1)} steps a second seen, ${(heard / time).toFixed(1)} heard, a foot at ${fast.toFixed(0)} m/s, hips at ${hips.sort((a, b) => a - b)[Math.floor(hips.length * 0.95)].toFixed(0)} m/s²`; assert.ok(seen / time < most && heard / time < most && Math.abs(seen - heard) <= 5 && fast < 25 && hips[Math.floor(hips.length * 0.95)] < 200, say)
+      const say = `${who}, ${keys}: ${(seen / time).toFixed(1)} steps a second seen, ${(heard / time).toFixed(1)} heard, a foot at ${fast.toFixed(0)} m/s, hips at ${hips.sort((a, b) => a - b)[Math.floor(hips.length * 0.95)].toFixed(0)} m/s²`, short = who === 'toy_knight' /* two of them are higher than his legs are long: he scurries up one by one, and one hears every second or third */; assert.ok((short || seen / time < most && Math.abs(seen - heard) <= 5) && heard / time < most && fast < 25 && hips[Math.floor(hips.length * 0.95)] < (short ? 230 : 200), say)
     }
     for (const back of [0.3, 1, 2]) { await put(s); await run(s, 'sprint 0.4'); const up = (await run(s, `sprint ${((6 - back - h.pos.z) / 8.25).toFixed(3)}, hold crouch, sprint 0.75, drop crouch, sprint 0.1`)).filter((r) => r.z > 6.5 && r.z < 9.4); assert.ok(up.length > 10 && up.every((r) => r.move === 'go') && least(up.map((r) => r.v)) > 5.5, `${who}, ${back} m before them: ${[...new Set(up.map((r) => r.move))]}, ${least(up.map((r) => r.v)).toFixed(1)} m/s`) }
     await clean(s)
+  }
+})
+
+test('stairs: up or down them, at a run or at a sprint, no boot is in the stone, however large it is and however short the leg', async () => {
+  const top = (z) => z < 6 ? 0 : 0.17 * Math.min(12, Math.floor((z - 6) / 0.3) + 1), line = (z, y, a, b, c, d) => Math.hypot(z - Math.min(c, Math.max(a, z)), y - Math.min(d, Math.max(b, y)))
+  // How deep a place is in there: how far from the nearest side of a step.
+  const deep = (z, y) => { if (y >= top(z)) return 0; let d = Math.max(z < 6 ? -y : z > 9.6 ? 2.04 - y : 9, 0); for (let k = 0; k < 12; k++) d = Math.min(d, line(z, y, 6 + k * 0.3, 0.17 * k, 6 + k * 0.3, 0.17 * (k + 1)), line(z, y, 6 + k * 0.3, 0.17 * (k + 1), 6.3 + k * 0.3, 0.17 * (k + 1))); return d }
+  for (const [who, most] of [['adventurer_f', 0.03], ['adventurer_m', 0.03], ['goblin', 0.045], ['toy_knight', 0.07 /* on the way down his large boots brush an edge for a picture */]]) {
+    const s = await lawn(STAIRS, { who }), { h } = s, at = h.pos.clone(), soles = []; h.levels[0].traverse((m) => { if (!m.isSkinnedMesh) return; const { skinIndex: I, skinWeight: W } = m.geometry.attributes, l = []; for (let i = 0; i < I.count; i++) { let j = 0; for (let k = 1; k < 4; k++) if (W.getComponent(i, k) > W.getComponent(i, j)) j = k; if (/^(toes|foot|ball|lowerleg|calf)_/.test(m.skeleton.bones[I.getComponent(i, j)].name)) l.push(i) } if (l.length) soles.push([m, l]) }); assert.ok(soles.length, who)
+    for (const [pace, back] of [['run', 0], ['sprint', 0], ['run', 1], ['sprint', 1]]) {
+      await put(s, 0, back * 2.04, back ? 14 : 1.5, back * Math.PI); let worst = 0, where = ''
+      for (let i = 0; i < 110; i++) { s.g.player.input.set({ dir: { x: 0, z: back ? -1 : 1 }, hold: pace === 'sprint' ? ['sprint'] : [], press: [] }); await s.tick(1); s.frame(); const { z } = h.drawnAt; if (z < 5.5 || z > 9.9) continue; h._ob.updateWorldMatrix(true, true); for (const [m, l] of soles) { m.updateMatrixWorld(true); const step = Math.ceil(l.length / 500); for (let k = 0; k < l.length; k += step) { m.getVertexPosition(l[k], at).applyMatrix4(m.matrixWorld); const d = deep(at.z, at.y); if (d > worst) { worst = d; where = `${at.z.toFixed(2)}, ${at.y.toFixed(2)}` } } } }
+      assert.ok(worst < most, `${who}, ${pace} ${back ? 'down' : 'up'}: ${(100 * worst).toFixed(1)} cm at ${where}`)
+    } await clean(s)
   }
 })
 

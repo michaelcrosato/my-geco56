@@ -10,7 +10,7 @@ import { Matrix4, Quaternion, Vector2, Vector3, type Object3D } from 'three'
 import { clamp, damp, lerp, smooth, wrapAngle } from '../../core/math'
 import { AT_ONCE, type Cue, type Hold } from './cue'
 import type { Senses } from './around'
-import { stepsAt } from './drive'
+import { LEAPS, SHORT, stepsAt } from './drive'
 import { GAITS } from './gaits'
 import { knobDrawn } from './grips'
 import type { Care } from './halves'
@@ -218,7 +218,7 @@ export class Limbs {
   /** The first stride off the seat, and the last stride over a crest. */
   private coasting = false
   private rising = 0
-  private crest = 0
+  private crest = 0; /** Metres that he may step up here, on stairs; and the speed from which on he leaps over them, if he flows. */ private riser = 0; private leap = Infinity
   /** Metres the hips are lowered, and how far they go along with hands, in the model. */ private low = 0; private readonly sway = new Vector3(); /** How far his weight has gone over, and how far round his chest is, while he hangs or climbs. */ private readonly shifts = new Vector3(); private readonly turns = new Vector3(); /** Metres that his hips are closer to what he climbs, because his legs are short. */ private near = 0
   /** Where the feet of the pose come down ahead of him, if it says so. */ private falls: readonly [number, number] | undefined
   /** Else learned from the last footfall, in the model: how far aside the ball comes down, and how far ahead of half the way that a foot stands. */ private wide: number; private fore: number
@@ -321,6 +321,7 @@ export class Limbs {
     // His right knee is the one that goes over an edge first: it is high from the start.
     this.knee = blank || now.body.t < 1.5 * dt ? -1 : this.knee + ((this.high ?? -1) - this.knee) * (1 - Math.exp(-7 * dt)); this.high = undefined
     this.rising = this.coasting ? 0.093 : now.body.name === 'go' && !blank ? Math.max(0, this.rising - dt) : 0
+    this.leap = senses?.b.flows ? LEAPS * Math.sqrt(this.k) : Infinity
     const mode = on !== 'ground' ? FREE : now.body.move.look.feet === 'free' ? SLIDE : now.going ? GAIT : v > (feet[0].mode === SLIDE ? 0.6 : 1.2) * this.k ? SLIDE : STAND
     const [L, R] = feet, y = lerp(this.stood, this.stands, alpha)
     const low = on === 'ground' && Math.abs(y - this.at.y) < 0.5 * Math.max(1, this.k) ? y - this.at.y : 0
@@ -346,6 +347,8 @@ export class Limbs {
     } else if (this.stair) this.stair = undefined
     const n0 = now.floor.out; this.hill = -(n0.x * now.vel.x + n0.z * now.vel.z) / Math.max(0.3, n0.y); if (mode !== GAIT) this.steep = 0
     // Uphill his feet come down further ahead of him, downhill nearer: so both legs reach.
+    // On stairs his feet go as high as the rules let him step, however short his legs are.
+    this.riser = mode === GAIT && senses && (now.floor.treads || v > this.leap) ? senses.b.m.s.step + 0.02 : 0
     const grade = v > 0.3 ? clamp(this.hill / v + this.steep, -1, 1) : 0; this.ahead = damp(this.ahead, 0.47 * this.k * grade / (1 + grade * grade), 10, dt)
     // Who stands and has turned or been pushed steps after, one foot at a time, first the one that is further off. Not as long as he is still coming out of a landing; but whoever gets up with his legs far apart draws them in as he rises, first the one that is out to the side.
     const far = Math.max(L.far, R.far); if (mode === STAND && L.on && R.on && far > 1 && (Math.max(L.due, R.due) < -0.15 || far > 1.8)) { const f = (Math.min(L.far, R.far) > 1 ? this.aside(R) > this.aside(L) : R.far > L.far) ? R : L; f.mode = STEP; f.on = f.asks = f.told = false; f.since = 0; f.last = far > 1.8 ? 0.24 : 0.2 + 0.1 * clamp(f.far / 6) }
@@ -588,7 +591,9 @@ export class Limbs {
     const d = hit.timeOfImpact
     if (d <= 0.02) return 0
     let top = this.tread(root.x + x * (d + 0.06), base, root.z + z * (d + 0.06), limit + 0.03, 0.02, 0.97)
-    if (top === undefined || v > 5.7 * Math.sqrt(this.k) && top - base < (compact ? 0.86 : 0.33) * leg) return 0
+    // Legs too short for two treads at a time take them one by one, however fast he is.
+    const leaps = top !== undefined && 2 * (top - base) < SHORT * leg
+    if (top === undefined || leaps && v > this.leap && top - base < (compact ? 0.86 : 0.33) * leg) return 0
     let tread = 0
     if (!compact && top - base > 0.105 * leg && top - base < 0.33 * leg && top > now.pos.y + 0.035 * leg) {
       const next = senses.cast(root.x + x * (d + 0.05), top + 0.095 * leg, root.z + z * (d + 0.05), x, 0, z, 0.51 * leg)
@@ -602,7 +607,7 @@ export class Limbs {
     }
     if (top > base + limit + 0.003 || !tread && top <= Math.max(base, now.pos.y) + (compact ? 0.56 : 0.352) * leg) return 0
     // Who takes more treads at a time than that leaps up them by the round of his gait.
-    if (now.floor.treads > (tread ? 2 : 1)) return 0
+    if (leaps && now.floor.treads > (tread ? 2 : 1)) return 0
     normal.set(-hit.normal.x, 0, -hit.normal.z).normalize()
     edge.set(root.x + x * d, top, root.z + z * d)
     along.set(x, 0, z)
@@ -629,7 +634,7 @@ export class Limbs {
    * At a full sprint the longer airborne stride already clears it. */
   private downstairs(t: Stair, p: BodyPose, now: Cue, senses: Senses, dt: number, walk: boolean, v: number, limit: number) {
     const started = t.stride === 'down'
-    if (!started && (t.span || !walk || v < 0.3 || v > 6.75 || now.floor.host?.data.belt)) return false
+    if (!started && (t.span || !walk || v < 0.3 || v > Math.min(6.75, this.leap) || now.floor.host?.data.belt)) return false
     if (!walk) {
       t.stride = undefined; t.span = 0
       for (const f of this.feet) { f.free = true; f.mode = FREE; f.age = 0; f.on = f.stood = false }
@@ -1127,7 +1132,7 @@ export class Limbs {
     const sole = f.sole * s
     if (_b.y - sole >= this.under(f, _b, GAIT) && !(f.picked > 0 && by.y < 0)) return true
     _d.copy(_b); _d.y -= sole
-    if (this.below(_d, 0.54 * k, 0.72 * k, _way)) {
+    if (this.below(_d, Math.max(0.54 * k, this.riser), 0.72 * k, _way)) {
       gripDrawn(_way, f.mid); wayDrawn(_way, _way.out, f.lie)
       if (f.mid.y > _d.y + 0.025 * k && _b.y > f.ball.y + 0.015 * k) {
         // Rise on this side of the riser before swinging across its edge.
@@ -1148,7 +1153,9 @@ export class Limbs {
     // Who slides down a slope has his feet far ahead of him: they lie on it as long as it goes on, and then on what comes.
     const slides = f.mode === SLIDE, sunk = slides ? Math.max(0, this.under(f, _b, SLIDE) + f.sole * this.s - _b.y) : 0; _b.y += sunk; heel.y += sunk; f.ankle.y += sunk
     const ball = _b.y - f.sole * this.s, x = _b.x, z = _b.z, v = flat(f.speed.x, f.speed.z), far = soon || v < 0.5 ? 0 : Math.min(left, 0.16 * this.k / v); let need = 0, now = 0
-    for (let i = 0; i < 3; i++) { const y = i > 1 ? heel.y : ball; if (!i && !far) continue; if (i > 1) _d.copy(heel); else _d.set(x + (i ? 0 : f.speed.x * far), y, z + (i ? 0 : f.speed.z * far)); if (!this.below(_d, slides ? Math.max(this.root.y, this.under(f, _d, SLIDE)) + 0.12 * this.k - y /* and not what is over him */ : 0.5 * this.k, 0.1, _way)) continue; const n = gripDrawn(_way, _d).y + least - y; need = Math.max(need, n); if (i) now = Math.max(now, n) }
+    for (let i = 0; i < 3; i++) { const y = i > 1 ? heel.y : ball; if (!i && !far) continue; if (i > 1) _d.copy(heel); else _d.set(x + (i ? 0 : f.speed.x * far), y, z + (i ? 0 : f.speed.z * far)); if (!this.below(_d, slides ? Math.max(this.root.y, this.under(f, _d, SLIDE)) + 0.12 * this.k - y /* and not what is over him */ : Math.max(0.5 * this.k, this.riser), 0.1, _way)) continue; const n = gripDrawn(_way, _d).y + least - y; need = Math.max(need, n); if (i) now = Math.max(now, n) }
+    // The tip of a boot points down on its way up some stairs.
+    if (this.riser && this.body.front) { _d.copy(AHEAD).applyQuaternion(f.turn).multiplyScalar(this.body.front * this.s); const y = ball + _d.y; _d.x += x; _d.z += z; _d.y = y; if (this.below(_d, this.riser, 0.1, _way)) { const n = gripDrawn(_way, _d).y + least - y; need = Math.max(need, n); now = Math.max(now, n) } }
     // At a stop the very front of a boot can meet a tall edge while
     // the ball is still over flat ground. Look where it will be in 30 ms.
     if (tip && this.body.front && (f.mode === GAIT || f.mode === STAND) && f.lie.y > 0.974) {
@@ -1221,7 +1228,7 @@ export class Limbs {
     // A change from running to walking can put this foot back in stance. A spot predicted
     // for the next stride no longer belongs to it. Find the ground under this step instead.
     if (mode === GAIT && u <= 0.05 && f.told && this.astray(f, _a.x, _a.z) > 0.24 * k) { f.told = f.asks = false; f.room = 0 }
-    const looks = u > 0.05 && (!f.asks || (mode === STEP ? f.since > f.again && f.since < 0.6 * f.last && this.astray(f, _a.x, _a.z) > 0.08 * k /* the pose is still on its way there */ : !f.told && f.since > f.again || this.astray(f, _a.x, _a.z) > (mode !== GAIT ? 0.05 : f.rough ? left < 0.13 ? 0.24 : 0.05 : 0.15) * k))
+    const looks = u > 0.05 && (!f.asks || (mode === STEP ? f.since > f.again && f.since < 0.6 * f.last && this.astray(f, _a.x, _a.z) > 0.08 * k /* the pose is still on its way there */ : !f.told && f.since > f.again || this.astray(f, _a.x, _a.z) > (mode !== GAIT ? 0.05 : f.rough ? left < 0.13 ? 0.24 : 0.05 : this.riser ? 0.04 : 0.15) * k))
     if (f.rough && f.told && mode === GAIT && !looks) f.aims.set(f.to.x - _a.x, f.to.z - _a.z); else f.aims.set(0, 0)
     if (f.free) { f.free = false; if (f.stood) f.from.copy(f.at); else f.from.set(S.x, level(f.at, f.up, S.x, S.z), S.z); const v = flat(now.vel.x, now.vel.z), d = v ? Math.max(0, (at.x - f.from.x) * now.vel.x + (at.z - f.from.z) * now.vel.z) / v : 0; for (let i = 0; i < 2; i++) f.lag[i] = f.from.y - this.behind(d, i > 0, v); f.from.sub(at) } this.plane(f, now, mode, left, S); if (!looks) return
     const y = f.mid.y; this.look(f, _a, floor); this.plane(f, now, mode, left, S); f.rest.x.y += y - f.mid.y
@@ -1262,7 +1269,7 @@ export class Limbs {
   private astray(f: Foot, x: number, z: number) { const p = f.told ? f.to : f.looked; return flat(x - p.x, z - p.z) }
   /** One ray down where a foot will stand. Ground that is much higher or lower there is for a foot only if it goes up or down step by step from him, as stairs do. The top of a crate is not, nor is the bottom of a pit. */
   private look(f: Foot, at: Vector3, floor: V3) {
-    const { k } = this, y = level(this.root, floor, at.x, at.z), near = 0.45 * k; f.asks = true; f.again = f.since + 0.05; f.looked.copy(at); f.room = 0; f.told = this.below(_d.copy(at).setY(y), k, 0.9 * k, f.next) && Math.abs(gripDrawn(f.next, _f).y - y) < near || this.walk(at, f.next); if (!f.told) return
+    const { k, riser } = this, y = level(this.root, floor, at.x, at.z), near = Math.max(0.45 * k, riser); f.asks = true; f.again = f.since + 0.05; f.looked.copy(at); f.room = 0; f.told = this.below(_d.copy(at).setY(y), Math.max(k, riser), Math.max(0.9 * k, riser), f.next) && Math.abs(gripDrawn(f.next, _f).y - y) < near || this.walk(at, f.next); if (!f.told) return
     const top = gripDrawn(f.next, f.to).y; wayDrawn(f.next, f.next.out, f.then); f.ridge = Math.abs(level(f.to, f.then, this.root.x, this.root.z) - this.root.y) > 0.05 * k
     // A bevel can be only a few millimetres wide. Fit the plane to the
     // whole sole instead of extending that tangent all the way to the heel.
@@ -1298,14 +1305,14 @@ export class Limbs {
     }
     // On steps the whole foot needs room: a heel that would be in the step behind it goes further on, toes that would be in the next one stay back, and the ball does not stand on the very edge.
     const lifted = f.mode === GAIT && f.picked > 0.012 * k
-    if (f.mode === GAIT && !lifted && !f.rough && !this.feet[1 - f.side].rough && Math.abs(top - y) < 0.03 * k && (!f.stood || Math.abs(top - level(f.at, f.up, at.x, at.z)) < 0.03 * k)) return
-    const long = f.size * this.s, front = Math.max(0.4 * long, f.mode === STAND || lifted ? (this.body.front ?? 0) * this.s : 0)
+    if (f.mode === GAIT && !lifted && !this.riser && !f.rough && !this.feet[1 - f.side].rough && Math.abs(top - y) < 0.03 * k && (!f.stood || Math.abs(top - level(f.at, f.up, at.x, at.z)) < 0.03 * k)) return
+    const long = f.size * this.s, front = Math.max(0.4 * long, f.mode === STAND || lifted || this.riser ? (this.body.front ?? 0) * this.s : 0)
     const heel = this.edge(f, at, -long, 1), toes = heel ? 0 : this.edge(f, at, front, 1); let room = heel ? long + heel + 0.015 * k : toes ? toes - front - 0.01 * k : 0; if (!room) { const from = this.edge(f, at, -0.3 * long, -1), to = from ? 0 : this.edge(f, at, 0.15 * long, -1); room = from ? 0.3 * long + from : to ? to - 0.15 * long : 0 }
     if (room && Math.abs(this.over(f, at, room)) < 0.03 * k) f.room = room
   }
   private walk(at: Vector3, g: Grip) {
-    const { k, root } = this, n = Math.min(10, Math.ceil(flat(at.x - root.x, at.z - root.z) / (0.3 * k))); let y = root.y
-    for (let i = 1; i <= n; i++) { _d.set(lerp(root.x, at.x, i / n), y, lerp(root.z, at.z, i / n)); if (!this.below(_d, 0.5 * k, 0.55 * k, g)) return false; const to = gripDrawn(g, _f).y; if (to > y + 0.48 * k) return false; y = to } return n > 0
+    const { k, root, riser } = this, n = Math.min(10, Math.ceil(flat(at.x - root.x, at.z - root.z) / (0.3 * k))); let y = root.y
+    for (let i = 1; i <= n; i++) { _d.set(lerp(root.x, at.x, i / n), y, lerp(root.z, at.z, i / n)); if (!this.below(_d, Math.max(0.5 * k, riser), Math.max(0.55 * k, riser), g)) return false; const to = gripDrawn(g, _f).y; if (to > y + Math.max(0.48 * k, riser)) return false; y = to } return n > 0
   }
   /** How much higher than its own plane the ground is so many metres ahead of a foothold, along the foot. */
   private over(f: Foot, at: Vector3, far: number) { _d.set(at.x + Math.sin(f.head) * far, 0, at.z + Math.cos(f.head) * far); const y = _d.y = level(f.to, f.then, _d.x, _d.z); return this.below(_d, Math.max(0.41, 0.5 * this.k), 0.5 * this.k, _way) ? gripDrawn(_way, _d).y - y : -1 }
@@ -1517,7 +1524,7 @@ export class Limbs {
     }
     if (high) need = Math.max(0, need - this.sway.y)
     need = Math.min(need * s, most * k)
-    const next = damp(this.low, need, lifting ? 30 : need > this.low ? 25 : this.steep ? 4 : 10, dt), fast = (lifting ? 3.6 : deep > 0 ? 2.2 : 1.5) * dt
+    const next = damp(this.low, need, lifting ? 30 : need > this.low ? 25 : this.steep ? 4 : 10, dt), fast = (lifting ? 3.6 : deep > 0 ? 2.2 : this.riser ? 1.5 * Math.min(1, Math.sqrt(k)) /* small ones do not bob down whole steps */ : 1.5) * dt
     this.low += clamp(next - this.low, -fast, fast); if (this.low < 1e-5) { this.low = 0; return } this.shift(P, _a.set(0, -this.low / s, 0))
   }
   /** Make room for the width of the body while backing onto a ledge
