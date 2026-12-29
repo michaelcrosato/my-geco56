@@ -9,6 +9,7 @@ import { chooseAssets } from '../tools/build.mjs'
 import { addByOptions, callsIn } from '../tools/calls.mjs'
 import { readConfig } from '../tools/config.mjs'
 import { namesIn } from '../tools/names.mjs'
+import { namedIn } from '../tools/strangers.mjs'
 
 const cat = loadCatalog(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'geco-names-'))
 const packed = (code) => { const f = path.join(dir, 'main.ts'); fs.writeFileSync(f, code); return [...chooseAssets(namesIn([f], (w) => cat.kinds.some((k) => cat.has(k, w))), cat).chosen.keys()] }
@@ -49,6 +50,10 @@ test('bodies of a game bring the moves of people however they are given to game(
   assert.equal(await moves(`${head}const bodies = [1, 2]; game({ title: 'X', play(g) { for (const b of bodies) g.box({ size: b }) } })`), 'false,false', 'a word is only a word')
 })
 // People bring roll with the whole set, toys only when it is named.
+test('who is looked for among strangers: no name that is put together, and no body that the game makes itself, however late', () => {
+  const f = path.join(dir, 'who.ts'); fs.writeFileSync(f, "for (const i of [1, 2]) { g.body('m' + i); g.character('m' + i); g.body(`guest${i}`); g.character('guest2') }\ng.on('x', () => { g.body('ann', { fat: 1 }); g.character('ann') }); g.character('nobody'); g.prop('tentt'); g.sfx('ann')")
+  assert.deepEqual(namedIn([f]).map((x) => `${x.call} ${x.name}`).sort(), ['character nobody', 'prop tentt', 'sfx ann'])
+})
 test('moves named as controls are packed, in a list and in a table', () => { for (const c of [`['roll']`, `{ tapToWalk: true, bite: { label: 'Bite', key: 'Q' }, roll: true }`]) assert.ok(packed(`game({ controls: ${c} }); g.character('toy_knight')`).some((k) => /^clip:.*roll/i.test(k)), c); assert.ok(!packed(`game({ controls: { roll: false } }); g.character('toy_knight')`).some((k) => /^clip:.*roll/i.test(k))) })
 test('a game that names nothing stays small', () => { const got = packed(`g.box({ size: 1, mat: '#c33' })`), always = packed(''); assert.deepEqual(got, always) })
 test('patterns and quotes in comments do not confuse it', () => { const got = packed("const re = /it's \"/g, t = `a ${ on ? 'x' : \"barrel\" } b` // don't\ng.prop('crate_wood')"); assert.ok(got.includes('model:crate_wood')); assert.ok(got.includes('model:barrel')); assert.ok(packed("const s = `${a}`; g.prop('barrel'); g.hud.toast(`Ember ${n} of ${N}`, { icon: 'fire' }); g.prop('chest')").includes('model:chest')) })
