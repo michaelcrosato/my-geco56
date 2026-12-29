@@ -56,7 +56,7 @@ const middle = (b: Body) => { const { x: { m }, t } = b.body, H = m.middle; retu
 export function carried(b: Body): boolean {
   const c = b.e as Character, g = c.g, W = seaOf(b), p = c.pos, was = c.swimming, own = b.flows && !!b.ways.dives
   const { sea } = b, depth = sea.depth = !W || b.dry > 0 || !c.alive ? 0 : W.depth(p.x, p.z), top = sea.top = depth > 0 ? W!.height(p.x, p.z) : 0
-  const still = depth > 0 ? depth - made(b) : 0; c.swimming = deep(b, still, top) || was && own && still < b.h * 0.55 && steep(b, depth, top)
+  const waves = depth > 0 ? made(b) : 0, still = depth - waves; sea.still = top - waves; c.swimming = deep(b, still, top) || was && own && still < b.h * 0.55 && steep(b, depth, top)
   if (!c.swimming) {
     // Back on its feet where it gets shallow: the body stands at once, the picture follows.
     // Over a wall, or where somebody has let the water out, there is none at all: his feet hang down as far as there is room.

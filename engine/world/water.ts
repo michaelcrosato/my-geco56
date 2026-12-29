@@ -641,7 +641,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 #else
   var col = body * (1.0 - see); show = min(lum(tint) * gathers, 1.0);
 #endif
-  col += light * 0.2 * smoothstep(0.2, 1.6, -bend);
+  col += light * 0.2 * smoothstep(0.2, 3.2, -bend); // fine rings more than broad waves
 #if ICE // clouded depths, white cracks, and snow blown over it that the ground below lends its light and shade
   let some = smoothstep(0.4, 0.62, ic.a); let crack = smoothstep(0.72, 1.0, ia.b) * mix(0.12, 0.62, some) + smoothstep(0.8, 1.0, ib.b) * 0.14 * some + smoothstep(0.62, 0.9, ia.a * 0.6 + ib.a * 0.5) * 0.22; var drift = smoothstep(0.52, 0.74, ic.a * 0.75 + ib.a * 0.3);
 #if SHORE || STREAM // it lies thickest along the banks: metres to them, and how small the water is
@@ -665,7 +665,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   }
 
   // The mirror of the sky and, where the device can, of the shore. At a flat angle one sees the sides of waves that lean towards the eye: so the far sea shows the sky high up and is darker than the rim of it, and it mirrors less than a level one would.
-  let flatly = length(V.xz); let leans = lost * 0.5 / (V.y / max(flatly, 1e-3) + 0.8 * sqrt(lost * 0.5) + 1e-3); var way = reflect(-V, normalize(N + vec3f(V.x, 0, V.z) / max(flatly, 1e-3) * leans)); way = normalize(vec3f(way.x, abs(way.y) + 0.01, way.z)); var mir = mirror(way, rough);
+  let flatly = length(V.xz); let leans = lost * 0.5 / (V.y / max(flatly, 1e-3) + 0.8 * sqrt(lost * 0.5) + 1e-3); var way = reflect(-V, normalize(N + vec3f(V.x, 0, V.z) / max(flatly, 1e-3) * leans)); let sees = smoothstep(-0.32, -0.04, way.y); /* on the back of a steep wave the mirror looks down, and there is water again and no sky */ way = normalize(vec3f(way.x, abs(way.y) + 0.01, way.z)); var mir = mirror(way, rough);
 #if MIRROR == 3 && SHINE
   let shown = mirrored(v.at, V, normalize(mix(face, N, 0.85)), face, clamp(rough * 0.6, 0.06, 0.4), 1.0, px); mir = mir * (1.0 - shown.a) + shown.rgb;
 #elif MIRROR == 1
@@ -674,7 +674,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   let lean = vec2f(dot(N.xz, g.toWorld[0].xz) * V.y, dot(N.xz, V.xz) / max(length(V.xz), 0.05)) * vec2f(g.proj[0][0], g.proj[1][1]) * 0.85; var shown = vec4f(0);
   for (var i = 0; i < 3; i++) { shown += textureSample(tMirror, tMirrorS, suv + lean * (0.55 + 0.45 * f32(i))); } mir = mix(mir, shown.rgb / max(shown.a, 1e-3), shown.a / 3.0);
 #endif
-  let scatter = sqrt(lost); let F = (0.02 + 0.98 * pow(saturate(1.0 - max(dot(N, V), 0.02)), 5.0 * exp(-2.69 * scatter)) / (1.0 + 22.7 * scatter * sqrt(scatter))) * m.uClear.y; col = mix(col, mir, F); show *= 1.0 - F; // after Bruneton
+  let scatter = sqrt(lost); let F = (0.02 + 0.98 * pow(saturate(1.0 - max(dot(N, V), 0.02)), 5.0 * exp(-2.69 * scatter)) / (1.0 + 22.7 * scatter * sqrt(scatter))) * m.uClear.y * sees; col = mix(col, mir, F); show *= 1.0 - F; // after Bruneton
   var spark = vec3f(0);
 #if SUN
   spark = g.sunColor * (lit * step(0.0, g.sunDir.y) * min(sparkle(-N.xz / max(N.y, 0.1), lost, V), 9.0));

@@ -90,7 +90,7 @@ export const water: MoveSet = {
   plunge_in: { of: 'swim', like: 'swim', on: 'water', say: text`Jump into deep water from up high.`, cut: { jump: 0.2, crouch: false, world: false }, then: { water: 'go' }, begin: (b: Body) => { b.span = slows(b, Math.min(1.6 * b.h, 0.33 * b.h + b.vel.y * b.vel.y / 300)) },
     step: (b: Body) => {
       const { vel: v, pos: p } = b, falls = v.y < -0.8; if (falls) v.y *= Math.exp(-b.span * STEP); if (b.pad.push < 0.2) { const d = Math.exp(-3 * STEP); v.x *= d; v.z *= d } const deep = under(b, falls ? v.y : RISES, 6.5, 0.42); if (v.y < 0) return dips(b) && b.t > 0.2 ? 'sink' : undefined
-      return !deep || b.pad.push > 0.3 && p.y > b.sea.top - 0.2 * b.h ? '' : p.y < b.sea.top - 0.62 * b.h ? 'sink' : undefined
+      return !deep || b.pad.push > 0.3 && p.y > b.sea.top - 0.2 * b.h ? '' : p.y < b.sea.still - 0.62 * b.h ? 'sink' : undefined
     }, look: { stance: 'plunge_in', feet: 'free' } },
   belly_flop: { of: 'swim', like: 'swim', on: 'water', say: text`Fall flat into the water. It smarts.`, beats: { slap: 0.2, drift: 0.55 }, cut: { jump: 'drift', crouch: false, world: false }, then: { water: 'go' },
     begin: (b: Body) => { const { e } = b; e.g.sfx?.(SLAP, { at: e, volume: 0.9 }); (e.g as any).water?.splash?.(b.pos, 1.4); e.player?.camera.shake(0.2); b.vel.y = 0 }, step: (b: Body) => { if (!carried(b)) { b.go(); return } b.asked = 0; const d = Math.exp(-2.5 * STEP); b.vel.x *= d; b.vel.z *= d; b.vel.y += ((b.sea.top - 0.1 - b.pos.y) * 34 - b.vel.y * 9) * STEP; drifts(b); return b.beat === 'drift' && b.pad.push > 0.3 ? '' : undefined }, look: { effort: 'uff', face: 'pain', stance: 'belly_flop', side: 'way', feet: 'free' } },
