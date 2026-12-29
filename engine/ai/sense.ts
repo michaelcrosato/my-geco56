@@ -2,6 +2,7 @@
 import { Vector3 } from 'three'
 import type { Game } from '../game'
 import type { Entity } from '../core/entity'
+import type { Gate } from '../physics/gates'
 import { angleTo, clamp, toVec, yawOf, type Place } from '../core/math'
 
 /** calm, suspicious (it noticed something and looks), alert (it knows and acts), lost (it knew, and searches). */
@@ -10,7 +11,7 @@ export type Alert = 'calm' | 'suspicious' | 'alert' | 'lost'
 export type Notice = 'sight' | 'step' | 'noise' | 'door' | 'body' | 'lamp' | 'light' | 'call' | 'touch' | 'blow'
 export interface SenseSettings { sight: number; fov: number; hearing: number; notice: number; memory: number; shadows?: boolean }
 
-const _a = new Vector3(), _b = new Vector3(), _v = new Vector3()
+const _a = new Vector3(), _b = new Vector3(), _v = new Vector3(), _p = new Vector3(), _d = new Vector3()
 const eyes = (e: any, out: Vector3) => out.set(e.pos.x, e.pos.y + (e.eye ?? (e.height ? e.height * 0.9 : (e._legs ? 1.6 - e._legs.foot : 1))) * (e.crouching ? 0.6 : 1), e.pos.z)
 /** How loud somebody's own steps are, as metres at which they can be heard. */
 export const stepNoise = (e: any) => { const v = Math.hypot(e.vel.x, e.vel.z); return v < 0.4 ? 0 : e.crouching ? v * 0.45 : v * 1.55 }
@@ -44,26 +45,32 @@ export class Senses {
 
   /** Seconds since it last saw the target. */
   get unseen() { return this.g.time - this.seenAt }
-  /** Could it see this entity now? Looks at distance, angle, fog and what stands between. */
-  canSee(t: any, range = this.s.sight): boolean {
-    const e = this.e, dx = t.pos.x - e.pos.x, dz = t.pos.z - e.pos.z, d = Math.hypot(dx, dz); if (this.shut || d > range || t.alive === false || t.hidden === true || t.hiding) return false
+  /** Where somebody is for its eyes: there, or behind the end of a portal through which it sees him. */
+  private at(t: any, x?: Gate): Vector3 { return x ? x.other.place(_p.copy(t.pos)) : t.pos }
+  /** Is there nothing in between, and if it looks through a portal, is it that one? */
+  private free(from: Vector3, to: Vector3, x?: Gate): boolean { const P = this.g.physics; if (!x) return P.clear(from, to, NOBODY); const far = _d.subVectors(to, from).length(); return P.gates!.cross(from, _d.divideScalar(far), far)?.gate === x && !P.ray(from, _d, { max: far - 0.05, through: true, tag: '\u0000none' }) }
+  /** Could it see this entity now? Looks at distance, angle, fog and what stands between. x: through this end of a portal. */
+  canSee(t: any, range = this.s.sight, x?: Gate): boolean {
+    const e = this.e, at = this.at(t, x), dx = at.x - e.pos.x, dz = at.z - e.pos.z, d = Math.hypot(dx, dz); if (this.shut || d > range || t.alive === false || t.hidden === true || t.hiding) return false
     const off = Math.abs(angleTo(e.yaw, yawOf(dx, dz))), half = this.level === 'alert' ? Math.PI : this.s.fov / 2, close = 1.3 + (t.crouching ? 0 : 0.7)
     if (d > close && (off > half * 1.35 || (off > half && d > range * 0.45))) return false
     // Its chest first, then its head: half hidden behind a crate is still seen.
-    const P = this.g.physics; eyes(e, _a); eyes(t, _b); const h = _b.y - t.pos.y; _v.set(_b.x, t.pos.y + h * 0.6, _b.z)
+    this.parts(t, x)
     // Through fog it sees as much less far as less gets through.
-    if (d > range * this.g.mist.clear(_a, _v)) return false; return P.clear(_a, _v, NOBODY) || P.clear(_a, _b, NOBODY)
+    if (d > range * this.g.mist.clear(_a, _v)) return false; return this.free(_a, _v, x) || this.free(_a, _b, x)
   }
+  /** Its own eyes (_a), and the chest (_v) and the eyes (_b) of the other one, as it sees them. */
+  private parts(t: any, x?: Gate) { eyes(this.e, _a); eyes(t, _b); const h = _b.y - t.pos.y; _v.set(_b.x, t.pos.y + h * 0.6, _b.z); if (x) { x.other.place(_v); x.other.place(_b) } }
   /** How well it sees somebody at this moment: 0 not at all, 1 plainly. Those with shadows see people in the light from afar and people in the dark only close by. */
-  view(t: any): number {
-    const S = this.s, e = this.e, dx = t.pos.x - e.pos.x, dz = t.pos.z - e.pos.z, d = Math.hypot(dx, dz), hot = this.level === 'alert' ? 1.35 : this.wary
-    if (!S.shadows) return this.canSee(t, S.sight * (this.level === 'alert' ? 1.35 : 1)) ? clamp(1.5 - d / S.sight, 0.25, 1.5) / 1.5 * (t.crouching ? 0.5 : 1) : 0
+  view(t: any, x?: Gate): number {
+    const S = this.s, e = this.e, at = this.at(t, x), dx = at.x - e.pos.x, dz = at.z - e.pos.z, d = Math.hypot(dx, dz), hot = this.level === 'alert' ? 1.35 : this.wary
+    if (!S.shadows) return this.canSee(t, S.sight * (this.level === 'alert' ? 1.35 : 1), x) ? clamp(1.5 - d / S.sight, 0.25, 1.5) / 1.5 * (t.crouching ? 0.5 : 1) : 0
     if (this.shut || d > S.sight * hot * 1.6 || t.alive === false || t.hidden === true || t.hiding) return 0
     const off = Math.abs(angleTo(e.yaw + this.turned, yawOf(dx, dz))), half = Math.min(Math.PI, S.fov / 2 * (this.level === 'alert' ? 1.5 : 1)); if (off > half * 1.25) return 0
     // The corner of the eye sees less.
     let far = S.sight * hot * (off > half ? 0.35 : 1 - 0.4 * clamp((off / half - 0.6) / 0.4)) * openness(this.g, t); if (d > far) return 0
-    const P = this.g.physics; eyes(e, _a); eyes(t, _b); const h = _b.y - t.pos.y; _v.set(_b.x, t.pos.y + h * 0.6, _b.z); far *= this.g.mist.clear(_a, _v); if (d > far) return 0
-    if (!P.clear(_a, _v, NOBODY)) { far *= 0.6; if (d > far || !P.clear(_a, _b, NOBODY)) return 0 } // only its head shows
+    this.parts(t, x); far *= this.g.mist.clear(_a, _v); if (d > far) return 0
+    if (!this.free(_a, _v, x)) { far *= 0.6; if (d > far || !this.free(_a, _b, x)) return 0 } // only its head shows
     return clamp(1.12 - d / far, 0.1, 1)
   }
   /** Says what it has noticed: 'notice' with { what, at, by }. */
@@ -90,15 +97,17 @@ export class Senses {
     // For a moment after losing sight it still knows which way you went.
     else if (this.target && this.level === 'alert' && this.unseen < 0.9) this.last.copy(this.target.pos)
     if ((g.clock.tick + this.turn) % 6) return
-    const step = dt * 6, e = this.e, S = this.s, hush = S.shadows ? 1 - 0.45 * Math.max(g.sky.now.rain, g.sky.now.wind > 2 ? 0.7 : 0) /* rain and storm cover steps */ : 1; let best: Entity | undefined, bs = Infinity, plain = 0
+    const step = dt * 6, e = this.e, S = this.s, hush = S.shadows ? 1 - 0.45 * Math.max(g.sky.now.rain, g.sky.now.wind > 2 ? 0.7 : 0) /* rain and storm cover steps */ : 1; let best: Entity | undefined, bs = Infinity, plain = 0, beyond = false; const gates = g.physics.gates?.all
     for (const t of this.foes()) {
       if (t === e || !t.alive || t.parent) continue; const d = Math.hypot(t.pos.x - e.pos.x, t.pos.z - e.pos.z) + Math.abs(t.pos.y - e.pos.y) * 0.5 - (t === this.target ? 3.5 : 0)
-      const view = S.shadows || d < bs ? this.view(t) : 0; if (view) { g.ai.seen(t, view, e); if (d < bs) { bs = d; best = t; plain = view } }
+      const view = S.shadows || d < bs ? this.view(t) : 0; if (view) { g.ai.seen(t, view, e); if (d < bs) { bs = d; best = t; plain = view; beyond = false } }
+      // Whoever is seen through a portal is known to be there, but no blow and no shot is aimed at him: it goes to where he is.
+      if (!view && !best && gates) for (const x of gates) if (x.open && x.before(e.pos) > 0) { const v = this.view(t, x); if (v > plain) { best = t; plain = v; beyond = true; g.ai.seen(t, v, e) } }
       const loud = S.hearing > 0 && t !== best ? stepNoise(t) * (S.shadows ? under(g, t) * hush : 1) : 0; if (loud && d < loud * S.hearing && (!this.sees || t !== this.target) && !(this.heard && g.time - this.heard.time < 0.45)) this.hear(t.pos, loud, t, 'step')
     }
-    this.sees = !!best
+    this.sees = !!best && !beyond
     if (best) {
-      const d = e.dist(best), vis = (best as any).crouching ? 0.5 : 1; if (best !== this.target && (this.level !== 'alert' || !this.target || this.unseen > 0.5)) this.target = best; else if (best !== this.target) this.target = best
+      const d = beyond ? S.sight * (1.5 - 1.5 * plain) : e.dist(best), vis = (best as any).crouching ? 0.5 : 1; if (best !== this.target && (this.level !== 'alert' || !this.target || this.unseen > 0.5)) this.target = best; else if (best !== this.target) this.target = best
       this.sure = clamp(this.sure + step / Math.max(0.05, S.notice) * (S.shadows ? (0.3 + 1.2 * plain) * this.wary ** 2 : clamp(1.5 - d / S.sight, 0.25, 1.5) * vis) * (this.level === 'suspicious' || this.level === 'lost' ? 1.6 : 1)); this.last.copy(best.pos); this.seenAt = g.time
       if (this.sure >= 1 ? this.level !== 'alert' : this.sure > 0.3 && this.level === 'calm') this.tells('sight', best.pos, best); if (this.sure >= 1) this.set('alert'); else if (this.sure > 0.3 && this.level === 'calm') this.set('suspicious')
     } else {
