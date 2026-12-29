@@ -32,8 +32,10 @@ export interface MirrorOptions {
   tint?: Tint
   /** 0 new, 1 blind with age: spots where the silver has gone, and a veil. Default 0. */
   age?: number
-  /** Who is seen in it and nowhere else, as a ghost is. More later: mirror.shows(ghost). */
+  /** Who is seen in it and nowhere else, as a ghost is: nobody runs into them either, and nothing hits them. More later: mirror.shows(ghost). */
   shows?: Entity | Entity[]
+  /** Whoever it shows alone has a body all the same: one runs into them, and they can be hit. */
+  solid?: boolean
   /** Who is not seen in it, as a vampire is not. More later: mirror.hides(count). */
   hides?: Entity | Entity[]
   /** How fine its picture is: pixels for each pixel of the display. Default 1; 0.5 costs a quarter. */
@@ -68,8 +70,10 @@ export interface ViewOptions {
   bright?: number
   /** Turns left and right round, as in the mirror of a car. */
   flip?: boolean
-  /** Who is seen in it and nowhere else. */
+  /** Who is seen in it and nowhere else: nobody runs into them either, and nothing hits them. */
   shows?: Entity | Entity[]
+  /** Whoever it shows alone has a body all the same. */
+  solid?: boolean
   /** Who is not seen in it. */
   hides?: Entity | Entity[]
 }
@@ -164,14 +168,16 @@ export abstract class Shows {
   /** False once it is gone. */ alive = true
   constructor(readonly g: Game, /** @internal */ readonly pane: Pane, /** The entity that carries it: move it, tag it, let it swing. Nothing for a thing that is none. */ readonly entity?: Entity, private readonly made = false) {}
   /** Is it on? Off it shows nothing and costs nothing. */ get on() { return this.pane.on } set on(v: boolean) { this.pane.on = v }
-  /** Whoever is given here is seen in it and nowhere else. */
-  shows(...who: Entity[]) { for (const e of who) { void e.object /* drawn by itself from now on, not with others of its kind */; this.pane.only.add(e); this.pane.not.delete(e) } return this }
+  /** Whoever is given here is seen in it and nowhere else, and has no body for anybody: see solid. */
+  shows(...who: Entity[]) { for (const e of who) { void e.object /* drawn by itself from now on, not with others of its kind */; this.pane.only.add(e); this.pane.not.delete(e) } this.part(who); return this }
   /** Whoever is given here is not seen in it. */
-  hides(...who: Entity[]) { for (const e of who) { void e.object; this.pane.not.add(e); this.pane.only.delete(e) } return this }
+  hides(...who: Entity[]) { for (const e of who) { void e.object; this.pane.not.add(e); this.pane.only.delete(e) } this.part(who); return this }
   /** They are seen again as everybody is. Nobody given: all of them. */
-  forgets(...who: Entity[]) { const { only, not } = this.pane; if (!who.length) { only.clear(); not.clear() } for (const e of who) { only.delete(e); not.delete(e) } return this }
+  forgets(...who: Entity[]) { const { only, not } = this.pane, all = who.length ? who : [...only, ...not]; for (const e of all) { only.delete(e); not.delete(e) } this.part(all); return this }
+  /** Takes those out of everybody's way who are only seen in a glass, and brings them back. */
+  private part(who: Entity[]) { const { all } = this.g.render.panes; for (const e of who) e._part(all.some((p) => p.only.has(e) && !p.solid)) }
   /** Takes it away. A thing that was made a mirror stays, as it was. */
-  remove() { if (!this.alive) return; this.alive = false; this.g.render.panes.remove(this.pane); if (this.made) this.entity?.remove() }
+  remove() { if (!this.alive) return; this.alive = false; const { only } = this.pane, who = [...only]; only.clear(); this.g.render.panes.remove(this.pane); this.part(who); if (this.made) this.entity?.remove() }
 }
 /** A mirror. Made by g.mirror(). */
 export class Mirror extends Shows {
@@ -187,11 +193,12 @@ export class Mirror extends Shows {
     const { g, rim = 0, entity: e, pane: { size: { x: w, y: h }, round } } = this; if (typeof s === 'string') { this.why = s; if (!g.time) warnHere(`A mirror has no place on that wall: ${lacks(s, hit ?? undefined)}.`, 'Begin the ray where nothing stands, or let it find the wall of a room: g.mirror({ wall: l.at(3, 1) }).'); return false }
     this.back?.(); const x = new Gate(w + rim * 2, h + rim * 2, round); e!.pos.copy(s.at).addScaledVector(s.front, proud(g, s, h + rim * 2) + 0.028); e!.quat.setFromRotationMatrix(_m.makeBasis(s.right, s.up, s.front)); e!._snap(); x.put(s.at, e!.quat); this.back = clear(g, x, 0); this.why = ''; return true
   }
-  /** Can somebody see something in it: is there a way from their eyes to the glass and on to it? A question about places, the same on every machine. */
-  sees(who: Entity, what: Entity | Place): boolean {
-    const { g } = this, s = this.stand.now(), eye = eyesOf(who, new Vector3()), a = s.before(eye), but = [who, this.entity, what].filter((e) => e instanceof Entity); if (a < 0.02) return false
+  /** Does somebody see something in it: he looks towards the glass, and there is a way from his eyes to it and on to that. anywhere: is there a way, wherever he looks? How dark it is there says g.lit(ghost). The same on every machine. */
+  sees(who: Entity, what: Entity | Place, o: { anywhere?: boolean } = {}): boolean {
+    const { g } = this, s = this.stand.now(), eye = eyesOf(who, new Vector3()), a = s.before(eye), but = [who, this.entity, what].filter((e) => e instanceof Entity), aim = o.anywhere ? undefined : (who as { aim?: Vector3 }).aim ?? who.forward; if (a < 0.02) return false
     return parts(what).some((to) => {
       const b = s.before(to); if (b < 0.02) return false; const hit = to.clone().addScaledVector(s.front, -2 * b).sub(eye).multiplyScalar(a / (a + b)).add(eye); if (Math.abs(s.across(hit)) > s.half[0] || Math.abs(s.above(hit)) > s.half[1]) return false
+      if (aim && _a.copy(hit).sub(eye).normalize().dot(aim) < 0.77 /* 40 degrees to each side */) return false
       hit.addScaledVector(s.front, 0.04); return g.physics.clear(eye, hit, but) && g.physics.clear(hit, to, but)
     })
   }
@@ -242,11 +249,11 @@ export const viewsPlugin: Plugin = {
         const [w, h] = o.size ?? [0.8, 1.7], G = o.frame === 'none' ? new Group() : framed(g, w, h, !!o.round, o.frame ?? 'wood'), at = o.at ? toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z) + h / 2 + 0.1, 'g.mirror → at') : new Vector3(0, -500, 0); p = paneAt(g, 'glass', w, h, !!o.round, look); p.mesh.position.z = 0.012; G.add(p.mesh); e = g.add(G, { pos: [at.x, at.y, at.z], rot: [o.pitch ?? 0, o.yaw ?? 0, 0], tag: 'mirror', body: 'static', shape: 'box' }) /* solid: nobody puts his head through the glass */
       }
       const m = new Mirror(g, p, e ?? (what instanceof Entity ? what : undefined), made ? o.frame === 'none' ? 0 : rimOf(...(o.size ?? [0.8, 1.7])) : undefined)
-      p.fine = o.fine ?? 1; p.every = o.every ?? 0; if (o.wall) { const [w, h] = o.size ?? [0.8, 1.7]; m.hang(wallBy(g, toVec(o.wall, new Vector3(), (x, z) => g.groundAt(x, z), 'g.mirror → wall'), w, h, Math.max(0.2, 1.5 - h / 2))) } return m.shows(...many(o.shows)).hides(...many(o.hides))
+      p.fine = o.fine ?? 1; p.every = o.every ?? 0; if (o.wall) { const [w, h] = o.size ?? [0.8, 1.7]; m.hang(wallBy(g, toVec(o.wall, new Vector3(), (x, z) => g.groundAt(x, z), 'g.mirror → wall'), w, h, Math.max(0.2, 1.5 - h / 2))) } p.solid = !!o.solid; return m.shows(...many(o.shows)).hides(...many(o.hides))
     }
     g.view = (o) => {
       check(o, 'ViewOptions', 'g.view'); const kind = o.look ?? (o.on ? 'camera' : 'clean'), high = Math.round(o.size ?? 256), look: PaneLook = { tint: toColor(kind === 'night' ? '#7dff9a' : '#dfe8ff').clone(), lines: Math.min(high, 240) }, p = o.on ? paneOn(g, 'screen', o.on, look, 'g.view({ on })') : paneAt(g, 'screen', o.aspect ?? 16 / 9, 1, false, look); p.settle()
-      const U = p.mesh.material.uniforms; U.gain.value = o.bright ?? (kind === 'night' ? 2.5 : 1); U.plain.value.set(...{ clean: [0, 0, 0], camera: [0.35, 0.6, 0.35], night: [1, 0.6, 0.8] }[kind]); return watch(g, p, o, high).shows(...many(o.shows)).hides(...many(o.hides))
+      const U = p.mesh.material.uniforms; U.gain.value = o.bright ?? (kind === 'night' ? 2.5 : 1); U.plain.value.set(...{ clean: [0, 0, 0], camera: [0.35, 0.6, 0.35], night: [1, 0.6, 0.8] }[kind]); p.solid = !!o.solid; return watch(g, p, o, high).shows(...many(o.shows)).hides(...many(o.hides))
     }
   },
   frame(g, dt) { const l = all.get(g); if (!l?.length) return; for (const v of l) if (v.alive) v.frame(dt); if (l.some((v) => !v.alive)) all.set(g, l.filter((v) => v.alive)) },
