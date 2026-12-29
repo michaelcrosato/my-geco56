@@ -585,7 +585,8 @@ test('the terrace, bell and diving tower work at all three heights and leaving t
         assert.equal(await show('deep', 'dive_in', 'sink', 'kick_up', 'breach', 'swim', 'leap_out', 'plunge_in', 'swim'), 'swim')
         assert.equal(bells, 1)
       } else {
-        assert.equal(await show('bank', 'swim'), 'swim')
+        assert.equal(await show('bank', 'swim', 'go'), 'go') // every body gets out over the edge of the jetty that it swims against
+        y.begin(y.start('bank')); await s.run(0.4); void y.show('bank'); for (let j = 0; j < 240 && !h.swimming; j++) await s.tick(1); assert.ok(h.swimming, i)
       }
       assert.equal(await show('startle', 'startle', 'go'), 'go')
       assert.ok(!h.swimming && h.grounded, i)
