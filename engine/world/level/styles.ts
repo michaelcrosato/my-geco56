@@ -18,7 +18,7 @@ export interface Style {
   lamps?: { tone?: Tint; power?: number; range?: number }; /** The lamp that * stands for. Default 'brazier'. */ star?: string; /** The lamp that is added where a room has none within so many metres, and its power. */ spare?: [kind: string, every: number, power: number, color?: string]; /** Signs that shine over the doors that lead out of rooms. */ exits?: boolean
   windows?: { glass?: Tint; glow?: Tint; power?: number; /** Daylight that comes in. */ light?: Tint; strength?: number; bar?: Surf; /** Sunbeams: colour, strength, height of the sun in radians. */ sun?: { color: Tint; power: number; high?: number }; /** How dusty the air in them is. */ shafts?: number; /** Stars outside. */ space?: boolean; /** Night outside, seen through the glass. */ view?: 'wood' | 'snow' | 'yard' }
   light(d: Dresser): void
-  /** Kinds of rooms and how common they are. */ rooms: Record<string, number>; corridor?: string
+  /** Kinds of rooms and how common they are; and over the ground floor, where that is another matter. */ rooms: Record<string, number>; above?: Record<string, number>; corridor?: string
   /** Kinds of rooms that have surfaces of their own. */ paint?: Record<string, Paint>
   extra?(d: Dresser): void
   /** Adds to the architecture, before anything is furnished. */ build?(l: Level): void
@@ -60,7 +60,7 @@ const table = {
       moldings: [plinth(stone('#d8d0c0'), 0.4, 0.13), rail(stone('#e0d8c8'), 1.18, 0.12, 0.1), corbel(stone('#d8d0c0'), 0.36, 0.2)], door: { w: 1.9, h: 3, top: 'point', frame: { s: stone('#e6decd'), w: 0.32, out: 0.1 } }, window: { w: 1.2, h: 4.3, sill: 1.7, top: 'point', frame: { s: stone('#e6decd'), w: 0.2, out: 0.07 } }, pool: { kind: 'water', depth: 0.4, level: 0.1, s: brick('#d8d2c4') }, stairs: { s: stone('#d9d1c2') },
       ribs: { s: { map: 'wood_dark', tile: 1.8, tint: '#c9a27c' }, kind: 'beam', w: 0.3, h: 0.34, every: 1, max: 12, post: { s: stone('#ddd5c6'), w: 0.5, d: 0.2, base: 0.5, cap: 0.36 }, pillar: { s: stone('#e0d8c8'), r: 0.36, round: true, every: 2.5, base: 0.6, cap: 0.5 } },
     },
-    light(d) { wallLights(d, 'torch', 2.3, 7, { power: 0.9 }); if (d.big > 6) ceilingLights(d, 'chandelier', 8, { power: 1.3 }) }, rooms: { throne: 1.6, feasthall: 1.6, library: 1, guard: 1, royal: 0.8, store: 0.7, hall: 1 }, corridor: 'gallery',
+    light(d) { wallLights(d, 'torch', 2.3, 7, { power: 0.9 }); if (d.big > 6) ceilingLights(d, 'chandelier', 8, { power: 1.3 }) }, rooms: { throne: 1.6, feasthall: 1.6, library: 1, guard: 1, royal: 0.8, store: 0.7, hall: 1 }, above: { royal: 1.6, library: 1.2, guard: 1, feasthall: 0.6, hall: 0.6 }, corridor: 'gallery',
   },
   crypt: {
     about: 'Low cold tombs with candles, coffins and bones.', ground: 'stone', ambience: 'crypt', door: 'stone', locked: 'stone', mood: { haze: 0.02, air: '#141b26', fill: '#6f98d0', fillPower: 1.15, bounce: 2 },
@@ -113,7 +113,7 @@ const table = {
       moldings: [rail(wood('#c08a58'), 1, 0.13, 0.1), rail(wood('#c08a58'), 3.18, 0.24, 0.09)], door: { w: 1.35, h: 2.65, top: 'arch', frame: { s: wood('#c08a58'), w: 0.17, out: 0.06 } }, window: { w: 1.3, h: 2.35, sill: 1.1, top: 'flat', frame: { s: wood('#c08a58'), w: 0.13, out: 0.05 } }, pool: { kind: 'water', depth: 0.4, level: 0.1, s: { map: 'village/cobble', tint: '#b8a88c' } }, stairs: { s: { map: 'planks_worn', tint: '#e0b890' }, side: wood('#a87a50'), open: true },
       ribs: { s: wood('#c08a58'), kind: 'beam', w: 0.24, h: 0.26, every: 1, max: 11, post: { s: wood('#c08a58'), w: 0.22, d: 0.12 }, pillar: { s: wood('#b88454'), r: 0.13, every: 2.6, base: 0.25, cap: 0.25 } },
     },
-    light(d) { if (d.big > 4) ceilingLights(d, 'chandelier', 6, { power: 0.6 }); wallLights(d, 'torch', 1.65, 6, { power: 0.4 }) }, rooms: { taproom: 3, kitchen: 0.9, sleep: 1, cellar: 0.9 }, corridor: 'gallery',
+    light(d) { if (d.big > 4) ceilingLights(d, 'chandelier', 6, { power: 0.6 }); wallLights(d, 'torch', 1.65, 6, { power: 0.4 }) }, rooms: { taproom: 3, kitchen: 0.9, sleep: 1, cellar: 0.9 }, above: { sleep: 1 }, corridor: 'gallery',
   },
   house: {
     era: 'new', star: 'lamp', about: 'A home with daylight: living room, kitchen, bedrooms, bath.', ground: 'wood', door: 'panel', mood: { haze: 0, air: '#c8d0d8', fill: '#dfe8f4', fillPower: 0.95, bounce: 1.2 }, windows: { ...DAY, strength: 6, bar: paint('#d8d6cf') },
@@ -121,7 +121,7 @@ const table = {
       cell: 1.6, thick: 0.22, tall: 2.7, wallGap: 0.03, wall: [{ s: plaster('#e9e4d8') }], cap: paint('#d9d6cf'), floor: { map: 'parquet_oak', tile: 2.4, tint: '#f4dcc0', tone: 0.15 }, other: { map: 'carpet', tint: '#b8c4cc' }, ceil: plaster('#f6f5f1', { grime: 0 }), moldings: [skirting(paint('#f6f4ee'), 0.12), crown(paint('#f6f4ee'), 0.08)],
       door: { w: 0.95, h: 2.1, top: 'flat', frame: { s: paint('#f6f4ee'), w: 0.09, out: 0.025 } }, window: { w: 1.25, h: 2.2, sill: 0.85, top: 'flat', frame: { s: paint('#f6f4ee'), w: 0.08, out: 0.03 } }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: { map: 'tiles_pool' } }, stairs: { s: { map: 'parquet_oak', tint: '#e8c8a4' }, side: paint('#f2efe8') }, pillar: { s: paint('#f2efe8'), r: 0.14, every: 3, base: 0.15, cap: 0.12 },
     },
-    light(d) { ceilingLights(d, 'pendant', 6, { power: 0.8 }) }, rooms: { living: 2, kitchen: 1.6, bedroom: 2, bathroom: 1, study: 0.9, dining: 1 }, corridor: 'hallway',
+    light(d) { ceilingLights(d, 'pendant', 6, { power: 0.8 }) }, rooms: { living: 2, kitchen: 1.6, bedroom: 2, bathroom: 1, study: 0.9, dining: 1 }, above: { bedroom: 3, bathroom: 1.2, study: 1 }, corridor: 'hallway',
     paint: { kitchen: { floor: { map: 'tiles_checker', tile: 2.4, tint: '#ffffff', rough: 0.5 }, wall: two({ map: 'tiles_bathroom', tile: 1.8 }, 1.5, plaster('#dfe8e0'), 0.012) }, bathroom: { floor: { map: 'tiles_bathroom', tile: 1.8, tint: '#b8d4d8' }, wall: two({ map: 'tiles_bathroom', tile: 1.8, tint: '#d8eef0' }, 1.9, plaster('#eef3f2'), 0.012) }, bedroom: { floor: { map: 'fabric_wool', tile: 1.6, light: 1.7, tint: '#e4ded2' }, wall: [{ s: plaster('#c4d0dc') }] }, study: { wall: [{ s: plaster('#5f7a6c') }] }, living: { wall: [{ s: plaster('#ece2cf') }] }, dining: { wall: [{ s: plaster('#d9b89a') }] } },
   },
   office: {

@@ -13,6 +13,7 @@ export interface LevelCell {
   /** For stairs the way up, for doors the way through: 0 to -Z (up in the map), 1 to +X, 2 to +Z, 3 to -X. */ dir: number
   /** @internal covered with the second floor */ other?: boolean; /** @internal pavement, whatever stands beside it */ paved?: boolean
   /** @internal part of a building with rooms */ house?: boolean
+  /** @internal The open space above stairs: the room it lies in. */ over?: LevelRoom
 }
 /** A room or a corridor. */
 export class LevelRoom {
@@ -49,6 +50,10 @@ export function rowsOf(map: MapText, where = 'g.level()'): string[][] {
   if (!storeys.length || !storeys.some((s) => s.some((r) => r.trim()))) fail(`${where} was given an empty map.`, "Draw it with letters: # wall, . floor, + door. Example: ['#####', '#...#', '##+##'].")
   const w = Math.max(...storeys.flatMap((s) => s.map((r) => r.length))), h = Math.max(...storeys.map((s) => s.length)); if (w > 200 || h > 200) fail(`${where}: the map is ${w} × ${h} cells, which is too large.`, 'Stay under 200 × 200, or build several levels in different scenes.')
   return storeys
+}
+/** One storey, turned by quarters to the left as yaw goes: what lay at the bottom, along +Z, then lies on the right of the map, along +X. Stairs turn along. */
+export function turned(rows: string[], quarters: number): string[] {
+  const wide = Math.max(...rows.map((r) => r.length)); let r = rows.map((x) => [...x.padEnd(wide)]); for (let i = ((quarters % 4) + 4) % 4; i > 0; i--) { const H = r.length, W = r[0].length, q = Array.from({ length: W }, () => new Array<string>(H).fill(' ')); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) q[W - 1 - x][y] = ({ '^': '<', '<': 'v', v: '>', '>': '^' } as Record<string, string>)[r[y][x]] ?? r[y][x]; r = q } return r.map((x) => x.join(''))
 }
 export interface Read { storeys: Storey[]; rooms: LevelRoom[]; marks: LevelCell[]; cols: number; rows: number }
 /** Turns rows of letters into cells. closed adds walls around open floor. */
@@ -97,24 +102,26 @@ function openAir(storeys: Storey[], rooms: LevelRoom[], town: boolean) {
     const seen = new Set<LevelCell>(), all = new Set(mass); for (const m of mass) { if (seen.has(m)) continue; const l = [m]; seen.add(m); for (let i = 0; i < l.length; i++) for (const [x, y] of DIRS) { const n = s.at(l[i].col + x, l[i].row + y); if (n && all.has(n) && !seen.has(n)) { seen.add(n); l.push(n) } } if (!l.some((c) => c.house)) for (const c of l) c.kind = 'mass' }
   }
 }
-/** Rooms are open cells that hang together; places only one cell wide between walls are corridors. */
+/** Rooms are open cells that hang together; places only one cell wide between walls are corridors. The open space above stairs counts as floor here: a landing round it is one room, not four strips. */
 function findRooms(storeys: Storey[], cell: number): LevelRoom[] {
   const rooms: LevelRoom[] = []
   for (const s of storeys) {
-    const open = (c: number, r: number) => isOpen(s.kind(c, r)), wide = (c: number, r: number) => [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([x, y]) => open(c + x, r + y) && open(c + x + 1, r + y) && open(c + x, r + y + 1) && open(c + x + 1, r + y + 1))
-    const isWide = new Map<LevelCell, boolean>(); for (const c of s.cells) if (isOpen(c.kind)) isWide.set(c, wide(c.col, c.row))
+    const open = (c: number, r: number) => isOpen(s.kind(c, r)) || s.kind(c, r) === 'hole', wide = (c: number, r: number) => [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([x, y]) => open(c + x, r + y) && open(c + x + 1, r + y) && open(c + x, r + y + 1) && open(c + x + 1, r + y + 1))
+    const isWide = new Map<LevelCell, boolean>(), seen = new Set<LevelCell>(); for (const c of s.cells) if (open(c.col, c.row)) isWide.set(c, wide(c.col, c.row))
     // A single narrow cell between two rooms is a gap in the wall; it belongs to a room.
     for (const [c, w] of isWide) if (!w && DIRS.filter(([x, y]) => isWide.get(s.at(c.col + x, c.row + y)!)).length === 2 && !DIRS.some(([x, y]) => isWide.get(s.at(c.col + x, c.row + y)!) === false)) isWide.set(c, true)
     for (const [c, w] of isWide) {
-      if (c.room) continue
-      const list = [c], room = new LevelRoom(rooms.length, s.n, 'room'); c.room = room
-      for (let i = 0; i < list.length; i++) for (const [x, y] of DIRS) { const n = s.at(list[i].col + x, list[i].row + y); if (n && !n.room && isOpen(n.kind) && isWide.get(n) === w) { n.room = room; list.push(n) } }
+      if (seen.has(c)) continue
+      const all = [c]; seen.add(c); for (let i = 0; i < all.length; i++) for (const [x, y] of DIRS) { const n = s.at(all[i].col + x, all[i].row + y); if (n && !seen.has(n) && isWide.get(n) === w) { seen.add(n); all.push(n) } }
+      const list = all.filter((x) => isOpen(x.kind)); if (!list.length) continue /* a shaft between walls: see below */; const room = new LevelRoom(rooms.length, s.n, 'room'); for (const x of all) if (x.kind === 'hole') x.over = room; else x.room = room
       const cs = list.map((x) => x.col), rs = list.map((x) => x.row), nc = Math.max(...cs) - Math.min(...cs) + 1, nr = Math.max(...rs) - Math.min(...rs) + 1; if ((!w && list.length > 2) || (Math.min(nc, nr) <= 2 && Math.max(nc, nr) >= 6)) (room as any).kind = 'corridor'
       room.cells.push(...list); rooms.push(room); for (const x of list) { room.min.min(x.pos); room.max.max(x.pos) } room.min.x -= cell / 2; room.min.z -= cell / 2; room.max.x += cell / 2; room.max.z += cell / 2; room.center.copy(room.min).add(room.max).multiplyScalar(0.5); room.center.y = list[0].pos.y
       // The centre of a bent room may lie in a wall: take the open cell nearest to it.
       let best = list[0]; for (const x of list) if (x.pos.distanceToSquared(room.center) < best.pos.distanceToSquared(room.center)) best = x; if (Math.hypot(best.pos.x - room.center.x, best.pos.z - room.center.z) > cell * 0.75) room.center.copy(best.pos)
     }
   }
+  // Stairs that come up between two walls belong to the room they lead to.
+  for (const s of storeys) for (const c of s.cells) if (c.kind === 'hole' && !c.over) { const [x, y] = DIRS[storeys[s.n - 1].at(c.col, c.row)!.dir]; let q: LevelCell | undefined = c; while (q?.kind === 'hole') q = s.at(q.col + x, q.row + y); c.over = q?.room }
   const join = (a?: LevelRoom, b?: LevelRoom) => { if (a && b && a !== b && !a.next.includes(b)) { a.next.push(b); b.next.push(a) } }
   for (const s of storeys) for (const c of s.cells) {
     if (c.room) for (const [x, y] of [DIRS[1], DIRS[2]]) join(c.room, s.at(c.col + x, c.row + y)?.room)

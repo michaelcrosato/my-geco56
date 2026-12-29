@@ -3,12 +3,17 @@ import { CanvasTexture, CylinderGeometry, Matrix4, MeshStandardMaterial, SRGBCol
 import { canvas } from '../../../core/canvas'
 import { clamp } from '../../../core/math'
 import { shown } from '../../../ui/lines'
+import { DIRS } from '../map'
 import { Sheet } from '../mesh'
 import type { Surf } from '../surface'
+import { Door } from '../doors'
+import type { Hole } from '../lattice'
+import { HEAD, sideOf, wallFace, type Exit } from '../shell'
+import { lining, place, slab, type Front } from './fronts'
 import type { Outside } from './house'
 import { paint, steel } from './looks'
 import { heightOver } from './roof'
-import type { V3 } from './solid'
+import { unit, type V3 } from './solid'
 import type { How } from './stuff'
 import type { Box } from './wings'
 
@@ -52,24 +57,31 @@ export function towers(H: Outside, corners: { x: number; z: number; y0: number; 
     else for (let f = 0; f <= l.read.storeys.length; f++) for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + 0.26, p = round(a, r + 0.6, 0), v = f === l.read.storeys.length ? high - 1.15 : y + f * l.shell.rise + 1.75; if (H.taken(p[0], p[2]) || v < y + 1) continue; H.eye(round(a, r * Math.cos(Math.PI / sides) + 0.01, v), [Math.sin(a), 0, Math.cos(a)], 0.28, f === l.read.storeys.length ? 0.55 : 0.72, false) }
   }
 }
-/** Stairs that go up from the top storey come out on a flat roof in a little house of their own. */
-export function stairhead(H: Outside, y: number, boxes: Box[]) {
-  const { stuff, look: K, l } = H; for (const q of l.shell.exits) {
-    const x = (q.x0 + q.x1) / 2, z = (q.z0 + q.z1) / 2; if (!boxes.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) continue; const w = q.x1 - q.x0 + 0.4, d = q.z1 - q.z0 + 0.4, h = q.top - y + 0.12, b = boxes.reduce((m, b) => (b.x1 - b.x0) * (b.z1 - b.z0) > (m.x1 - m.x0) * (m.z1 - m.z0) ? b : m), [nx, nz] = Math.abs((b.x0 + b.x1) / 2 - x) > Math.abs((b.z0 + b.z1) / 2 - z) ? [Math.sign((b.x0 + b.x1) / 2 - x), 0] : [0, Math.sign((b.z0 + b.z1) / 2 - z) || 1]
-    stuff.box(K.main, w, h, d, x, y + h / 2, z, T); stuff.box(K.snow ?? K.roof.parapet.cope, w + 0.24, 0.14, d + 0.24, x, y + h + 0.05, z, T); for (const [s, a, t, k] of [[K.frame, 1.14, 2.12, 0.02], [K.leaf, 0.98, 2.02, 0.04]] as const) stuff.box(s, nx ? 0.06 : a, t, nx ? a : 0.06, x + nx * (w / 2 + k - 0.03), y + t / 2, z + nz * (d / 2 + k - 0.03), T)
-    H.solidBox(x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2)
+/** Stairs of the top storey come out on a flat roof in a little house of their own, through a door. Its roof falls as the stairs do; on a castle it is a turret. */
+export function stairhead(H: Outside, q: Exit) {
+  const { stuff, look: K, l } = H, { y, dir, w, h, back } = q.out!, t = HEAD, b: Box = { x0: q.x0 - t, z0: q.z0 - t, x1: q.x1 + t, z1: q.z1 + t }, [dx, dz] = DIRS[dir], long = dir % 2 ? b.x1 - b.x0 : b.z1 - b.z0, from = dx + dz > 0 ? (dx ? b.x0 : b.z0) : dx ? -b.x1 : -b.z1, foot = y - 0.05, lid = K.snow ?? K.roof.parapet.cope
+  /** How high its walls are at a place. */ const high = (p: V3) => 0.02 + back + (q.top - back) * clamp((p[0] * dx + p[2] * dz - from) / long), walls = stuff.sheet(K.main, T)
+  for (let e = 0; e < 4; e++) {
+    const r = { ...sideOf(b, e), f: l.read.storeys.length - 1, y, y0: foot, y1: q.top } as Front, m = r.len / 2, way: Hole | undefined = e === dir ? { s0: m - w / 2, s1: m + w / 2, y0: y, y1: y + h, top: 'flat', cell: undefined as any } : undefined
+    if (!way) { const A = place(r, 0, foot, 0), B = place(r, r.len, foot, 0); stuff.face([A, B, [B[0], high(B), B[2]], [A[0], high(A), A[2]]], [r.nx, 0, r.nz], K.main, T); continue }
+    const frame = K.casing === 'stone' ? K.stone : K.frame; wallFace(walls, r, 0, r.len, foot, q.top + 0.02, 0, [way]); lining(H, frame, r, way, t, K.stone, T); for (const [a, c, v0, v1] of [[way.s0 - 0.1, way.s0, y, way.y1], [way.s1, way.s1 + 0.1, y, way.y1], [way.s0 - 0.14, way.s1 + 0.14, way.y1, way.y1 + 0.12]]) slab(H, frame, r, a, c, v0, v1, -0.02, 0.045, T)
+    const p = place(r, m, y, -t / 2), d = new Door(H.g, { at: p, rot: dir % 2 ? Math.PI / 2 : 0, size: [w, h], look: K.door?.look ?? l.style.door ?? 'steel', color: K.door?.color }, H.stills.surfaces); l.doors.push(d); H.gates.push({ door: d, room: q.room }); if (K.lamp !== 'torch') H.lamps.push({ at: place(r, way.s1 + 0.26, y + 1.95, 0.02), n: [r.nx, 0, r.nz], hang: false, main: false, top: true })
   }
+  // Its roof stands out a little all round; from below one sees it over the stairs.
+  const o = 0.12, c: V3[] = [[b.x0 - o, 0, b.z0 - o], [b.x1 + o, 0, b.z0 - o], [b.x1 + o, 0, b.z1 + o], [b.x0 - o, 0, b.z1 + o]], k = (q.top - back) / long, n = unit([-dx * k, 1, -dz * k]), up = (p: V3) => 0.02 + back + (q.top - back) * (p[0] * dx + p[2] * dz - from) / long
+  stuff.plate(lid, c.map((p): V3 => [p[0], up(p) + 0.06, p[2]]), n, 0.12, T); if (K.roof.parapet.merlon) for (const [a, z] of [[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1]]) stuff.box(K.main, 0.6, 0.55, 0.6, a, q.top + 0.4, z, T)
+  for (let i = 0; i < 5; i++) { const u = i / 5, v = (i + 1) / 5, s: Box = { x0: dx ? b.x0 + (dx > 0 ? u : 1 - v) * long : b.x0, x1: dx ? b.x0 + (dx > 0 ? v : 1 - u) * long : b.x1, z0: dz ? b.z0 + (dz > 0 ? u : 1 - v) * long : b.z0, z1: dz ? b.z0 + (dz > 0 ? v : 1 - u) * long : b.z1 }; H.decks.push({ b: s, y: 0.14 + back + (q.top - back) * (u + v) / 2 }) }
 }
 /** Smoke of a hearth: thin, slow, and taken along by the wind. */
 export const CHIMNEY = { about: 'Smoke over a roof', color: '#a5a19c', loop: true, layers: [{ sprite: 'puff', rate: 3.2, life: [3.4, 5.6], shape: 'disc', r: 0.08, go: 'up', spread: 0.16, speed: [0.7, 1.15], drag: 0.35, wind: 0.8, swirl: 0.6, size: [0.3, 2.3], color: ['#8c8884', '#b4b0ac'], alpha: [[0, 0], [0.12, 0.42], [0.45, 0.24], [1, 0]], wear: [[0, 0.05], [0.5, 0.3], [1, 0.85]], spin: 0.25 }] }
 let glassG: BufferGeometry | undefined
 /** The lamp at a door. Gives back where it shines. */
-export function lantern(H: Outside, at: V3, n: V3, hang: boolean): V3 {
-  const { stuff, look: K } = H, yaw = Math.atan2(n[0], n[2]), P = (a: number, y: number, d: number): V3 => [at[0] + n[2] * a + n[0] * d, at[1] + y, at[2] - n[0] * a + n[2] * d], box = (w: number, h: number, d: number, p: V3) => stuff.box(IRON, w, h, d, ...p, { yaw, top: hang }); glassG ??= new CylinderGeometry(0.058, 0.045, 0.2, 8)
-  if (K.lamp === 'bulkhead') { box(0.26, 0.16, 0.05, P(0, 0, 0.025)); H.stills.geometry(H.glow, glassG, new Matrix4().makeRotationZ(Math.PI / 2).premultiply(new Matrix4().makeRotationY(yaw)).setPosition(...P(0, 0, 0.09)), { top: hang, far: 160 }, 'lamp glass'); box(0.3, 0.03, 0.17, P(0, 0.1, 0.08)); return P(0, -0.02, 0.2) }
+export function lantern(H: Outside, at: V3, n: V3, hang: boolean, top = hang): V3 {
+  const { stuff, look: K } = H, yaw = Math.atan2(n[0], n[2]), P = (a: number, y: number, d: number): V3 => [at[0] + n[2] * a + n[0] * d, at[1] + y, at[2] - n[0] * a + n[2] * d], box = (w: number, h: number, d: number, p: V3) => stuff.box(IRON, w, h, d, ...p, { yaw, top }); glassG ??= new CylinderGeometry(0.058, 0.045, 0.2, 8)
+  if (K.lamp === 'bulkhead') { box(0.26, 0.16, 0.05, P(0, 0, 0.025)); H.stills.geometry(H.glow, glassG, new Matrix4().makeRotationZ(Math.PI / 2).premultiply(new Matrix4().makeRotationY(yaw)).setPosition(...P(0, 0, 0.09)), { top, far: 160 }, 'lamp glass'); box(0.3, 0.03, 0.17, P(0, 0.1, 0.08)); return P(0, -0.02, 0.2) }
   if (K.lamp === 'torch' && !hang) { for (const y of [-0.12, 0.12]) box(0.1, 0.05, 0.16, P(0, y, 0.08)); stuff.beam(K.deck, P(0, -0.3, 0.1), P(0, 0.3, 0.24), 0.06, 0.06, n); stuff.tube(IRON, P(0, 0.24, 0.22), P(0, 0.4, 0.27), 0.06, { r2: 0.1, sides: 8 }); const f = P(0, 0.5, 0.29); H.fire.push({ at: f, size: 0.3 }); return P(0, 0.55, 0.4) }
   const d = hang ? 0 : 0.24, y = hang ? -0.36 : 0; if (hang) stuff.tube(IRON, P(0, 0, 0), P(0, -0.2, 0), 0.008, { top: true, sides: 4 }); else { box(0.07, 0.24, 0.02, P(0, 0.06, 0.01)); box(0.025, 0.025, d, P(0, 0.17, d / 2)); stuff.beam(IRON, P(0, 0.0, 0.02), P(0, 0.16, 0.17), 0.018, 0.018, [n[2], 0, -n[0]]) }
-  H.stills.geometry(H.glow, glassG, new Matrix4().makeTranslation(...P(0, y, d)), { top: hang, far: 160 }, 'lamp glass'); box(0.13, 0.022, 0.13, P(0, y - 0.11, d)); box(0.17, 0.02, 0.17, P(0, y + 0.115, d)); stuff.tube(IRON, P(0, y + 0.12, d), P(0, y + 0.2, d), 0.085, { top: hang, r2: 0.015, sides: 4 }); for (const [i, k] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(0.01, 0.22, 0.01, P(i * 0.055, y, d + k * 0.055)); return P(0, y - 0.02, d + 0.05)
+  H.stills.geometry(H.glow, glassG, new Matrix4().makeTranslation(...P(0, y, d)), { top, far: 160 }, 'lamp glass'); box(0.13, 0.022, 0.13, P(0, y - 0.11, d)); box(0.17, 0.02, 0.17, P(0, y + 0.115, d)); stuff.tube(IRON, P(0, y + 0.12, d), P(0, y + 0.2, d), 0.085, { top, r2: 0.015, sides: 4 }); for (const [i, k] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(0.01, 0.22, 0.01, P(i * 0.055, y, d + k * 0.055)); return P(0, y - 0.02, d + 0.05)
 }
 /** Words over the way in, on a board that is as long as they need. */
 export function named(H: Outside, text: string): CanvasTexture | undefined {

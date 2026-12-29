@@ -9,7 +9,7 @@ import type { LampOptions } from './fixtures'
 import type { Bay } from './shell'
 import type { Level, Pose } from './level'
 import { FURNITURE, WALL as ON_WALL } from './furniture'
-import { DULL, FACES, FLOOR as STANDS, FULL, KITS, kindOf, LEANS, LIES, LIKE, NEXT, ROOM_KIT, SCALE, SETS, USED } from './sets'
+import { DULL, FACES, FLOOR as STANDS, FULL, KITS, kindOf, LEANS, LIES, HOME, LIKE, NEXT, ROOM_KIT, SCALE, SETS, USED } from './sets'
 import { LAMP_IN, SCREENS } from './fixtures'
 import type { LevelThing } from './things'
 import TOPS from './tops.json'
@@ -210,7 +210,7 @@ export class Dresser {
   /** The last touch: small things on whatever is still bare, and something to walk round where a large room is empty in the middle. */
   finish() {
     // Walls that are still bare get what one finds in such a place, each once.
-    const like = LIKE.find((l) => l.rooms.test(this.room.theme)); if (this.kit && like) { const hall = this.room.kind === 'corridor', bays = this.free((b) => b.left + b.right > 0.9), list = this.rng.shuffle(like.side.filter((n) => this.has(n) && !(this.era === 'old' ? /radiator|cabinet_files/ : /sheeted/).test(n) && !(this.level.o.style === 'house' && /fire_ext|boxes|trunk/.test(n)) && !this.level.things.some((t) => t.room === this.room && t.name === n))); const side = hall ? this.side : undefined; let left = Math.round(bays.length * (hall ? 0.4 : this.level.wear > 0.3 ? 0.85 : 0.5)); for (const b of side ? bays.filter(side) : bays) { if (left <= 0 || !list.length) break; for (let i = list.length - 1; i >= Math.max(0, list.length - 6); i--) if (this.back(list[i], b, this.rng.range(-0.3, 0.3))) { list.splice(i, 1); left--; this.used.add(b); break } } }
+    const like = (this.level.o.style === 'house' ? HOME : LIKE).find((l) => l.rooms.test(this.room.theme)); if (this.kit && like) { const hall = this.room.kind === 'corridor', bays = this.free((b) => b.left + b.right > 0.9), list = this.rng.shuffle(like.side.filter((n) => this.has(n) && !(this.era === 'old' ? /radiator|cabinet_files/ : /sheeted/).test(n) && !this.level.things.some((t) => t.room === this.room && t.name === n))); const side = hall ? this.side : undefined; let left = Math.round(bays.length * (hall ? 0.4 : this.level.wear > 0.3 ? 0.85 : 0.5)); for (const b of side ? bays.filter(side) : bays) { if (left <= 0 || !list.length) break; for (let i = list.length - 1; i >= Math.max(0, list.length - 6); i--) if (this.back(list[i], b, this.rng.range(-0.3, 0.3))) { list.splice(i, 1); left--; this.used.add(b); break } } }
     for (const name of this.empty(this.kit ? like?.isle ?? [] : this.era === 'next' ? NEXT[this.room.theme] ?? [] : [])) { let best: [number, number] | undefined, far = this.w * this.d > 70 ? 1.4 : 1.05; for (const c of this.room.cells) for (const [a, b] of [[0, 0], [0.5, 0.5]]) { const x = c.pos.x + a * this.level.cell, z = c.pos.z + b * this.level.cell; for (let q = far; q < 3.4; q += 0.25) { if (this.space.box(x, z, q, q, 0) & 7) break; far = q + 0.01; best = [x, z] } } if (!best) break; const t = this.rng.int(0, 3) * Math.PI / 2; this.put(name, best[0], best[1], t + (this.level.wear > 0.2 ? this.rng.range(-0.35, 0.35) : this.rng.range(-0.06, 0.06))) }
     for (const [t, q] of [...this.decks]) if (!FULL.test(t.name)) this.deck(t, [], q.top, q.n); this.decks.clear()
   }

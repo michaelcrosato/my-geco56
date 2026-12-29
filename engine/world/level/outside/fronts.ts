@@ -34,8 +34,8 @@ function rim(H: Outside, s: Surf, r: Run, h: Shape, w: number, d0: number, d1: n
   for (let i = 0; i + 1 < n; i++) { const [a, b, A, B] = [p[i], p[i + 1], q[i], q[i + 1]], o = away(i), O: V3 = [r.dx * o[0], o[1], r.dz * o[0]]; H.stuff.face([P(A, d1), P(a, d1), P(b, d1), P(B, d1)], N, s); H.stuff.face([P(A, d0), P(A, d1), P(B, d1), P(B, d0)], O, s); H.stuff.face([P(a, d1), P(a, d0), P(b, d0), P(b, d1)], [-O[0], -O[1], -O[2]], s) }
 }
 /** The sides of an opening as deep as the glass or the leaf in it: the rooms draw what lies behind that. */
-function lining(H: Outside, s: Surf, r: Run, h: Shape, deep: number, floor?: Surf) {
-  const p = [[h.s0, h.y0], ...curve(h), [h.s1, h.y0], [h.s0, h.y0]].filter((q, i, l) => !i || Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) > 1e-5); for (let i = 0; i + 1 < p.length; i++) { const [a, b] = [p[i], p[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (b[1] - a[1]) / l, y = -(b[0] - a[0]) / l, P = (c: number[], d: number) => place(r, c[0], c[1], d); H.stuff.face([P(a, 0), P(b, 0), P(b, -deep), P(a, -deep)], [r.dx * x, y, r.dz * x], y > 0.9 ? floor ?? s : s) }
+export function lining(H: Outside, s: Surf, r: Run, h: Shape, deep: number, floor?: Surf, o?: How) {
+  const p = [[h.s0, h.y0], ...curve(h), [h.s1, h.y0], [h.s0, h.y0]].filter((q, i, l) => !i || Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) > 1e-5); for (let i = 0; i + 1 < p.length; i++) { const [a, b] = [p[i], p[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (b[1] - a[1]) / l, y = -(b[0] - a[0]) / l, P = (c: number[], d: number) => place(r, c[0], c[1], d); H.stuff.face([P(a, 0), P(b, 0), P(b, -deep), P(a, -deep)], [r.dx * x, y, r.dz * x], y > 0.9 ? floor ?? s : s, o) }
 }
 /** Glass bars and the frame that holds them. */
 function sash(H: Outside, r: Run, h: Hole, d: number) {

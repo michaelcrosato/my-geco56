@@ -112,7 +112,7 @@ export const GRIM = {
   },
   manor: {
     era: 'old', spare: ['bulb', 5.6, 0.95, '#ffc684'], star: 'candelabra', wear: 0.55, about: 'An old house left in a hurry: panelling, damp wallpaper, portraits, sheeted chairs.', ground: 'wood', ambience: 'wind', door: 'manor', locked: 'manor', mood: { haze: 0.007, air: '#0f0d0c', night: '#7590d8', lift: 0.5, fill: '#8d9ab8', fillPower: 0.2, bounce: 1.5 }, windows: { ...NIGHT, view: 'wood', strength: 0.7, bar: S.wood('#4a3324') },
-    skin: SKINS.manor, ...place('manor_hall', ['drawing', 'banquet', 'master', 'nursery', 'library_old', 'scullery', 'attic', 'music']),
+    skin: SKINS.manor, ...place('manor_hall', ['drawing', 'banquet', 'master', 'nursery', 'library_old', 'scullery', 'attic', 'music']), above: { master: 1.5, nursery: 1.2, attic: 1, library_old: 1, music: 0.8 },
   },
 } satisfies Record<string, Style>
 

@@ -11,9 +11,11 @@ import { GLOBALS, PICTURES, setColor } from '../../gpu/globals'
 import type { Sheet } from '../../gpu/pictures'
 import { DUST } from '../../render/air'
 import { LOOKS } from '../../render/looks'
+import type { CameraRig } from '../../render/camera'
 import { boxGeometry } from '../props'
 import type { MaterialLike } from '../../render/materials'
 import { finishSculpt, Maker } from '../../render/sculpt'
+import { SOLID } from './lattice'
 import { DIRS, isOpen, readMap, rowsOf, type LevelCell, type LevelRoom, type MapText, type Read } from './map'
 import { Shell, type Paint, type Skin } from './shell'
 import { Stills, type Still } from './mesh'
@@ -41,7 +43,7 @@ import { fitMaterial } from './fit'
 import { LevelThing, namedLike } from './things'
 import TOPS from './tops.json'
 import { addFixture, FIXTURES, type LampOptions } from './fixtures'
-import { grounded, landOf, siteOf, whiteLand } from './land'
+import { foundOf, grounded, landOf, whiteLand } from './land'
 import { Outside, type Home } from './outside/house'
 import { lookOf, SITES, type Look, type OutsideOptions } from './outside/looks'
 import { Mist, mistsOf } from '../mist'
@@ -165,10 +167,10 @@ export class Level {
     this.night = o.night ?? (!!landOf(g) && darkness(g) > 0.5); this.seed = o.seed ?? g.seed; this.wear = clamp(o.wear ?? (style as Style).wear ?? 0); for (const [n, v] of Object.entries({ wear: o.wear, blood: o.blood, mould: o.mould, mist: o.mist })) if (v !== undefined && !(v >= 0 && v <= 1)) fail(`g.level: ${n} is ${v}.`, `${n} goes from 0 (none) to 1 (as bad as it gets).`); const S = S0, k = this.skin = this.age(this.reskin(style.skin)), C = this.cell = k.cell, legend = o.legend ?? {}, asked = o.rooms ?? {}, themes: Record<string, string> = Object.fromEntries(Object.entries(asked).map(([l, t]) => [l, typeof t === 'object' && t ? (check(t, 'LevelRoomOptions', `g.level rooms.${l}`), t.theme) : t as string])); if (Array.isArray(asked)) fail('g.level rooms: needs a letter for each room, not a list.', "Write a letter anywhere inside the room on the map and say what it is for: rooms: { L: 'library' }.")
     for (const l of [...Object.keys(legend), ...Object.keys(themes), ...Object.keys(o.has ?? {})]) if ([...l].length !== 1) fail(`g.level: "${l}" in the legend is not a single letter.`, `Use one character per meaning, such as { ${l[0]?.toUpperCase() ?? 'A'}: … }.`)
     for (const [l, t] of Object.entries(themes)) if (!THEMES[t]) fail(`g.level: rooms.${l}: there is no kind of room called "${t}".`, suggest(t, [...Object.keys(style.rooms ?? {}), ...ANYWHERE]) || `This style has: ${Object.keys(style.rooms ?? {}).join(', ')}. Every realistic style can have: ${ANYWHERE.join(', ')}.`)
-    const rows = rowsOf(map), how: Parameters<typeof readMap>[1] = { cell: C, rise: k.tall + 0.35, at: this.origin, known: (ch) => ch in legend ? legend[ch] && typeof legend[ch] === 'object' && legend[ch].door ? 'door' : 'floor' : ch in themes || ch in (o.has ?? {}) ? 'floor' : undefined, closed: !style.outdoors, town: !!style.town }; if (o.at !== undefined || landOf(g)) { const q = landOf(g) ? readMap(rows, how) : undefined, site = q && !style.town && o.ceiling !== false && o.outside !== false ? SITES[o.style ?? ''] : undefined; this.origin.copy(siteOf(g, o.at, q ? Math.hypot(q.cols, q.rows) * C / 2 + 0.5 + (site?.out ?? 0) : 1, 'g.level at')); if (site && (o.at === undefined || Array.isArray(o.at) && o.at.length === 2)) this.origin.y += site.up ?? 0 }
+    const rows = rowsOf(map), how: Parameters<typeof readMap>[1] = { cell: C, rise: k.tall + 0.35, at: this.origin, known: (ch) => ch in legend ? legend[ch] && typeof legend[ch] === 'object' && legend[ch].door ? 'door' : 'floor' : ch in themes || ch in (o.has ?? {}) ? 'floor' : undefined, closed: !style.outdoors, town: !!style.town }; if (o.at !== undefined || landOf(g)) { const q = landOf(g) ? readMap(rows, how) : undefined, site = q && !style.town && o.ceiling !== false && o.outside !== false ? SITES[o.style ?? ''] : undefined; const out = site?.out ?? 0, w = (q?.cols ?? 0) * C + out * 2, d = (q?.rows ?? 0) * C + out * 2, { at, on } = foundOf(g, o.at, q ? Math.hypot(q.cols, q.rows) * C / 2 + 0.5 + out : 1, w, d, 'g.level at'); this.origin.copy(at); if (on) this.ends.push(() => landOf(g)?.leave(on)); if (site && (o.at === undefined || Array.isArray(o.at) && o.at.length === 2)) this.origin.y += site.up ?? 0 }
     this.read = readMap(rows, how); for (const l of Object.keys(asked)) if (!this.read.marks.some((c) => c.ch === l)) warn(`g.level: rooms.${l}: there is no ${l} on the map.`, 'Put the letter anywhere inside the room it means.'); this.rooms = this.read.rooms; this.cells = this.read.storeys.flatMap((s) => s.cells.filter((c) => c.kind !== 'void'))
     this.stills = new Stills(g, S); this.glow = new Glow(g); const roofed = o.ceiling ?? !style.outdoors; this.outdoors = !roofed; const near = roofed && !style.town && grounded(g, this.origin, this.read.cols * C, this.read.rows * C), front = this.dressed = roofed && !style.town && o.outside !== false && (near || !!o.outside); this.afield = !!landOf(g) || near || front; if (front) { const own = typeof o.outside === 'object' ? o.outside : {}; this.faceSeed = own.seed ?? this.seed; this.face = lookOf(o.style ?? 'dungeon', own, this.wear, new Rng(`${this.faceSeed}/face`), (s) => S.has(s), whiteLand(g)) } if (style.town?.kind === 'village' && o.outside !== false) { const own = typeof o.outside === 'object' ? o.outside : {}, from = own.seed ?? this.seed; this.homes = this.houses().map((rooms, i) => ({ rooms, seed: `${from}/${i}`, look: lookOf('village', own, this.wear, new Rng(`${from}/face/${i}`), (s) => S.has(s), whiteLand(g)) })) } this.stills.sun = !roofed || this.afield && !front /* on a land it throws a shadow, unless its outside does */; if (!roofed && !style.outdoors) for (const r of this.rooms) r.outside = true; this.theme(themes)
-    this.shell = new Shell(this.read, k, this.stills, { ceil: roofed, outside: !front, homes: this.homes.length > 0, y0: this.origin.y, paint: this.painted(), bare: style.rock ? 'all' : k.pieces ? 'every' : k.panels ? 'walls' : undefined, wear: this.wear }); this.size = { cols: this.read.cols, rows: this.read.rows, floors: this.read.storeys.length, w: this.read.cols * C, d: this.read.rows * C, h: this.shell.rise * this.read.storeys.length }
+    this.shell = new Shell(this.read, k, this.stills, { ceil: roofed, outside: !front, homes: this.homes.length > 0, y0: this.origin.y, paint: this.painted(), bare: style.rock ? 'all' : k.pieces ? 'every' : k.panels ? 'walls' : undefined, wear: this.wear, walk: this.face?.roof.form === 'flat', towers: !!this.face?.roof.parapet.merlon }); this.size = { cols: this.read.cols, rows: this.read.rows, floors: this.read.storeys.length, w: this.read.cols * C, d: this.read.rows * C, h: this.shell.rise * this.read.storeys.length }
     this.posts.push(...addRibs(this.shell, k.ribs)); addFrames(this.shell); this.pillars(); if (k.panels) addPanels(this, k.panels); if (k.pieces) addPieces(this, k.pieces); if (style.town) buildTown(this, style.town); if (style.rock) this.rock = addRock(this.shell, style.rock, g.render.quality.name === 'low' && !g.net?.enabled ? 0.65 : 0.42); style.build?.(this); T('walls')
     this.solids(); this.hangDoors(legend); this.openings(); this.furnish(themes); addWorks(this, this.wear); addSoot(this); { const said = new Map<LevelRoom, string | false>(); for (const c of this.read.marks) { const t = asked[c.ch]; if (c.room && t && typeof t === 'object' && t.sign !== undefined) said.set(c.room.main, t.sign) } addSigns(this, said) } T('furniture')
     this.glaze(); this.lightUp(roofed); T('light')
@@ -192,8 +194,16 @@ export class Level {
   find(letter: string): Vector3[] { return this.cells.filter((c) => c.ch === letter && c.col >= 0 && c.row >= 0 && c.col < this.read.cols && c.row < this.read.rows).map((c) => c.pos.clone()) }
   /** The cell a place lies in. */
   under(p: Place, floor?: number): LevelCell | undefined { const v = toVec(p, _v), f = floor ?? Math.max(0, Math.min(this.read.storeys.length - 1, Math.floor((v.y - this.origin.y + 0.3) / this.shell.rise))), s = this.read.storeys[f], c = Math.round((v.x - this.origin.x) / this.cell + (this.read.cols - 1) / 2), r = Math.round((v.z - this.origin.z) / this.cell + (this.read.rows - 1) / 2); return s.at(c, r) }
-  /** The room a place lies in. */
-  roomAt(p: Place): LevelRoom | undefined { return this.under(p)?.room }
+  /** The room a place lies in, up to its walls; none on the roof over it, nor in a doorway. */
+  roomAt(p: Place): LevelRoom | undefined { const v = toVec(p, _p), c = this.under(v), r = c && this.roomOn(v, c); return r && !this.aloft(p, v, c) ? r : undefined }
+  /** Which of the 3 × 3 parts of its cell a place lies in: before a wall the room goes on, up to where the wall really stands. */
+  private part(v: Vector3, c: LevelCell) { const t = this.skin.thick / 2, s = (d: number) => d < -t ? -1 : d > t ? 1 : 0; return this.shell.lattices[c.floor].id(c.col, c.row, s(v.x - c.pos.x), s(v.z - c.pos.z)) }
+  /** The room on the plan, however high the place lies. */
+  private roomOn(v: Vector3, c: LevelCell): LevelRoom | undefined { return this.rooms[this.shell.lattices[c.floor].room[this.part(v, c)]] }
+  /** Does a place lie over the ceiling of what is below it? One that says nothing of its height does not. */
+  private aloft(p: Place, v: Vector3, c: LevelCell) { if (this.outdoors || Array.isArray(p) && p.length < 3) return false; const r = this.roomOn(v, c); return v.y > (r ? this.over(r, v) : c.pos.y + this.shell.tall(-1)) + 0.1 }
+  /** Height of the ceiling of a room over a place in it. */
+  private over(r: LevelRoom, v: Vector3) { return this.outdoors || r.outside || this.yard(r) ? Infinity : this.rock[r.floor] ? this.rock[r.floor].top(v.x, v.z) : this.origin.y + r.floor * this.shell.rise + this.tallOf(r) }
   /** The rooms of a village, house by house: those with no more than a wall between them, or one over the other. */
   private houses(): Set<number>[] {
     const { rooms, storeys } = this.read, of = rooms.map((_, i) => i), root = (i: number): number => of[i] === i ? i : of[i] = root(of[i]), out = new Map<number, Set<number>>()
@@ -226,17 +236,17 @@ export class Level {
   }
   /** Is there room to stand at a place? */
   free(p: Place, r = 0.4) { const v = toVec(p), c = this.under(p); return !!c && !(this.spaces[c.floor]?.box(v.x, v.z, r, r, 0)! & 5) }
-  /** Does a place lie in the rooms, stairs, pools and doorways of the level? False in and behind its walls. */
+  /** Does a place lie in the rooms, stairs, pools and doorways of the level? False in and behind its walls, and on its roof. */
   inside(p: Place): boolean {
-    const v = toVec(p, _p), c = this.under(v); if (!c || c.kind === 'void' || c.kind === 'mass') return false; const L = this.shell.lattices[c.floor], x = v.x - c.pos.x, z = v.z - c.pos.z, t = this.skin.thick / 2, s = (d: number) => d < -t ? -1 : d > t ? 1 : 0
-    if (c.kind === 'door' || c.kind === 'arch') { const w = this.shell.opening(c)!.w / 2 + 0.1; if (Math.abs(c.dir % 2 ? z : x) < w && L.kind[L.id(c.col, c.row, s(x), s(z))] === 1) return true }
-    if (L.kind[L.id(c.col, c.row, s(x), s(z))] < 2) return false; return !this.rock[c.floor] || c.kind === 'door' || c.kind === 'arch' || this.rock[c.floor].open(v.x, v.z)
+    const v = toVec(p, _p), c = this.under(v); if (!c || c.kind === 'void' || c.kind === 'mass' || this.aloft(p, v, c)) return false; const kind = this.shell.lattices[c.floor].kind[this.part(v, c)]
+    if (c.kind === 'door' || c.kind === 'arch') { const w = this.shell.opening(c)!.w / 2 + 0.1; if (Math.abs(c.dir % 2 ? v.z - c.pos.z : v.x - c.pos.x) < w && kind === SOLID) return true }
+    if (kind <= SOLID) return false; return !this.rock[c.floor] || c.kind === 'door' || c.kind === 'arch' || this.rock[c.floor].open(v.x, v.z)
   }
   /** @internal Is there dust in the air, so that light can be seen in it? */ get dusty() { return this.wear > 0.25 || this.style.mood.haze > 0.004 }
   /** Metres from floor to ceiling in a room. */
   tallOf(room: LevelRoom) { return this.shell.tall(room.id) }
   /** @internal Height of the ceiling over a place, or Infinity under the sky. */
-  ceiling(p: Vector3) { const c = this.under(p); return this.outdoors || !c?.room || c.room.outside || this.yard(c.room) ? Infinity : this.rock[c.floor] ? this.rock[c.floor].top(p.x, p.z) : this.origin.y + c.floor * this.shell.rise + this.tallOf(c.room) }
+  ceiling(p: Vector3) { const c = this.under(p), r = c && this.roomOn(p, c); return r ? this.over(r, p) : Infinity }
   /** The closest place to stand, on the inside of the walls: for landing after a leap or a throw. */
   nearest(p: Place, r = 0.4): Vector3 {
     const v = toVec(p).clone(); if (this.free(v, r)) return v; const f = Math.max(0, Math.min(this.read.storeys.length - 1, Math.floor((v.y - this.origin.y + 0.3) / this.shell.rise))), S = this.spaces[f], y = this.origin.y + f * this.shell.rise; let best: Vector3 | undefined, d = Infinity
@@ -251,9 +261,9 @@ export class Level {
   private fetch() {
     if (this.outdoors || this.style.town) return; const T = this.g.clock.tick
     for (const e of this.g.entities as any[]) {
-      if ((T + e.id) % 6 || !e.alive || !(e.mover || e._legs) || e.parent) continue; const at = this.last.get(e)
+      if ((T + e.id) % 6 || !e.alive || !(e.mover || e._legs) || e.parent) continue; const at = this.last.get(e), by = this.under(e.pos); if (by && this.aloft(e.pos, e.pos, by)) { if (at) this.last.delete(e); continue } // up on the roof nobody is lost
       if (this.inside(e.pos)) { if (e.grounded !== false && !e._legs?.floating) at ? at.copy(e.pos) : this.last.set(e, e.pos.clone()); continue }
-      if (!at) continue; if (this.front && e.pos.y > this.front.high(e.pos.x, e.pos.z) - 0.6) { this.last.delete(e); continue } /* up on the roof nobody is lost */ const c = this.under(e.pos), was = this.under(at); if (!c || was?.kind === 'door' || was?.kind === 'arch' || e.pos.y > this.origin.y + this.size.h + 2) { this.last.delete(e); continue }
+      if (!at) continue; if (this.front && e.pos.y > this.front.high(e.pos.x, e.pos.z) - 0.6) { this.last.delete(e); continue } /* nor over its walls */ const c = this.under(e.pos), was = this.under(at); if (!c || was?.kind === 'door' || was?.kind === 'arch' || e.pos.y > this.origin.y + this.size.h + 2) { this.last.delete(e); continue }
       if ((e.data.$out = (e.data.$out ?? 0) + 1) < 3 || e.grounded === false && e.pos.y > at.y - 3) continue; e.data.$out = 0; if ((this.g as any).nav?.reachable(e.pos, at, { r: (e.radius ?? 0.4) * 0.7 })) { this.last.delete(e); continue } e.pos.copy(at); e.vel.set(0, 0, 0); e._snap()
     }
     if (T % 600 === 0) for (const e of this.last.keys()) if (!e.alive) this.last.delete(e)
@@ -291,6 +301,9 @@ export class Level {
   private solids() {
     const { g } = this, R = g.physics.R, make = (what: string, surface: string) => { const list = this.shell.boxes.filter((b) => b.what === what); if (!list.length) return; const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name: what === 'ceil' ? 'ceiling' : what, data: { surface } }); e.body = new Body(g.physics, e, { body: 'static', friction: 0.8 }, list.map((b) => R.ColliderDesc.cuboid((b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2).setTranslation((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2))); this.solid.push(e); return e }
     make('wall', this.style.ground); make('floor', this.style.ground); if (!this.style.rock) this.roof = make('ceil', this.style.ground)
+    // Nobody walks out through a closed window, and no camera backs out through it.
+    const panes = this.cells.filter((c) => c.kind === 'window').map((c) => { const w = this.shell.opening(c)!, a = w.w / 2, h = (w.h - (w.sill ?? 0)) / 2, along = c.dir % 2 === 0; return R.ColliderDesc.cuboid(along ? a : 0.05, h, along ? 0.05 : a).setTranslation(c.pos.x, c.pos.y + w.h - h, c.pos.z) })
+    if (panes.length) { const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name: 'panes', data: { surface: 'glass' } }); e.body = new Body(g.physics, e, { body: 'static' }, panes); for (const c of e.body.colliders) c.setCollisionGroups(GROUPS.glass); this.solid.push(e) }
     for (const r of this.rock) { const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name: 'rock', data: { surface: 'stone' } }); e.body = new Body(g.physics, e, { body: 'static', friction: 0.8 }, [R.ColliderDesc.trimesh(r.points, r.index)]); this.solid.push(e) }
     for (const f of this.shell.flights) { const w = f.w / 2, p: number[] = []; for (const x of [-w, w]) p.push(x, -0.3, 0, x, 0, 0, x, f.rise, f.len, x, -0.3, f.len); const d = R.ColliderDesc.convexHull(new Float32Array(p)); if (!d) continue; const e = new Entity(g, { pos: [f.x, f.y, f.z], rot: Math.atan2([0, 1, 0, -1][f.dir], [-1, 0, 1, 0][f.dir]), tag: ['level', 'stairs'], name: 'stairs', data: { surface: this.style.ground } }); e.body = new Body(g.physics, e, { body: 'static', friction: 0.9 }, [d]); this.solid.push(e) }
   }
@@ -299,10 +312,12 @@ export class Level {
   private hangDoors(legend: Record<string, any>) {
     const k = this.skin; for (const s of this.read.storeys) for (const c of s.cells) if (c.kind === 'door') { const l = legend[c.ch], lock = l && typeof l === 'object' && typeof l.door === 'string' ? l.door : undefined, hidden = c.ch === '%', by = [c.dir, c.dir + 2].map((d) => s.at(c.col + DIRS[d % 4][0], c.row + DIRS[d % 4][1])), out = hidden || !by.some((q) => !q?.room || q.room.outside) ? undefined : (this.face ?? this.homes.find((h) => by.some((q) => q?.room && h.rooms!.has(q.room.id)))?.look)?.door, d = hidden ? new Door(this.g, { at: c.pos, rot: c.dir % 2 ? Math.PI / 2 : 0, size: [this.shell.opening(c)!.w, this.shell.opening(c)!.h], look: 'wall', tag: 'secret', wall: { s: this.style.rock ? { ...k.wall[0].s, solid: undefined } : k.wall[k.wall.length - 1].s, thick: k.thick, foot: this.foot() } }, surfacesOf(this.g)) : new Door(this.g, { at: c.pos, rot: c.dir % 2 ? Math.PI / 2 : 0, size: [k.door.w, k.door.h], top: k.door.top, look: this.o.door ?? out?.look ?? (lock ? this.style.locked ?? this.style.door : this.style.door) ?? 'wood', auto: this.o.auto ?? true, lock, color: out?.color ?? this.style.doorColor }, surfacesOf(this.g)); this.doors.push(d); d.shade = (open) => this.light?.door(c, open) }
   }
-  /** Decides what every room is for: as the author says, else by chance, large rooms first and seldom the same twice. */
+  /** Decides what every room is for: as the author says, else by chance, large rooms first and seldom the same twice. Where the ways of a storey meet round stairs is its hall, and over the ground floor people sleep. A yard under the open sky comes by chance only where there is no house: nobody wants a hole in the roof over the landing without having asked. */
   private theme(themes: Record<string, string>) {
-    const rng = new Rng(`${this.seed}/rooms`), left = { ...this.style.rooms }; for (const c of this.read.marks) if (c.ch in themes && c.room) c.room.theme = themes[c.ch]
-    for (const r of [...this.rooms].sort((a, b) => b.cells.length - a.cells.length)) { if (r.outside && this.style.town) { r.theme ||= 'outside'; continue } r.theme ||= r.kind === 'corridor' ? this.style.corridor ?? '' : Object.keys(left).length ? rng.weighted(left) : ''; if (left[r.theme]) left[r.theme] *= this.style.wear ? 0.01 : 0.3 }
+    const { style, read, rooms } = this, rng = new Rng(`${this.seed}/rooms`), many = read.storeys.length > 1, table = (t: Record<string, number>) => Object.fromEntries(Object.entries(t).filter(([k]) => !/yard$/.test(k) || !this.face && !many)), low = table(style.rooms), high = style.above ? table(style.above) : low
+    const wells = new Set(this.cells.map((c) => c.over)), hall = (r: LevelRoom) => { if (r.kind === 'corridor') return true; if (!many) return false; const n = r.next.filter((q) => q.floor === r.floor).length; return wells.has(r) ? n > 1 : n > 2 && !!style.era && style.era !== 'toy' && r.cells.some((c) => c.kind === 'stairs') }
+    for (const c of read.marks) if (c.ch in themes && c.room) c.room.theme = themes[c.ch]
+    for (const r of [...rooms].sort((a, b) => b.cells.length - a.cells.length)) { if (r.outside && style.town) { r.theme ||= 'outside'; continue } const left = r.floor ? high : low; r.theme ||= hall(r) ? style.corridor ?? '' : Object.keys(left).length ? rng.weighted(left) : ''; if (left[r.theme]) left[r.theme] *= style.wear ? 0.01 : 0.3 }
   }
   /** What the game wants to stand in each room. */
   private wanted(): Map<LevelRoom, string[]> {
@@ -317,7 +332,11 @@ export class Level {
     this.read.storeys.forEach((s, f) => { const sp = new Space(this.shell.lattices[f]); this.spaces.push(sp); for (const q of this.posts) if (q.floor === f) { sp.box(q.x, q.z, q.r + 0.15, q.r + 0.15, 0, 4); this.bulk.push({ shape: q.round ? 'drum' : 'box', x: q.x, y: this.origin.y + f * this.shell.rise, z: q.z, w: q.r * 2 + 0.1, h: this.shell.most, d: q.r * 2 + 0.1, yaw: 0 }) } clearWays(this, f, sp, this.read.marks.filter((c) => !(c.ch in themes) && !(c.ch in (this.o.has ?? {}) && !(c.ch in (this.o.legend ?? {}))) && isOpen(c.kind)))
       // * is a lamp of the style; stairs that lead out of the top storey let the day in.
       const star = this.style.star ?? 'brazier', F = FIXTURES[star], y = this.origin.y + f * this.shell.rise; for (const c of s.cells) if (c.ch === '*' && c.kind === 'floor') { if (!F.top) sp.box(c.pos.x, c.pos.z, 0.4, 0.4, 0, 4); addFixture(this, star, c.pos.x, F.top ? y + (c.room ? this.tallOf(c.room) : k.tall) : y, c.pos.z, 0, c.room, { power: 1.2 }) } })
-    for (const q of this.shell.exits) { const day = new Color(this.night ? '#7f9fff' : '#d4e4ff'), x = (q.x0 + q.x1) / 2, z = (q.z0 + q.z1) / 2, n = this.read.storeys.length - 1, low = this.origin.y + n * this.shell.rise; this.lamps.push(new LevelLamp(new Vector3(x, low + k.tall + 0.1, z), day, this.night ? 4 : 8, 16, 0.9, 0, true, n)); this.glow.fall(x, z, (q.x1 - q.x0) / 2, (q.z1 - q.z0) / 2, q.top - 0.1, low, day, this.night ? 0.05 : 0.1); }
+    for (const q of this.shell.exits) {
+      const day = new Color(this.night ? '#7f9fff' : '#d4e4ff'), x = (q.x0 + q.x1) / 2, z = (q.z0 + q.z1) / 2, n = this.read.storeys.length - 1, low = this.origin.y + n * this.shell.rise; if (q.out) { this.lamps.push(new LevelLamp(new Vector3(x, low + k.tall + 0.1, z), new Color('#ffdcae'), 3, 14, 0.5, 0, true, n)); continue } // a lamp hangs over them, the door keeps the day out
+      this.lamps.push(new LevelLamp(new Vector3(x, low + k.tall + 0.1, z), day, this.night ? 4 : 8, 16, 0.9, 0, true, n)); this.glow.fall(x, z, (q.x1 - q.x0) / 2, (q.z1 - q.z0) / 2, q.top - 0.1, low, day, this.night ? 0.05 : 0.1)
+    }
+    if (this.face && this.face.roof.form !== 'flat' && this.face.kind !== 'mound' && this.shell.exits.length) { const c = this.cells.find((c) => c.kind === 'stairs' && c.floor === this.read.storeys.length - 1)!; warn(`g.level: the stairs at column ${c.col}, row ${c.row} of the top storey lead out on to the roof, and one cannot walk on this one: they end under it.`, "Give the house a roof one can stand on: outside: { roof: 'flat' } or 'battlements'. Or draw a storey over them.") }
     const style = this.style; for (const r of this.rooms) {
       const fall = this.shell.paint(r.id)?.fall, y0 = this.origin.y + r.floor * this.shell.rise; if (fall) this.glow.fallIn(fall, r.min.x, y0, r.min.z, r.max.x, y0 + 7, r.max.z)
       const d = new Dresser(this, r, this.spaces[r.floor]); if (r.theme === 'outside') continue; guard(`level light, room ${r.id}`, () => this.style.light(d))
@@ -375,12 +394,13 @@ export class Level {
   private peek(cam: any): Uint8Array {
     const { front, seen } = this, eye = cam.position as Vector3, e = cam.matrixWorld.elements, flat = Math.hypot(e[8], e[10]), yaw = Math.atan2(-e[8], -e[10]), half = flat < 0.55 ? Math.PI : Math.min(Math.PI, Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect / flat) + 0.22), zoom = 60 / Math.max(10, cam.fov), was = this.seenBy; seen.fill(0); this.lookKey.cam = null
     if (front!.mine > 0) for (const o of front!.ways()) { const x = o.x - eye.x, z = o.z - eye.z, d = Math.hypot(x, z); if (o.room < 0 || seen[o.room] || x * o.nx + z * o.nz > 0.1 || d > front!.reach * zoom * (o.door ? 2.2 : 1)) continue; if (o.door) { const q = this.doors.find((q) => Math.hypot(q.pos.x - o.x, q.pos.z - o.z) < 1); if (q && q.t < 0.02 && q.look !== 'bars' && q.look !== 'glass') continue } let a = Math.atan2(x, z) - yaw; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); if (a - Math.atan2(o.w + 0.3, Math.max(0.1, d - 0.5)) < half) { seen[o.room] = 1; for (const p of this.portals[o.room]) if (!p.door || p.door.t > 0.02) seen[p.to] = 1 } }
+    for (const { door, room } of front!.gates) if (door.t > 0.02 && door.pos.distanceTo(eye) < 16) seen[room] = 1
     for (const r of this.rooms) if (this.yard(r) && this.distanceTo(eye) < 60 * zoom) seen[r.id] = 1
     for (let i = 0; i < seen.length; i++) if (seen[i] !== was[i]) { this.changed = true; was.set(seen); break } return seen
   }
   /** Finds the rooms in view by looking through openings, each time only at what is left of the picture. Null: everything. */
   private watch(cam: any): Uint8Array | null {
-    const eye = cam.position as Vector3, at = this.under(eye); if (this.front && !this.outdoors && (!at || at.kind === 'void' || eye.y > this.origin.y + this.size.h)) return this.peek(cam); if (!at || this.rooms.length < 4) { this.seen.fill(1); return null } const s = this.read.storeys[at.floor], starts = at.room ? [at.room] : at.kind === 'void' || at.kind === 'wall' || at.kind === 'mass' ? [] : DIRS.map(([x, y]) => s.at(at.col + x, at.row + y)?.room).filter((r) => !!r); if (!starts.length || eye.y > this.origin.y + this.size.h) { this.seen.fill(1); return null } 
+    const eye = cam.position as Vector3, at = this.under(eye), high = eye.y > this.origin.y + this.size.h && !this.shell.exits.some((q) => q.out && eye.y < q.top && eye.x > q.x0 && eye.x < q.x1 && eye.z > q.z0 && eye.z < q.z1) /* on the stairs to the roof one is still in there */; if (this.front && !this.outdoors && (!at || at.kind === 'void' || high)) return this.peek(cam); if (!at || this.rooms.length < 4) { this.seen.fill(1); return null } const s = this.read.storeys[at.floor], starts = at.room ? [at.room] : at.kind === 'void' || at.kind === 'wall' || at.kind === 'mass' ? [] : DIRS.map(([x, y]) => s.at(at.col + x, at.row + y)?.room).filter((r) => !!r); if (!starts.length || high) { this.seen.fill(1); return null } 
     const e = cam.matrixWorld.elements, flat = Math.hypot(e[8], e[10]), yaw = Math.atan2(-e[8], -e[10]), key = this.lookKey; if (key.cam === cam && this.lookT-- > 0 && Math.abs(Math.sin((yaw - key.yaw) / 2)) < 0.03 && Math.abs(flat - key.flat) < 0.06 && Math.hypot(eye.x - key.x, eye.z - key.z) < 0.4) return this.seen; this.lookT = 5; Object.assign(key, { cam, yaw, flat, x: eye.x, z: eye.z }); const half = flat < 0.55 ? Math.PI : Math.min(Math.PI, Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect / flat) + 0.22), seen = this.seen.fill(0); let steps = 0
     const was = this.seenBy; const angle = (p: [number, number]) => { let a = Math.atan2(p[0] - eye.x, p[1] - eye.z) - yaw; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a }
     const go = (r: number, lo: number, hi: number, from: number, deep: number) => { seen[r] = 1; if (deep > 9 || steps++ > 400) return; for (const p of this.portals[r]) { if (p.to === from || (p.door && p.door.t < 0.02 && p.door.look !== 'bars' && p.door.look !== 'glass' && !(p.door.look === 'rusty' && Math.hypot(p.door.pos.x - eye.x, p.door.pos.z - eye.z) < 7))) continue; const mx = (p.a[0] + p.b[0]) / 2 - eye.x, mz = (p.a[1] + p.b[1]) / 2 - eye.z, reach = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) / 2 + 1; if (mx * mx + mz * mz < reach * reach) { go(p.to, lo, hi, r, deep + 1); continue } let a = angle(p.a), b = angle(p.b); if (a > b) [a, b] = [b, a]; if (b - a > Math.PI) { if (hi > b - 0.02) go(p.to, Math.max(lo, b), hi, r, deep + 1); if (lo < a + 0.02) go(p.to, lo, Math.min(hi, a), r, deep + 1); continue } const l = Math.max(lo, a - 0.03), h = Math.min(hi, b + 0.03); if (l < h) go(p.to, l, h, r, deep + 1) } }
@@ -463,8 +483,12 @@ export class Level {
   private air(dt = 0) { const M = this.style.mood, G = GLOBALS, above = this.above, B = this.breath, r = this.roomAt(this.guest ?? this.g.render.rigs[0].three.position), own = r && this.shell.paint(r.id)?.air, k = B.haze < 0 ? 1 : 1 - Math.exp(-dt * 3), c = _c; if (r || B.haze < 0) { B.color.lerp(toColor(own?.[0] ?? M.air, _c), k); B.haze += ((own?.[1] ?? M.haze) - B.haze) * k } c.copy(B.color); const far = LV.lean.value.w; if (far && !above) { const b = Math.max(0.004, c.r * 0.3 + c.g * 0.55 + c.b * 0.15) * 0.8, s = this.tone; c.lerp(_shade.setRGB(s.r * b, s.g * b, s.b * b), far) } /* depth, not a veil */ setColor(G.gFogColor, c); setColor(G.gFogSun, c); G.gFog.value.set(above ? 0 : B.haze * (1 - far * 0.35), 0.0001, this.origin.y, 2); G.gFogMix.value.x = 0.9 }
   /** How dark it is outside, 0 to 1: lamps under the open sky burn at night. */
   private get dark() { return this.outdoors ? darkness(this.g) : 1 }
-  /** The roofed room the player is in: seen from above, roofs then make way. */
-  private within() { for (const p of this.g.players) { const e = p.entity as any, r = e?.pos && this.roomAt(e.pos); if (r && !r.outside) return r } }
+  /** Does a view look in from above at somebody it follows who is under this roof? Then ceilings and roof make way, for that view alone. Whoever is followed closely stays below them, whatever others do. */
+  private opens(rig: CameraRig, roof: number): boolean {
+    const { g } = this, eye = rig.three.position; if (eye.y <= roof) return false; if (!this.outdoors && !this.land) return true; const free = rig.inShot || !/^(top|iso|side|group)$/.test(rig.mode); if (!rig.inShot && /^(third|first|chase)$/.test(rig.mode)) return false
+    const all = g.render.rigs.length < 2, who = [...g.players.filter((p) => p.local && (all || p.camera === rig)).map((p) => p.entity), ...[rig.target].flat()]
+    return who.some((e) => { const at = (e as Entity | undefined)?.pos, r = at && this.roomAt(at); return !!r && !r.outside && !(free && eye.y - at.y < 0.55 * Math.hypot(eye.x - at.x, eye.z - at.z)) /* from the side one sees the house */ })
+  }
   /** What lies in ~ does to people: lava and acid burn, pits swallow. */
   private wade(dt: number) {
     const P = this.skin.pool, burn = P.kind === 'lava' || P.kind === 'acid' ? 1 : 0; this.wadeT -= dt; if (!this.shell.pools.length) return
@@ -473,8 +497,9 @@ export class Level {
   }
   private wadeT = 0; private solidAt = new WeakMap<object, Vector3>()
   /** Are there sun and rain outside its door? */ private get land() { return this.afield || !!landOf(this.g) }
-  /** Is the camera looking in from above the ceiling? */
-  private above = false
+  /** Does any view look in from above the ceiling? */
+  private above = false; /** Each view for itself, where they differ: what is worked out for a picture holds for all of them, what is shown only for one. */ private each?: boolean[]; private sliced = 0
+  /** @internal Just before the picture of a view: its own roofs. */ viewed(i: number) { const a = this.each?.[i]; if (a === undefined) return; this.stills.open(a); this.front?.bare(a); LV.cut.value.x = a ? this.sliced : 0 }
   /** A doorstep behind every door that leads outside where there is nothing: nobody steps through a door into the void. Once the scene is built, because land may come after the level. */
   private doorsteps() {
     const { g } = this, P = g.physics, R = P.R, t = this.skin.thick / 2, deep = 1.7; if (this.style.town) return
@@ -502,11 +527,11 @@ export class Level {
   /** Metres from a place to the nearest part of it, 0 inside. */
   distanceTo(p: Vector3) { const o = this.origin, s = this.size; return Math.hypot(Math.max(0, Math.abs(p.x - o.x) - s.w / 2 - this.cell), Math.max(0, Math.abs(p.z - o.z) - s.d / 2 - this.cell), Math.max(0, p.y - o.y - s.h, o.y - 1 - p.y) * 0.5) }
   /** @internal Only one place at a time lights the shaders: the one nearest to the camera. */ frame(active = true, dt = 0) {
-    const { g } = this, cam = g.render.rigs[0].three, eye = cam.position, roof = this.origin.y + this.size.h - 0.1; const high = eye.y > roof, { land } = this; this.above = high && (!this.outdoors && !land || !!this.within())
-    const cams = g.render.rigs.map((r) => r.three), seen = this.above ? null : this.views(cams); if (this.front) { this.front.frame(cams.map((c) => c.position), this.above, active, dt); const on = this.outdoors || !seen || seen.includes(1); this.stills.root.visible = on; this.glow.show(on) } this.stills.frame(cams.map((c) => c.position), this.above, seen, 60 / Math.max(10, cam.fov) * g.render.quality.view, this.changed || g.render.jumped); this.changed = false; this.veil(); const dark = this.dark; if (this.outdoors) for (const m of this.stills.lit) m.emissiveIntensity = m.userData.glow * (0.2 + 0.9 * dark); this.glow.shine.value = dark * this.power; if (!active) return this.leave(); if (lit !== this) this.rule()
-    const ins = cams.map((c) => !this.outdoors && (!land || c.position.y <= roof && this.under(c.position)?.room !== undefined && !this.yard(this.roomAt(c.position)!))), first = ins.indexOf(true); this.guest = cams[Math.max(0, first)].position; g.render.lent = undefined
+    const { g } = this, { rigs } = g.render, cam = rigs[0].three, eye = cam.position, roof = this.origin.y + this.size.h - 0.1; const high = eye.y > roof, { land } = this, each = rigs.map((r) => this.opens(r, roof)); this.above = each.includes(true); this.each = this.above && each.includes(false) ? each : undefined; const every = this.above && !this.each
+    const cams = rigs.map((r) => r.three), seen = this.above ? null : this.views(cams); if (this.front) { this.front.frame(cams.map((c) => c.position), every, active, dt); const on = this.outdoors || !seen || seen.includes(1); this.stills.root.visible = on; this.glow.show(on) } this.stills.frame(cams.map((c) => c.position), every, seen, 60 / Math.max(10, cam.fov) * g.render.quality.view, this.changed || g.render.jumped); this.changed = false; this.veil(); const dark = this.dark; if (this.outdoors) for (const m of this.stills.lit) m.emissiveIntensity = m.userData.glow * (0.2 + 0.9 * dark); this.glow.shine.value = dark * this.power; if (!active) return this.leave(); if (lit !== this) this.rule()
+    const ins = cams.map((c) => { if (this.outdoors || !land) return !this.outdoors; const r = c.position.y <= roof ? this.roomAt(c.position) : undefined; return !!r && !this.yard(r) }), first = ins.indexOf(true); this.guest = cams[Math.max(0, first)].position; g.render.lent = undefined
     if (first < 0) this.leave(); else if (ins.includes(false)) this.divide(ins, dt); else this.reign(dt, land)
-    this.light.lampData(this.power, GLOBALS.gTime.value); this.glow.follow(); this.slice(cams, land ? this.above : high, dt);
+    this.light.lampData(this.power, GLOBALS.gTime.value); this.glow.follow(); this.slice(cams, land ? this.above : high, dt); this.sliced = LV.cut.value.x
     const B = LV.body.value, most = { low: 2, medium: 4, high: 8, ultra: 8 }[g.render.quality.name] ?? 4, near: { e: any; d: number }[] = []; for (const e of g.entities as any[]) if (e.alive && e.mover && e.visible) { let d = 900; for (const c of cams) d = Math.min(d, c.position.distanceToSquared(e.drawnAt)); if (d < 900) near.push({ e, d }) } near.sort((a, b) => a.d - b.d); const n = Math.min(most, near.length)
     for (let i = 0; i < n; i++) { const e = near[i].e, p = e.drawnAt; B[i].set(p.x, p.y, p.z, e.radius) } LV.more.value.y = n; LV.much.value.x = 1; LV.much.value.y = this.light.strength(this.power) * this.shaded(dt); this.aged(); if (this.outdoors) LV.more.value.w = dark; else if (land) LV.more.value.w = -2; this.light.night = dark
   }
