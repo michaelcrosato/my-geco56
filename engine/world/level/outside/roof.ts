@@ -45,7 +45,8 @@ export function steepness(wings: Wing[], L: RoofLook, most: (w: Wing) => number)
 export function raise(w: Wing, L: RoofLook, most = L.high, steep = Math.max(L.low, Math.min(L.pitch, most / (spanOf(w) / 2)))): Built {
   const T = L.thick, y = w.y, ends = w.axis ? [0, 2] : [1, 3], sides = w.axis ? [1, 3] : [0, 2], span = spanOf(w), lean = w.lean !== undefined, run = lean ? span : span / 2, form = lean ? 'gables' : L.form, vault = form === 'vault', every = form === 'hips' || form === 'mansard'
   // Steep at the foot and flat above: how high the steep part is.
-  const knee = form === 'mansard' || form === 'barn' ? { p: form === 'barn' ? 1.9 : 2.7, q: form === 'barn' ? 0.55 : 0.4, h: Math.min(2.5, most * 0.62, run * 0.42 * (form === 'barn' ? 1.9 : 2.7)) } : undefined, pitch = knee ? knee.p : lean ? Math.min(L.pitch, most / run) : steep
+  const knee = form === 'mansard' || form === 'barn' ? { p: form === 'barn' ? 1.9 : 2.7, q: form === 'barn' ? 0.55 : 0.4, h: Math.min(2.5, most * 0.62, run * 0.42 * (form === 'barn' ? 1.9 : 2.7)) } : undefined; if (knee && form === 'barn') knee.q = Math.min(knee.q, Math.max(0.2, (most * 1.15 - knee.h) / (run - knee.h / knee.p))) /* a wide barn has a flatter ridge, not a deck */
+  const pitch = knee ? knee.p : lean ? Math.min(L.pitch, most / run) : steep
   const full = knee ? knee.h + (run - knee.h / knee.p) * knee.q : pitch * run, rise = Math.min(most * 1.15, full), capped = full > most * 1.15 + 1e-3, eave = knee ? Math.min(0.26, L.eave) : L.eave, cover: Side[] = [], under: Side[] = [], limit: Side[] = [], slopes: number[] = []
   const falls = (e: number) => {
     const q = edgeOf(w, e); slopes.push(e); limit.push(upright('eave', e, q + (vault ? Math.min(eave, 0.12) : eave)))

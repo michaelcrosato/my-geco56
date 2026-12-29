@@ -209,6 +209,7 @@ export async function standIn(canvas: HTMLCanvasElement, hold: boolean, bytes: (
       case 'indexed': { const n = ops[i++], many = ops[i++], from = ops[i++] * (wide ? 4 : 2), first = ops[i++]; if (ready(first)) if (many === 1) gl.drawElements(p!.mode, n, wide ? U32 : U16, from); else gl.drawElementsInstanced(p!.mode, n, wide ? U32 : U16, from, many); break }
       case 'halve': { const t: Tex = ops[i++], l = `0 ${t.mipLevelCount}`; spare(t); if (t.levels !== l) { t.levels = l; gl.texParameteri(t.target, gl.TEXTURE_BASE_LEVEL, 0); gl.texParameteri(t.target, gl.TEXTURE_MAX_LEVEL, t.mipLevelCount - 1) } gl.generateMipmap(t.target); break }
       case 'read': read(ops[i++], ops[i++], ops[i++]); break
+      case 'copy': { const a: Buf = ops[i++], from = ops[i++], b: Buf = ops[i++], to = ops[i++], n = ops[i++]; if (!a.gl || !b.gl) break; gl.bindBuffer(gl.COPY_READ_BUFFER, a.gl); gl.bindBuffer(gl.COPY_WRITE_BUFFER, b.gl); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, from, to, n); break }
     }
   }
   const read = (a: any, to: any, [w, h = 1]: number[]) => {
@@ -221,7 +222,7 @@ export async function standIn(canvas: HTMLCanvasElement, hold: boolean, bytes: (
       setViewport: (x: number, y: number, w: number, h: number) => { ops.push('view', x, y, w, h) }, setScissorRect: (x: number, y: number, w: number, h: number) => { ops.push('trim', x, y, w, h) }, setStencilReference: (n: number) => { ops.push('ref', n) },
       draw: (n: number, many = 1, from = 0, first = 0) => { ops.push('draw', n, many, from, first) }, drawIndexed: (n: number, many = 1, from = 0, _base = 0, first = 0) => { ops.push('indexed', n, many, from, first) }, end: () => { ops.push('end') },
     }
-    return { beginRenderPass: (d: any) => { ops.push('pass', d); return pass }, halve: (t: Tex) => { ops.push('halve', t) }, copyTextureToBuffer: (a: any, b: any, size: any) => { ops.push('read', a, b, size) }, beginComputePass: compute, finish: () => ops }
+    return { beginRenderPass: (d: any) => { ops.push('pass', d); return pass }, halve: (t: Tex) => { ops.push('halve', t) }, copyTextureToBuffer: (a: any, b: any, size: any) => { ops.push('read', a, b, size) }, copyBufferToBuffer: (a: Buf, from: number, b: Buf, to: number, n: number) => { ops.push('copy', a, from, b, to, n) }, beginComputePass: compute, finish: () => ops }
   }
   const compute = () => { throw new Error('This browser draws with WebGL2, which cannot compute. Ask g.render.gpu.card.kind first, and do without.') }
 

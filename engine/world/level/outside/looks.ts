@@ -137,7 +137,8 @@ const named = (...l: string[]) => Object.fromEntries(l.map((k) => [k, 1])), CHOI
 export function lookOf(style: string, o: OutsideOptions, wear: number, rng: Rng, has: (s: Surf) => boolean, white = false): Look {
   check(o, 'OutsideOptions', 'g.level outside'); for (const [k, table] of CHOICE) if (o[k] !== undefined) pickNamed(table, String(o[k]), k, 'g.level outside')
   const by = (FACES[style] ?? FACES.house)(rng), f: Face = { ...by, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) }
-  // What was chosen for one surface seldom suits another.
+  // What was chosen for one surface seldom suits another, nor does the height of one shape suit the next.
+  if (o.shape && o.shape !== by.shape) f.high = f.hat = f.wide = f.pitch = undefined
   if (o.walls && o.walls !== by.walls) { if (!o.color) f.color = undefined; f.rhythm = undefined } if (o.roof && o.roof !== by.roof) { if (!o.top) f.top = undefined; if (!o.shape) f.shape = o.roof === 'thatch' ? 'half' : by.shape && by.shape !== 'flat' ? by.shape : 'gables'; f.pitch = undefined }
   const flat = f.roof === 'flat' || f.roof === 'battlements' || f.shape === 'flat', W = WALLS[f.walls ?? 'plaster'], C = COVERS[flat ? 'slate' : f.roof as keyof typeof COVERS ?? 'tiles'], there = (s: Surf): Surf => !has(s) && s.map && TWIN[s.map] && has({ ...s, map: TWIN[s.map] }) ? { ...s, map: TWIN[s.map] } : s, main = there(W.main(f.color, wear)), cover = there(C.s(f.top, wear))
   // Whoever names something must have it. What a style wears by itself may be missing where the build did not see which style it is: then it is painted.
