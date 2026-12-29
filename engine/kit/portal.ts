@@ -4,7 +4,7 @@ import { BoxGeometry, BufferGeometry, Group, Material, Matrix4, Mesh, type Objec
 import type { Character } from '../char/character'
 import { Twins } from '../char/creature-draw'
 import { Entity } from '../core/entity'
-import { check, fail, guard } from '../core/errors'
+import { check, fail, guard, warnHere } from '../core/errors'
 import { clamp, toColor, toVec, type Place, type Tint } from '../core/math'
 import type { Game, Plugin } from '../game'
 import type { Paint } from '../gpu/draw'
@@ -16,9 +16,7 @@ import type { CameraRig } from '../render/camera'
 import type { Eye } from '../render/eyes'
 import type { Pane } from '../render/panes'
 import { HOLES, LV } from '../world/level/wgsl'
-import type { Level } from '../world/level/level'
-import type { LevelThing } from '../world/level/things'
-import { over, roomOn, wallBy, type Lack, type Spot } from './hang'
+import { clear, lacks, levels, over, roomOn, wallBy, type Lack, type Spot } from './hang'
 import { REACH } from './view'
 import { paneAt, Shows } from './views'
 
@@ -59,11 +57,6 @@ declare module '../game' {
 }
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _n = new Matrix4(), UP = new Vector3(0, 1, 0)
 
-/** Does a thing of a level stand or hang right before an opening? What is as flat as a picture or a rug the shaders cut: it stays. */
-function blocks(x: Gate, { pos, yaw, size: [w, h, d], top }: LevelThing): boolean {
-  const c = Math.abs(Math.sin(yaw) * x.right.x + Math.cos(yaw) * x.right.z), s = Math.sqrt(Math.max(0, 1 - c * c)), wide = w * s + d * c, across = w * c + d * s, [tall, deep] = x.flat ? [d, h] : [h, across], at = _b.copy(pos).setY(top - h / 2), out = x.before(at)
-  const covers = (at: number, half: number, size: number) => Math.min(half, at + size / 2) - Math.max(-half, at - size / 2) > Math.min(0.12, size * 0.4); return deep > 0.08 && out > -0.3 && out - deep / 2 < 0.3 && covers(x.across(at), x.half[0], x.flat ? w : wide) && covers(x.above(at), x.half[1], tall)
-}
 /** How far its frame reaches out round an opening. */
 const RIMS = { ring: 0.05, frame: 0.14, none: 0 }
 /** One end of a portal. Made by g.portal(). */
@@ -83,17 +76,18 @@ export class Portal extends Shows {
     const { g, body, size: [w, h] } = this, hit = (to as RayHit | undefined)?.normal ? to as RayHit : undefined, p = !to || hit || !(typeof to === 'object' && ('at' in to || 'wall' in to)) ? undefined : check(to as PortalPlace, 'PortalPlace', 'portal.put'); if (p && !p.at && !p.wall) fail('A portal was told neither at nor wall.', '{ at: [0, 5], yaw: Math.PI } puts it there, { wall: l.at(3, 1) } hangs it on the nearest wall, a.put(g.ray(eye, dir)) on what that hits.')
     if (!to || hit || p?.wall) {
       const rim = RIMS[this.o.look ?? 'ring'], taken = (s: Spot) => portals.get(g)!.some((x) => x !== this && x.placed && over(s, this.size, { at: x.gate.at, right: x.gate.right, up: x.gate.up, front: x.gate.front }, x.size, rim + RIMS[x.o.look ?? 'ring'] + 0.04))
-      const s = p?.wall ? wallBy(g, toVec(p.wall, new Vector3(), (x, z) => g.groundAt(x, z), 'g.portal → wall'), w, h, 0, { stands: true, taken }) : roomOn(g, hit, w, h, { up, stands: true, taken }); if (typeof s === 'string') { this.why = s; return false }
+      const s = p?.wall ? wallBy(g, toVec(p.wall, new Vector3(), (x, z) => g.groundAt(x, z), 'g.portal → wall'), w, h, 0, { stands: true, taken }) : roomOn(g, hit, w, h, { up, stands: true, taken }); if (typeof s === 'string') { this.why = s; if (!g.time) warnHere(`A portal has no place yet, so both ends are shut: ${lacks(s, hit)}.`, 'Begin the ray where nothing stands, or let it find the wall of a room: g.portal({ wall: l.at(3, 1) }, …), a.put({ wall: l.at(3, 1) }).'); return false }
       body.pos.copy(s.at).addScaledVector(s.front, 0.015); body.quat.setFromRotationMatrix(_m.makeBasis(s.right, s.up, s.front))
     } else {
       const at = toVec(p ? p.at! : to as Place, new Vector3(), (x, z) => g.groundAt(x, z) + (Math.abs(p?.pitch ?? 0) > 0.8 ? 0.02 : h / 2), 'g.portal → at'), half = (p?.yaw ?? 0) / 2, lean = (p?.pitch ?? 0) / 2; body.pos.copy(at); body.quat.set(0, Math.sin(half), 0, Math.cos(half)).multiply(_q.set(Math.sin(lean), 0, 0, Math.cos(lean)))
+      const lies = (p?.pitch ?? 0) < -0.8, deep = lies || Math.abs(p?.pitch ?? 0) < 0.8 ? g.groundAt(at.x, at.z) - at.y + (lies ? 0 : h / 2 - 0.5) : 0; if (deep > 0.02 && deep < 3 && !levels(g).some((l) => l.inside(at))) warnHere(`A portal at ${at.toArray().map((v) => +v.toFixed(2)).join(', ')} is ${lies ? '' : 'half '}under the ground, which is ${g.groundAt(at.x, at.z).toFixed(2)} m high there.`, 'Leave the height out: at: [x, z] puts it on the ground.')
     } this.why = ''; body._snap(); this.set = true; this.settle(); this.other?.settle(); this.clears(); return true
   }
   /** What is in the way of it makes way until it is elsewhere: furniture, lamps, what grows there. What only lies on the wall the shaders leave out: pierce(). */
   private clears() {
-    for (const f of this.back.splice(0)) f(); this.sides = 0; const { g, gate: x, alive } = this; if (!this.set || !alive) return; const [a, b] = x.half, levels = ((g as any)._levels?.() ?? []) as Level[], land = (g as any).land as { bare(places: Vector3[], half: number): () => void } | undefined
-    for (const l of levels) { const f = l.away((t) => blocks(x, t)); if (f) this.back.push(f) }
-    if (x.flat && x.front.y > 0 && land && !levels.some((l) => l.inside(x.at))) { const all: Vector3[] = []; for (let i = -a + 0.2; i < a; i += 0.4) for (let j = -b + 0.2; j < b; j += 0.4) all.push(x.at.clone().addScaledVector(x.right, i).addScaledVector(x.up, j)); this.back.push(land.bare(all, 0.2)) }
+    for (const f of this.back.splice(0)) f(); this.sides = 0; const { g, gate: x, alive } = this; if (!this.set || !alive) return; const [a, b] = x.half, land = (g as any).land as { bare(places: Vector3[], half: number): () => void } | undefined
+    this.back.push(clear(g, x))
+    if (x.flat && x.front.y > 0 && land && !levels(g).some((l) => l.inside(x.at))) { const all: Vector3[] = []; for (let i = -a + 0.2; i < a; i += 0.4) for (let j = -b + 0.2; j < b; j += 0.4) all.push(x.at.clone().addScaledVector(x.right, i).addScaledVector(x.up, j)); this.back.push(land.bare(all, 0.2)) }
     const from = _a.copy(x.at).addScaledVector(x.front, 0.25); [[x.right, -a], [x.right, a], [x.up, -b], [x.up, b]].forEach(([v, r], i) => { const dir = _c.copy(v as Vector3).multiplyScalar(Math.sign(r as number)), hit = g.physics.ray(from, dir, { max: Math.abs(r as number) + 0.12, tag: 'level' }); if (hit && hit.dist > Math.abs(r as number) - 0.12 && hit.normal.dot(dir) < -0.9) this.sides |= 4 << i }); pierce(g)
   }
   /** @internal Tells everybody where it is, and whether it leads anywhere. */

@@ -73,7 +73,7 @@ export class Pane {
   readonly at = new Vector3(); readonly front = new Vector3(0, 0, 1); readonly right = new Vector3(1, 0, 0); readonly up = new Vector3(0, 1, 0); /** An oval. */ readonly round: boolean
   /** Pixels for each pixel of the display. */ fine = 1; /** Seconds between two pictures; 0: as often as it needs, by its size; Infinity: one, and that stays. */ every = 0; /** Its picture is wanted in this moment, whether anybody sees it or not. */ now = false; /** Show nothing. */ on = true
   /** Where one comes out who goes in: for a portal. */ exit?: Pane; /** What a screen shows: a camera of its own, and how many pixels high that is taken. */ camera?: { three: PerspectiveCamera; high: number; rig?: CameraRig; /** Metres that a lamp beside its lens reaches whose light nobody else sees: infrared. */ lamp?: number }
-  /** Its own rim, which whoever looks out of it does not see. */ rim?: Object3D; /** Whom only this one shows, and whom it does not show. */ readonly only = new Set<Entity>(); readonly not = new Set<Entity>()
+  /** Its own rim, which whoever looks out of it does not see. */ rim?: Object3D; /** Whom only this one shows, and whom it does not show. */ readonly only = new Set<Entity>(); readonly not = new Set<Entity>(); /** Whoever its camera sits in: it would see him from within. */ own?: Entity
   /** Left and right turned round. */ flip = false; readonly glimpses = new Map<Eye | undefined, Glimpse>()
   /** What a screen shows, for materials: as colours, not as light. */ private skin?: { sheet: Sheet; paint: Shader }; /** The last picture in which one of them was drawn. */ worn = -9
   constructor(readonly g: Game, readonly kind: PaneKind, shape: BufferGeometry, private readonly place: Matrix4, w: number, h: number, o: PaneLook = {}) {
@@ -208,7 +208,7 @@ export class Panes {
   private readonly hid = new Map<Entity, boolean>()
   /** Who is there in the picture of a pane, or of a player: some are only seen in a mirror, some never. */
   private cast(by?: Pane) {
-    this.reveal(); for (const p of this.all) for (const e of p.only) if (!by?.only.has(e)) this.sight(e, false); if (by) for (const e of by.not) this.sight(e, false)
+    this.reveal(); for (const p of this.all) for (const e of p.only) if (!by?.only.has(e)) this.sight(e, false); if (by) { for (const e of by.not) this.sight(e, false); if (by.own && !by.only.has(by.own)) this.sight(by.own, false) }
   }
   private sight(e: Entity, on: boolean) { if (this.hid.has(e)) return; const { herd } = this.g, row = (e as any)._row as number | undefined, r = row !== undefined && row >= 0; this.hid.set(e, r ? herd.mesh.getVisibleAt(row!) : e._ob.visible); if (r) herd.mesh.setVisibleAt(row!, on); else e._ob.visible = on }
   /** Everybody is as they were. */

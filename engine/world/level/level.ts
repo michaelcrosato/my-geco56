@@ -662,6 +662,13 @@ export class Level {
   remove() { if (this.gone) return; this.gone = true; for (const f of this.ends) f(); for (const h of this.holds) h.end(); for (const t of this.things) t.end(); for (const m of this.fog) m.remove(0); for (const e of this.solid) e.remove(); for (const d of this.doors) d.remove(); for (const e of this.parked) e.remove(); for (const e of this.veiled) if (e.alive) e.model.visible = true; this.dispose() }
   /** @internal */ gone = false
   private glass?: Glass
+  /** @internal Metres that panels, rails and skirting stand out from a wall at a place on it, between two heights in the world; rock bulges. front: the way that wall looks. */
+  stands(p: Vector3, front: Vector3, low: number, high: number): number {
+    const c = [0.3, 0.5, 0.8].map((k) => this.under(p.clone().addScaledVector(front, k * this.cell))).find((c) => c?.room), id = c?.room?.id; if (!c || id === undefined) return 0; const k = this.skin, paint = this.shell.paint(id), H = paint?.tall ?? k.tall, y = this.origin.y + c.floor * this.shell.rise, a = low - y, b = high - y; let out = 0, from = 0
+    for (const q of paint?.wall ?? k.wall) { const to = q.to ?? H; if (from < b && to > a) out = Math.max(out, q.out ?? 0); from = to }
+    for (const m of paint?.moldings ?? k.moldings) { const l = m.pts.map(([d, h]) => [d, h < 0 || Object.is(h, -0) ? H + h : h]); l.forEach(([d, h], i) => { const [, g] = l[i + 1] ?? [d, h]; if (Math.min(h, g) < b && Math.max(h, g) > a) out = Math.max(out, d, l[i + 1]?.[0] ?? 0) }) }
+    const R = this.rock[c.floor]; if (R) for (const h of [a, (a + b) / 2, b]) out = Math.max(out, R.out(p.x, y + h, p.z, front.x, front.z)); return out
+  }
   /** @internal */ dispose() { this.leave(); this.glass?.dispose(); this.front?.dispose(); if (lit === this) { const { gpu } = this.g.render; lit = undefined; LV.cut.value.x = 0; gpu.common?.dispose(); gpu.common = undefined } this.stills.dispose(); this.signs?.dispose(); this.glow.dispose(); this.light?.dispose(); if (this.env) { if (PICTURES.envMap.value === this.env) PICTURES.envMap.value = null; this.env.dispose() } }
 }
 const _v = new Vector3(), _p = new Vector3(), _c = new Color(), _shade = new Color()

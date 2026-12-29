@@ -8419,7 +8419,7 @@
     {
      "name": "mirror",
      "sig": "mirror(what: Entity | Object3D | LevelThing | MirrorOptions, o?: MirrorOptions): Mirror",
-     "doc": "A mirror: g.mirror({ at: [0, 1.4, 5], yaw: Math.PI, size: [0.8, 1.8] }), or the flat front of a thing that is there: g.mirror(wardrobe). It shows what stands before it, also what nobody sees otherwise: mirror.shows(ghost), mirror.hides(vampire). mirror.sees(hero, ghost) says whether he can see her in it. See: ./geco docs views",
+     "doc": "A mirror: g.mirror({ wall: l.at(3, 1), size: [0.8, 1.8] }) on the wall of a room, g.mirror({ at: [0, 1.4, 5], yaw: Math.PI }) anywhere, or the flat front of a thing that is there: g.mirror(wardrobe). It shows what stands before it, also what nobody sees otherwise: mirror.shows(ghost), mirror.hides(vampire). mirror.sees(hero, ghost) says whether he can see her in it. See: ./geco docs views",
      "file": "engine/kit/views.ts"
     },
     {
@@ -12776,9 +12776,19 @@
      "doc": "0 new, 1 blind with age."
     },
     {
+     "name": "put",
+     "sig": "put(hit: RayHit | null): boolean",
+     "doc": "Hangs one that g.mirror() has made on what a ray has met, flat, before panels and rails: mirror.put(g.ray(hero.eyes, hero.aim, { ignore: hero })). It slides to where it has room, a metre at most; if there is none it stays where it was, the answer is false, and mirror.why says why."
+    },
+    {
      "name": "sees",
      "sig": "sees(who: Entity, what: Entity | Place): boolean",
      "doc": "Can somebody see something in it: is there a way from their eyes to the glass and on to it? A question about places, the same on every machine."
+    },
+    {
+     "name": "why",
+     "sig": "why: Lack | ''",
+     "doc": "Why the last put() found no room: 'nothing' the ray met nothing, 'small' the wall is not large or flat enough there, 'blocked' something stands before it. Empty when it did."
     }
    ],
    "up": "Shows"
@@ -18577,7 +18587,7 @@
     },
     {
      "name": "out",
-     "sig": "out: boolean",
+     "sig": "out: { /** That of a mirror. */ glass?: boolean }",
      "doc": "What its shadow map does not show is dark: all of its light comes out of an opening."
     },
     {
@@ -34893,7 +34903,12 @@
     "at": {
      "type": "Place",
      "optional": true,
-     "doc": "Where the middle of a new mirror hangs; [x, z] stands it on the ground. Without it g.mirror() needs a thing whose flat front becomes one."
+     "doc": "Where the middle of a new mirror hangs; [x, z] stands it on the ground. Without it g.mirror() needs a wall, or a thing whose flat front becomes one."
+    },
+    "wall": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Instead of at: hangs it at the height of one's eyes on the nearest free piece of wall in the room of this place, before panels and rails; furniture there makes way. Example: { wall: l.at(3, 1) }."
     },
     "size": {
      "type": "[number, number]",
