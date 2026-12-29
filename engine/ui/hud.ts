@@ -693,7 +693,7 @@ export class Hud {
   }
 
   /** @internal what the minimap shows, for the large map */ minimapIcons?: { list: { tag: string; color: string; icon?: string; edge: boolean }[]; range: number }
-  /** A map around the player, with everything that has one of the given tags: the land, the streets, a picture of your own, or one that the engine takes from above. */
+  /** A map around the player, with everything that has one of the given tags. */
   minimap(o: HudMinimapOptions = {}): HTMLElement {
     check(o, 'HudMinimapOptions', 'g.hud.minimap'); const { g, ui } = this, size = o.size ?? (ui.short || ui.tall ? 100 : 132), el = div(`ui-it ui-map ${o.shape === 'square' ? 'ui-square' : ''}`, '<canvas></canvas>'), c = el.firstElementChild as HTMLCanvasElement, x = c.getContext('2d')!; el.style.setProperty('--d', String(size)); if (g.inputs.index.has('map')) { el.setAttribute('role', 'button'); el.setAttribute('aria-label', ui.shell.word('map')); Object.assign(el.style, { pointerEvents: 'auto', cursor: 'pointer' }); el.addEventListener('click', () => g.map(this.player ?? undefined)) } const range = o.range ?? 40, paths = new Map<string, { p: Path2D; w: number }>(); let wait = 0, turn: number | undefined
     const list = Object.entries(o.icons ?? { enemy: ui.current.bad }).map(([tag, v]) => ({ tag, size: 1, edge: false, color: '#ffffff', ...(typeof v === 'string' ? { color: v } : v) })), pathOf = (n: string) => { let p = paths.get(n); if (!p) { const s = ui.icon(n), d = / d="([^"]+)"/.exec(s)?.[1] ?? '', w = +(/viewBox="0 0 (\d+)/.exec(s)?.[1] ?? 512); paths.set(n, p = { p: new Path2D(d), w }) } return p }

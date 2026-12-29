@@ -1,7 +1,7 @@
 # Landscapes, plants and water
 > `const world = g.world({ biome: 'forest' })` is a finished landscape in one line, with sky, landmarks and birdsong; `g.scatter`, `g.grass` and `g.water` add plants and water anywhere.
 
-200 × 200 m, level and open around `[0, 0]`; nobody walks out of it.
+200 × 200 m, level and open around `[0, 0]`; nobody walks out of it. `size` goes up to 8000: mountains, rivers, planes, a map to open, page `open-world`.
 
 ## Biomes
 - green: `meadow` (flowers, lake, peaks), `forest` (old trees, river, waterfall), `pinewood` (steep, misty), `autumn`, `jungle`, `cherry` (blossom, torii), `farmland` (wheat, barn)
@@ -68,4 +68,4 @@ Your own land: `height: (x, z, natural) => natural + …`.
 
 ## Pitfalls
 - One `g.world` per scene. It calls `g.sky` itself; pass `time` and `weather`, or `sky: false`.
-- `g.hud.minimap` draws the map by itself; for your own there is `g.worldMap` (`image, x, z, w, h`). The picture appears on `image` a moment after you first ask, so draw it anew every frame.
+- `g.hud.minimap` draws the map by itself; for one of your own there is `g.worldMap` (`image, x, z, w, h`; page `open-world`). Its picture comes a moment after you first ask, so draw it anew every frame.

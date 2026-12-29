@@ -53,7 +53,7 @@ export class Sheets {
     const { land: { top }, reach } = this, all = this.wanted, rows: Map<number, { level: number; i: number; j: number; far: number }>[] = []; all.length = 0; let last = [{ level: top, i: 0, j: 0, far: 0 }]; for (let l = 0; l <= top; l++) rows.push(new Map())
     while (last.length) { const next: typeof last = []; for (const p of last) { rows[p.level].set(p.j * 1024 + p.i, p); if (p.level) for (let c = 0; c < 4; c++) { const i = p.i * 2 + (c & 1), j = p.j * 2 + (c >> 1), far = this.far(p.level - 1, i, j); if (far < reach) next.push({ level: p.level - 1, i, j, far }) } } last = next }
     for (let l = 0; l < top; l++) for (const p of rows[l].values()) for (const [i, j] of this.around(l, p.i, p.j)) if (!rows[l + 1].has(j * 1024 + i)) rows[l + 1].set(j * 1024 + i, { level: l + 1, i, j, far: this.far(l + 1, i, j) })
-    for (let l = top; l >= 0; l--) all.push(...[...rows[l].values()].sort((a, b) => a.far - b.far))
+    for (let l = top; l >= 0; l--) all.push(...[...rows[l].values()].sort((a, b) => a.far - b.far)); if (all.length > this.first - 4) all.length = this.first - 4 // through a long lens one would want more than there is room for: the farthest fine ones are left out
   }
   /** The next coarser pieces below a piece and beside it. */
   private around(level: number, i: number, j: number): [number, number][] { const n = (this.n >> level) - 1, out: [number, number][] = []; for (let c = 0; c < 4; c++) { const a = Math.min(n, Math.max(0, i + (c & 1) * 2 - 1)) >> 1, b = Math.min(n, Math.max(0, j + (c >> 1) * 2 - 1)) >> 1; if (!out.some((q) => q[0] === a && q[1] === b)) out.push([a, b]) } return out }
@@ -102,14 +102,16 @@ export class Sheets {
   frame(eyes: Vector3[], fine: number, /** Milliseconds for what is missing. */ ms = BUDGET) {
     const { land, land: { g } } = this; if (!this.mesh || g.render.off) return; const { rigs } = g.render, E = this.eyes; this.many = Math.max(1, Math.min(4, eyes.length)); this.reach = this.uniforms.uRoot.value.z = SIZES[g.render.quality.name][1] / Math.sqrt(this.many) ** 0.8; let key = `${fine}`
     for (let i = 0; i < 4; i++) { const e = eyes[Math.min(i, eyes.length - 1)], cam = rigs[Math.min(i, rigs.length - 1)]?.three; E[i].set(e.x, e.y, e.z, cam ? Math.min(1, Math.tan(cam.fov * Math.PI / 360) / 0.57735 * 1.04) : 1); if (i < this.many) key += `,${Math.round(e.x / 3)},${Math.round(e.y / 3)},${Math.round(e.z / 3)},${E[i].w.toFixed(1)}` }
-    this.uniforms.uLod.value.set(fine, fine / 2 + Q * Math.SQRT2 + 3, 0, 0); const moved = key !== this.was, now = ms === Infinity; if (moved) { this.was = key; this.choose(); this.drop(1.2) } if (moved || this.missing) this.missing = this.send(ms)
+    const moved = key !== this.was, now = ms === Infinity; if (moved) { this.was = key; this.choose(); this.drop(1.2) } if (moved || this.missing) this.missing = this.send(ms)
     if (now || this.born < 0 && !this.missing) this.whole(); else if (this.born >= 0) this.dye(); if (this.born >= 0) this.show(now); if (!this.missing && this.born < 0) this.born = g.time
     if (!this.key && this.born >= 0) this.drop(1.2) /* now that it is known how high they are */; if (key + this.on.size !== this.key) { this.key = key + this.on.size; this.lay(fine) }
   }
   private was = ''; private missing = 0
   /** Patches that are cut into four, by size: the largest first. */ private cuts: Set<number>[] = []
-  /** Which squares are drawn, how coarse, and from which piece. */
-  private lay(fine: number) {
+  /** Lays out the squares as fine as asked, or as there is room for: through a long lens, or from a camera that looks down from afar, that may be less. */
+  private lay(fine: number) { while (!this.tile(fine)) fine *= 0.85; this.uniforms.uLod.value.set(fine, fine / 2 + Q * Math.SQRT2 + 3, 0, 0) }
+  /** Which squares are drawn, how coarse, and from which piece. False if there are too many. */
+  private tile(fine: number): boolean {
     const { land: { reach: R, top }, on, geo, many, eyes, cuts } = this, a = this.patches.array as Float32Array, w = this.which.array as Float32Array, { balls: B, rise } = geo as Strewn, most = a.length / 4, whole = (CELLS << top) / 4, sizes = Math.log2(whole / Q); let n = 0
     const near = (x: number, z: number, side: number, hi: number, r: number) => { for (let q = 0; q < many; q++) { const e = eyes[q], ex = e.x + R, ez = e.z + R, dx = ex < x ? x - ex : ex > x + side ? ex - x - side : 0, dz = ez < z ? z - ez : ez > z + side ? ez - z - side : 0, dy = Math.max(0, e.y - hi); if ((dx * dx + dy * dy + dz * dz) * e.w * e.w < (r + 3) * (r + 3)) return true } return false }
     /** The finest piece that has all of a patch, below one that has it as well. */
@@ -119,9 +121,9 @@ export class Sheets {
     const cut = (t: number, i: number, j: number, up: Layer) => { const side = whole / (1 << t), s = side / Q, x = i * side, z = j * side; if (s <= 1) return; const l = finest(x, z, side, up); if (side > CELLS << l.level || near(x, z, side, l.spans[block(x, z, s, l) + 1], fine * s / 2)) { cuts[t].add(j * 8192 + i); for (let c = 0; c < 4; c++) cut(t + 1, i * 2 + (c & 1), j * 2 + (c >> 1), l) } }
     const put = (t: number, i: number, j: number, was: Layer) => {
       const side = whole / (1 << t), s = side / Q, x = i * side, z = j * side, l = finest(x, z, side, was); if (cuts[t]?.has(j * 8192 + i)) { for (let c = 0; c < 4; c++) put(t + 1, i * 2 + (c & 1), j * 2 + (c >> 1), l); return }
-      if (n === most) return; const o = block(x, z, s, l), S = l.spans, up = l.level < top ? on.get(this.land.key(l.level + 1, l.i >> 1, l.j >> 1)) : undefined, two = l.level + 1 < top ? on.get(this.land.key(l.level + 2, l.i >> 2, l.j >> 2)) : undefined
-      let lo = S[o], hi = S[o + 1]; if (up) { lo = Math.min(lo, up.lo > lo ? lo : lo - (hi - lo) * 0.5 - s); hi += (hi - lo) * 0.25 + s } const k = n * 4; B![k] = x + side / 2 - R; B![k + 1] = (lo + hi) / 2; B![k + 2] = z + side / 2 - R; B![k + 3] = Math.hypot(side, side, hi - lo) / 2; for (let c = 0; c < 4; c++) rise![k + c] = S[o + 2 + c]
-      a[k] = x; a[k + 1] = z; a[k + 2] = s; a[k + 3] = l.level; w[k] = l.at; w[k + 1] = up ? up.at : -1; w[k + 2] = l.born; w[k + 3] = two ? two.at : -1; n++
+      if (n++ >= most) return; const o = block(x, z, s, l), S = l.spans, up = l.level < top ? on.get(this.land.key(l.level + 1, l.i >> 1, l.j >> 1)) : undefined, two = l.level + 1 < top ? on.get(this.land.key(l.level + 2, l.i >> 2, l.j >> 2)) : undefined
+      let lo = S[o], hi = S[o + 1]; if (up) { lo = Math.min(lo, up.lo > lo ? lo : lo - (hi - lo) * 0.5 - s); hi += (hi - lo) * 0.25 + s } const k = (n - 1) * 4; B![k] = x + side / 2 - R; B![k + 1] = (lo + hi) / 2; B![k + 2] = z + side / 2 - R; B![k + 3] = Math.hypot(side, side, hi - lo) / 2; for (let c = 0; c < 4; c++) rise![k + c] = S[o + 2 + c]
+      a[k] = x; a[k + 1] = z; a[k + 2] = s; a[k + 3] = l.level; w[k] = l.at; w[k + 1] = up ? up.at : -1; w[k + 2] = l.born; w[k + 3] = two ? two.at : -1
     }
     const root = on.get(this.land.key(top, 0, 0)); if (root) {
       for (let t = 0; t < sizes; t++) if (cuts[t]) cuts[t].clear(); else cuts.push(new Set()); for (let c = 0; c < 16; c++) cut(0, c & 3, c >> 2, root)
@@ -129,7 +131,7 @@ export class Sheets {
       for (let t = sizes - 1; t > 0; t--) { const last = (4 << t) - 1, up = cuts[t - 1]; for (const k of cuts[t]) { const i = k % 8192, j = (k - i) / 8192; up.add((j >> 1) * 8192 + (i >> 1)); if (i > 0) up.add((j >> 1) * 8192 + ((i - 1) >> 1)); if (i < last) up.add((j >> 1) * 8192 + ((i + 1) >> 1)); if (j > 0) up.add(((j - 1) >> 1) * 8192 + (i >> 1)); if (j < last) up.add(((j + 1) >> 1) * 8192 + (i >> 1)) } }
       for (let c = 0; c < 16; c++) put(0, c & 3, c >> 2, root)
     }
-    geo.instanceCount = n; for (const l of [this.patches, this.which]) { l.clearUpdateRanges(); l.addUpdateRange(0, n * 4); l.needsUpdate = true }
+    if (n > most) return false; geo.instanceCount = n; for (const l of [this.patches, this.which]) { l.clearUpdateRanges(); l.addUpdateRange(0, n * 4); l.needsUpdate = true } return true
   }
   dispose() { this.geo?.dispose(); for (const s of [this.heights, this.normals, this.masks, this.colours]) s.dispose(); for (const x of this.brushes) x.dispose() }
 }

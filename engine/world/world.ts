@@ -192,7 +192,7 @@ class World extends Scenery {
     if (!terrain.wide) this.root.add(horizon(g, land, ground, { wood: b.wood, leaf: b.leaf, erode: b.erode, snow: b.peaks })); lap('horizon', timing)
     this.sow()
     if (level !== null && b.water !== 'ice') { this.sea = new Water(g, { level, kind: b.water, ...b.tone, waves: o.waves ?? b.waves }, terrain); waters.push(this.sea); if (!terrain.wide) { if (land.river) this.sea.course(land.river, land.o.river!.width); const wide = land.o.river?.width ?? 0, wet = [...land.lakes.map((l) => ({ x: l.x, z: l.z, r: l.r * 1.4 })), ...(land.river ?? []).filter((_, i) => i % 4 === 0).map((p) => ({ x: p.x, z: p.z, r: wide * 2 + 12 }))]; if (wet.length) this.sea.places = wet } }
-    if (b.water === 'ice') for (const l of land.lakes) if (l.shore) waters.push(new Water(g, { kind: 'ice', level: level!, area: { at: [l.x, 0, l.z], r: l.r } }, terrain, { shore: l.shore }))
+    if (b.water === 'ice' && terrain.wide && level !== null) waters.push(new Water(g, { kind: 'ice', level }, terrain)); else if (b.water === 'ice') for (const l of land.lakes) if (l.shore) waters.push(new Water(g, { kind: 'ice', level: level!, area: { at: [l.x, 0, l.z], r: l.r } }, terrain, { shore: l.shore }))
     for (const r of land.rivers) waters.push(new Water(g, { kind: b.water === 'lava' ? 'lava' : 'river', path: [], ...b.tone }, terrain, { line: r }))
     { const c = land.o.cone; if (c) { const y = Math.round(land.mean(c.x, c.z, 20)); land.level(c.x, c.z, c.hole * 0.72, c.hole * 1.05, y); waters.push(this.pour({ kind: 'lava', area: { at: [c.x, 0, c.z], r: c.hole * 0.55 }, level: y - 0.4 })) } }
     lap('water', timing); if (!terrain.wide) b.extra?.(this); this.fence(); lap('fence', timing)
@@ -224,7 +224,7 @@ class World extends Scenery {
   }
   /** Puts landmarks at the ends of the trails, and levels the ground under them. */
   private raise(names: string[], asked: boolean) {
-    const { g, land, soil: terrain } = this, rng = new Rng(`landmarks/${this.seed}`), list = asked ? names : terrain.wide ? land.sights.map((_, i) => names[i % names.length]) : names.slice(0, Math.max(land.sights.length, 0)), toy = this.plants.toy, y = this.height, spots = [...land.sights]
+    const { g, land, soil: terrain } = this, rng = new Rng(`landmarks/${this.seed}`), list = asked ? names : terrain.wide ? names.length ? land.sights.map((_, i) => names[i % names.length]) : [] : names.slice(0, Math.max(land.sights.length, 0)), toy = this.plants.toy, y = this.height, spots = [...land.sights]
     for (let tries = 0; spots.length < list.length && tries < 200; tries++) { const a = rng.range(0, 6.283), d = terrain.half * rng.range(0.32, 0.76), x = Math.round(Math.sin(a) * d), z = Math.round(Math.cos(a) * d); if (land.out(x, z) < -10 && (this.levels === null || y(x, z) > this.levels + 0.7) && spots.every((s) => Math.hypot(s.x - x, s.z - z) > 24) && terrain.read(1, x, z) < 0.1) spots.push({ x, z }) }
     list.forEach((n, i) => {
       const s = spots[i]; if (!s) return; if (this.real) { this.set(n, s.x, s.z, Math.atan2(-s.x, -s.z)); return } const L = pickNamed(LANDMARKS, n, 'landmark', 'g.world'), at = s as Land['sights'][number], to = at.from ?? { x: 0, z: 0 }, yaw = Math.round(Math.atan2(to.x - s.x, to.z - s.z) * 100) / 100 + rng.range(-0.25, 0.25)
@@ -268,7 +268,7 @@ class World extends Scenery {
   /** What the ground is made of: 'grass', 'rock', 'sand', 'snow', 'path', 'water', 'mud', 'dirt', 'leaves', 'gravel' … */
   surface(x: number, z: number): Surface {
     const t = this.terrain, L = this.ground.layers, s = this.def.ground, y = t.height(x, z), sea = this.waterAt(x, z), low = sea < -999 ? this.level : sea, name = (l: typeof L[0], or: Surface) => l?.surface ?? or
-    if (waters.some((w) => w.alive && w.kind === 'ice' && (w.shore ? w.shore.edge(x, z) < 0 : w.covers(x, z)))) return 'ice'; if (low !== null && y < low - 0.12 && this.def.water !== 'ice') return 'water'
+    if (waters.some((w) => w.alive && w.kind === 'ice' && (w.shore ? w.shore.edge(x, z) < 0 : w.covers(x, z) && (!w.open || y < w.level)))) return 'ice'; if (low !== null && y < low - 0.12 && this.def.water !== 'ice') return 'water'
     if (L[3] && t.read(1, x, z) > 0.5) return 'path'
     const cl = s.cliff ?? [0.62, 0.95]; if (this.slope(x, z) > (cl[0] + cl[1]) / 2) return name(L[2], 'rock')
     // The shore is where one sees it: painted round pools and streams, and as high as the sea reaches. A lawn that lies as low, far from any water, is a lawn.

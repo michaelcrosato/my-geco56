@@ -261,7 +261,7 @@ export class Physics {
     e.body?.remove()
     return e.body = new Body(this, e, o, this.shapesOf(shapeObject, o.shape ?? 'auto', e.scale, kind === 'dynamic'))
   }
-  /** Of a land of kilometres: solid only while somebody moves near by, and taken away again. Paths ask the land instead. */ readonly brief = new Set<number>()
+  /** @internal Of a land of kilometres: solid only while somebody moves near by, and taken away again. Paths ask the land instead. */ readonly brief = new Set<number>()
   /** Adds level geometry that belongs to no entity. slim: a trunk or a post, which cameras look past. */
   addWorld(desc: RAPIER.ColliderDesc, slim = false) { return this.stand(desc, slim) }
   private stand(desc: RAPIER.ColliderDesc, slim: boolean) { desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; const c = this.world.createCollider(desc); slim ? this.slim.add(c.handle) : this.slim.delete(c.handle); return c }

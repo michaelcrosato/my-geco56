@@ -36,8 +36,8 @@ export class Land {
   readonly tools: Tools; readonly rng: Rng
   river?: XZ[]; readonly lakes: { x: number; z: number; r: number; /** The line of the ice, in frozen worlds. */ shore?: Shore }[] = []; readonly trails: { pts: XZ[]; width: number }[] = []
   /** Good places for something worth finding, far apart, at the ends of the trails. */ readonly sights: (XZ & { /** The last place of the way there, before it. */ from?: XZ })[] = []
-  /** Of a land of kilometres: how much of a place woods hide, from which level on they are seen as a colour. */ woods?: { cover(x: number, z: number, y: number, slope: number): number; from: number }
-  /** Of a land of kilometres: its rough plan, and its rivers. */ plan?: Plan; readonly rivers: River[] = []; /** Where ways go over them. */ readonly bridges: Crossing[] = []; /** What there was before anybody built or dug. */ readonly nature: Nature; readonly out: Nature['out']; readonly full: Nature['full']; /** What full() follows from. */ readonly key: string
+  /** @internal Of a land of kilometres: how much of a place woods hide, from which level on they are seen as a colour. */ woods?: { cover(x: number, z: number, y: number, slope: number): number; from: number }
+  /** @internal Of a land of kilometres: its rough plan, and its rivers. */ plan?: Plan; readonly rivers: River[] = []; /** Where ways go over them. */ readonly bridges: Crossing[] = []; /** What there was before anybody built or dug. */ readonly nature: Nature; readonly out: Nature['out']; readonly full: Nature['full']; /** What full() follows from. */ readonly key: string
   constructor(readonly t: Terrain | Wide, readonly o: LandSpec) {
     this.rng = new Rng(`land/${o.seed}`); this.nature = new Nature(o.shape, o, t.half, t.wide, this.rng); this.tools = this.nature.tools; this.out = this.nature.out; this.full = this.nature.full
     let shape = names.get(o.shape); if (shape === undefined) names.set(o.shape, shape = names.size); this.key = [shape, t.size, o.edge, o.horizon, o.far, o.level, o.hills, o.seed].join()
@@ -63,6 +63,7 @@ export class Land {
     t.plan = this.plan = new Plan(t.half, at, low); t.stamp(ALL, (p) => { p.sea.fill(low === null || o.ice ? -1000 : low) }, [])
     const shy = (x: number, z: number) => x * x + z * z < 4900 || (o.flat ?? []).some((f) => (f.x - x) ** 2 + (f.z - z) ** 2 < (f.r + 40) ** 2)
     for (const r of this.plan.rivers(o.rivers ?? 0, o.seed % 991, shy)) { this.rivers.push(r); const run = along(r); t.stamp(boxOf(r, 76), (p) => digValley(p, r, run), pieces(r, 40)) }
+    if (o.ice && low !== null) t.stamp(ALL, ({ h }) => { for (let k = 0; k < h.length; k++) if (h[k] < low - 0.03) h[k] = low - 0.03 }, []) // lakes are frozen, level with their shores: one walks on them
     if (!own) this.level(0, 0, 9, 34, Math.max(this.mean(0, 0, 10), (low ?? -1e9) + 1.1))
     for (const f of o.flat ?? []) this.site(f, low)
     if (o.paths?.length) for (const p of o.paths) this.trail(this.lead(p, o.trail ?? 3), o.trail ?? 3); this.roam(Math.round(clamp(t.half / 210, 5, 16)), o.trails && !o.paths?.length ? o.trail ?? 2.6 : 0)

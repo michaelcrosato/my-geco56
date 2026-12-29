@@ -5899,7 +5899,7 @@
     {
      "name": "asleep",
      "sig": "asleep: boolean",
-     "doc": "Does it rest just now?"
+     "doc": "Does it rest there now?"
     },
     {
      "name": "attach",
@@ -6184,7 +6184,7 @@
     {
      "name": "sleeps",
      "sig": "sleeps: boolean",
-     "doc": "In a land of over 1200 metres people, creatures and parked cars more than 400 m from every player rest: no steps, no thoughts, not drawn, until somebody comes nearer. False keeps this one going: e.sleeps = false."
+     "doc": "False keeps it going more than 400 m from every player, where people and creatures of a large land rest."
     },
     {
      "name": "stop",
@@ -9773,7 +9773,7 @@
     {
      "name": "minimap",
      "sig": "minimap(o?: HudMinimapOptions): HTMLElement",
-     "doc": "A map around the player, with everything that has one of the given tags: the land, the streets, a picture of your own, or one that the engine takes from above."
+     "doc": "A map around the player, with everything that has one of the given tags."
     },
     {
      "name": "player",
@@ -10354,11 +10354,6 @@
      "doc": ""
     },
     {
-     "name": "plan",
-     "sig": "plan: Plan",
-     "doc": "Of a land of kilometres: its rough plan, and its rivers."
-    },
-    {
      "name": "river",
      "sig": "river: { x: number; z: number }[]",
      "doc": ""
@@ -10392,11 +10387,6 @@
      "name": "valley",
      "sig": "valley(x: number, z: number, h: number): number",
      "doc": "The river's valley beyond the grid, where only the far hills are."
-    },
-    {
-     "name": "woods",
-     "sig": "woods: { cover(x: number, z: number, y: number, slope: number): number; from: number }",
-     "doc": "Of a land of kilometres: how much of a place woods hide, from which level on they are seen as a colour."
     }
    ]
   },
@@ -11556,7 +11546,7 @@
     {
      "name": "places",
      "sig": "places: readonly MapPlace[]",
-     "doc": "All places with a name: { name, at, found }."
+     "doc": "The places that the game has put on it: { name, at, found }."
     }
    ]
   },
@@ -13256,11 +13246,6 @@
      "name": "bodies",
      "sig": "bodies: Set<Body>",
      "doc": ""
-    },
-    {
-     "name": "brief",
-     "sig": "brief: Set<number>",
-     "doc": "Of a land of kilometres: solid only while somebody moves near by, and taken away again. Paths ask the land instead."
     },
     {
      "name": "clear",

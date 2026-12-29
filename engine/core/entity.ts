@@ -109,7 +109,7 @@ export class Entity {
   /** Nobody hurts their own team, and minds hunt the others. */ team?: string
   /** Your own values. */ data: Record<string, any>
   /** False once it has died or was removed. */ alive = true; /** How often it has died: more than once if it was brought back. */ deaths = 0
-  /** In a land of over 1200 metres people, creatures and parked cars more than 400 m from every player rest: no steps, no thoughts, not drawn, until somebody comes nearer. False keeps this one going: e.sleeps = false. */ sleeps = true; /** Does it rest just now? */ asleep = false; /** @internal Was it to be seen before? */ _hid = false
+  /** False keeps it going more than 400 m from every player, where people and creatures of a large land rest. */ sleeps = true; /** Does it rest there now? */ asleep = false; /** @internal Was it to be seen before? */ _hid = false
   /** @internal walks, looks and fights by itself: a character or a creature */ actor = false
   /** Seconds during which it cannot be hurt. */
   safe = 0
