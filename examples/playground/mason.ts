@@ -1,55 +1,70 @@
-// Builds what stands still: blocks and shapes of a few materials. All that shares a material is joined into one mesh, so a yard full of
-// walls costs a handful of draws, and every block has an exact body of its own to stand on, run along and hang from.
-import { boxGeometry, THREE, type Entity, type Game, type MaterialOptions } from 'geco'
+// Builds what stands still: blocks, round towers, walls with windows in them, all out of a few surfaces. Whatever has the same surface is one
+// draw for the whole garden, for the colours lie in the corners of the shapes; it is cut into squares, of which nobody draws those out of
+// sight. Every block has an exact body of its own to stand on, run along and hang from.
+import { boxGeometry, Rng, smooth, THREE, type Entity, type Game } from 'geco'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-/** What the yard is made of, and how a step on it sounds. Yellow takes hands, blue is run on, red pushes back; the rest keeps the colour it has by itself. */
+interface Look { /** A surface of the library: ./geco find --kind material stone */ base: string; color: string; /** Metres of one repeat. */ tile: number; /** How a step on it sounds. */ sound: string; /** Old walls are darker and greener at their foot, and no two stones alike. */ old?: boolean }
+/** What the yard is made of. Yellow takes hands, blue is run on, red pushes back: nothing else has these colours. */
 export const MAT = {
-  rubble: { base: 'stone_wall', sound: 'stone' }, stone: { base: 'sandstone_blocks', sound: 'stone' }, plaster: { base: 'plaster_white', color: '#fff0d2', sound: 'stone' }, oak: { base: 'planks_oak', sound: 'wood' },
-  run: { base: 'stucco', color: '#2f86dd', tile: 1.4, rough: 0.9, sound: 'dirt' }, hands: { base: 'stucco', color: '#ffc020', tile: 1.4, rough: 0.6, sound: 'wood' }, push: { base: 'stucco', color: '#e23c28', tile: 1.4, rough: 0.7, sound: 'wood' }, chalk: { color: '#f6f3ea', rough: 1, sound: 'grass' }, hedge: { base: 'hedge', sound: 'leaves' },
-} satisfies Record<string, MaterialOptions & { sound: string }>
+  stone: { base: 'stone_blocks', color: '#fbe9c4', tile: 3.2, sound: 'stone', old: true }, rubble: { base: 'stone_wall', color: '#fff2da', tile: 2.6, sound: 'stone', old: true }, paving: { base: 'sandstone_blocks', color: '#fff3dc', tile: 3, sound: 'stone' },
+  oak: { base: 'planks_oak', color: '#ffffff', tile: 2, sound: 'wood' }, slate: { base: 'roof_dark', color: '#c3a4d8', tile: 2.4, sound: 'stone' }, hedge: { base: 'hedge', color: '#ffffff', tile: 2, sound: 'leaves' },
+  trim: { base: 'stucco', color: '#f3e8d0', tile: 1.4, sound: 'stone' }, plaster: { base: 'stucco', color: '#ffeccb', tile: 1.4, sound: 'stone' }, dark: { base: 'stucco', color: '#2c2723', tile: 1.4, sound: 'stone' }, chalk: { base: 'stucco', color: '#f6f3ea', tile: 1.4, sound: 'grass' }, cloth: { base: 'stucco', color: '#7d5bb5', tile: 1.4, sound: 'cloth' },
+  run: { base: 'stucco', color: '#2f86dd', tile: 1.4, sound: 'dirt' }, hands: { base: 'stucco', color: '#ffc020', tile: 1.4, sound: 'wood' }, push: { base: 'stucco', color: '#e23c28', tile: 1.4, sound: 'wood' },
+} satisfies Record<string, Look>
 export type Mat = keyof typeof MAT
-export const matOf = (m: Mat): MaterialOptions => { const { sound: _, ...o } = MAT[m] as MaterialOptions & { sound: string }; return o }
 
 export type V3 = readonly [number, number, number]
 export interface BlockOptions { /** Turned to the left, and tipped so that its far end (+Z) is lower. */ turn?: number; tip?: number; /** Metres its edges are rounded: 0.02 if not said. Weak phones leave out what is less than 0.05. */ round?: number; /** Only to be seen. */ air?: boolean }
-interface Heap { shapes: THREE.BufferGeometry[]; bodies: { handle: number }[] }
-type Surface = Mat | THREE.Material
-/** A copy of a shape with plain numbers, every corner by itself, and only what is asked for. */
-function plain(s: THREE.BufferGeometry, parts: readonly string[]) {
-  const f = s.index ? s.toNonIndexed() : s, out = new THREE.BufferGeometry(); for (const n of parts) { const a = f.attributes[n]; if (f !== s && a.array instanceof Float32Array) { out.setAttribute(n, a); continue /* it is a list of its own already */ } const v = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) v[i * a.itemSize + k] = a.getComponent(i, k); out.setAttribute(n, new THREE.BufferAttribute(v, a.itemSize)) } return out
-}
+/** Metres of a square that is drawn as a whole. */ const SQUARE = 11
+const all = (v: THREE.BufferGeometry) => new Float32Array(v.attributes.position.array), _c = new THREE.Color()
+
 export class Mason {
-  private heaps = new Map<Surface, Heap>()
+  private heaps = new Map<string, Map<string, THREE.BufferGeometry[]>>(); private owners = new Map<string, Entity>(); private dice = new Rng('stones')
   constructor(readonly g: Game) {}
   /** A block, by its middle and its size. */
   block(mat: Mat, [x, y, z]: V3, [w, h, d]: V3, o: BlockOptions = {}) {
-    const fine = o.round ?? 0.02, round = fine < 0.05 && this.g.render.quality.name === 'low' ? 0 : fine, turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.tip ?? 0, o.turn ?? 0, 0, 'YXZ')), R = this.g.physics.R, heap = this.heap(mat)
-    heap.shapes.push(boxGeometry(w, h, d, round, this.g.mat(matOf(mat)).userData.tile).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), turn, new THREE.Vector3(1, 1, 1))))
-    if (!o.air) heap.bodies.push(this.g.physics.addWorld(R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z).setRotation(turn))); return this
+    const fine = o.round ?? 0.02, round = fine < 0.05 && this.g.render.quality.name === 'low' ? 0 : fine, turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.tip ?? 0, o.turn ?? 0, 0, 'YXZ')), R = this.g.physics.R
+    this.heap(mat, boxGeometry(w, h, d, round, MAT[mat].tile).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), turn, new THREE.Vector3(1, 1, 1))))
+    if (!o.air) this.body(mat, R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z).setRotation(turn)); return this
   }
-  /** An outline of x and y, pulled out to a depth along z: ramps, gables. It stands with its middle at a place, turned to the left. */
-  prism(mat: Mat, outline: readonly (readonly [number, number])[], deep: number, [x, y, z]: V3, turn = 0, o: { air?: boolean } = {}) {
-    const tile = this.g.mat(matOf(mat)).userData.tile ?? 2, geo = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([a, b]) => new THREE.Vector2(a, b))), { depth: deep, bevelEnabled: false }), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / tile, uv.getY(i) / tile)
-    return this.shape(mat, geo.translate(0, 0, -deep / 2).rotateY(turn).translate(x, y, z), o)
+  /** Something round that stands upright, by the middle of its foot: a tower, or with another radius at its top a roof. */
+  drum(mat: Mat, [x, y, z]: V3, r: number, h: number, o: { top?: number; sides?: number; air?: boolean } = {}) {
+    const top = o.top ?? r, geo = new THREE.CylinderGeometry(Math.max(top, 0.01), Math.max(r, 0.01), h, o.sides ?? 28), { uv, normal } = geo.attributes, { tile } = MAT[mat], round = Math.max(1, Math.round(2 * Math.PI * Math.max(r, top) / tile)), R = this.g.physics.R
+    for (let i = 0; i < uv.count; i++) if (Math.abs(normal.getY(i)) > 0.99) uv.setXY(i, uv.getX(i) * 2 * r / tile, uv.getY(i) * 2 * r / tile); else uv.setXY(i, uv.getX(i) * round, uv.getY(i) * Math.hypot(h, r - top) / tile)
+    this.heap(mat, geo.translate(x, y + h / 2, z)); if (!o.air) this.body(mat, top === r ? R.ColliderDesc.cylinder(h / 2, r).setTranslation(x, y + h / 2, z) : R.ColliderDesc.convexHull(all(geo))!); return this
   }
+  /** A flat ring, or a piece of one, by the middle of its foot: the ledge of a tower, a balcony. From one radius to another, so high, from one direction to another as yaw goes. */
+  ring(mat: Mat, [x, y, z]: V3, [r0, r1]: readonly [number, number], h: number, [from, to]: readonly [number, number] = [0, 2 * Math.PI], o: { air?: boolean } = {}) {
+    const whole = to - from > 6.28, n = Math.max(3, Math.round((to - from) * 6)), arc = (r: number, back = false) => Array.from({ length: n + (whole ? 0 : 1) }, (_, k) => { const a = from + (to - from) * (back ? n - k : k) / n; return new THREE.Vector2(Math.sin(a) * r, -Math.cos(a) * r) }), s = new THREE.Shape(whole ? arc(r1) : [...arc(r1), ...arc(r0, true)]); if (whole) s.holes.push(new THREE.Path(arc(r0, true)))
+    return this.shape(mat, this.pull(mat, s, h).rotateX(-Math.PI / 2).translate(x, y, z), o)
+  }
+  /** An outline of x and y, pulled out to a depth along z: ramps, gables, walls with holes in them. It stands with its middle at a place, turned to the left. */
+  prism(mat: Mat, outline: readonly (readonly [number, number])[], deep: number, [x, y, z]: V3, turn = 0, o: { air?: boolean; holes?: readonly (readonly (readonly [number, number])[])[] } = {}) {
+    const line = (l: readonly (readonly [number, number])[]) => l.map(([a, b]) => new THREE.Vector2(a, b)), s = new THREE.Shape(line(outline)); for (const h of o.holes ?? []) s.holes.push(new THREE.Path(line(h)))
+    return this.shape(mat, this.pull(mat, s, deep).translate(0, 0, -deep / 2).rotateY(turn).translate(x, y, z), o)
+  }
+  private pull(mat: Mat, s: THREE.Shape, deep: number) { const geo = new THREE.ExtrudeGeometry(s, { depth: deep, bevelEnabled: false }), { uv } = geo.attributes, { tile } = MAT[mat]; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / tile, uv.getY(i) / tile); return geo }
   /** A shape of your own, in the places of the world. */
   shape(mat: Mat, geo: THREE.BufferGeometry, o: { air?: boolean } = {}) {
-    const heap = this.heap(mat), R = this.g.physics.R, p = geo.attributes.position; heap.shapes.push(geo)
-    if (!o.air) heap.bodies.push(this.g.physics.addWorld(R.ColliderDesc.trimesh(new Float32Array(p.array), geo.index ? new Uint32Array(geo.index.array) : Uint32Array.from({ length: p.count }, (_, k) => k), R.TriMeshFlags.FIX_INTERNAL_EDGES))); return this
+    const R = this.g.physics.R; this.heap(mat, geo); if (!o.air) this.body(mat, R.ColliderDesc.trimesh(all(geo), geo.index ? new Uint32Array(geo.index.array) : Uint32Array.from({ length: geo.attributes.position.count }, (_, k) => k), R.TriMeshFlags.FIX_INTERNAL_EDGES)); return this
   }
-  /** A library model that is only seen from afar: its simplest version, joined with others of its kit. A box stands for it. */
-  model(name: string, x: number, z: number, yaw = 0) {
-    const { root, meta } = this.g.assets.model(name), at = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, this.g.groundAt(x, z), z), [w, h, d] = meta.size ?? [1, 1, 1], R = this.g.physics.R; root.updateWorldMatrix(true, true)
-    root.traverse((o) => { const m = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>; if (m.isMesh && /_lod2$/.test(m.name)) this.heap(m.material).shapes.push(plain(m.geometry, ['position', 'normal', 'uv', ...(m.material.vertexColors ? ['color'] : [])]).applyMatrix4(m.matrixWorld).applyMatrix4(at)) })
-    this.g.physics.addWorld(R.ColliderDesc.cuboid(w * 0.42, h * 0.4, d * 0.42).setTranslation(x, at.elements[13] + h * 0.4, z).setRotation(new THREE.Quaternion().setFromRotationMatrix(at))); return this
+  /** Solid, and it sounds like that. */
+  private body(mat: Mat, desc: Parameters<Game['physics']['addWorld']>[0]) {
+    const { sound } = MAT[mat]; let e = this.owners.get(sound); if (!e) this.owners.set(sound, e = this.g.add(new THREE.Object3D(), { name: sound, data: { surface: sound } })); this.g.physics.owners.set(this.g.physics.addWorld(desc).handle, e)
   }
-  private heap(mat: Surface) { let h = this.heaps.get(mat); if (!h) this.heaps.set(mat, h = { shapes: [], bodies: [] }); return h }
-  /** Joins what lies ready: one thing for each material, which knows how it sounds. */
-  done(): Entity[] {
-    const made = [...this.heaps].map(([mat, { shapes, bodies }]) => {
-      const own = typeof mat === 'string', parts = ['position', 'normal', 'uv', ...(!own && mat.vertexColors ? ['color'] : [])]
-      const e = this.g.mesh(mergeGeometries(shapes.map((s) => plain(s, parts))), { pos: [0, 0, 0], mat: own ? matOf(mat) : mat, body: 'none', shadow: own, data: own ? { surface: MAT[mat].sound } : {} }); for (const b of bodies) this.g.physics.owners.set(b.handle, e); return e
-    }); this.heaps.clear(); return made
+  /** Puts a shape to those of its surface and its square: every corner by itself, in the colour of its stone, darker and greener where that has long stood in the grass. */
+  private heap(mat: Mat, geo: THREE.BufferGeometry) {
+    const { base, color, old }: Look = MAT[mat], f = geo.clone(), { x, z } = new THREE.Box3().setFromBufferAttribute(f.attributes.position as THREE.BufferAttribute).getCenter(new THREE.Vector3()), n = f.attributes.position.count, tint = new Float32Array(n * 3), own = 1 + (this.dice.next() - 0.5) * (old ? 0.12 : 0.05); _c.set(color)
+    for (let i = 0; i < n; i++) { const y = f.attributes.position.getY(i), k = old ? 1 - 0.42 * smooth(1.6, -0.3, y) : 1; tint[i * 3] = _c.r * own * k; tint[i * 3 + 1] = _c.g * own * (0.3 + 0.7 * k); tint[i * 3 + 2] = _c.b * own * k * k }
+    for (const name of Object.keys(f.attributes)) if (!['position', 'normal', 'uv'].includes(name)) f.deleteAttribute(name); f.setAttribute('color', new THREE.BufferAttribute(tint, 3))
+    if (!f.index) f.setIndex(Array.from({ length: n }, (_, k) => k)); let h = this.heaps.get(base); if (!h) this.heaps.set(base, h = new Map()); const key = `${Math.floor(x / SQUARE)}|${Math.floor(z / SQUARE)}`, l = h.get(key); if (l) l.push(f); else h.set(key, [f])
+  }
+  /** Draws what lies ready. */
+  done() {
+    for (const [base, squares] of this.heaps) {
+      const mat = this.g.mat({ base }).clone(), shapes = [...squares.values()].map((l) => mergeGeometries(l)), all = new THREE.BatchedMesh(shapes.length, shapes.reduce((n, s) => n + s.attributes.position.count, 0), shapes.reduce((n, s) => n + s.index!.count, 0), mat)
+      mat.vertexColors = true; for (const s of shapes) all.addInstance(all.addGeometry(s)); all.castShadow = all.receiveShadow = true; all.name = base; this.g.scene.add(all)
+    } this.heaps.clear()
   }
 }

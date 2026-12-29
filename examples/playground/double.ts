@@ -1,18 +1,29 @@
-// The double: somebody see-through who shows beside the player how a thing is done. He is played like anybody else, by presses, so he
-// can do exactly what the player can.
-import type { Game, THREE } from 'geco'
+// The double shows how a thing is done: somebody who looks like whoever plays, and is played like him, by presses, so she can do exactly what the
+// player can. The view goes with her, the buttons light up as she presses them, and any push of the stick ends it.
+import { clamp, type Game, type Player } from 'geco'
 import { another } from './bodies'
-import { bot, type Body, type Driver } from './keys'
-import type { Start } from './yard'
+import { bot, buttons, showing, type Body } from './keys'
+import type { Place, Station } from './yard'
 
-/** Lets him begin at a place and do what the driver says. Whoever asks again while he is at it sends him home first. */
-export async function double(g: Game, from: Start, driver: Driver) {
-  (g.state.double as Body | undefined)?.remove(); let wait = 36, back = 15, dx = 0, dz = 0 // he waits a moment, so that one has time to look at him
-  // Whoever stands in his place has made him step aside. He is back on his line as he sets off, and from then on passes through everybody.
-  const home = (e: Body) => { if (back === 15) { e.weight = 0; dx = (from.pos[0] - e.pos.x) / 15; dz = (from.pos[2] - e.pos.z) / 15 } back--; e.pos.x += dx; e.pos.z += dz }
-  const p = bot(g, (e) => { if (wait-- > 0) return {}; const o = driver(e); if (back > 0 && o?.dir) home(e); return o }), who = another(g, { pos: from.pos, rot: from.yaw, control: p, camera: false, skills: true, handling: 'flow' }); g.state.double = who
-  who.removeTag('player'); who.weight = 0.01; who.tint('#8fd4ff', 0.55); g.fx('appear', from.pos, { scale: 0.7 })
-  who._ob.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) { m.transparent = true; m.opacity = 0.62 } })
-  await g.until(() => !p.think || g.state.double !== who); await g.wait(0.7); if (g.state.double !== who) return
-  g.fx('vanish', who.pos, { scale: 0.7 }); who.remove(); g.state.double = undefined; g.inputs.setPlayers(1)
+/** Shows what a station shows to somebody who plays. Whoever asks again while she is at it sends her home first. */
+export async function double(g: Game, place: Place, s: Station, p: Player = g.player) {
+  (g.state.double as Body | undefined)?.remove(); const cam = p.camera, me = p.entity as Body, { yaw, pitch } = cam, from = place.start(s.id), driver = showing(g, s), n = g.players.length; let wait = 30, now: ReturnType<typeof driver> = {}
+  const q = bot(g, (e) => { if (wait-- > 0) return {}; return now = driver(e) }), who = another(g, { pos: from.pos, rot: from.yaw, control: q, camera: false, skills: true, handling: 'flow' }); g.state.double = who; who.removeTag('player'); who.weight = 0; who.tint('#dff1ff', 0.18); g.fx('appear', from.pos, { scale: 0.7 })
+  cam.follow(who, { mode: 'third', blend: 0.6 }); cam.yaw = from.look ?? from.yaw; cam.pitch = 0.2; const band = bands(g, s, p)
+  let over = false; const off = g.update(() => { const { x, y } = p.input.move; over ||= Math.hypot(x, y) > 0.3 || ['jump', 'roll', 'show'].some((a) => p.input.pressed(a)) }), lit = g.frame(() => band.show(now, cam.yaw))
+  await g.until(() => !q.think || over || g.state.double !== who); if (!over) await g.wait(0.6); off(); lit(); band.end(); if (g.state.double !== who) return
+  g.fx('vanish', who.pos, { scale: 0.7 }); who.remove(); g.state.double = undefined; g.inputs.setPlayers(n); if (me.alive && p.entity === me) { cam.follow(me, { mode: 'third', blend: over ? 0.25 : 0.6 }); cam.yaw = yaw; cam.pitch = pitch }
+}
+/** A dark band above and below, and in the lower one the stick and the buttons that the show needs, each lit while it is held. */
+function bands(g: Game, s: Station, p: Player) {
+  const el = document.createElement('div'), used = buttons(s.show), low = 'position:absolute;left:0;right:0;height:11%;background:#10151dd9;transition:transform .35s;display:flex;align-items:center;justify-content:center;gap:.9em'
+  el.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:4;color:#fff;font:700 calc(19*var(--g-u,1px)) var(--g-title)'; el.innerHTML = `<div style="${low};top:0;transform:translateY(-100%)"></div><div style="${low};bottom:0;transform:translateY(100%)"><span style="width:2.3em;height:2.3em;border-radius:50%;border:2px solid #ffffff70;position:relative"><i style="position:absolute;left:50%;top:50%;width:1.05em;height:1.05em;margin:-.52em;border-radius:50%;background:#fff"></i></span>${used.map((a) => `<span style="transition:opacity .08s,transform .08s">${g.ui.glyph(a, p)}</span>`).join('')}</div>`; g.root.append(el)
+  const [top, bottom] = [...el.children] as HTMLElement[], [stick, ...keys] = [...bottom.children] as HTMLElement[], knob = stick.firstElementChild as HTMLElement; requestAnimationFrame(() => { top.style.transform = bottom.style.transform = 'none' })
+  return {
+    show(o: ReturnType<ReturnType<typeof showing>>, yaw: number) {
+      const { x = 0, z = 0 } = o?.dir ?? {}, c = Math.cos(yaw), v = Math.sin(yaw), l = clamp(Math.hypot(x, z)); knob.style.transform = `translate(${(-c * x + v * z) * 0.75}em,${-(v * x + c * z) * 0.75}em)`; stick.style.opacity = String(0.4 + 0.6 * l)
+      used.forEach((a, i) => { const on = !!o?.hold?.includes(a); keys[i].style.opacity = on ? '1' : '.35'; keys[i].style.transform = on ? 'scale(1.18)' : 'none' })
+    },
+    end() { top.style.transform = 'translateY(-100%)'; bottom.style.transform = 'translateY(100%)'; g.after(0.4, () => el.remove()) },
+  }
 }

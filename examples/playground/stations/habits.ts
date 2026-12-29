@@ -7,7 +7,7 @@ import { small } from './world'
 const RIGHT = -Math.PI / 2
 
 export const habits: Station[] = [
-  station({ id: 'beam', at: [29.5, -3.6], from: [0, -6.3], post: [-1.35, -5.1], sign: 'The beam', moves: ['beam', 'teeter'], say: 'Walk across. The second half rolls about. Then stop with your toes over the end.', show: 'walk 6.08, stop 2.2, run 0.5, until land, stop 0.4',
+  station({ id: 'beam', at: [29.5, -3.6], from: [0, -6.3], with: 'wallrun', say: 'Walk along the beam. Its second half rolls about.', moves: ['beam', 'teeter'], show: 'walk 6.08, stop 2.2, run 0.5, until land, stop 0.4',
     build(y) {
       // Up by two steps, along a beam to a post, on over one that rolls from side to side, and out onto a plank over nothing.
       const top = 3 * SIZE.step, w = SIZE.beam, trim = (z: number, long: number, wide: number) => y.block('run', [0, top - 0.02, z], [wide, 0.04, long], { round: 0.012 })
@@ -21,7 +21,7 @@ export const habits: Station[] = [
       const x0 = e.pos.x; e.update = () => { e.pos.x = x0 + 0.13 * Math.sin(y.g.time * 1.9) }
     } }),
 
-  station({ id: 'rest', at: [-17.5, -9.9], face: RIGHT, from: [3.6, 0.2], post: [1.7, -1.5], sign: 'A quiet place', moves: ['idle', 'look', 'breath'], say: 'Put the stick down and wait. Press [use] at the mask for another mood, or [crouch] and see who comes.', show: 'walk 2.6, stop 0.4, use, stop 9, ahead+run 0.3, stop 0.5',
+  station({ id: 'rest', at: [-38.2, -9.6], face: RIGHT, from: [3.6, 0.2], sign: 'A quiet place', post: [1.9, -1.9], say: ['Put the stick down, and wait.', 'Or [crouch], and see who comes to you.'], moves: ['idle', 'look', 'breath'], show: 'walk 2.6, stop 0.4, use, stop 9, ahead+run 0.3, stop 0.5',
     build(y) {
       // Paving with a low wall round half of it, a mask on a post, and a cat that comes and goes.
       y.shape('stone', new THREE.CylinderGeometry(1.9, 1.94, 0.09, 40).translate(-1.6, 0.015, 0)); for (let i = 0; i < 7; i++) { const a = Math.PI * (0.62 + i * 0.127), r = 2.45; y.block('rubble', [-1.6 + Math.sin(a - Math.PI / 2) * -r, 0.2, Math.cos(a - Math.PI / 2) * r * 0.78], [1.02, 0.4, 0.4], { turn: Math.PI / 2 - a }) }

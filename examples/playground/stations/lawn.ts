@@ -11,10 +11,10 @@ const RIGHT = -Math.PI / 2, LEFT = Math.PI / 2, BACK = Math.PI
 const UP = 'jump 0.3, until land, run 0.2, jump 0.3, until land, run 0.2, jump 0.4, until land, run 0.17, left+run 0.35, jump 0.3, until land, back+run 1'
 
 export const lawn: Station[] = [
-  station({ id: 'ring', at: [0, 0], from: [0, -9], post: [-3.6, -8], sign: 'The lawn', moves: ['go', 'roll', 'jump', 'dash', 'skid', 'air_jump', 'breath'],
-    say: 'A little push and you tiptoe, a full one and you run. Hold [sprint] and throw yourself round.', show: 'creep 1.2, walk 0.8, run 0.7, sprint 0.8, back+sprint 0.9, left+sprint 0.2, jump 0.25, until land, run 0.45, roll, run 0.5, stop 0.6' }),
+  station({ id: 'ring', at: [0, 0], from: [0, -9], sign: 'The lawn', post: [-3.6, -8.2], say: ['A little push: you tiptoe. [sprint]: you fly.', '[jump], [roll], [dash]: try them while you run.'], moves: ['go', 'roll', 'jump', 'dash', 'skid', 'air_jump', 'breath'],
+    show: 'creep 1.2, walk 0.8, run 0.7, sprint 0.8, back+sprint 0.9, left+sprint 0.2, jump 0.25, until land, run 0.45, roll, run 0.5, stop 0.6' }),
 
-  station({ id: 'trail', at: [19, -17], face: LEFT, from: [-10, 1.88], post: [-9.4, -0.3], sign: 'The long wall', moves: ['trail'], show: 'sprint 2.6, stop 0.5',
+  station({ id: 'trail', at: [19, -17], face: LEFT, from: [-10, 1.88], sign: 'The long wall', post: [-9.6, -0.6], say: 'Run close to the wall, and your hand finds it.', moves: ['trail'], show: 'sprint 2.6, stop 0.5',
     build(y) {
       // Smooth plaster for the left hand, with a yellow band where the palm lies.
       const z = 1.14, h = 2.5; y.block('plaster', [0, h / 2, z], [16, h, 0.44]).block('rubble', [0, 0.18, z - 0.02], [16.1, 0.36, 0.5]).block('stone', [0, h + 0.06, z], [16.2, 0.12, 0.62], { round: 0.03 }).block('hands', [0, SIZE.hand, z + 0.19], [15.2, 0.17, 0.066], { round: 0.004, air: true })
@@ -24,7 +24,7 @@ export const lawn: Station[] = [
       for (let i = 0; i <= n; i++) y.block('oak', [from + (to - from) * i / n, 0.45, 4.8], [0.13, 0.9, 0.13])
     } }),
 
-  station({ id: 'target', at: [6.5, -26], face: BACK, from: [0.6, 1.4], post: [3, 1.1], sign: 'The target', moves: ['go'], say: 'Press [use] at the target: you keep your eyes on it, whichever way you go. Press again to look away.', show: 'use, wait 0.3, left+walk 0.8, left+run 0.8, ahead+run 0.3, right+run 1.4, back+run 0.6, stop 0.3, use',
+  station({ id: 'target', at: [6.5, -26], face: BACK, from: [0.6, 1.4], sign: 'The target', post: [2.8, 1.1], say: '[interact] here, and you keep your eyes on it.', moves: ['go'], show: 'use, wait 0.3, left+walk 0.8, left+run 0.8, ahead+run 0.3, right+run 1.4, back+run 0.6, stop 0.3, use',
     build(y) {
       const e = y.model([0, 0, -1.5], (m) => {
         m.paint('#d8b36a', 'cloth'); m.cylinder(0.62, 0.24, { sides: 28 }).turn(Math.PI / 2).at(0, 1.35, 0); for (const [r, c] of [[0.54, '#f6f3ea'], [0.42, '#2f86dd'], [0.29, '#e23c28'], [0.15, '#ffb400']] as const) { m.paint(c, 'matte'); m.cylinder(r, 0.03, { bevel: 0.004 }).turn(Math.PI / 2).at(0, 1.35, 0.12 + (0.54 - r) * 0.03) }
@@ -33,7 +33,7 @@ export const lawn: Station[] = [
       watch(y, e)
     } }),
 
-  station({ id: 'drops', at: [-18, -3], face: RIGHT, from: [6.4, -3], post: [5.4, -5.6], sign: 'Drops', moves: ['land_roll', 'land_hard', 'fall'], say: 'Five heights to come down from, with the stick and without.', // Up to the fourth and off it with the stick, once round, and off it again without.
+  station({ id: 'drops', at: [-18, 7.6], face: RIGHT, from: [6.4, -3], sign: 'The broken keep', post: [6.7, -5.4], say: 'Jump off, hold a direction, and you roll.', moves: ['land_roll', 'land_hard', 'fall'], // Up to the fourth and off it with the stick, once round, and off it again without.
     show: `run 0.2, ${UP}, until fall, until land, run 0.75, right+run 0.8, ahead+run 0.55, ${UP}, until fall, stop 0.1, until land, stop 0.8`,
     build(y) {
       // Five blocks round a corner, each a jump higher than the last: .7, 1.4, 2.7, 3.8 and the tower in the middle.
@@ -44,7 +44,7 @@ export const lawn: Station[] = [
       say(0, 4.5 + off, -3, RIGHT); say(1, 0, -4.5 - off, 0); say(2, -3, -4.5 - off, 0); say(2, -4.5 - off, -1.5, LEFT); say(3, -1.5, 4.5 + off, BACK); say(3, -4.5 - off, 3, LEFT); say(4, 1.5 + off, 0, RIGHT)
     } }),
 
-  station({ id: 'beams', at: [35, -9], from: [0, -5], post: [2.3, -3.8], sign: 'Low beams', moves: ['crouch', 'slide'], say: 'Red pushes back: get under it. [crouch] ducks, and slides if you run.', show: 'sprint 0.45, crouch 0.6, wait 0.2, stop 0.8',
+  station({ id: 'beams', at: [35, -9], from: [0, -5], sign: 'Under and over', post: [2.7, -4.6], say: '[crouch] at a run, and you slide under.', moves: ['crouch', 'slide'], show: 'sprint 0.45, crouch 0.6, wait 0.2, stop 0.8',
     build(y) {
       // Beams across the track: two to duck under, one to slide under. They push back, so they are red.
       for (const [z, h] of [[-0.3, SIZE.duck], [0.9, SIZE.duck], [2.3, SIZE.low]] as const) { for (const s of [-1, 1]) y.block('oak', [s * 1.75, (h + 0.42) / 2, z], [0.2, h + 0.42, 0.2]); y.block('push', [0, h + 0.13, z], [3.3, 0.26, 0.26], { round: 0.1 }) }
@@ -53,10 +53,10 @@ export const lawn: Station[] = [
       y.g.camera.hint({ at: y.to(0, 1, 0.6), size: [7, 4, 7], pitch: 0.46, distance: 5.6 }) // seen from higher up, no beam hides him
     } }),
 
-  station({ id: 'stairs', at: [16.5, -9], face: LEFT, from: [-6.2, 0.5], post: [-5.6, 2.9], sign: 'Stairs', moves: ['go'], say: 'Up at any speed: no step is missed.', show: 'walk 1.2, run 1.3, stop 0.4', build: stairs }),
-  station({ id: 'slopes', at: [16.5, -9], face: RIGHT, from: [6.4, 0.5], post: [6.6, 3.3], sign: 'Slopes', moves: ['go'], say: 'Three ramps, each steeper than the last. Lean into them.', show: 'walk 1.2, run 1.3, stop 0.4' }),
+  station({ id: 'stairs', at: [16.5, -9], face: LEFT, from: [-6.2, 0.5], sign: 'Steps and ramps', post: [-6.4, 3.6], say: 'Run up the steps: your feet miss none.', moves: ['go'], show: 'walk 1.2, run 1.3, stop 0.4', build: stairs }),
+  station({ id: 'slopes', at: [16.5, -9], face: RIGHT, from: [6.4, 0.5], with: 'stairs', say: 'Down the ramps you lean back.', moves: ['go'], show: 'walk 1.2, run 1.3, stop 0.4' }),
 
-  station({ id: 'hill', at: [-29, 23], face: RIGHT, from: [14, 1.4], sign: 'The hill', moves: ['hill_slide'], say: 'Up the steps, then run at the chute.', show: 'run 2.88, right+run 0.35, right+sprint 2.2, stop 0.47',
+  station({ id: 'hill', at: [-29, 23], face: RIGHT, from: [14, 1.4], sign: 'The slide', post: [13.2, -1.2], say: 'Up the steps, then run at the slide.', moves: ['hill_slide'], show: 'run 2.88, right+run 0.35, right+sprint 2.2, stop 0.47',
     build(y) {
       const [x0, x1] = HILL.stairs.map((x) => x + 29), n = Math.round(HILL.top / SIZE.stair), tread = (x0 - x1) / n, z = 1.4, rise = HILL.top / n
       for (let i = 0; i < n; i++) y.block('stone', [x0 - (i + 0.5) * tread, (i + 1) * rise - 0.25, z], [tread + 0.04, 0.5, 2.6], { round: 0.012 })
@@ -65,7 +65,7 @@ export const lawn: Station[] = [
       y.block('oak', [0, HILL.top + 0.06, SLIDE.from + 1.6 - 23], [SLIDE.wide + 0.3, 0.18, 3.3]) // where the chute begins
       y.g.camera.hint({ at: y.to(0, 2, -9), size: [6, 9, 15], pitch: 0.65, distance: 5.6 }) // rise before the crest so the slope stays below the camera
     } }),
-  station({ id: 'lip', at: [-29, 8.5], face: BACK, from: [0, 11.6], post: [-2.4, 10.6], sign: 'The lip', moves: ['hill_slide'], bell: [0, 3.7, -3.9], say: 'Come down fast and jump off the lip. High enough for the bell?', show: 'sprint 1.6, jump 0.3, until land, run 0.4, stop 0.8',
+  station({ id: 'lip', at: [-29, 8.5], face: BACK, from: [0, 11.6], with: 'hill', say: 'Jump off its lip: which bell can you reach?', moves: ['hill_slide'], bell: [0, 3.7, -3.9], show: 'sprint 1.6, jump 0.3, until land, run 0.4, stop 0.8',
     build(y) {
       // The chute: its bed, two rims, and walls of rubble under them, down to the grass.
       const { from, to, wide } = SLIDE, w = wide / 2, out = w + 0.14, N = 48, rows = Array.from({ length: N + 1 }, (_, i) => from + (to - from) * i / N), bed = [[w, 0.3], [w - 0.1, 0.28], [w - 0.3, 0.05], [w - 0.55, 0], [0.55 - w, 0], [0.3 - w, 0.05], [0.1 - w, 0.28], [-w, 0.3]], rim = [[out, -0.1], [out, 0.34], [w, 0.34], [w, 0.3]], under = [[out, -9], [out, -0.1]]
@@ -77,7 +77,7 @@ export const lawn: Station[] = [
       y.shape('run', skin(bed)); for (const s of [rim, right(rim)]) y.shape('chalk', skin(s)); for (const s of [under, right(under)]) y.shape('rubble', skin(s)); y.block('run', [0, chute(to) / 2 - 0.05, to + 0.03 - 8.5], [wide + 0.28, chute(to) + 0.1, 0.06], { round: 0.005 })
     } }),
 
-  station({ id: 'raft', at: [-6.5, -26.5], face: BACK, from: [0, 7.2], post: [-2.3, 5.5], sign: 'The raft', moves: ['jump'], say: 'Jump aboard and off again on the other side. The raft keeps moving, and so do you.', show: 'run 0.64, jump 0.25, until land, run 0.26, jump 0.25, until land, run 0.3, stop 0.6',
+  station({ id: 'raft', at: [-6.5, -26.5], face: BACK, from: [0, 7.2], sign: 'The raft', post: [-2.6, 5.7], say: 'Jump aboard, and off again over there.', moves: ['jump'], show: 'run 0.64, jump 0.25, until land, run 0.26, jump 0.25, until land, run 0.3, stop 0.6',
     ready: (g) => Math.abs(g.time % 3.5 - 2.25) > 0.65, // it is just coming over, and one would meet its side
     build(y) {
       // Quays round the water, and the raft between them.
