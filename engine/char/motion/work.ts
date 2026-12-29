@@ -302,9 +302,9 @@ export function comes(b: Body) {
     ? 0.46 * (b.h - b.shoulder) + place.inset
     : w.how === 'drawer' && w.o.own && w.spot.slides ? Math.min(1.02 * b.arm, Math.abs(w.spot.by ?? 0) + 0.38 * b.r) : 0
   const reach = leaf ? 0 : (w.how === 'crank' ? 0.6 : 0.86) * reachOf(b, _v.y)
-  // The handle passes his right shoulder, and what he picks up lies beside his toes. Short arms need the axle a little closer.
-  const aside = w.onWall ? side * 0.24 * b.arm : leaf ? side * 0.09 * b.h : w.how === 'crank' && b.shortArms ? 0.07 * b.h : w.how === 'crank' || w.how === 'lever' ? 0.1 * b.h : loads && !w.spot.both && b.flows ? 0.06 * b.h : 0
-  /** The blade of an axe comes down so far before him, and goes a finger's breadth in. */ const axe = b.flows && w.how === 'chop' ? (b.shortArms ? 0.31 : 0.36) * b.h : 0
+  /** The blade of an axe comes down so far before him, and goes a finger's breadth in. */ const axe = b.flows && w.how === 'chop' ? (!b.shortArms ? 0.36 : b.now.take /* from above */ ? 0.24 : 0.31) * b.h : 0
+  // The handle passes his right shoulder, and what he picks up lies beside his toes. Short arms need the axle a little closer, and swing an axe down beside them.
+  const aside = w.onWall ? side * 0.24 * b.arm : leaf ? side * 0.09 * b.h : w.how === 'crank' && b.shortArms ? 0.07 * b.h : w.how === 'crank' || w.how === 'lever' ? 0.1 * b.h : loads && !w.spot.both && b.flows ? 0.06 * b.h : axe && b.shortArms && b.now.take ? 0.09 * b.h : 0
   /** How far from it he stands, if he looks that way. */
   const far = (to: number) => {
     const x = Math.sin(to), z = Math.cos(to), back = _q.copy(e.quat).invert()
