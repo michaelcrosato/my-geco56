@@ -18,6 +18,8 @@ const GROWN = 1.78
 const RUSH = [9, 21] as const, DREAD = 13
 /** Metres that a flight has to end lower than it began, for a mark to lie there; seconds ahead that it is shown under a cloth. */
 const LOW = 1.6, AHEAD = 2.6
+/** Seconds under water after which he gasps for air as he comes up; and those from one cry to the next while his soles burn, or all of him. */
+const LONG = 2, OUCH = 0.62
 
 /** Whose voice he has, as its sounds in the library begin, and how much higher than they were recorded. Nothing if he is silent, or his game has not brought it. */
 function throat(c: Character): readonly [string, number] | undefined {
@@ -38,7 +40,7 @@ function goesOn(c: Character, l: Loop, name: string, volume: number, pitch: numb
 }
 
 export class Aloft {
-  /** Efforts in one go, each a little higher than the last, and seconds on the ground since the last of them. */ private chain = 0; private rest = 0; private dreads = false; private said?: { stop(fade?: number): void }
+  /** Efforts in one go, each a little higher than the last, and seconds on the ground since the last of them. */ private chain = 0; private rest = 0; private dreads = false; private dived = 0; private said?: { stop(fade?: number): void }
   /** The wind in his ears: how much of it there is, 0..1, and what one sees of it; and his boots on a wall that he slides down. */ private rush = 0; private readonly wind = loop(); private past?: Effect; private readonly boots = loop()
   /** Where he left the ground, how deep, 0..1, he is in a fall or under a cloth, and the mark where that ends. */ private from = 0; private long = false; private mark?: Decal; private pool?: Effect
   constructor(private readonly c: Character) {}
@@ -47,6 +49,8 @@ export class Aloft {
   count(was: Cue, now: Cue, dt: number) {
     const m = now.body, v = now.vel.y; if (now.on !== 'air') this.dreads = false; if (now.on === 'ground' && (this.rest += dt) > 0.4) this.chain = 0
     if (m.name !== was.body.name || m.t < was.body.t) { const { effort } = m.move.look; if (effort) this.cry(effort) }
+    else if ((m.name === 'hot_foot' || m.name === 'ablaze') && Math.floor(m.t / OUCH) > Math.floor(was.body.t / OUCH)) this.cry('hah')
+    const w = now.on === 'water' ? now.water : undefined; if (w && w.bed + w.depth - now.pos.y > 0.35) this.dived += dt; else { if (this.dived > LONG) this.cry('gasp'); this.dived = 0 }
     if (now.on === 'air' && !this.dreads && v < -DREAD && m.move.like !== 'pound' && !(now.landing && now.landing.t < 0.3)) { this.dreads = true; this.cry('gasp') }
   }
   private cry(what: Effort | 'gasp') {

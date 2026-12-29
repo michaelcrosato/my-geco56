@@ -34,6 +34,8 @@ export interface SfxOptions {
   /** 0..10. When too much is playing, the lowest go first. */
   priority?: number
 }
+/** Something that people in the game may turn to. */
+export interface Noise { name: string; time: number; x: number; y: number; z: number; volume: number; /** Its number, for whoever is gone must not be held here. */ who?: number }
 /** One line of g.audio.log. */
 export interface Heard { name: string; /** Seconds since the scene began. */ time: number; /** What the player hears, after distance: 0 is nothing. */ volume: number; at?: [number, number, number]; bus: Bus; from: 'library' | 'synth'; /** What was said, for voices. */ text?: string; /** Why it was not heard: 'far', 'busy', 'off'. */ lost?: string }
 
@@ -336,6 +338,8 @@ export class Mixer {
       this.ears.push({ p, f, r: new Vector3(1, 0, 0).applyQuaternion(q), u: new Vector3(0, 1, 0).applyQuaternion(q), near: 3.5 + focus * 0.45 })
     }
   }
+  /** @internal What sounded in the world just now and who made it, for people near by. It goes by the clock of the game, also where no loudspeaker had room for it: the log tells what was played, and that goes by the sound card. */ readonly noises: Noise[] = []
+  /** @internal */ sounded(name: string, p: Vector3, volume: number, who?: Entity) { this.noises.push({ name, time: this.g.time, x: p.x, y: p.y, z: p.z, volume, who: who?.id }); if (this.noises.length > 24) this.noises.shift() }
   /** @internal */ note(h: Heard) { this.log.push(h); if (this.log.length > 4000) this.log.splice(0, 1000); return h }
 
   /** While the game is held the world is silent. What starts then and has no place in the world belongs to a screen, and is heard. */
@@ -350,7 +354,7 @@ export class Mixer {
     const ent = o.at instanceof Entity ? o.at : undefined, p = o.at === undefined ? undefined : ent ? ent.place : toVec(o.at as Place, new Vector3(), (x, z) => this.g.groundAt(x, z), `${where}('${d.name}') at`)
     const vary = o.vary ?? d.vary ?? (bus === 'sfx' ? 0.35 : 0), range = o.range ?? d.range ?? 45, near = p ? Emitter.loudness(this, p, range) : 1
     s._gain = soft(o.volume ?? 1) * d.gain * 10 ** (vary * (fxRng.next() * 2 - 1) * 2 / 20); s._rate = clamp((o.pitch ?? 1) * 2 ** (vary * (fxRng.next() * 2 - 1) * 1.6 / 12), 0.05, 16); s._priority = o.priority ?? d.priority ?? 4; s._birth = this.time
-    s._at = ent ?? p; const t = this.pickTake(d), log = this.note({ name: d.name, time: +this.g.time.toFixed(3), volume: +(s._gain * near).toFixed(3), at: p ? [+p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1)] : undefined, bus, from: t?.lib ? 'library' : 'synth' })
+    s._at = ent ?? p; const t = this.pickTake(d), log = this.note({ name: d.name, time: +this.g.time.toFixed(3), volume: +(s._gain * near).toFixed(3), at: p ? [+p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1)] : undefined, bus, from: t?.lib ? 'library' : 'synth' }); if (p) this.sounded(d.name, p, s._gain * near, ent)
     const lost = (why: string) => { log.lost = why; log.volume = 0; s._over = true; s.playing = false; return s }
     if (!t || t.bad) return lost('off')
     if (Number.isNaN(s._gain + s._rate)) { warn(`${where}('${d.name}') was given NaN as volume or pitch.`, 'Check the numbers that feed it.'); return lost('off') }

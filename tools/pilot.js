@@ -96,7 +96,7 @@
     /** Drags with the finger or the mouse from one point of the screen to another, all in 0..1. */
     async drag(x0, y0, x1, y1) { await H().drag(x0, y0, x1, y1); await run(0.1) }
     /** Puts the camera somewhere for the next pictures. view() gives it back. */
-    view(from, at, fov) { const g = G(), c = g.camera; if (!from) { c.held = false; if (this.saved) { Object.assign(c, this.saved); c.fresh = true; this.saved = null } return } this.saved ??= { mode: c.mode, target: c.target, o: c.o }; c.held = false; c.look(from, at ?? [0, 1, 0], fov); c.held = true }
+    view(from, at, fov) { const g = G(), c = g.camera; if (!from) { c.held = false; c.plays = undefined; if (this.saved) { Object.assign(c, this.saved); c.fresh = true; this.saved = null } return } this.saved ??= { mode: c.mode, target: c.target, o: c.o }; c.plays = this.saved.mode; c.held = false; c.look(from, at ?? [0, 1, 0], fov); c.held = true }
     /** Takes a picture; all pictures of a run come back on one sheet. */
     async shot(label = '') { if (!REAL) { G().render?.pipeline?.cut() /* the eye has got used to the light, as it would have in play */; G()._frame(1 / 60, 1) } await window.__gecoShot(String(label || `${G().time.toFixed(1)} s`)); last = 0 }
     /** Films somebody as the player sees them: a picture every so many steps, cut out round them, with the time, the move and the speed. Stick and buttons stay as they are meanwhile. tall: how many of their heights a picture shows. */

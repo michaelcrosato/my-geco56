@@ -4,7 +4,7 @@
 // the feet stay where the pose has them, and limbs.ts bends the legs to that afterwards.
 import { Quaternion, Vector3 } from 'three'
 import { clamp, damp, wrapAngle } from '../../core/math'
-import { after, type Cue } from './cue'
+import { after, fights, type Cue } from './cue'
 import type { Care } from './halves'
 import { B, flat, turn } from './limbs'
 import type { V3 } from './move'
@@ -140,7 +140,7 @@ export class Springs {
     // Brace against the turn while throwing. A ball follows one shoulder, a box needs both level.
     // At a door he has a hold: a quick step aside does not tip him over the leaf that comes.
     const cast = now.job?.name === 'toss', own = this.own * (cast ? 0.12 : now.job?.name === 'door' ? 0.3 : 1)
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, u = now.push, soft = u.x * now.vel.x + u.z * now.vel.z > 0 ? clamp(pace / 1.6) : 1, k = 1 - Math.exp(-10 * dt), w = now.wind, into = -(w.x * s + w.z * c), over = -(w.x * c - w.z * s), to = stands ? own * (clamp(tips(u.x * s + u.z * c, soft, f.x * s + f.z * c), -0.21, 0.297 * soft) + clamp(0.05 * into, -0.2, 0.34)) : 0
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, u = now.push, soft = u.x * now.vel.x + u.z * now.vel.z > 0 ? clamp(pace / 1.6) : 1, k = 1 - Math.exp(-10 * dt), w = now.wind, into = -(w.x * s + w.z * c), over = -(w.x * c - w.z * s), to = stands ? own * (clamp(tips(u.x * s + u.z * c, soft, f.x * s + f.z * c), -0.21, 0.297 * soft) + clamp(0.05 * into + 0.13 * fights(now), -0.2, 0.4)) : 0
     // He comes up again faster than he leans back.
     const by = cast ? 1 - Math.exp(-21 * dt) : k
     const ahead = to + (cast && now.load?.hold === 'one' ? now.load.b.arm < 0.5 ? 0.02 : 0.075 : 0)
