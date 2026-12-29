@@ -54,7 +54,7 @@ export class Aloft {
     if (now.on === 'air' && !this.dreads && v < -DREAD && m.move.like !== 'pound' && !(now.landing && now.landing.t < 0.3)) { this.dreads = true; this.cry('gasp') }
   }
   private cry(what: Effort | 'gasp') {
-    const { c } = this, t = throat(c); if (!t) return; const k = Math.min(7, this.chain); this.rest = 0; if (what !== 'uff') this.chain++; this.said?.stop(0.05)
+    const { c } = this, t = throat(c); if (!t || what === 'gasp' && !c.g.assets.has('sfx', what)) return; const k = Math.min(7, this.chain); this.rest = 0; if (what !== 'uff') this.chain++; this.said?.stop(0.05)
     this.said = c.g.sfx(what === 'gasp' ? what : `${t[0]}_${what}`, { at: c, bus: 'voice', volume: LOUD[what], pitch: t[1] * (1 + 0.025 * k), vary: 0.12, priority: 4 })
   }
 
