@@ -77,10 +77,9 @@ export interface RunnerTargetOptions {
 }
 
 export type ThingKind = SolidKind | 'comes' | 'rolls'
-let nth = 0
 /** One of the things on the way. */
 export class RunnerThing {
-  /** @internal */ readonly id = nth++; /** @internal */ readonly solids: Solid[] = []
+  /** @internal */ readonly solids: Solid[] = []
   /** Metres along the way, to the right of its middle and over the ground: the middle of its foot. */ s = 0; x = 0; y = 0
   /** How large it is, in metres. */ long = 0.4; wide = 2; h = 1
   /** Somebody has run into it. */ hit = false
