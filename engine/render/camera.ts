@@ -370,7 +370,7 @@ export class CameraRig {
     const T = this.target as any, on = (this.mode === 'third' || this.mode === 'chase') && T instanceof Entity && !this.film; let want = 0
     if (on) {
       const H: number = (T as any).height ?? 1.4, eye = this.three.position; T._ob.getWorldPosition(_a); _a.y += H * 0.62; this.gap.set(_a.x, _a.y, _a.z, this.gap.w); this.hole.set(_a.x, _a.y, _a.z, 0.25 + H * 0.55); const dx = _a.x - eye.x, dz = _a.z - eye.z, l = dx * dx + dz * dz
-      if (l > 0.2) for (const e of this.g.entities as any[]) { if (!e.actor || e === T || e.parent === T || !e.alive || !e.visible) continue; const p = _at.copy(e.drawnAt), x = p.x - eye.x, z = p.z - eye.z, k = (x * dx + z * dz) / l, r = (e.radius ?? 0.4) * 1.25 + 0.2; if (k < -r / 2 || k > 1 - 0.3 / Math.sqrt(l)) continue; const c = clamp(k), y = eye.y + (_a.y - eye.y) * c; if (y > p.y - 0.4 && y < p.y + (e.height ?? 1.6) + 0.2 && (x - dx * c) ** 2 + (z - dz * c) ** 2 < r * r) { want = H * 0.6; break } }
+      if (l > 0.2) for (const e of this.g.entities as any[]) { if (!e.actor && !e._soft || e === T || e.parent === T || !e.alive || !e.visible) continue; const p = _at.copy(e.drawnAt), x = p.x - eye.x, z = p.z - eye.z, k = (x * dx + z * dz) / l, r = (e.radius ?? 0.4) * 1.25 + 0.2; if (k < -r / 2 || k > 1 - 0.3 / Math.sqrt(l)) continue; const c = clamp(k), y = eye.y + (_a.y - eye.y) * c; if (y > p.y - 0.4 && y < p.y + (e.height ?? 1.6) + 0.2 && (x - dx * c) ** 2 + (z - dz * c) ** 2 < r * r) { want = H * 0.6; break } }
     }
     this.gap.w = this.fresh ? want : damp(this.gap.w, want, want ? 14 : 7, dt); if (this.gap.w < 0.02) this.gap.w = 0; if (!on) this.hole.w = 0
   }

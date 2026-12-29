@@ -1,26 +1,26 @@
 // How the people of a city look: who they are, what they wear, and which move goes with what they do (Folk). Drawn by the hundred (char/extras.ts). Nothing here is a rule.
 import type { Game } from '../../game'
 import { angleTo, clamp, damp, toColor, wrapAngle, type Rng, type Tint } from '../../core/math'
-import { BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Matrix4, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Matrix4, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Extras, type Extra } from '../../char/extras'
 import { GLOBALS } from '../../gpu/globals'
 import { Stand } from '../../render/stand'
-import type { Mood, Person } from './folk'
+import type { Mood, Passer } from './folk'
 
 /** A figure of the library, how many of a hundred look like that, and how it walks. */
-export interface Figure { model: string; often: number; walk: string[]; run: string; tops?: Tint[]; legs?: Tint[]; hair?: Tint[] }
-const TOPS: Tint[] = ['#8c3b2e', '#2f4f6b', '#d9d2c3', '#3f5a42', '#c78a3a', '#6b4a6e', '#23262b', '#a9b4b8', '#b5533c', '#4d7a86', '#e3c7a8', '#7a2f3d'], LEGS: Tint[] = ['#26303f', '#3b3a38', '#5a4c3c', '#1d2024', '#6d6a5f', '#39465a'], HAIR: Tint[] = ['#2a1d15', '#14110f', '#5b3a22', '#8a6237', '#c9a66b', '#7d7a76', '#6e2f1b'], SKIN: Tint[] = ['#f1c7a5', '#e0a982', '#c98a62', '#a76b46', '#7a4a2e', '#553421']
+export interface Figure { model: string; often: number; walk: string[]; run: string; tops?: Tint[]; legs?: Tint[]; hair?: Tint[]; /** Of a cap or a pack. */ gear?: Tint[]; /** Default all; a figure that is painted dark cannot be made very pale. */ skins?: Tint[] }
+const TOPS: Tint[] = ['#8c3b2e', '#2f4f6b', '#d9d2c3', '#3f5a42', '#c78a3a', '#6b4a6e', '#23262b', '#a9b4b8', '#b5533c', '#4d7a86', '#e3c7a8', '#7a2f3d'], LEGS: Tint[] = ['#26303f', '#3b3a38', '#5a4c3c', '#1d2024', '#6d6a5f', '#39465a'], HAIR: Tint[] = ['#2a1d15', '#14110f', '#5b3a22', '#8a6237', '#c9a66b', '#7d7a76', '#6e2f1b'], SKIN: Tint[] = ['#f1c7a5', '#e0a982', '#c98a62', '#a76b46', '#7a4a2e', '#553421'], YOUNG: Tint[] = ['#d8c23a', '#c9503f', '#3f7fb5', '#4f9a6a', '#e8e2d6', '#e08a3c', '#7a5aa0', '#2b2e36', '#d97b9a', '#8fb8c9'], SHORTS: Tint[] = ['#5a5a4a', '#3d4f6b', '#8a7a5c', '#2a2c31', '#6f7d86', '#7a4f3a'], PACKS: Tint[] = ['#c8452f', '#2f5f8a', '#3f7a5a', '#33363d', '#c9922f', '#6f4a86', '#8a8f96'], SUITS: Tint[] = ['#2f3b52', '#23262b', '#4a4640', '#5a3f3f', '#6b6f78', '#7a6a55']
 const her = ['walk_woman', 'walk', 'walk_relaxed'], his = ['walk', 'walk_relaxed', 'walk_happy']
 export const FIGURES: Figure[] = [
   { model: 'casual_f_1', often: 16, walk: her, run: 'run_woman', tops: TOPS, legs: LEGS, hair: HAIR }, { model: 'casual_m_1', often: 16, walk: his, run: 'run', tops: TOPS, legs: LEGS, hair: HAIR }, { model: 'casual_f_2', often: 15, walk: her, run: 'run_woman', tops: TOPS, legs: LEGS, hair: HAIR },
-  { model: 'casual_m_2', often: 15, walk: his, run: 'run', tops: TOPS, legs: LEGS, hair: HAIR }, { model: 'teen_f', often: 9, walk: ['walk_happy', 'walk_woman'], run: 'run_woman', tops: TOPS, legs: LEGS, hair: HAIR }, { model: 'teen_m', often: 9, walk: ['walk_relaxed', 'walk_happy'], run: 'run', tops: TOPS, legs: LEGS, hair: HAIR },
-  { model: 'agent_f', often: 6, walk: ['walk_woman', 'walk_formal'], run: 'run_woman', hair: HAIR }, { model: 'worker_m', often: 3, walk: ['walk_heavy', 'walk'], run: 'run' },
+  { model: 'casual_m_2', often: 15, walk: his, run: 'run', tops: TOPS, legs: LEGS, hair: HAIR, skins: SKIN.slice(2) }, { model: 'teen_f', often: 9, walk: ['walk_happy', 'walk_woman'], run: 'run_woman', tops: YOUNG, legs: SHORTS, hair: HAIR, gear: PACKS }, { model: 'teen_m', often: 9, walk: ['walk_relaxed', 'walk_happy'], run: 'run', tops: YOUNG, legs: SHORTS, hair: HAIR, gear: PACKS },
+  { model: 'agent_f', often: 6, walk: ['walk_woman', 'walk_formal'], run: 'run_woman', tops: SUITS, legs: SUITS, hair: HAIR }, { model: 'worker_m', often: 3, walk: ['walk_heavy', 'walk'], run: 'run' },
   { model: 'police_m', often: 0, walk: ['walk'], run: 'run' }, // at the wheel of police cars
 ]
 /** What one of them wears: rolled once, by the rules, for whoever is pulled out of a car keeps his face. */
-export interface Dress { kind: number; top?: Tint; legs?: Tint; hair?: Tint; skin: Tint; scale: number; style: number }
-export const dressFor = (figures: Figure[], kind: number, rng: Rng): Dress => { const f = figures[kind], of = (l?: Tint[]) => l && rng.pick(l); return { kind, top: of(f.tops), legs: of(f.legs), hair: of(f.hair), skin: rng.pick(SKIN), scale: rng.range(0.95, 1.05), style: rng.next() } }
+export interface Dress { kind: number; top?: Tint; legs?: Tint; hair?: Tint; gear?: Tint; skin: Tint; scale: number; style: number }
+export const dressFor = (figures: Figure[], kind: number, rng: Rng): Dress => { const f = figures[kind], of = (l?: Tint[]) => l && rng.pick(l); return { kind, top: of(f.tops), legs: of(f.legs), hair: of(f.hair), gear: of(f.gear), skin: rng.pick(f.skins ?? SKIN), scale: rng.range(0.95, 1.05), style: rng.next() } }
 
 /** How an umbrella is held. */ const HOLDS = 'idle_torch', BROLLY: Tint[] = ['#1b1d22', '#1b1d22', '#23304a', '#7c1f24', '#3b4a3c', '#c9a227', '#8d3f6a', '#2f6f74']
 /** The moves for each mood; for the first ones the walk of the figure stands in. */
@@ -29,16 +29,21 @@ export const ALL_MOVES = [...new Set([...Object.values(MOVES).flat(), ...FIGURES
 
 /** Somebody at a wheel: where the car is, and where in it the seat is. */
 export interface Seat { key: object; dress: Dress; x: number; y: number; z: number; yaw: number; pitch: number; steer: number; at: [number, number, number]; /** He only rides along, on the seat beside. */ rides?: boolean }
-interface Seen { who: Person; dress: Dress; body?: Extra; mood?: Mood; walks: string; /** Its umbrella, how far it is open, and where the hand is. */ roof?: number; open: number; hand?: [number, number, number] }
+interface Seen { who: Passer; dress: Dress; body?: Extra; mood?: Mood; walks: string; /** Its umbrella, how far it is open, and where the hand is. */ roof?: number; open: number; hand?: [number, number, number]; /** Its telephone. */ cell?: number }
 export class Crowd {
-  readonly extras: Extras; private seen = new Map<Person, Seen>(); private drivers = new Map<object, { body: Extra; hips: [number, number, number]; there: number }>(); private turn = 0
-  private brollies?: { stand: Stand; mat: MeshStandardMaterial }; private spare: number[] = []
+  readonly extras: Extras; private seen = new Map<Passer, Seen>(); private drivers = new Map<object, { body: Extra; hips: [number, number, number]; there: number }>(); private turn = 0
+  private brollies?: { stand: Stand; mat: MeshStandardMaterial }; private spare: number[] = []; private cells?: { stand: Stand; mat: MeshStandardMaterial }; private idle: number[] = []
   /** Which of the figures drawn stands for which: weak devices draw five instead of nine, for each is a few draw calls. */ private as: number[]
   constructor(readonly g: Game, readonly figures: Figure[], readonly most: number) { const few = g.render.quality.name === 'low' ? [0, 1, 0, 1, 4, 5, 0, 1, 8] : figures.map((_, i) => i), used = [...new Set(few)]; this.as = few.map((k) => used.indexOf(k)); this.extras = new Extras(g, used.map((k) => figures[k].model), most, ALL_MOVES) }
-  /** For g.prepare: umbrellas, too, before it rains. */ ready() { this.brollies ??= brolly(this.g, this.extras.root) }
-  /** Shows exactly these. */ keep(all: Map<Person, Dress>) { for (const who of this.seen.keys()) if (!all.has(who)) this.remove(who); for (const [who, d] of all) if (!this.seen.has(who)) this.add(who, d, this.turn > 0 && !who.data.robbed) }
-  add(who: Person, dress: Dress, fades = false) { const f = this.figures[dress.kind], body = this.extras.add(this.as[dress.kind], dress); if (body) { body.scale = dress.scale; if (fades) body.there = 0 } this.seen.set(who, { who, dress, body, open: 0, walks: dress.style > 0.93 ? 'walk_phone' : f.walk[Math.floor(dress.style * 97) % f.walk.length] }) }
-  remove(who: Person) { const s = this.seen.get(who); if (!s) return; if (s.body) this.extras.remove(s.body); this.shut(s); this.seen.delete(who) }
+  /** For g.prepare: umbrellas, too, before it rains. */ ready() { this.brollies ??= brolly(this.g, this.extras.root); this.cells ??= cell(this.g, this.extras.root) }
+  /** Shows exactly these. */ keep(all: Map<Passer, Dress>) { for (const who of this.seen.keys()) if (!all.has(who)) this.remove(who); for (const [who, d] of all) if (!this.seen.has(who)) this.add(who, d, this.turn > 0 && !who.data.robbed) }
+  add(who: Passer, dress: Dress, fades = false) { const f = this.figures[dress.kind], body = this.extras.add(this.as[dress.kind], dress); if (body) { body.scale = dress.scale; if (fades) body.there = 0 } this.seen.set(who, { who, dress, body, open: 0, walks: dress.style > 0.93 ? 'walk_phone' : f.walk[Math.floor(dress.style * 97) % f.walk.length] }) }
+  remove(who: Passer) { const s = this.seen.get(who); if (!s) return; if (s.body) this.extras.remove(s.body); this.shut(s); this.hangs(s); this.seen.delete(who) }
+  private hangs(s: Seen) { if (s.cell === undefined) return; this.cells!.stand.set(s.cell, _m.makeScale(0, 0, 0)); this.idle.push(s.cell); s.cell = undefined }
+  /** Whoever telephones has something at his ear. */
+  private calls(s: Seen) {
+    const b = s.body; if (!b || b.move !== 'phone' && b.move !== 'walk_phone' || this.extras.distance(b) > 26) { this.hangs(s); return } const C = this.cells ??= cell(this.g, this.extras.root); s.cell ??= this.idle.pop() ?? C.stand.add(_m.makeScale(0, 0, 0)); C.stand.set(s.cell, this.extras.wrist(b, _m).multiply(IN_HAND))
+  }
   private shut(s: Seen) { if (s.roof === undefined) return; this.brollies!.stand.set(s.roof, _m.makeScale(0, 0, 0)); this.spare.push(s.roof); s.roof = undefined; if (s.body) s.body.grip = 0 }
   /** Umbrellas go up when it rains: of three people two have one with them. */
   private shelter(s: Seen, b: Extra, dt: number, wet: boolean) {
@@ -66,10 +71,13 @@ export class Crowd {
       let d = this.drivers.get(o.key); if (!d) { const w = o.dress, body = x.add(this.as[w.kind], w); if (!body) continue; const move = o.rides ? 'sit_idle' : 'drive'; x.play(body, move, 0.01); body.scale = w.scale * 0.97; this.drivers.set(o.key, d = { body, hips: x.hips(this.as[w.kind], move), there: 0 }) } d.there = this.turn
       const b = d.body, S = b.scale, sx = (o.rides ? -o.at[0] : o.at[0]) - d.hips[0] * S, up = o.at[1] - d.hips[1] * S, z0 = o.at[2] - d.hips[2] * S, p = Math.sin(o.pitch), sz = z0 + up * p, c = Math.cos(o.yaw), n = Math.sin(o.yaw); b.x = o.x + c * sx + n * sz; b.y = o.y + up - z0 * p; b.z = o.z - n * sx + c * sz; b.yaw = o.yaw; b.pitch = o.pitch; b.look = damp(b.look, o.rides ? Math.sin(this.turn * 0.011 + o.dress.style * 9) * 0.7 : clamp(o.steer * 1.4, -0.7, 0.7), 5, dt)
     } for (const [key, d] of this.drivers) if (d.there !== this.turn) { x.remove(d.body); this.drivers.delete(key) }
-    x.frame(dt)
+    x.frame(dt); for (const s of this.seen.values()) this.calls(s)
   }
-  dispose() { this.brollies?.stand.end(); this.brollies?.mat.dispose(); this.extras.dispose(); this.seen.clear(); this.drivers.clear() }
+  dispose() { for (const o of [this.brollies, this.cells]) { o?.stand.end(); o?.mat.dispose() } this.extras.dispose(); this.seen.clear(); this.drivers.clear() }
 }
+/** How a telephone lies in a right hand, seen from its wrist. */ const IN_HAND = new Matrix4().compose(new Vector3(-0.036, 0.09, -0.004), new Quaternion(0, 0.7742, 0.633, 0), new Vector3(1, 1, 1))
+/** A telephone with its screen towards the cheek. */
+function cell(g: Game, root: Object3D) { const geo = new BoxGeometry(0.009, 0.148, 0.072), mat = new MeshStandardMaterial({ color: '#15171b', roughness: 0.25, metalness: 0.3 }); return { mat, stand: new Stand(g, root, 'telephones', [{ off: 0, pieces: [{ geo, material: mat, shadow: false }] }], { far: 40, shadow: false }) } }
 const _m = new Matrix4(), _p = new Vector3(), _p2 = new Vector3(), _s = new Vector3(), _q = new Quaternion(), _q2 = new Quaternion(), UP = new Vector3(0, 1, 0)
 /** An open umbrella, its handle at the origin: eight panels that sag between their ribs, black below. */
 function brolly(g: Game, root: Object3D) {

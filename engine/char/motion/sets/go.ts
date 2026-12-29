@@ -60,11 +60,13 @@ export const go: MoveSet = {
     },
     begin: (b: Body) => { const n = b.m.wallNormal, top = b.found as number, up = top - b.pos.y; b.pos.y = top + 0.005; b.pos.x -= n.x * 0.12; b.pos.z -= n.z * 0.12; b.m.lift = -up; b.vel.y = 0; b.m.grounded = true; b.m.free = 0; if (b.flows) { b.vel.x -= n.x * b.met; b.vel.z -= n.z * b.met /* what the edge has just taken from him */ } }, step: () => 'go', look: {} },
   // From up high: with the stick held he rolls on with what he has, without it one hand goes down for a moment.
-  land_roll: { of: 'go', like: 'dash', say: text`Hold the stick when you land from up high.`, starts: { world: 'ground' }, when: (b: Body) => b.hard < HELP.rolls ? 'a soft landing' : pushed(b) ? undefined : 'the stick is at rest',
+  land_roll: { of: 'go', like: 'dash', say: text`Hold the stick when you land from up high.`, starts: { world: 'ground' }, when: (b: Body) => b.hard < HELP.rolls ? 'a soft landing' : !pushed(b) ? 'the stick is at rest' : Math.max(b.speed, b.asked) < 0.6 * b.run ? 'at a walk he goes down on one hand' : undefined,
     least: 0.8, tall: 0.5, beats: { over: 0.22, foot: 0.16, up: 0.07 }, open: 'up', cut: { jump: 'foot', roll: 'foot', dash: 'foot' }, begin: (b: Body) => b.ways.rolls?.(b), step: (b) => b.glide(pushed(b as Body) ? 0 : 12, 0.6), then: { left: 'fall' },
     look: { stance: 'tumble', instead: 'roll', side: 'foot', palm: 'flat', join: 0.135, cut: { over: [0.27, 0.52], foot: [0.52, 0.78], up: [0.78, 1] }, hips: 'clip', feet: 'free' } },
   land_hard: { of: 'go', like: 'stand', say: text`Land from up high without the stick.`, starts: { world: 'ground' }, when: (b: Body) => b.hard < 1 ? 'a soft landing' : undefined,
-    keep: 0.3, beats: { down: 0.12, up: 0.18 }, open: 'up', cut: { jump: 0, roll: 0, dash: 0 }, begin: (b: Body) => { if (b.hard > 1.7) b.body.stretch = 1.5 }, step: (b) => b.glide(30), then: { left: 'fall' }, look: { effort: 'uff', face: 'pain', clip: 'land_hero', cut: [0, 0.25], feet: 'free' } },
+    keep: 0.3, beats: { down: 0.12, up: 0.18 }, open: 'up', cut: { jump: 0, roll: 0, dash: 0 }, begin: (b: Body) => { if (b.hard > 1.7) b.body.stretch = 1.5; b.body.take = b.since('pound') < 0.1 ? 1 : 0 }, step: (b) => b.glide(30), then: { left: 'fall' },
+    // It hurts, unless he has crashed down on purpose.
+    look: { effort: 'uff', face: 'pain', clip: 'land_hero', cut: [0, 0.25], feet: 'free', also: [{ effort: 'hah', face: 'stern' }] } },
   roll: { of: 'go', like: 'dash', say: text`[roll] on the ground.`, starts: { roll: ['ground', 'down'] }, least: 1.15, tall: 0.5, safe: [0, 0.38], beats: { over: 0.22, foot: 0.16, up: 0.07 }, open: 'up', cut: { jump: 'foot' },
     begin: (b: Body) => { aside(b); b.ways.rolls?.(b) }, step: (b) => b.glide(pushed(b as Body) ? 0 : 12, 0.4), then: { left: 'fall' },
     look: { stance: 'tumble', instead: 'roll', side: 'foot', palm: 'flat', join: 0.135, cut: { over: [0.27, 0.52], foot: [0.52, 0.78], up: [0.78, 1] }, hips: 'clip', feet: 'free' } },

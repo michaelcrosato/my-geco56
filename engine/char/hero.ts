@@ -38,12 +38,12 @@ export class Hero extends Prop {
   /** Metres from its feet to its top, and from its middle to its side. */ readonly height: number; readonly radius: number
   /** Running speed. */ speed: number; walkSpeed: number; sprintSpeed: number
   /** Metres it jumps, and how often before it must land. */ jumpHeight: number; jumps: number
-  /** Multiplies its speed, for mud, haste or heavy loads. */ pace = 1
+  /** Multiplies its speed. */ pace = 1
   /** Seconds it cannot walk. */ rooted = 0
   strafe: boolean; turnRate: number; crouching = false; sprinting = false
   /** Who steers it. */ player?: Player
   /** Set false to stop the engine from steering it by the player's controls. */ steers = true
-  /** Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true. */ readonly skills: Skills
+  /** Its moves of platform games: hero.skills.glide = true. */ readonly skills: Skills
   /** How hard it is to push aside. A grown person is 1. */ weight: number
   /** How much it squashes, stretches, leans and bobs by itself: 1 is normal, 0 leaves all of that to you. */ lively = 1
   /** @internal */ readonly wish = new Vector3(); readonly _reach = 1; readonly walker: Walker; readonly model: Object3D
@@ -121,7 +121,7 @@ export class Hero extends Prop {
   /** A foot comes down. */ private trod(s: number, print?: unknown) { const g = this.g, on = (this.mover.ground?.data.surface as string) ?? g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone'; this.emit('step', on, this, print); if (this.player) { this.sound('footstep_' + on, 0.3); if (s > 4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 }) } }
   /** @internal */ _place(alpha: number) {
     super._place(alpha); const M = this.walker?.mover; if (!M || !this.life2) return; if (!this.parent) this._ob.position.y += M.lift; const now = this.g.time + alpha * STEP, dt = clamp(now - this.drawn, 0, 0.1); this.drawn = now; if (this.runner) this.round.lay(this, this.runner.spun, this.height / 1.8, dt)
-    if (this.lively > 0 && this.alive) { this.life2.update(dt, { vx: this.vel.x, vy: this.vel.y, vz: this.vel.z, yaw: this.yaw + this.round.off, grounded: M.grounded, doing: this.doing, top: this.speed, tilt: this.skills.tilt, rate: this.skills.rate, flips: this.skills.flips, swing: this.skills.state === 'swing' ? this.leans() : undefined }); if (this.lively !== 1) { const p = this.pivot, k = this.lively; p.scale.lerp(_s.set(1, 1, 1), 1 - k); p.rotation.x *= k; p.rotation.z *= k; p.position.y *= k } }
+    if (this.lively > 0 && this.alive) { this.life2.update(dt, { vx: this.vel.x, vy: this.vel.y, vz: this.vel.z, yaw: this.yaw + this.round.off, grounded: M.grounded, doing: this.doing, move: this.motion?.name, top: this.speed, tilt: this.skills.tilt, rate: this.skills.rate, flips: this.skills.flips, swing: this.skills.state === 'swing' ? this.leans() : undefined }); if (this.lively !== 1) { const p = this.pivot, k = this.lively; p.scale.lerp(_s.set(1, 1, 1), 1 - k); p.rotation.x *= k; p.rotation.z *= k; p.position.y *= k } }
     else if (!this.alive) { this.gone = Math.min(1, this.gone + dt * 5); this.pivot.scale.set(1 + this.gone * 0.5, Math.max(0.04, 1 - this.gone), 1 + this.gone * 0.5) }
     const k = this.player ? this.veil.update(dt) : 0; if (k && !this.twins) this.twins = hiddenTwins(this.model); if (this.twins) showHidden(this.twins, k, this.veil.color)
   }

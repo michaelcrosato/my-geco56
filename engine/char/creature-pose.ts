@@ -1,6 +1,6 @@
 // Moves a creature's skeleton: gait with planted feet, breathing, looking, moves from the table, and springs for
 // everything loose. Only for looks: it runs once per drawn frame and never touches the rules of the game.
-import { clamp, fxRng, smooth } from '../core/math'
+import { clamp, fxRng, smooth, wrapAngle } from '../core/math'
 import type { Chain, Look, Rig } from './creature-grow'
 import { GAPE } from './creature-grow'
 import { PARAMS, SLOT } from './creature-slots'
@@ -98,7 +98,7 @@ export class Pose {
       const pl = this.plays[i], mv = pl.move; pl.w = clamp(pl.w + (pl.ending ? -dt : dt) / pl.fade); if (pl.ending && pl.w <= 0) { this.plays.splice(i, 1); continue }
       const u = pl.loop ? (pl.t / mv.dur) % 1 : Math.min(1, pl.t / mv.dur), w = pl.w * pl.w * (3 - 2 * pl.w), rim = pl.loop || mv.hold ? w : w * smooth(0, 0.12, u) * smooth(1, 0.82, u); act = Math.max(act, w); if (mv.mid) this.middle = 1
       for (let j = 0; j < CHANNELS.length; j++) if (TAKES[j] === 1) c[j] *= 1 - rim * 0.92
-      for (const key of mv.keys) { const ch = key.ch, a = sample(key, u); if (TAKES[ch] === 2) { if (!pl.upper) c[ch] += a * w * (1 - A) } else if (!(pl.upper && ch < BP)) c[ch] += a * w }
+      for (const key of mv.keys) { const ch = key.ch, all = sample(key, u), a = pl.ending && (ch === P || ch === W) ? wrapAngle(all) /* whoever is stopped in the middle of a turn ends it the shorter way, and does not wind it back */ : all; if (TAKES[ch] === 2) { if (!pl.upper) c[ch] += a * w * (1 - A) } else if (!(pl.upper && ch < BP)) c[ch] += a * w }
       if (mv.eyes >= 0 && w > 0.5) eyes = mv.eyes
     }
     // ---- looking around, blinking, feeling ----

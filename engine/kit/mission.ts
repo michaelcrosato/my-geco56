@@ -87,7 +87,7 @@ export class Mission {
   /** Gone when it ends, also when it is done: const crate = m.own(g.prop('crate')), m.own([a, b]). Or what has to be put right then: m.own(() => gate.open()). What listens, repeats or is shown goes by itself. */
   own<T extends Owned>(what: T): T { if (what === undefined || what === null) fail(`${this.at}: m.own(${what}) has nothing to own.`, "Example: const crate = m.own(g.prop('crate', { pos: [4, 0] })).") ; if (this.on) this.bag.push(what); else away(this.g, what); return what }
   /** Pays the players: adds to g.save.money or g.state.money, wherever there is one (option money: another name), and says so. Whoever tries again gives it back. */
-  pay(amount: number, why = ''): void { if (!this.on) return; if (typeof amount !== 'number' || !isFinite(amount)) fail(`${this.at}: m.pay(${amount}) needs a number.`, 'Example: m.pay(200).'); const { g } = this; this.paid += amount; pay(g, this.run.o.money, amount); g.hud.toast(why ? t`${why} ${signed(amount)}` /* what for, and how much money: Reward +200 */ : signed(amount), { icon: 'coin', kind: amount < 0 ? 'bad' : 'good' }); g.sfx?.('coin') }
+  pay(amount: number, why = ''): void { if (!this.on) return; if (typeof amount !== 'number' || !isFinite(amount)) fail(`${this.at}: m.pay(${amount}) needs a number.`, 'Example: m.pay(200).'); const { g } = this; this.paid += amount; purse(g, amount, this.run.o.money); g.hud.toast(why ? t`${why} ${signed(amount)}` /* what for, and how much money: Reward +200 */ : signed(amount), { icon: 'coin', kind: amount < 0 ? 'bad' : 'good' }); g.sfx?.('coin') }
   /** Calls it off: neither done nor failed, and nobody is asked. All that it had made goes. */
   quit(): void { if (this.on) this.run.finish(this, 'left') }
 
@@ -130,7 +130,8 @@ const _v = new Vector3(), /** Nobody wakes from it. A new one each time: whoever
 const displays = (g: Game): [object, () => void][] => [...g.ui.huds.flatMap((h) => [...h.shown()]), ...guides(g).map((x): [object, () => void] => [x, () => x.remove()])]
 const fallen = (g: Game) => { const all = people(g); return all.length > 0 && all.every((x) => !x.e.alive) }
 /** Money goes where the game keeps it already: into g.save, else into g.state. */
-const pay = (g: Game, name = 'money', n: number) => { const at = typeof g.save[name] === 'number' ? g.save : g.state; at[name] = (typeof at[name] === 'number' ? at[name] : 0) + n }
+/** The money of a game, by its name in g.save or g.state, wherever there is such a number. n: so much more of it from now on. */
+export const purse = (g: Game, n = 0, name = 'money'): number => { const at = typeof g.save[name] === 'number' ? g.save : g.state, had = typeof at[name] === 'number' ? at[name] : 0; if (n) at[name] = had + n; return had + n }
 
 /** Where somebody was when it began, and what they had. */
 interface Start { p: Player; at: Vector3; yaw: number; has: Who; ride?: { car: Vehicle; hp: number } }
@@ -178,7 +179,7 @@ export class MissionRun implements PromiseLike<boolean> {
     const { g } = this, S = g.ui.shell, off = () => this.over || g.over, leave = () => { m.clear(false); this.close(false) }; this.asking = true; g.sfx?.('lose'); await g.wait(fell ? 1.5 : 0.25); if (off()) return leave()
     const pick = await g.menu({ title: this.name || this.word('mission'), text: why, items: [{ id: 'again', label: S.word('retry') }, { id: 'leave', label: this.word('leave') }], cancel: false }); if (off()) return leave()
     if (pick !== 'again') { leave(); if (fell) this.rise(); return }
-    g.emit('fade', 'out', 0.3); await g.wait(0.36); m.clear(false, true); if (off()) return leave(); this.asking = false; pay(g, this.o.money, -m.paid); this.back(); g.emit('fade', 'in', 0.4); this.begin()
+    g.emit('fade', 'out', 0.3); await g.wait(0.36); m.clear(false, true); if (off()) return leave(); this.asking = false; purse(g, -m.paid, this.o.money); this.back(); g.emit('fade', 'in', 0.4); this.begin()
   }
   private close(won: boolean) { if (this.over) return; const { g } = this; this.over = true; this.won = won; this.asking = false; g.missions.gone(this); g.clock.woke = true; this.done(won) }
   /** Whoever fell in it stands up again at its start. */

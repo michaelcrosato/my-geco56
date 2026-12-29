@@ -108,6 +108,7 @@ export class Entity {
   /** Your own values. */ data: Record<string, any>
   /** False once it has died or was removed. */ alive = true; /** How often it has died: more than once if it was brought back. */ deaths = 0
   /** @internal walks, looks and fights by itself: a character or a creature */ actor = false
+  /** @internal No actor, and yet cameras look past it, and through it where it stands before the hero: one of a crowd, a car that goes by. */ get _soft() { return false }
   /** Seconds during which it cannot be hurt. */
   safe = 0
   /** @internal a round shadow straight below it while it is in the air: see char/drop.ts */

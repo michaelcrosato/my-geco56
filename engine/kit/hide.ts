@@ -24,7 +24,7 @@ export interface HideOptions {
 }
 /** A place to hide in. */
 export interface Hideout { /** The thing itself. */ entity: Entity; /** Who is inside. */ who?: Character; /** What is left of the breath, 0..1. */ breath: number; /** Lets whoever is inside out. */ leave(): void; /** @internal Where whoever is inside came from, and whether their torch was on. */ _from: { pos: Vector3; lit: boolean }; /** @internal Out at once, without a sound: they are put somewhere else. */ _lift(): void; /** @internal Somebody opens it from outside. */ _find(by?: Entity): void }
-declare module '../char/character' { interface Character { /** Leaning round a corner, -1 left to 1 right. The actions lean_left and lean_right do it. */ peek: number } }
+declare module '../char/character' { interface Character { /** Leaning round a corner, -1 left to 1 right: actions lean_left, lean_right. */ peek: number } }
 declare module '../game' { interface Game { /** Puts down something to hide in: g.hide({ at: [3, 4], look: 'locker', rot: Math.PI }), or makes your own thing one: g.hide({ model: wardrobe }). Interact gets in and out; one looks out through slats, gaps or from under the bed. Creatures neither see nor find you, unless one saw you step in, or stands right before it and hears you breathe: holding sprint holds the breath. Needs the action interact. */ hide(o: HideOptions): Hideout } }
 function build(look: keyof typeof LOOKS, color?: string): Object3D {
   const m = new Maker(8), [w, h, d] = LOOKS[look].size; if (look === 'closet') {
