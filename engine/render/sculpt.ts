@@ -176,7 +176,7 @@ export class Maker {
     for (const [k, out] of [[0, false], [ts.length - 1, true]] as const) { const v = pos.length / 3; let y = 0, z = 0; for (let j = 0; j < ring; j++) { y += pos[(k * ring + j) * 3 + 1] / ring; z += pos[(k * ring + j) * 3 + 2] / ring } pos.push(ts[k] * span, y, z); for (let j = 0; j < ring; j++) { const a = k * ring + j, b = k * ring + (j + 1) % ring; out ? idx.push(v, b, a) : idx.push(v, a, b) } }
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); return this.add(g, 0.8)
   }
-  /** A stone: rough, faceted, never the same twice. */
+  /** A stone that stands on the origin: rough, faceted, never the same twice. */
   rock(w: number, h = w * 0.7, d = w, detail = 2) { const g = new IcosahedronGeometry(0.5, detail), p = g.attributes.position, s = this.rng.range(0, 99); for (let i = 0; i < p.count; i++) { _v.fromBufferAttribute(p as any, i); const k = 1 + fbm(_v.x * 1.7 + s, _v.y * 1.7 + _v.z * 1.9, 3) * 0.55; _v.multiplyScalar(k); _v.y = Math.max(_v.y, -0.32); p.setXYZ(i, _v.x * w, (_v.y + 0.32) * h * 1.2, _v.z * d) } return this.add(g).facets() }
   /** Balls that melt together: [[x, y, z, r], …]. Clouds, bushes, dough, faces. blend is how far they reach for each other. */
   blob(balls: [number, number, number, number][], blend = 0.25, detail = 22) {

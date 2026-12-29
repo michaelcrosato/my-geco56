@@ -17,7 +17,7 @@ import { Veil } from './veil'
 import { Round } from './motion/join'
 import { Runner } from './motion/runner'
 import type { SkillsToday } from './motion/skills-today'
-import { gearOf, ruled, Skills, type HeroOptions } from './skills'
+import { gearOf, letsGo, ruled, Skills, type HeroOptions } from './skills'
 import { loadsOf, makeCarry, stepLoads, type CarryOptions } from './carry'
 import { makeBar, makeBars, makeLadder, makePole, makeRail, makeUpdraft, Rope, showGlider, showWheel, type BarOptions, type BarsOptions, type LadderOptions, type PoleOptions, type RailOptions, type RopeOptions, type UpdraftOptions } from './gear'
 import { clearDrops, dropShadows } from './drop'
@@ -63,7 +63,7 @@ export class Hero extends Prop {
         roll: () => this.tumbles(), rolls: () => { this.skills.flips++; this.sound('whoosh', 0.4) },
       }), o.handling); this.walker.left = (how) => this.runner!.flies(how)
     }
-    if (o.control) this.possess(o.control === true ? g.player : o.control, o.camera)
+    if (o.control) this.steered(o.control === true ? g.player : o.control, o.camera)
   }
   /** @internal Its rules (motion/runner.ts). */ readonly runner?: Runner
   // By the names of the moves (motion/law.ts), as people have it. Hidden from the docs until these rules are everybody's.
@@ -72,8 +72,9 @@ export class Hero extends Prop {
   /** @internal Is it in that move, or was it within so many seconds? */ did(move: string, seconds = 0) { return this.runner?.did(move, seconds) ?? false }
   /** @internal The move it makes now. */ get motion(): { name: string; beat: string; t: number } | undefined { return this.runner?.motion }
   /** Its own three.js object. */ get object(): Object3D { return this._ob }
-  /** Lets a player steer it, and points their camera at it. */
-  possess(p: Player, camera?: CameraMode | CameraOptions | false) {
+  /** Lets a player steer it, and points their camera at it. Whom they steered before stands still. */
+  possess(p: Player, camera?: CameraMode | CameraOptions | false) { letsGo(p, this); return this.steered(p, camera) }
+  private steered(p: Player, camera?: CameraMode | CameraOptions | false) {
     this.player = p; p.entity = this; this.addTag('player'); if (camera !== false) { const o: CameraOptions = typeof camera === 'string' ? { mode: camera } : camera ?? {}; p.camera.follow(this, (o.mode ?? 'third') === 'third' ? { distance: 2.6 + this.height * 1.7, ...o } : o); if (o.mode === 'first') { this.strafe = true; this.visible = false } } return this
   }
   /** What keeps it out of walls and on the ground. */ get mover() { return this.walker.mover }

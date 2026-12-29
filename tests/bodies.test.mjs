@@ -72,6 +72,14 @@ test('a face blinks, feels and speaks by itself', async () => {
     await s.eval((g) => g.state.a.feel('rage', 0)); await s.run(0.6); const rage = await face(); assert.ok(off(rage.brow, calm.brow) > 0.2 && off(rage.jaw, calm.jaw) > 0.05, 'rage shows'); await s.eval((g) => { g.state.a.feel('calm', 0); g.state.a.talk(3) }); most = 0; for (let i = 0; i < 20; i++) { await s.run(0.1); most = Math.max(most, off((await face()).jaw, calm.jaw)) } assert.ok(most > 0.16 /* so that one sees it from across a street */, `its mouth opened by ${most}`)
   } finally { s.close() }
 })
+test('from one of the cast to the next: possess hands the controls over, and whoever was played before stands still', async () => {
+  const s = await bare(`g.plane({ size: 80, mat: 'olive' }); g.body('pia', { build: 'elder' }); g.state.all = [g.character('pia', { control: true, pos: [0, 0], habits: false }), g.character('pia', { pos: [3, 0], habits: false }), g.creature('fox', { pos: [6, 0] })]`)
+  try {
+    const { g } = s, { all } = g.state, go = async (n) => { const from = all.map((e) => e.pos.z); for (let i = 0; i < n; i++) { g.player.input.set({ dir: { x: 0, z: 1 }, press: [], hold: [] }); await s.tick(1) } return all.map((e, i) => e.pos.z - from[i] > 0.6) }
+    assert.deepEqual(await go(60), [true, false, false]); all[1].possess(g.player); await go(20); assert.deepEqual(await go(60), [false, true, false]); all[2].possess(g.player); await go(20); assert.deepEqual(await go(60), [false, false, true]); all[0].possess(g.player); await go(20); assert.deepEqual(await go(60), [true, false, false])
+    assert.deepEqual(all.map((e) => [!!e.player, e.tags.has('player')]), [[true, true], [false, false], [false, false]]); assert.equal(g.player.entity, all[0]); assert.deepEqual(s.errors(), [])
+  } finally { await s.close() }
+})
 test('mistakes say what to do', async () => {
   const s = await bare(`g.plane({ size: 20, mat: 'olive' }); g.body('ann')`); try {
     const says = (src) => s.eval((g, x) => { try { new Function('g', x)(g); return 'nothing' } catch (e) { return e.message } }, src)

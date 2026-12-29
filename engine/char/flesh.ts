@@ -60,11 +60,11 @@ function make(g: Game, made: Map<string, { as: string; n: number }>, name: strin
   const { build = 'person', voice = build === 'child' || build === 'elder' || build === 'giant' ? build : who.woman ? 'woman' : 'man', mood = build === 'child' ? 'smile' : undefined } = o, [walk, ways = {}] = WAYS[build] ?? [], moves = { ...Object.fromEntries(Object.entries(ways).filter(([, c]) => g.assets.clip(`universal/${c}`))), ...o.moves }, eyes = who.eyes[0]?.at[1] ?? tall * 0.93, wide = f.at('hand_l')[0] * 1.4
   g.assets.adopt(name, { name: n > 1 ? `${name}~${n}` : name, root, clips: [], whole: () => { skin.finish() }, get outline() { return reach ??= measured() }, meta: { type: 'character', rig: 'universal', style: 'hero', tall, eye: eyes, arm: 0.365 * f.n.arms * f.k / tall * 1.8 /* a person of ours is 1.8 of the lengths in frame.ts */, stout, size: [wide, tall, wide * 0.6], col: 'capsule', stride: s, sex: /woman|girl/.test(voice) || voice === 'child' && who.woman ? 'f' : 'm', voice, colors: Object.fromEntries(Object.entries(f.colors).map(([r, c]) => [r, `#${new Color(...c).getHexString()}`])), sockets: socketsOf(f, h, worn, s), kin, ...(walk ? { walk } : {}), ...(Object.keys(moves).length ? { instead: moves } : {}), ...(mood ? { face: mood } : {}) } as any }); return name
 }
-/** A cast by names, for game({ bodies }): what g.body is told of each, a function or [options, function]. In a file of its own: export const CAST = { … } satisfies Bodies. */
+/** What g.body is told of each. In a file of its own: export const CAST = { … } satisfies Bodies. */
 export type Bodies = Record<string, ((b: BodyMaker) => void) | [o: FleshOptions, make?: (b: BodyMaker) => void]>
 declare module '../game' {
   interface GameConfig {
-    /** Bodies of your own that are there from the title on, for menus and players' choices: { baker: (b) => { b.wear('chef') }, kid: [{ build: 'child' }, (b) => { b.hair('braids') }] }. The same as g.body. */
+    /** Bodies of your own, there from the title on: { baker: (b) => { b.wear('chef') }, kid: [{ build: 'child' }] } (docs: bodies). */
     bodies?: Bodies
   }
   interface Game {

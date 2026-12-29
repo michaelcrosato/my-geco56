@@ -117,6 +117,8 @@ export interface HeroOptions {
   /** Highest step it walks up. Default 0.4. */
   step?: number
 }
+/** Whom a player steered until now stands still: he takes over somebody else. */
+export function letsGo(p: Player, to: Entity) { const was = p.entity as (Nimble & { move?(way: { x: number; z: number }): void }) | undefined; if (!was || was === to || was.player !== p) return; was.player = undefined; was.removeTag('player'); was.move?.({ x: 0, z: 0 }) }
 /** What the moves need to know about a body. Characters, creatures and heroes have it. */
 export interface Nimble extends Entity {
   readonly mover?: Mover; readonly height: number; readonly radius: number

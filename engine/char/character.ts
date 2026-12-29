@@ -19,7 +19,7 @@ import { Face } from './face'
 import { Cape } from './cape'
 import { Mantle } from './mantle'
 import { madePose } from './poses'
-import { Skills, type HeroOptions } from './skills'
+import { letsGo, Skills, type HeroOptions } from './skills'
 import { Veil } from './veil'
 import { heldObject, HOLDS, isHeld, WORN, type Held, type HeldOptions, type HoldPlace } from './held'
 import type { Gate } from '../physics/gates'
@@ -135,7 +135,7 @@ export class Character extends Entity {
     this._look = renewed(g, 'look') ? new Poser(this) : new ShowToday(this)
     this._legLength = this.legLength(); this._reach = this.hands(); if (this.clip('rope_hang')?.name.startsWith('made:')) this._strap = Math.min(1, this.eye * 1.36 / this.height) + 0.1
     if (o.hold) { const h = isHeld(o.hold) ? { right: o.hold } : check(o.hold, 'HoldOptions', 'g.character hold'); for (const [slot, what] of Object.entries(h)) if (what) this.hold(slot as any, what) }
-    if (o.control) this.possess(o.control === true ? g.player : o.control, o.camera)
+    if (o.control) this.steered(o.control === true ? g.player : o.control, o.camera)
     this._tell(); this._tell() /* both copies */; this._look.begin()
   }
   private addBody() {
@@ -145,8 +145,9 @@ export class Character extends Entity {
     const d = R.ColliderDesc.capsule(Math.max(0.01, h / 2 - r), r).setTranslation(0, h / 2 + 0.02, 0).setCollisionGroups(GROUPS.character).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS).setActiveCollisionTypes(R.ActiveCollisionTypes.DEFAULT | R.ActiveCollisionTypes.KINEMATIC_KINEMATIC)
     const c = P.world.createCollider(d, b.rb); b.colliders.push(c); P.owners.set(c.handle, this)
   }
-  /** Lets a player steer it, and points their camera at it. */
-  possess(p: Player, camera?: CameraMode | CameraOptions | false) {
+  /** Hands the controls and the camera of a player over to it. */
+  possess(p: Player, camera?: CameraMode | CameraOptions | false) { letsGo(p, this); return this.steered(p, camera) }
+  private steered(p: Player, camera?: CameraMode | CameraOptions | false) {
     this.player = p; p.entity = this; this.addTag('player')
     if (camera !== false) { const rig = p.camera; rig.follow(this, (camera ?? 'third') as any); if (rig.mode === 'first') this.strafe = true }
     return this
@@ -341,7 +342,7 @@ export class Character extends Entity {
   }
   /** What it holds there. */
   holding(slot: HoldPlace): Object3D | undefined { return this.held.get(HOLDS[slot]) }
-  /** World position of a part of him: head neck chest belly hips, shoulderL armL forearmL handL thighL shinL footL toeL and the same with R (where that limb begins: forearmL is his elbow), left and right for his hands, or a bone by its own name. */
+  /** World position of head, handL, shinR … or any bone. */
   part(name: string, out = new Vector3()) {
     const { bones, index, info, names } = this.rig, role = PARTS[name] ?? name, i = bones[role] ?? index.get(info?.bones?.[role] ?? role) ?? -1; if (i >= 0) return this._look.plain && this.g._inTick ? this._look.plain(this.cues.now, names[i], out) : this.anim.bones[i].getWorldPosition(out)
     if (!(role in bones) && !LIMBS.includes(role)) fail(`${this.label}.part('${name}'): nobody has a part of that name.`, `${closest(name, [...LIMBS, ...Object.keys(PARTS), ...names]).length ? suggest(name, [...LIMBS, ...Object.keys(PARTS), ...names]) + ' ' : ''}There are: head neck chest belly hips, and with L or R: shoulder arm forearm hand thigh shin foot toe; bones go by their own names.`)

@@ -222,6 +222,13 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - **Years of one room** (`Level.years`, `wearOf(room)`): never ask `level.wear` for something that stands in a room. The shaders read `lvYears(place, storey)`: behind the switch `LV_YEARS` it is a plan of its own in the picture of the level, otherwise two numbers.
 - `Supply` (kit/supply.ts) hangs on `g.abilities`, as the flask does; how many somebody has lies in `g.state.$supply`, so a checkpoint keeps it. `found()` in kit/supplies.ts decides whether a pickup works at once or goes into the pocket.
 
+## Bodies of a game's own (engine/char/flesh.ts, flesh/)
+- **The way of a body.** The words are only collected (`maker.ts`: a `Recipe`). `compose.ts` makes bones (`frame.ts`), flesh, head, hair and clothes of them, one after the other, as fields of soft shapes, sheets and patches (`figure.ts`: a `Plan`). `knit.ts` knits a plan in three degrees of detail in a thread, in play the coarsest first (`skin.ts`). Browsers keep what was knitted by the digest of its plan: **count `EDITION` up whenever the same plan gives other numbers.**
+- **What nobody says comes from the name**: `outfits.ts` draws a whole outfit, hair and beard for each build. A new garment is an entry in `CUTS` (`garments.ts`; `turn` says how near to the skin it is worn), a word in `WEARS`, and a place in some outfits.
+- **Measure, do not assume.** Whatever stands out of the flesh (a biceps, a belly, the thighs of a giant in wide breeches, a slim nape) is asked of the field (`Figure.meet`, `F.at`), never reckoned from the numbers of a build. A wall thinner than a cell and a half falls between the cells and is a hole: cuts move until their own field says that enough cloth is left (`before()` in `wear.ts`). `tests/bodies.test.mjs` sends rays at napes and sleeves.
+- **Cloth** (`sway.ts`) hangs on pins that rods for legs, arms and trunk push out. Between two pins it knows nothing of a knee, so what lies under a skirt also gives way in depth: `under()` in `knit.ts`, the place `clip` of a shader hook. Arms go beside a skirt and round a belly (`room()`, `lap()`), just before the pose is written.
+- **What rules know of a body** stands in `meta` and on the character: `_reach`, `_legLength`, `_arm`, `_stout`. The mover of whoever is not played is never higher than a door; how tall he is says `Body.grown`.
+
 ## Style
 Compact, readable TypeScript in the style of the existing files: 2 spaces, no semicolons, single quotes, short names, comments only where the code cannot say it. No dead code, no TODOs, no placeholder features. Public JSDoc in plain words.
 Do not commit; the integrator commits.

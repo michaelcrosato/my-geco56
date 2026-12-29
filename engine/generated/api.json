@@ -2511,7 +2511,7 @@
     {
      "name": "put",
      "sig": "put(place: FleshPlace, make: (m: Maker) => void, o?: FleshPutOptions): this",
-     "doc": "Something of your own, made with the words of g.model: b.put('head', (m) => { m.paint('copper'); m.ball(0.16).at(0, 0.16) }). Each place has its own zero: x to his left, y up, z ahead, as he stands with his arms down; sizes are metres of somebody 1.8 m tall."
+     "doc": "Something of your own, made with the words of g.model: b.put('head', (m) => { m.paint('copper'); m.ball(0.16).at(0, 0.16) }). Each place has its own zero: chest, back, belly, seat, top, face and shoulder on the skin, head where the neck ends, neck and hips in the middle, arm, forearm, hand, thigh and shin in the joint from which they hang, foot on the ground. x to his left, y up, z ahead, as he stands with his arms down, in metres of somebody 1.8 m tall: upper arm 0.24, forearm 0.25, thigh 0.4, shin 0.46."
     },
     {
      "name": "skin",
@@ -4314,7 +4314,7 @@
     {
      "name": "part",
      "sig": "part(name: string, out?: Vector3): Vector3",
-     "doc": "World position of a part of him: head neck chest belly hips, shoulderL armL forearmL handL thighL shinL footL toeL and the same with R (where that limb begins: forearmL is his elbow), left and right for his hands, or a bone by its own name."
+     "doc": "World position of head, handL, shinR … or any bone."
     },
     {
      "name": "peek",
@@ -4339,7 +4339,7 @@
     {
      "name": "possess",
      "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
-     "doc": "Lets a player steer it, and points their camera at it."
+     "doc": "Hands the controls and the camera of a player over to it."
     },
     {
      "name": "push",
@@ -5206,7 +5206,7 @@
     {
      "name": "possess",
      "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
-     "doc": "Lets a player steer it, and points their camera at it."
+     "doc": "Lets a player steer it, and points their camera at it. Whom they steered before stands still."
     },
     {
      "name": "push",
@@ -10356,7 +10356,7 @@
     {
      "name": "possess",
      "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
-     "doc": "Lets a player steer it, and points their camera at it."
+     "doc": "Lets a player steer it, and points their camera at it. Whom they steered before stands still."
     },
     {
      "name": "push",
@@ -12481,7 +12481,7 @@
     {
      "name": "rock",
      "sig": "rock(w: number, h?: number, d?: number, detail?: number): Piece",
-     "doc": "A stone: rough, faceted, never the same twice."
+     "doc": "A stone that stands on the origin: rough, faceted, never the same twice."
     },
     {
      "name": "row",
@@ -31700,7 +31700,7 @@
     "bodies": {
      "type": "Bodies",
      "optional": true,
-     "doc": "Bodies of your own that are there from the title on, for menus and players' choices: { baker: (b) => { b.wear('chef') }, kid: [{ build: 'child' }, (b) => { b.hair('braids') }] }. The same as g.body."
+     "doc": "Bodies of your own, there from the title on: { baker: (b) => { b.wear('chef') }, kid: [{ build: 'child' }] } (docs: bodies)."
     },
     "town": {
      "type": "true | TownOptions",
@@ -46601,7 +46601,7 @@
   },
   "Bodies": {
    "is": "Record<string, ((b: BodyMaker) => void) | [o: FleshOptions, make?: (b: BodyMaker) => void]>",
-   "doc": "A cast by names, for game({ bodies }): what g.body is told of each, a function or [options, function]. In a file of its own: export const CAST = { … } satisfies Bodies."
+   "doc": "What g.body is told of each. In a file of its own: export const CAST = { … } satisfies Bodies."
   },
   "BodyKind": {
    "is": "'metal' | 'wood' | 'box' | 'plate' | 'tin' | 'glass' | 'stone' | 'plastic' | 'skin' | 'bell' | 'bar' | 'vibes' | 'glock' | 'coin' | 'piano'",

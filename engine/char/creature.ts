@@ -23,7 +23,7 @@ import { GROUPS } from '../physics/physics'
 import { Walker, waysOf, type Manner } from './creature-walk'
 import { leave, type Leaves } from '../kit/status'
 import { openAt } from '../ai/body'
-import { ruled, Skills, type HeroOptions } from './skills'
+import { letsGo, ruled, Skills, type HeroOptions } from './skills'
 import { Round } from './motion/join'
 import { Runner } from './motion/runner'
 import type { SkillsToday } from './motion/skills-today'
@@ -204,7 +204,7 @@ export class Creature extends Entity {
     if (this.walker && this._rests) { if (this.walker.o.hover > 0) this.pos.y += this.walker.o.hover; else this.pos = [this.pos.x, this.pos.z]; this._snap() }
     this.on('hurt', (i: Hurt) => this.flinch(i)); this.lastYaw = this.yaw
     if (hold) for (const [k, v] of Object.entries(isHeld(hold) ? { right: hold } : check(hold, 'CreatureHoldOptions', 'g.creature hold'))) if (v) this.hold(k, v)
-    if (control) this.possess(control === true ? g.player : control, camera)
+    if (control) this.steered(control === true ? g.player : control, camera)
   }
   /** What its rules (motion/runner.ts) ask of this kind of body. Hoppers cover ground only while they are in the air. */
   private manner(): Manner {
@@ -283,8 +283,9 @@ export class Creature extends Entity {
     const w = this.walker, k = tall / this.height; this.grow = { from: this.unit, to: this.unit * k, t: 0, s: Math.max(0.02, seconds) }; this.tall = tall / this.scale.y; this.height = tall; this.radius *= k; this.eye *= k; this.jumpHeight *= Math.sqrt(k); this.weight *= k * k; this._pose.bump(k > 1 ? 5 : -5)
     if (w) { const n = new Walker(this, { ...w.o, radius: w.o.radius * k, height: w.o.height * k, hover: w.o.hover * k, mass: w.o.mass * k * k }); n.mover.grounded = w.mover.grounded; n.left = w.left; this.runner?.b.stand(); this.walker = n } return this
   }
-  /** Lets a player steer it, and points their camera at it. */
-  possess(p: Player, camera?: CameraMode | CameraOptions | false) { this.player = p; p.entity = this; this.addTag('player'); if (camera !== false) { const o: CameraOptions = typeof camera === 'string' ? { mode: camera } : camera ?? {}; p.camera.follow(this, (o.mode ?? 'third') === 'third' ? { distance: 2.6 + this.height * 2.3, ...o } : o); if (o.mode === 'first') { this.strafe = true; this.visible = false } } return this }
+  /** Lets a player steer it, and points their camera at it. Whom they steered before stands still. */
+  possess(p: Player, camera?: CameraMode | CameraOptions | false) { letsGo(p, this); return this.steered(p, camera) }
+  private steered(p: Player, camera?: CameraMode | CameraOptions | false) { this.player = p; p.entity = this; this.addTag('player'); if (camera !== false) { const o: CameraOptions = typeof camera === 'string' ? { mode: camera } : camera ?? {}; p.camera.follow(this, (o.mode ?? 'third') === 'third' ? { distance: 2.6 + this.height * 2.3, ...o } : o); if (o.mode === 'first') { this.strafe = true; this.visible = false } } return this }
 
   // ---- doing things ----
   /** Every move it can play. */

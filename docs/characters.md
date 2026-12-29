@@ -7,9 +7,9 @@ const guard = g.character('guard_m_1', { pos: [6, 4], team: 'foe', tag: 'enemy',
 ```
 Find people: `./geco find --kind character villager`; look at them: `./geco look ranger_f guard_m_1 --moves attack,roll`.
 
-**Controls work by naming actions** in `game({ controls: ['jump', 'sprint', 'roll', 'dash', 'crouch', 'attack', 'heavy', 'block', 'lock'] })`. Those you list work, others do not exist; `['hero']` is all of getting about (docs controls). `hero.steers = false` to take over.
+**Controls work by naming actions** in `game({ controls: ['jump', 'sprint', 'roll', 'dash', 'crouch', 'attack', 'heavy', 'block', 'lock'] })`. Only those you list exist; `['hero']` is all of getting about (docs controls). `hero.steers = false` to take over, `other.possess(g.player)` to change over.
 
-**Numbers**: `speed 5.5, walk, sprint, jump 1.5 (metres high), jumps 2 (double jump), air 0.55 (steering in the air), turn, tall` (people and toys are 1.6 to 1.9 m). `skills: ['wall', 'ledge', 'glide']` adds moves of platform games. Whoever is steered in third person gathers speed, turns in arcs and skids; `handling: 'crisp'` has them there at once, like everybody else.
+**Numbers**: `speed 5.5, walk, sprint, jump 1.5 (metres high), jumps 2 (double jump), air 0.55 (steering in the air), turn, tall` (people and toys are 1.6 to 1.9 m). `skills: ['wall', 'ledge', 'glide']` adds moves of platform games. Whoever is steered in third person gathers speed, turns in arcs and skids; `handling: 'crisp'` has them there at once.
 
 **Camera**: `camera: 'third' | 'first' | 'top' | 'iso' | 'side' | false` or options (docs: camera). `strafe: true` keeps facing where the camera looks.
 
@@ -17,7 +17,7 @@ Find people: `./geco find --kind character villager`; look at them: `./geco look
 
 **Doing things**: `move(dir, run)` each step for your own steering · `jumpUp(height)` · `dash({ speed, seconds, move: 'roll', safe: 0.3 })` · `hold('left', 'shield_round')`, or a `g.model` of yours · `look(entity)` turns the head · `rest = 'sit_idle'` changes standing · `wear('cape', false)` hides a part · `part('head')` world position · `aim`, `eyes`, `center` · `strike()`, `arm()`, `stun()` (docs: combat, guns) · `await g.say(guard, 'Halt!')`.
 
-**Events**: `hero.on('land' | 'jump' | 'step' | 'hurt' | 'death' | 'strike' | 'fell', fn)`. `fell`: dropped out of the world and was put back to where they last stood; others die.
+**Events**: `hero.on('land' | 'jump' | 'step' | 'hurt' | 'death' | 'strike' | 'fell', fn)`. `fell`: dropped out of the world, put back to where they last stood; others die.
 
 **Realistic people and horror creatures** (`real_nurse_f`, `real_gaunt`, 28 more) jolt, bleed, cry out and fall by themselves: docs horror. **Other bodies**: your own `g.body` (docs bodies), beasts `g.creature` (docs creatures). A `.glb` with a skeleton in your game's `assets/` works by its file name, its clips by the shared names.
 
