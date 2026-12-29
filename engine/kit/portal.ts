@@ -69,6 +69,7 @@ export class Portal extends Shows {
   get open() { return this.gate.open } set open(v: boolean) { this.want = v; this.other.want = v; this.settle(); this.other.settle() } private want = true
   /** @internal */ get placed() { return this.set && this.alive }
   /** The middle of the opening. */ get pos() { return this.body.pos }
+  /** @internal While the scene was made nothing was found for it, and so far it is nowhere. */ lost?: { why: string; at?: string }
   /** Why the last put() found no room, for a game that wants to say so: 'nothing' the ray met nothing, 'small' the wall is not large or flat enough there, 'blocked' something stands before it, 'taken' another opening is there. Empty when it did. */ why: Lack | '' = ''
   /**
    * Puts it somewhere: a place, a place with yaw and pitch, the wall of a room, or what a ray has hit. Onto that it hangs where there is room nearest to the hit, up to a metre away, and stands on the floor if that is less than a metre below.
@@ -78,7 +79,7 @@ export class Portal extends Shows {
     const { g, body, size: [w, h] } = this, hit = (to as RayHit | undefined)?.normal ? to as RayHit : undefined, p = !to || hit || !(typeof to === 'object' && ('at' in to || 'wall' in to)) ? undefined : check(to as PortalPlace, 'PortalPlace', 'portal.put'); if (p && !p.at && !p.wall) fail('A portal was told neither at nor wall.', '{ at: [0, 5], yaw: Math.PI } puts it there, { wall: l.at(3, 1) } hangs it on the nearest wall, a.put(g.ray(eye, dir)) on what that hits.')
     if (!to || hit || p?.wall) {
       const rim = RIMS[this.o.look ?? 'ring'], taken = (s: Spot) => portals.get(g)!.some((x) => x !== this && x.placed && over(s, this.size, { at: x.gate.at, right: x.gate.right, up: x.gate.up, front: x.gate.front }, x.size, rim + RIMS[x.o.look ?? 'ring'] + 0.04))
-      const s = p?.wall ? wallBy(g, toVec(p.wall, new Vector3(), (x, z) => g.groundAt(x, z), 'g.portal → wall'), w, h, 0, { stands: true, taken }) : roomOn(g, hit, w, h, { up, stands: true, taken }); if (typeof s === 'string') { this.why = s; if (!g.time) warnHere(`A portal has no place yet, so both ends are shut: ${lacks(s, hit)}.`, 'Begin the ray where nothing stands, or let it find the wall of a room: g.portal({ wall: l.at(3, 1) }, …), a.put({ wall: l.at(3, 1) }).'); return false }
+      const s = p?.wall ? wallBy(g, toVec(p.wall, new Vector3(), (x, z) => g.groundAt(x, z), 'g.portal → wall'), w, h, 0, { stands: true, taken }) : roomOn(g, hit, w, h, { up, stands: true, taken }); if (typeof s === 'string') { this.why = s; if (!g.time && !this.set) this.lost = { why: lacks(s, hit), at: new Error().stack }; return false }
       body.pos.copy(s.at).addScaledVector(s.front, 0.015); body.quat.setFromRotationMatrix(_m.makeBasis(s.right, s.up, s.front))
     } else {
       const at = toVec(p ? p.at! : to as Place, new Vector3(), (x, z) => g.groundAt(x, z) + (Math.abs(p?.pitch ?? 0) > 0.8 ? 0.02 : h / 2), 'g.portal → at'), half = (p?.yaw ?? 0) / 2, lean = (p?.pitch ?? 0) / 2; body.pos.copy(at); body.quat.set(0, Math.sin(half), 0, Math.cos(half)).multiply(_q.set(Math.sin(lean), 0, 0, Math.cos(lean)))
@@ -218,7 +219,9 @@ export const portalPlugin: Plugin = {
   },
   sceneStart(g) { g.on('view', (_rig: unknown, eye: Eye) => { if (!portals.get(g)?.length) return; shows.get(g)!.viewed(eye.root?.rig); pierce(g, eye.from) }) },
   tick(g) {
-    const l = portals.get(g); if (!l?.length) return; for (const p of l) p.follow()
+    const l = portals.get(g); if (!l?.length) return; for (const p of l) {
+      if (p.lost && !p.placed) warnHere(`A portal has no place yet, so both ends are shut: ${p.lost.why}.`, 'Begin the ray where nothing stands, or let it find the wall of a room: g.portal({ wall: l.at(3, 1) }, …), a.put({ wall: l.at(3, 1) }).', p.lost.at); p.lost = undefined; p.follow()
+    }
     // Whoever has come to one on his way is led in: his path goes on behind it.
     for (const [e, k] of pulled.get(g)!) { if (!e.alive || ++k.t > 90 || !k.gate.open) { pulled.get(g)!.delete(e); continue } const v = Math.max(2.4, Math.min(5, (e as { speed?: number }).speed ?? 3)), x = k.gate; if (x.flat) { e.vel.x = clamp((x.at.x - e.pos.x) * 8, -v, v); e.vel.z = clamp((x.at.z - e.pos.z) * 8, -v, v); continue } const side = Math.max(-1, Math.min(1, x.across(e.pos) * 3)); e.vel.x = -x.front.x * v - x.right.x * side; e.vel.z = -x.front.z * v - x.right.z * side }
   },

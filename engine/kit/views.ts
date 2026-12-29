@@ -190,7 +190,7 @@ export class Mirror extends Shows {
     return this.hang(roomOn(g, hit ?? undefined, w + rim * 2, h + rim * 2, { ignore: this.entity }), hit)
   }
   /** @internal */ hang(s: Spot | Lack, hit?: RayHit | null): boolean {
-    const { g, rim = 0, entity: e, pane: { size: { x: w, y: h }, round } } = this; if (typeof s === 'string') { this.why = s; if (!g.time) warnHere(`A mirror has no place on that wall: ${lacks(s, hit ?? undefined)}.`, 'Begin the ray where nothing stands, or let it find the wall of a room: g.mirror({ wall: l.at(3, 1) }).'); return false }
+    const { g, rim = 0, entity: e, pane: { size: { x: w, y: h }, round } } = this; if (typeof s === 'string') { this.why = s; if (e!.pos.y < -400) warnHere(`A mirror has no place: ${lacks(s, hit ?? undefined)}.`, 'g.mirror({ wall: place }) wants a place before a wall, as in a room of g.level. Anywhere else: g.mirror({ at: [0, 1.4, 5], yaw: Math.PI }).'); return false }
     this.back?.(); const x = new Gate(w + rim * 2, h + rim * 2, round); e!.pos.copy(s.at).addScaledVector(s.front, proud(g, s, h + rim * 2) + 0.028); e!.quat.setFromRotationMatrix(_m.makeBasis(s.right, s.up, s.front)); e!._snap(); x.put(s.at, e!.quat); this.back = clear(g, x, 0); this.why = ''; return true
   }
   /** Does somebody see something in it: he looks towards the glass, and there is a way from his eyes to it and on to that. anywhere: is there a way, wherever he looks? How dark it is there says g.lit(ghost). The same on every machine. */

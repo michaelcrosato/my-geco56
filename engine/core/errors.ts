@@ -27,8 +27,8 @@ function push(level: 'error' | 'warn', text: string, stack?: string) {
 }
 /** Warns once per message. The tools show warnings to the agent; players never see them. */
 export function warn(what: string, fix = '') { push('warn', fix ? `${what}\n  Fix: ${fix}` : what) }
-/** The same with the place in the game's code that called: for what is wrong with one line and not with others like it. */
-export function warnHere(what: string, fix: string) { push('warn', `${what}\n  Fix: ${fix}`, new Error().stack) }
+/** The same with the place in the game's code that called: for what is wrong with one line and not with others like it. at: where that was, if it only turns out now. */
+export function warnHere(what: string, fix: string, at = new Error().stack) { push('warn', `${what}\n  Fix: ${fix}`, at) }
 /** Records an error without stopping the game. */
 export function report(err: any, where = '') {
   const e = err instanceof Error ? err : new Error(String(err))
