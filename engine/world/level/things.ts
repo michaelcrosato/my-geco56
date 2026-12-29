@@ -12,6 +12,7 @@ import type { Still } from './mesh'
 export class LevelThing {
   /** What it stands on, and what stands on it. */ base?: LevelThing; readonly holds: LevelThing[] = []
   /** The light it gives. Change power, color or on. */ lamp?: LevelLamp
+  /** The same thing at the other time of its room, unless the years have taken it. */ twin?: LevelThing
   /** false once it has been taken. */ here = true
   /** Yours to use. */ data: Record<string, any> = {}
   /** @internal */ stills: Still[] = []; /** @internal */ solid = -1; /** @internal Everything of it that one bumps into, where that is more than one box. */ readonly solids: number[] = []; /** @internal */ low?: Low; private own?: Object3D; /** @internal */ ent?: Entity

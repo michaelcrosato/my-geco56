@@ -9,6 +9,7 @@ import { finishSculpt, Maker } from '../render/sculpt'
 import { Character } from '../char/character'
 import { woundOf } from '../char/throats'
 import type { Lamp } from '../render/renderer'
+import { THROWN } from './supplies'
 
 export interface TossOptions {
   /** Default 'bottle': breaks. 'stone' and 'can' bounce and roll, 'flare' burns where it comes to rest. */ look?: 'bottle' | 'stone' | 'can' | 'flare'
@@ -20,13 +21,7 @@ export interface TossOptions {
 }
 declare module '../game' { interface Game { /** Throws something the way somebody looks: g.toss(hero, { look: 'bottle' }). It flies, breaks, bounces or burns, and hunters go and look where it fell. */ toss(who: Character, o?: TossOptions): Entity } }
 const THINGS = { bottle: 16, stone: 10, can: 12, flare: 10 }
-function thing(look: keyof typeof THINGS) {
-  const m = new Maker(3); if (look === 'bottle') { m.paint('#3f5a34', 'gloss'); m.lathe([[0, 0], [0.036, 0.002], [0.038, 0.02], [0.038, 0.15], [0.03, 0.18], [0.014, 0.21], [0.013, 0.265], [0.016, 0.268], [0.016, 0.28], [0, 0.28]], 12); m.paint('#b9ab88', 'cloth'); m.cylinder(0.0388, 0.07).at(0, 0.09, 0) }
-  else if (look === 'stone') { m.paint('#6d675d', 'stone'); m.rock(0.09, 0.07).at(0, 0, 0) }
-  else if (look === 'can') { m.paint('#7c2a20', 'metal'); m.cylinder(0.034, 0.11).at(0, 0.055, 0) }
-  else { m.paint('#b3261a', 'paint'); m.cylinder(0.013, 0.2).at(0, 0.1, 0); m.paint('#ffd0b0', 'glow'); m.cylinder(0.011, 0.02).at(0, 0.21, 0) }
-  return finishSculpt(m, { fade: 0.05, vary: 0.05, shade: 0.8 }, 10)
-}
+const thing = (look: keyof typeof THINGS) => { const m = new Maker(3); THROWN[look](m); return finishSculpt(m, { fade: 0.05, vary: 0.05, shade: 0.8 }, 10) }
 interface Room { holes?: InstancedMesh; next: number; flash?: Lamp; left: number; peak: number; wounds: Map<Entity, Mesh[]>; still: Map<Entity, { pose: any; unseen: number; n: number; jerk: number }>; shapes?: { geo: DodecahedronGeometry; mats: Map<string, MeshStandardMaterial> } }
 /** Where a body was opened: colour, glow, how dull. */
 const RAW: Record<string, [string, string, number]> = { blood: ['#1c0204', '#000000', 0.3], wound_dark: ['#0b0202', '#000000', 0.35], wound_ice: ['#7d8d95', '#000000', 0.55], wound_ash: ['#0a0504', '#8a2206', 0.95], wound_dust: ['#12100d', '#000000', 1] }

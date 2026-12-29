@@ -24,6 +24,7 @@ export const LV = {
   /** Faint light that is always there, so that a dark room still has walls, doors and people in it; it grows as the power goes. */ night: { value: new Color() },
   /** Colour that light leans to where no lamp reaches, and how far. */ lean: { value: new Vector4(1, 1, 1, 0) },
   /** How worn the place is, how mouldy, how much power is on, and by how much the beds of its tracks lie deeper than the floor. */ wear: { value: new Vector4(0, 0, 1, 0) },
+  /** Where rooms are of different age: first row of the plan that says how worn and how mouldy each place is. */ years: { value: 0 },
   /** The people nearest to the camera: feet x, y, z and radius. */ body: { value: Array.from({ length: 8 }, () => new Vector4()) },
   /** One texture for everything flat. For each storey a plan: distance to walls, distance to low things, their height, 1 indoors and a half under the sky. Below that the lamps of each cell, then the lamps; last the plan seen from above, once somebody looks from there (cut.ts). */ planMap: { value: one() as Texture },
   /** The light that has bounced: for red, green and blue how much there is and where it comes from, one block above the other. */ softMap: { value: null as Data3DTexture | null, as: 'block' as const },
@@ -60,6 +61,14 @@ fn lvStorey(y: f32) -> f32 { return clamp(floor((y - lv.box.w + 0.05) / lv.grid.
 fn lvFloor(f: f32) -> f32 { return lv.box.w + f * lv.grid.w; }
 /// The plan at a place: metres to the next wall, metres to the next low thing, how high that is, 1 + height of the ceiling (a half under the sky).
 fn lvAt(p: vec2f, f: f32) -> vec4f { let t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + f * lv.grid.y) / vec2f(textureDimensions(planMap)), 0); }
+/// How worn and how mouldy it is at a place, a little before what stands there.
+fn lvYears(p: vec2f, f: f32) -> vec2f {
+#if LV_YEARS
+  let t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + f * lv.grid.y + lv.years) / vec2f(textureDimensions(planMap)), 0).xy;
+#else
+  return lv.wear.xy;
+#endif
+}
 /// Seen from above: how high things may stand there and how bright they are, before a change and after it.
 fn lvCut(p: vec2f) -> vec4f { let size = vec2f(textureDimensions(planMap)); var t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); if (lv.cut.x > 1.5) { t = floor(t) + 0.5; } /* a wall with a face of its own is hollow: it ends upright, not along a slope through which one sees */ return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + size.y - lv.grid.y) / size, 0); }
 fn lvTall(p: vec2f, f: f32) -> f32 { let a = lvAt(p, f).a; return select(lv.much.w, a - 1.0, a > 1.0); }
@@ -123,7 +132,7 @@ fn lvSoft(p: vec3f, off: vec3f, n: vec3f) -> vec3f {
 /// What years do to a place, worked out from where things are: drips from the ceiling, damp and scuffs at the foot of walls, rings on
 /// ceilings, dirt along the edges of floors, rust on metal, dust on whatever faces up.
 fn lvAge(s: ptr<function, Surface>, p: vec3f, n: vec3f, f: f32, tall: f32, a: f32) {
-  let w = lv.wear.x; let h = p.y - lvFloor(f); let top = tall - h; let far = lvAt(p.xz, f).r; let side = abs(n.y) < 0.5;
+  let years = lvYears(p.xz + n.xz * 0.3, f); let w = years.x; let h = p.y - lvFloor(f); let top = tall - h; let far = lvAt(p.xz, f).r; let side = abs(n.y) < 0.5;
   let q = select(p.xz, vec2f(dot(p.xz, vec2f(n.z, -n.x)) + floor(dot(p.xz, n.xz) + 0.5) * 3.7, p.y), side); let big = lvNoise(q * 0.55 + 3.1); let mid = lvNoise(q * 2.1 + 9.7); let fine = lvNoise(q * 11.0); var dirt = 0.0; var wet = 0.0; var tone = vec3f(0.46, 0.4, 0.32); var c = (*s).albedo; var rough = (*s).rough;
   if (side && far < 0.1) {
     let run = 0.3 + 2.6 * pow2(lvNoise(vec2f(q.x * 1.9, 5.0))) * lv.much.w * 0.45; var drip = smoothstep(0.52, 0.86, lvNoise(vec2f(q.x * 8.0, p.y * 0.4))) * (1.0 - smoothstep(run * 0.4, run, top + mid * 0.3));
@@ -137,7 +146,7 @@ fn lvAge(s: ptr<function, Surface>, p: vec3f, n: vec3f, f: f32, tall: f32, a: f3
     else if (n.y > 0.7) { let k = w * 0.4 * (0.5 + 0.5 * mid); c = mix(c, vec3f(0.2, 0.185, 0.16), k); rough = mix(rough, 0.95, k); }
   }
   var k = mix(vec3f(1), tone, saturate(dirt * w * (0.65 + 0.7 * fine) * 1.25));
-  if (lv.wear.y > 0.0) { let m = smoothstep(0.62, 0.8, mid * 0.45 + big * 0.35 + (1.0 - a) * 0.55 + (fine - 0.5) * 0.35) * lv.wear.y; k *= mix(vec3f(1), vec3f(0.14, 0.17, 0.1), m * 0.9); rough = mix(rough, 1.0, m); }
+  if (years.y > 0.0) { let m = smoothstep(0.62, 0.8, mid * 0.45 + big * 0.35 + (1.0 - a) * 0.55 + (fine - 0.5) * 0.35) * years.y; k *= mix(vec3f(1), vec3f(0.14, 0.17, 0.1), m * 0.9); rough = mix(rough, 1.0, m); }
   (*s).albedo = c * k * (1.0 - wet * 0.45); (*s).rough = mix(rough, 0.07, wet);
 }
 

@@ -38,10 +38,10 @@ function tube(len: number, r: number): BufferGeometry {
   ring(-len / 2, len / 2, r); const m = Math.max(1, Math.round(len / 3)); for (let i = 0; i < m; i++) { const z = -len / 2 + (i + 0.35) * len / m; ring(z, z + 0.09, r * 1.22) } return S.geometry()
 }
 /** Pipes, ducts, drains, hanging boards and snow, in every room that is made for them. */
-export function addWorks(l: Level, wear: number) {
+export function addWorks(l: Level) {
   const kit = KIT_OF[l.o.style ?? '']; if (!kit || l.shell.o.bare || !l.shell.o.ceil || l.o.dress === 0) return; const { stills, shell } = l, steel = stills.surfaces.has(M.white()), zinc = steel ? M.white('#8f9494', { tile: 1.9 }) : ZINC, lag = steel ? M.white('#c9c1ad', { tile: 0.9 }) : LAG, red = steel ? M.white('#74403a', { tile: 0.8 }) : RED
   for (const r of l.rooms) {
-    const p = shell.paint(r.id), q = lengthwise(l, r), rng = new Rng(`${l.seed}/works/${r.id}`), tall = shell.tall(r.id), own = p?.ribs === false ? undefined : p?.ribs ?? l.skin.ribs, under = tall - (own?.kind === 'beam' ? own.h : 0), y = l.origin.y + r.floor * shell.rise, hall = r.kind === 'corridor', has = p?.works ?? (hall ? kit.hall : kit.room), put = { room: r.id, top: true }
+    const p = shell.paint(r.id), q = lengthwise(l, r), rng = new Rng(`${l.seed}/works/${l.twins?.of(r).id ?? r.id}`), wear = l.wearOf(r), tall = shell.tall(r.id), own = p?.ribs === false ? undefined : p?.ribs ?? l.skin.ribs, under = tall - (own?.kind === 'beam' ? own.h : 0), y = l.origin.y + r.floor * shell.rise, hall = r.kind === 'corridor', has = p?.works ?? (hall ? kit.hall : kit.room), put = { room: r.id, top: true }
     if (q && !p?.fall && r.cells.length > 2) {
       const yaw = q.alongX ? 0 : Math.PI / 2, clamps = (v: number, w: number, y0: number) => { const n = Math.max(1, Math.floor(q.len / l.cell)); for (let i = 0; i < n; i++) { const [x, z] = q.P((i + 0.5) * q.len / n, v); stills.box(IRON, 0.035, 0.012, w, x, y0, z, { ...put, yaw, round: 0.002, far: 24 }); for (const e of [-1, 1]) { const [a, b] = q.P((i + 0.5) * q.len / n, v + e * (w / 2 - 0.01)); stills.box(IRON, 0.012, y + tall - y0, 0.012, a, (y + tall + y0) / 2, b, { ...put, round: 0, far: 24 }) } } }
       if (has.includes('duct') && (q.clear || hall) && under > 2.35) {
@@ -70,8 +70,8 @@ function drift(l: Level, x: number, y: number, z: number, r: LevelRoom, rng: Rng
 }
 /** Soot on the wall behind whatever burns. */
 export function addSoot(l: Level) {
-  if (l.wear < 0.3 || l.shell.o.bare) return; let mat: MeshStandardMaterial | undefined
-  for (const t of l.things) { if (!/stove|boiler|furnace|generator|turbine|fireplace/.test(t.name) || t.room.outside) continue
+  if (l.shell.o.bare) return; let mat: MeshStandardMaterial | undefined
+  for (const t of l.things) { if (!/stove|boiler|furnace|generator|turbine|fireplace/.test(t.name) || t.room.outside || l.wearOf(t.room) < 0.3) continue
     const b = l.shell.bays.filter((b) => b.room === t.room.id && !b.hole).map((b) => ({ b, off: (t.pos.x - b.x) * b.nx + (t.pos.z - b.z) * b.nz, s: (t.pos.x - b.x) * b.dx + (t.pos.z - b.z) * b.dz })).filter((q) => q.off > 0 && q.off < Math.max(t.size[0], t.size[2]) / 2 + 0.5 && Math.abs(q.s) < l.cell * 0.6).sort((p, q) => Math.abs(p.s) - Math.abs(q.s))[0]; if (!b) continue
     if (!mat) { const n = 128, [c, x] = canvas(n, n), rng = new Rng('soot'); for (let i = 0; i < 90; i++) { const k = rng.next(), a = n / 2 + (rng.next() - 0.5) * n * (0.25 + 0.4 * k), v = n * (0.93 - k * 0.72), r = n * (0.07 + 0.13 * rng.next()), q = x.createRadialGradient(a, v, 0, a, v, r); q.addColorStop(0, `rgba(8,7,6,${0.2 * (1 - k * 0.75)})`); q.addColorStop(1, 'rgba(8,7,6,0)'); x.fillStyle = q; x.fillRect(0, 0, n, n) } const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; mat = new MeshStandardMaterial({ map, transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); mat.name = 'soot' }
     const w = Math.max(1.1, Math.min(t.size[0] * 1.5, 2.4)), y0 = Math.min(t.top - b.b.y, 1.2) - 0.3, h = Math.min(1.9, l.tallOf(t.room) - y0 - 0.1), S = new Sheet(1); if (h < 0.5) continue; S.quad([-w / 2, 0, 0.024], [w / 2, 0, 0.024], [w / 2, h, 0.024], [-w / 2, h, 0.024], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1]); l.stills.geometry(mat, S.geometry(), l.stills.matrix(b.b.x + b.b.dx * b.s, b.b.y + y0, b.b.z + b.b.dz * b.s, b.b.yaw), { room: t.room.id, far: 30 }, `soot ${w.toFixed(2)} ${h.toFixed(2)}`) }

@@ -9,6 +9,7 @@ import { furnishKind, KINDS, type Kind } from './grim'
 import { fit } from './fittings'
 import { MORE_SETS } from './sets'
 import { ceilingLights, wallLights } from './hang'
+import { mineRails } from './track'
 import { ROOMS } from './under'
 import type { Tint } from '../../core/math'
 import type { Bay } from './shell'
@@ -124,7 +125,7 @@ export const THEMES: Record<string, Theme> = {
   dig(d) { colonnade(d); d.corner(['ore', 'ore', 'crate_wood'], 3); d.corner(['ore', 'barrel'], 2); d.wall(['minecart', 'crate_metal', 'ore'], 3); d.strew(['pickaxe_bronze', 'bucket_metal', 'rope_coil_2'], 3, { edge: true }); const m = d.middle(1.6, 1.3); if (m) d.put('minecart', m.x, m.z, m.yaw) },
   minestore(d) { colonnade(d); crates(d, 3); d.wall(['barrel_rack', 'crate_metal', 'barrel', 'workbench'], 4); d.strew(['pickaxe_bronze', 'rope_coil_1'], 2, { edge: true }) },
   camp(d) { colonnade(d); const m = d.middle(3, 3); if (m) { d.lamp('campfire', m.x, 0, m.z); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.5; d.put(d.rng.pick(['stool', 'crate_wood', 'sack']), m.x + Math.sin(a) * 1.5, m.z + Math.cos(a) * 1.5, a + 3.14) } } d.corner(['crate_wood', 'barrel', 'sack'], 3); d.wall(['bed_2', 'chest'], 2) },
-  track(d) { const long = d.w > d.d; if (Math.min(d.w, d.d) < 7) { const C = d.level.cell; for (const c of d.room.cells) for (let k = 0; k < C / 2.1; k++) { const o = (k + 0.5) * 2.1 - C / 2; d.put('rails', c.pos.x + (long ? o : 0), c.pos.z + (long ? 0 : o), long ? Math.PI / 2 : 0, { free: true, solid: false, far: 60 }) } } d.wall(['minecart', 'ore', 'crate_wood', 'barrel'], Math.round(Math.max(d.w, d.d) / 9)) },
+  track(d) { if (Math.min(d.w, d.d) < 7) for (const { x, z, yaw } of mineRails(d.level, d.room, d.rng)) if (d.rng.chance(0.7)) d.put('minecart', x, z, yaw, { force: true, y: 0.05 }); d.wall(['minecart', 'ore', 'crate_wood', 'barrel'], Math.round(Math.max(d.w, d.d) / 9)) },
   cavern(d) { const k = d.level.rock[d.room.floor]; if (k) dripstones(d, k); d.strew(['rubble', 'stone_block_3', 'skulls', 'rubble'], Math.round(d.w * d.d / 40), { edge: true }) },
   // ---- taverns ----
   taproom(d) {

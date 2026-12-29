@@ -57,7 +57,7 @@ export function standCarriage(l: Level, room: LevelRoom, x: number, floor: numbe
   for (const e of [1, -1]) {
     const walls: [number, number][] = own.includes(e) ? SIDES.map(([a, b]) => [a, b]) : [[-LONG, LONG]]; for (const [a, b] of walls) { solid(e * (WIDE - 0.05), (a + b) / 2, 0.1, 0, ROOF + 0.3, b - a); shade(e * (WIDE - 0.05), (a + b) / 2, 0.04, (b - a) / 2, SILL) }
     for (const [a, b, windows] of SIDES) { solid(e * 1.1, (a + b) / 2, 0.52, 0, 0.46, b - a - 0.1); for (const [p, q] of windows) { const [px, pz] = at(e * (WIDE - 0.045), (p + q) / 2); t.stills.push(...l.stills.box({ tint: '#8fa5a0', rough: 0.1, opacity: 0.16 }, 0.012, TOP - SILL, q - p, px, floor + (TOP + SILL) / 2, pz, { yaw, room: room.id, round: 0, cast: false, far: 60 })) } }
-    for (const q of [-1, 1]) solid(q * 0.9, e * (LONG - 0.04), 1, 0, ROOF + 0.3, 0.1); { const [px, pz] = at(0, e * (LONG + 0.02)); l.tracks!.stile(px, pz, s * e, c * e, floor, room, room.floor) }
+    for (const q of [-1, 1]) solid(q * 0.98, e * (LONG - 0.04), 0.88, 0, ROOF + 0.3, 0.1); /* a little wider than it looks: people turn a shoulder */ { const [px, pz] = at(0, e * (LONG + 0.02)); l.tracks!.stile(px, pz, s * e, c * e, floor, room, room.floor) }
   }
   for (const v of [-3.9, -1.3, 1.3, 3.9]) { const [px, pz] = at(0, v); l.fixture('bulkhead', px, floor + ROOF + 0.36, pz, yaw, room, { power: 0.42 }) }
   return t

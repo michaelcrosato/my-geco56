@@ -46,7 +46,7 @@ export const RELIEF_LAY = /* wgsl */`
 #if BOND
     { let w = fwidth(cell) * m.plate.xy * m.scan.w; lie.tilt += smoothstep(vec2f(0.015), vec2f(0.012), lie.edge) * smoothstep(vec2f(0.012), vec2f(0.004), w) * select(vec2f(1), vec2f(-1), f < vec2f(0.5)) * 0.34;
 #if LEVEL
-      off = step(lvHash(id * 1.31 + 2.0) + 0.16 * lvHash(id + 9.0), lv.wear.x * (0.012 + 1.3 * smoothstep(0.66, 0.92, lvNoise(floor(cell) * vec2f(0.11, 0.065) + own)))); lie.tilt *= 1.0 - off; lie.seam *= 1.0 - off;
+      off = step(lvHash(id * 1.31 + 2.0) + 0.16 * lvHash(id + 9.0), lvYears(v.at.xz + facing.xz * 0.3, lvStorey(v.at.y)).x * (0.012 + 1.3 * smoothstep(0.66, 0.92, lvNoise(floor(cell) * vec2f(0.11, 0.065) + own)))); lie.tilt *= 1.0 - off; lie.seam *= 1.0 - off;
 #endif
     }
 #endif

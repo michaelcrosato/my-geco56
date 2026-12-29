@@ -2179,6 +2179,20 @@
    "material:stone_wall",
    "material:wood_dark"
   ],
+  ".level|.dungeon+.world|.plane+metro": [
+   "material:brick_red",
+   "material:concrete_panels",
+   "material:concrete_worn",
+   "material:grass_lush",
+   "material:planks_old"
+  ],
+  ".level|.dungeon+.world|.plane+winecellar": [
+   "material:brick_red",
+   "material:concrete_worn",
+   "material:grass_lush",
+   "material:planks_old",
+   "material:stone_wall"
+  ],
   ":outside+plaster": [
    "material:concrete_worn",
    "material:stucco"
@@ -2504,6 +2518,9 @@
    "material:planks_old",
    "material:thatch",
    "model:lantern_wall"
+  ],
+  ".cross": [
+   "sfx:reverse_whoosh_medium_strong"
   ],
   ".door+planks": [
    "material:planks_dark"

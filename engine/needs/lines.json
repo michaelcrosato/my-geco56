@@ -33,6 +33,7 @@
   "char/carry": [".carry"],
   "kit/wanted": [".wanted"], "kit/traffic": [".traffic", ".city", "=city"], "kit/traffic/near": [".traffic", ".city", "=city"], "kit/traffic/talk": [".traffic", ".city", "=city"], "kit/ward": [".ward"],
   "kit/flask": ["flask", ".rest"],
+  "kit/supply": [".supply"],
   "kit/rest": [".rest"],
   "char/motion/eyes": ["habitNamed()"],
   "char/motion/habits": ["habitNamed()"],

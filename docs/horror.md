@@ -1,7 +1,7 @@
 # Horror: realistic people, frightening creatures
 > `g.character('real_gaunt', { pos: [0, 14], brain: 'melee', hp: 80, team: 'foe', tag: 'enemy' })` breathes, comes, strikes and falls in its own way.
 
-Hands, torch, hiding: docs guns. Outside: `g.world({ biome: 'pinewood', style: 'real' })`.
+Hands, torch, hiding: docs guns.
 
 ## Creatures
 | | tall | |
@@ -28,12 +28,13 @@ Hands, torch, hiding: docs guns. Outside: `g.world({ biome: 'pinewood', style: '
 `at` a cell will do: it finds the wall, moves, sounds, stays done.
 ```ts
 g.device('safe', { at: l.at(1, 1), code: '1934', run: (_, safe) => g.pickup({ shape: 'key', pos: safe.shelf, get: () => { s.key = true; goal() } }) })
-g.device('generator', { at: l.at(9, 8), needs: () => !s.fuse && 'A *fuse* is missing.', run: () => { l.power = 0.7; goal(); g.checkpoint('Lights') } })
+g.device('generator', { at: l.at(9, 8), needs: () => !s.fuse && 'A *fuse* is missing.', run: () => { l.power = 0.7; g.checkpoint('Lights') } })
 g.paper({ on: l.thing('desk', { room: 'A' }), title: 'Ward 6', text: 'The year on *pump two*.' })   // or at; wall: true: a notice
 g.paper({ at: l.at(3, 2), model: 'real_bottle_wine_1', title: 'Two glasses', text: 'He drank alone.', then: () => s.clues++ })
-g.pickup({ shape: 'battery', pos: l.at(3, 3) })   // 'medkit' 'ammo': they work by themselves
+g.pickup({ shape: 'battery', pos: l.at(3, 3) })   // 'medkit' 'ammo'
+g.supply('flare', { count: 3 }).drop(l.at(7, 4)) // carried, thrown: docs abilities
 ```
-`safe` `keypad` (`code`: digits or a word) `lever` `valve` `fusebox` `generator`; `hold` seconds, `again`, `when`, `label`. Yours: `g.use(x, { label, hold, needs, run })`, `await g.code({ title, answer: 'RAVEN' })`.
+`safe` `keypad` (`code`: digits or a word) `lever` `valve` `fusebox` `generator`; `hold` seconds, `again`, `when`, `label`. Yours: `g.use(x | [4, 1.2, 2], { label, hold, needs, run })`, `await g.code({ title, answer: 'RAVEN' })`.
 **Detective**: clues, `g.ask` with what was found, a name as the last code.
 
 ## Fair by itself

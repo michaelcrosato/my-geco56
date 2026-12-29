@@ -23,6 +23,7 @@ export class LevelRoom {
   /** Lowest and highest corner in metres. */ readonly min = new Vector3(Infinity, 0, Infinity); readonly max = new Vector3(-Infinity, 0, -Infinity); readonly center = new Vector3()
   /** What it is furnished as, such as 'library'. */ theme = ''
   /** Under the open sky. */ outside = false
+  /** This room at its other times: see level.cross. */ twins: LevelRoom[] = []
   /** The largest of the rooms it opens into without a door; they share their walls' colours. */ main: LevelRoom = this
   /** @internal One cell wide all through: a tunnel, or a corner of one. */ narrow = false
   /** @internal The way its track runs, if it has one. */ way?: 'x' | 'z'

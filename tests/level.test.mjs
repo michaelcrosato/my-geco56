@@ -7,7 +7,7 @@ import { esbuild as build } from '../tools/bundle.mjs'
 import { ROOT } from '../tools/build.mjs'
 import { play } from './harness.mjs'
 
-const STYLES = ['dungeon', 'castle', 'crypt', 'cave', 'temple', 'sewer', 'mine', 'house', 'barn', 'tavern', 'village', 'scifi', 'station', 'lab', 'spaceship', 'office', 'city', 'warehouse', 'school', 'hospital', 'blocks', 'platformer', 'toy'], OPEN = ['village', 'city', 'blocks', 'platformer']
+const STYLES = ['dungeon', 'castle', 'metro', 'winecellar', 'crypt', 'cave', 'temple', 'sewer', 'mine', 'house', 'barn', 'tavern', 'village', 'scifi', 'station', 'lab', 'spaceship', 'office', 'city', 'warehouse', 'school', 'hospital', 'blocks', 'platformer', 'toy'], OPEN = ['village', 'city', 'blocks', 'platformer']
 const MAP = ['##=###=###', '#...#....#', '=...+....=', '#...#..o.#', '##+####+##', '#..~~....#', '#..~~....#', '#####+####', '=........=', '#........#', '##=####=##']
 const TOWN = ['............', '.####......_', '.####..##=#_', '.####..#..#_', '.......+..=.', '.___...#..#.', '.___...####.', '............']
 /** Imports engine files that need no browser. */

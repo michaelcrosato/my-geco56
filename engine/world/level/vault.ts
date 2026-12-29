@@ -59,7 +59,7 @@ export class Vaults {
     const at = (d: number) => { if (d < R.reach) y = Math.min(y, R.from + H * Math.sqrt(1 - (1 - Math.max(0, d) / R.reach) ** 2)) }
     for (const { w } of R.leans) { const s = (x - w.x) * w.dx + (z - w.z) * w.dz, d = (x - w.x) * w.nx + (z - w.z) * w.nz; if (s > -0.01 && s < w.len + 0.01 && d > -0.1) at(d) }
     for (const t of R.fans) at(Math.hypot(x - t.x, z - t.z))
-    for (const t of R.bends) { const [u, v] = inTurn(t, x, z); if (u > 0 && v > 0) at(t.r - Math.hypot(u, v)) } return y
+    for (const t of R.bends) if (within(t, x, z)) at(t.r - Math.hypot(...inTurn(t, x, z))); return y
   }
   /** How far the wall behind a bay has come in, so many metres over the floor. */
   lean(b: Pick<Bay, 'x' | 'z' | 'nx' | 'nz' | 'room'>, high: number): number {
@@ -95,7 +95,7 @@ export class Vaults {
     else if (box) {
       const P = k.ribs?.pillar ?? k.pillar; if (P && !room.way && Math.min(W, D) > BAY * 1.8 && this.onPillars(R, v, P)) return
       // A barrel lies along the track, else the long way; in a room that is nearly square so that the fewest doors cut into it.
-      const cuts = (x: boolean) => walls.reduce((n, w) => n + (x === !!w.dx ? w.cuts.length : 0), 0), x = room.way ? room.way === 'x' : Math.abs(W - D) < 0.2 * Math.max(W, D) ? cuts(true) <= cuts(false) : W > D, span = x ? D : W
+      const first = shell.o.twins?.find((t) => t.room === room)?.of, like = first ? this.walls(first) : walls /* at every time the same */, cuts = (x: boolean) => like.reduce((n, w) => n + (x === !!w.dx ? w.cuts.length : 0), 0), x = room.way ? room.way === 'x' : Math.abs(W - D) < 0.2 * Math.max(W, D) ? cuts(true) <= cuts(false) : W > D, span = x ? D : W
       if (span < SPAN) { R.reach = span / 2; sides = walls.filter((w) => !!w.dx === x) } else R.reach = 3.6
     } else R.reach = Math.min(2.4, Math.min(W, D) / 2.2)
     R.rows = rowsOf(R.from, R.top, R.reach); this.meet(R, sides, v)
@@ -168,7 +168,7 @@ export class Vaults {
     this.turn(this.sheet(R), t, R.rows.filter((q) => q.d <= t.r).map((q) => [t.r - q.d, q.y, -q.n, q.up, q.v]), long, this.lid)
     // What lies behind it is closed, and nothing hangs there.
     const n = 7, [ax, az] = t.a, [bx, bz] = t.b; for (let i = 0; i < n; i++) { const s = (i + 0.5) / n * t.r, h = (t.r - Math.sqrt(t.r * t.r - s * s)) / 2, d = t.r - h, w = t.r / n / 2; this.fills.push({ x: t.x + bx * s + ax * d, z: t.z + bz * s + az * d, hx: Math.abs(bx) * w + Math.abs(ax) * h, hz: Math.abs(bz) * w + Math.abs(az) * h, floor: R.f }) }
-    const { bays } = shell; for (let i = bays.length - 1; i >= 0; i--) if (bays[i].room === id && inTurn(t, bays[i].x, bays[i].z).every((q) => q > 0)) bays.splice(i, 1)
+    const { bays } = shell; for (let i = bays.length - 1; i >= 0; i--) if (bays[i].room === id && within(t, bays[i].x, bays[i].z)) bays.splice(i, 1)
   }
 
   // ---- what holds it ----
@@ -220,6 +220,8 @@ export class Vaults {
 const shut = (w: Wall) => w.left === 'in' && w.right === 'in'
 /** Where a place lies from the axis of a turn, along both of its directions. */
 const inTurn = (t: Turn, x: number, z: number): [number, number] => [(x - t.x) * t.a[0] + (z - t.z) * t.a[1], (x - t.x) * t.b[0] + (z - t.z) * t.b[1]]
+/** Does it lie in the bend itself, and not only somewhere on its side? */
+const within = (t: Turn, x: number, z: number) => inTurn(t, x, z).every((q) => q > 0 && q < t.r + 0.1)
 /** A quarter of an ellipse from the wall to the crown. */
 function rowsOf(from: number, top: number, reach: number): Row[] {
   const n = reach > 4 ? 16 : 10, H = top - from, out: Row[] = []; let v = from

@@ -1,6 +1,6 @@
 // Fighting, throwing, picking up and using things: the verbs most games share.
 import { lay } from './devices'
-import { glint, SUPPLIES, supply } from './supplies'
+import { found, glint, supply } from './supplies'
 import { LevelThing } from '../world/level/things'
 import { Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, Mesh, Object3D, OctahedronGeometry, Shape, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -232,6 +232,8 @@ export interface PickupOptions {
   magnet?: number
   /** Runs when it is taken. */
   get?: (who: any, self: any) => void
+  /** Can they take it now? Otherwise it stays where it lies. */
+  when?: (who: any) => boolean
   tag?: string | string[]
   /** Comes back after this many seconds. */
   respawn?: number
@@ -254,7 +256,7 @@ export interface LootOptions {
   /** Who may take it: a tag. Default 'player'. */
   by?: string
 }
-export type PickupShape = 'coin' | 'gem' | 'heart' | 'star' | 'orb' | 'key' | 'crystal' | 'battery' | 'medkit' | 'ammo'
+export type PickupShape = 'coin' | 'gem' | 'heart' | 'star' | 'orb' | 'key' | 'crystal' | 'battery' | 'medkit' | 'ammo' | 'flare' | 'stone' | 'bottle' | 'can'
 export interface UseOptions {
   /** Said on the prompt: 'Open', 'Talk', 'Pull the lever'. */
   label?: string
@@ -309,7 +311,7 @@ declare module '../game' {
     /** Scatters things around a place that then fly to the player: g.loot(enemy, { coin: 5, heart: 1 }, (what) => { if (what === 'coin') g.state.gold++ }). Names are shapes of g.pickup or library models. */
     loot(at: Place, what: Partial<Record<PickupShape | (string & {}), number>>, get: (what: string, who: any) => void, o?: LootOptions): void
     /** Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). remove() of what it gives back takes the offer away again. */
-    use(e: Entity | LevelThing, o: UseOptions): { remove(): void }
+    use(e: Entity | LevelThing | Place, o: UseOptions): { remove(): void }
     /** A place that notices who comes and goes. */
     zone(o: ZoneOptions): Entity
     /** Puts a character back at the last g.checkpoint with full health. */
@@ -419,14 +421,14 @@ export const combatPlugin: Plugin = {
     }
 
     g.pickup = (o) => {
-      check(o, 'PickupOptions', 'g.pickup'); const ob = new Object3D(), color = o.color, kit = o.shape && !o.model ? SUPPLIES[o.shape] : undefined, float = o.float ?? !/^(horror|noir)$/.test(g.render?.lookName ?? '')
+      check(o, 'PickupOptions', 'g.pickup'); const ob = new Object3D(), color = o.color, kit = o.shape && !o.model ? found(g, o.shape) : undefined, float = o.float ?? !/^(horror|noir)$/.test(g.render?.lookName ?? '')
       if (o.model) { const m = typeof o.model === 'string' ? g.assets.model(o.model, 'g.pickup model').root.clone(true) : heldObject(o.model, 'g.pickup model'); ob.add(m) } else ob.add(kit ? supply(o.shape!) : gem(g, o.shape ?? 'coin', color))
       const pos = toVec(o.pos ?? [0, 0], new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup pos'), shape = !o.model && !kit, base = (float ? pos : lay(g, pos)).y + (float ? shape ? 0.75 : kit ? 0.5 : 0.15 : o.shape === 'key' ? 0.03 : shape ? 0.2 : 0), holder = new Object3D(); holder.add(ob); ob.scale.setScalar((o.scale ?? 1) * (!float && o.shape === 'key' ? 0.42 : 1)); if (!float && o.shape === 'key') ob.rotation.x = -Math.PI / 2; if (!float) ob.rotation.y = (pos.x * 7 + pos.z * 3) % 6
       const e = new Entity(g, { pos: [pos.x, base, pos.z], tag: o.tag ?? 'pickup', life: o.life }, holder), r = o.r ?? (float ? 1 : 0.5), by = o.by ?? 'player', phase = (pos.x * 7 + pos.z * 3) % 6; let away = 0
-      e.data.pickup = true; if (!float) glint(g, e, 0.12)
+      e.data.pickup = true; if (!float) glint(g, e, 0.12); const open = (w: any) => (!kit || kit.wants(g, w)) && (!o.when || o.when(w))
       const take = (w: any) => { if (kit) { kit.give(g, w, o.amount ?? kit.amount); w.player?.hud?.toast(kit.say, { icon: kit.icon, kind: 'good' }) } if (o.sfx !== false) g.sfx?.(o.sfx ?? (o.shape === 'coin' || !o.shape && !o.model ? 'coin' : float ? 'pickup' : 'pickup_key'), { at: w }); if (o.fx !== false && (float || o.fx)) g.fx?.(o.fx ?? 'pickup', e.pos, { color: color ?? SHAPE_COLOR[o.shape ?? 'coin'], sfx: false }); o.get?.(w, e); e.emit('taken', w); if (o.respawn) { away = o.respawn; e.visible = false } else e.remove(); }
       // What lies in the dark is also taken by hand, from as far as one reaches.
-      if (!float && g.inputs.index.has('interact') && by === 'player') g.use(e, { label: t`Take` /* button: a thing that lies there, max 14 */, r: 2, when: (w) => e.visible && (!kit || kit.wants(g, w)), run: take })
+      if (!float && g.inputs.index.has('interact') && by === 'player') g.use(e, { label: t`Take` /* button: a thing that lies there, max 14 */, r: 2, when: (w) => e.visible && open(w), run: take })
       e.data.$take = take // a hook brings it to them
       const from = o.toss === undefined ? null : toVec(o.toss, new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup toss'), T = from ? 0.38 + Math.min(0.3, from.distanceTo(e.pos) * 0.07) : 0, land = e.pos.clone(); let up = 0; if (from) { from.y += 0.6; e.pos.copy(from); e._snap() }
       const live = (dt: number) => {
@@ -436,7 +438,7 @@ export const combatPlugin: Plugin = {
         if (float) { e.pos.y = base + Math.sin(g.time * 2.4 + phase) * 0.09; e.yaw = g.time * 1.9 + phase }
         for (const w of about(g, by)) {
           const p = standing(w), d = Math.hypot(p.x - e.pos.x, p.z - e.pos.z), dy = e.pos.y - (p.y + (w.height ?? 1.6) * 0.5); if (Math.abs(dy) > 1.8 + r) continue
-          if (d < r + ((seated(w) ? w.parent : w).half?.x ?? w.radius ?? 0.4) && (!kit || kit.wants(g, w))) { take(w); return }
+          if (d < r + ((seated(w) ? w.parent : w).half?.x ?? w.radius ?? 0.4) && open(w)) { take(w); return }
           if (o.magnet && d < o.magnet) { const k = 1 - Math.exp(-(9 - d / o.magnet * 6) * dt); e.pos.x += (p.x - e.pos.x) * k; e.pos.z += (p.z - e.pos.z) * k }
         }
       }; live.of = e; e.on('remove', g.update(live))
@@ -453,7 +455,10 @@ export const combatPlugin: Plugin = {
       })
     }
     const usable: Usable[] = (this as any).usable = []; (g as any)._usable = usable; g._fight = (e, dt) => fights(g, e, dt)
-    g.use = (e, o) => { check(o, 'UseOptions', 'g.use'); if (e instanceof LevelThing) e = e.entity; if (!(e instanceof Entity)) fail('g.use() needs an entity first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … })."); if (!g.inputs.index.has(o.action ?? 'interact')) fail(`g.use() needs the "${o.action ?? 'interact'}" action, which this game does not have.`, `Add it: game({ controls: { ${o.action ?? 'interact'}: true, … } }).`); const one = { e, o, done: false }, remove = () => { const i = usable.indexOf(one); if (i >= 0) usable.splice(i, 1) }; usable.push(one); e.on('remove', remove); return { remove } }
+    g.use = (what, o) => {
+      check(o, 'UseOptions', 'g.use'); const spot = what instanceof Entity || what instanceof LevelThing ? undefined : spotOf(g, what, o.label), e = spot ?? (what instanceof LevelThing ? what.entity : what as Entity), a = o.action ?? 'interact'; if (!g.inputs.index.has(a)) fail(`g.use() needs the "${a}" action, which this game does not have.`, `Add it: game({ controls: { ${a}: true, … } }).`)
+      const one: Usable = { e, o, done: false }, remove = () => { const i = usable.indexOf(one); if (i >= 0) usable.splice(i, 1); spot?.remove() }; usable.push(one); e.on('remove', remove); return { remove }
+    }
     g.zone = (o) => {
       check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag, data: { $zone: o.by ?? 'player' } }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
       const watch = (dt: number) => {
@@ -517,6 +522,8 @@ function fights(g: Game, e: Character, dt: number) {
 }
 /** Whoever makes the moves of somebody who has hands: people whose limbs hold on to things. */
 const handsOf = (w: any): Maker | undefined => w instanceof Character && !w.nerves && w.alive && !w.swimming ? w.skills.by : undefined
+/** A place where nothing stands: a switch that is painted on a wall, a hole in the floor. Without a height it is as high as a hand. */
+function spotOf(g: Game, p: Place, label = 'a place'): Entity { if (!p || typeof p !== 'object' || !(Array.isArray(p) || 'x' in p || 'pos' in p)) fail('g.use() needs a thing or a place first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … }), or a place on a wall: g.use([4, 1.2, 2], { … })."); const e = new Entity(g, { pos: toVec(p, new Vector3(), (x, z) => g.groundAt(x, z) + 1, 'g.use'), tag: 'spot' }); e.name = label; return e }
 /** What one can do with both hands full: and whoever puts or gives something away has it in his hands. */ const EITHER = new Set<How>(['put', 'give', 'talk', 'look', 'sit', 'lie', 'lean', 'kneel'])
 const howOf = (u: Usable): How => u.how ??= u.o.how || guess(u.e, sourceOf(u.o.label ?? ''))
 /** What his hands need to know of it. What it does follows when they are on it: once, even if somebody else was quicker. */

@@ -26,7 +26,7 @@ export class Cutaway {
       for (const p of posts) if (p.floor === f) { const at = (dx: number, dz: number) => plan[Math.floor((p.z + dz - this.z0) * this.k) * this.nx + Math.floor((p.x + dx - this.x0) * this.k)], m = p.r + 0.3; if ([at(m, 0), at(-m, 0), at(0, m), at(0, -m)].includes(-1)) this.each(p.x, p.z, p.r + 0.28, p.r + 0.28, 0, (i) => { tall[i] = 3 }) }
       for (const p of shell.studs) if (p.floor === f) this.each(p.x, p.z, p.hx + 0.06, p.hz + 0.06, 0, (i) => { tall[i] = 3 })
       for (const p of l.hung) if (p.floor === f) this.each(p.x, p.z, 0.42, 0.42, 0, (i) => { if (!tall[i]) tall[i] = 4 })
-      const y = origin.y + f * shell.rise; for (const t of bulk) if (t.h > 1.25 && Math.abs(t.y - y) < 0.5) this.each(t.x, t.z, t.w / 2 + 0.08, t.d / 2 + 0.08, t.yaw, (i) => { if (!tall[i] || tall[i] === 4) tall[i] = 1 })
+      const y = origin.y + f * shell.rise; for (const t of bulk) if (t.h > (l.vaults ? 0.45 : 1.25) && Math.abs(t.y - y) < 0.5) this.each(t.x, t.z, t.w / 2 + 0.08, t.d / 2 + 0.08, t.yaw, (i) => { if (!tall[i] || tall[i] === 4) tall[i] = 1 })
     })
     this.now = new Uint8Array(n * 4); this.from = new Uint8Array(n * 2).fill(255); this.to = new Uint8Array(n * 2).fill(255)
   }
@@ -66,7 +66,7 @@ export class Cutaway {
     // A house with a face of its own has boards or stones at every corner: they go with either wall.
     if (l.front) { const far = Math.ceil((l.shell.skin.thick + 0.1) * k), corners: number[] = []; for (let j = far; j < ny - far; j++) for (let i = far; i < nx - far; i++) { const q = j * nx + i; if (plan[q] !== -1 || cut[q] === low) continue; let floor = false, by = false; for (const s of [1, -1, nx, -nx]) for (let d = 1; d <= far && !floor; d++) { const v = q + s * d; if (plan[v] >= 0) floor = true; else if (plan[v] === -1 && cut[v] === low) by = true } if (by && !floor) corners.push(q) } for (const q of corners) cut[q] = low }
     // A little beyond the wall itself: mouldings, frames, lamps and pictures go with it. Furniture stays whole.
-    const K = l.skin, w = Math.max(1, Math.ceil((K.panels || K.pieces || l.style.rock ? 0.62 : Math.max(K.door.frame?.out ?? 0, ...K.moldings.flatMap((m) => m.pts.map((p) => p[0]))) + 0.14) * k)), wide = grow(grow(cut, nx, ny, w, 1), nx, ny, w, nx); for (let q = 0; q < n; q++) { if (tall[q] === 2) wide[q] = Math.min(wide[q], stump) }
+    const K = l.skin, w = Math.max(1, Math.ceil((K.panels || K.pieces || l.style.rock ? 0.62 : l.vaults ? 0.46 /* the wall leans in, with all that hangs on it */ : Math.max(K.door.frame?.out ?? 0, ...K.moldings.flatMap((m) => m.pts.map((p) => p[0]))) + 0.14) * k)), wide = grow(grow(cut, nx, ny, w, 1), nx, ny, w, nx); for (let q = 0; q < n; q++) { if (tall[q] === 2) wide[q] = Math.min(wide[q], stump) }
     const thin = Math.max(1, Math.round((K.panels || K.pieces ? 0.35 : 0.15) * k)), face = grow(grow(cut, nx, ny, thin, 1), nx, ny, thin, nx), near = grow(grow(cut, nx, ny, Math.round(0.95 * k), 1), nx, ny, Math.round(0.95 * k), nx); for (let q = 0; q < n; q++) if (tall[q] === 3 && near[q] < 255) wide[q] = low; else if (tall[q] === 4 && near[q] < 255) wide[q] = Math.min(wide[q], hung); else if (tall[q] === 1 && face[q] === 255) wide[q] = 255
     // The picture's exposure rises when much of it is dark; the room one is in must not glare for that.
     let open = 0, still = 0; for (let q = 0; q < n; q++) if (plan[q] >= 0) { open++; if (!live(plan[q])) still++ } const full = 255 * (1 - 0.22 * still / Math.max(1, open))

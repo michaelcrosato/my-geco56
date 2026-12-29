@@ -25,11 +25,30 @@
   ],
   "flask": [
    "drink"
+  ],
+  ".supply": [
+   "throw",
+   "drink"
   ]
  },
  "words": {
   ".rest": [
    "sfx:fire_ignite"
+  ],
+  ".supply+stone": [
+   "icon:rock"
+  ],
+  ".supply+bottle": [
+   "icon:bottle"
+  ],
+  ".supply+can": [
+   "icon:soda_can"
+  ],
+  ".supply+medkit": [
+   "icon:medkit"
+  ],
+  ".supply": [
+   "sfx:pickup_key"
   ]
  }
 }
