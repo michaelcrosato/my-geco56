@@ -64,7 +64,7 @@ export function carried(b: Body): boolean {
     if (was && own && c.alive && !(depth > 0) && b.dry <= 0) { const low = clamp(b.around.below(0, 0), 0, b.hips); b.shifts(-low); if (low < b.hips) { b.m.grounded = true; b.m.free = 0; c.vel.y = 0 } return false }
     if (was && c.alive && depth > 0 && b.dry <= 0) { const rise = p.y - (top - depth); if (rise > 0 && rise < c.height) { if (own) { b.shifts(-rise); b.m.grounded = true; b.m.free = 0 } else { p.y -= rise; b.m.lift += rise } c.vel.y = 0 } } return false
   }
-  if (own) b.duck(LIES); if (!was) { c.crouching = c.blocking = false; if (c.vel.y < -6) g.fx?.('splash', [p.x, top, p.z], { scale: clamp(-c.vel.y / 14, 0.5, 1.6) }); if (own) { let up = middle(b); while (up > 0 && !b.around.fits(up)) up -= b.hips / 8; b.shifts(Math.max(0, up)) /* less under a jetty, or he would come up through it */; if (b.m.grounded) c.vel.y = Math.max(c.vel.y, 1.2) /* he pushes himself off */ } } return true
+  if (own) b.duck(LIES); if (!was) { c.crouching = c.blocking = false; if (own) { let up = middle(b); while (up > 0 && !b.around.fits(up)) up -= b.hips / 8; b.shifts(Math.max(0, up)) /* less under a jetty, or he would come up through it */; if (b.m.grounded) c.vel.y = Math.max(c.vel.y, 1.2) /* he pushes himself off */ } } return true
 }
 /** One step in deep water by today's numbers: he rises to the surface and stays there. False when he stands, falls or has leapt out. */
 function afloat(b: Body): boolean {

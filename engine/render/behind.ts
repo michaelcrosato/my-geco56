@@ -76,8 +76,8 @@ export class Behind {
   /** What he swings from, how much that counts, 0..1, and how high his feet are where he hangs straight down from it. */ private readonly pivot = new Vector3(); private swings = false; private calms = 0; private lowest = 0
   private readonly lead = new Vector3(); private quick = 0; private slope = 0; private readonly tilt = new Ease(); /** Radians that it looks down for a fall. */ private deep = 0; /** How much he runs towards the view, 0..1; for how many seconds he has, and to which side it comes round for that: 1 is to the left. */ private toward = 0; private facing = 0; private side = 1
   /** Seconds on his feet; radians a second it turns by itself. */ private free = 0; private spin = 0
-  // In water. Does he dive? How much nearer it has come to him for that, 0..1; on which side of the surface the eye is, and metres that it is held off it.
-  private dives = false; private near = 0; private above = 1; private off = 0; /** Radians it looks down on whoever swims at the surface, to see more of him than his head. */ private afloat = 0
+  // In water. Does he dive? And does the eye go under with him? How much nearer it has come to him for that, 0..1; on which side of the surface the eye is, and metres that it is held off it.
+  private dives = false; private under = false; private near = 0; private above = 1; private off = 0; /** Radians it looks down on whoever swims at the surface, to see more of him than his head. */ private afloat = 0
   // Room: share of the distance it has and m/s it changes; radians higher for more of it, and where that shall go; the yaw it turns to; how long something has been between.
   private share = 1; private pull = 0; private readonly over = new Ease(); private up = 0; private goal = NaN; private wait = 0; private calm = 0; private kept = 1; /** Metres in x and z that it looks past him, away from walls that are right behind his back or beside him. */ private readonly past = new Vector3()
   /** At that height nothing is in the way, nor on the way there: it goes over the top, or down before a tunnel, at its distance, without closing up first. */ private clears = false; private rises = false
@@ -204,7 +204,9 @@ export class Behind {
   private read(T: Walks) {
     const q = T.cues?.now, M = T.mover, S = T.skills?.state ?? ''; this.y = T.drawnAt.y + (q && !T.parent ? T.pivot.position.y : 0)
     this.on = T.parent || !M ? 'rides' : T.swimming ? 'water' : HOLDS.has(S) || q?.on === 'hold' ? 'hold' : M.grounded ? q?.on === 'down' ? 'down' : 'ground' : 'air'
-    const w = this.on === 'water' ? q?.water : undefined, name = T.motion?.name; this.dives = !!w && w.bed + w.depth - this.y > (this.dives || T.vel.y < -0.5 ? 0.5 : 0.9) && name !== 'plunge_in' && name !== 'dive_in'
+    const w = this.on === 'water' ? q?.water : undefined, name = T.motion?.name, deep = w && w.depth > 0.75 * (T.height ?? 1.8) /* else his head is out */ ? w.bed + w.depth - this.y : 0; this.dives = deep > (this.dives || T.vel.y < -0.5 ? 0.5 : 0.9) && name !== 'plunge_in' && name !== 'dive_in'
+    // A header under which he glides through for half a second is seen from above; whoever goes on down it follows at once.
+    this.under = deep > 0.5 && (this.under || deep > 1.5 || this.dives && deep > 1.05 && T.vel.y < 0.5)
     this.tall = this.on === 'water' ? this.dives ? 0.2 : 0.4 : q ? q.tall : T.runner ? M!.s.height / T.runner.b.full : 1; this.end = this.on === 'air' && !S && q ? q.landing : null
     const from = S === 'rope' && q?.on === 'hold' ? (q.holds.handL ?? q.holds.handR)?.grip.host : undefined; this.swings = !!from
     if (from) { const at = T.drawnAt, up = this.y + 0.56 * (T.height ?? 1.8); if ('matrix' in from) { const m = from.matrix(true); this.pivot.set(m[12], m[13], m[14]) } else this.pivot.copy(from._ob.position); this.lowest = this.pivot.y - Math.hypot(at.x - this.pivot.x, up - this.pivot.y, at.z - this.pivot.z) - up + this.y }
@@ -213,7 +215,7 @@ export class Behind {
   // ---- how high it looks ----
   /** Right at the surface one sees neither what is over the water nor what is under it. The eye is well above or well below, and goes from the one to the other at once. */
   private surface(p: Vector3, dt: number) {
-    const W = this.rig.g.water, u = W?.depth(p.x, p.z) > 0 ? p.y - W.height(p.x, p.z) : 9; if (this.rig.fresh) this.above = u < 0 ? -1 : 1; else if (u * this.above < -0.12) this.above = -this.above
+    const W = this.rig.g.water, depth = W?.depth(p.x, p.z) ?? 0, u = depth > 0 ? p.y - W.height(p.x, p.z) : 9; if (this.under && depth > 0.8) this.above = -1; else if (this.rig.fresh) this.above = u < 0 ? -1 : 1; else if (u * this.above < -0.12) this.above = -this.above
     const to = this.above * Math.max(0.3, u * this.above) - u; this.off = this.rig.fresh || dt <= 0 ? to : damp(this.off, Math.abs(u) < 9 ? to : 0, 14, dt); p.y += this.off
   }
   private rise(dt: number, T: Walks, h: number) {
@@ -251,7 +253,7 @@ export class Behind {
     if (end) { t = end.t; floor = end.y } else if (on === 'air' ? v.y < -13 : sails || on === 'ground' && speed > 1.5) {
       t = sails ? 0.6 : 0.35; const x = at.x + v.x * t, z = at.z + v.z * t; floor = P.dirty ? y : Math.max(P.ground(x, z, y + 0.5, T)?.y ?? y - 9, (rig.g as any).water?.height?.(x, z) ?? -Infinity); if (!sails) t += Math.sqrt(Math.max(0, y - floor) / 14.5)
     }
-    const deep = Math.max(this.level, y) - floor; if (deep < least) return 0; const ahead = (v.x * sin + v.z * cos) * t - (rig.aim.x - at.x) * sin - (rig.aim.z - at.z) * cos
+    const deep = Math.max(this.level, y) - floor; if (deep < least) return -9 /* or whoever looks up would be turned back to the horizon */; const ahead = (v.x * sin + v.z * cos) * t - (rig.aim.x - at.x) * sin - (rig.aim.z - at.z) * cos
     // The view comes after him: so much he will have sunk in it at the most.
     return Math.max(needs(top - floor, ahead, dist, k * (low - 0.5)), needs(height + Math.min(deep, OPERATOR.hop[2] + 0.5), -Math.hypot(rig.aim.x - at.x, rig.aim.z - at.z), dist, k * (feet - 0.5)))
   }

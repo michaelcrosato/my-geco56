@@ -98,6 +98,8 @@ export function courseOf(at: { x: number; y: number; z: number }[]): Course {
   for (let i = 0; i < flat.length; i++) { if (i) run += Math.hypot(flat[i].x - flat[i - 1].x, flat[i].z - flat[i - 1].z); while (q < len.length - 2 && len[q + 1] < run) q++; const f = clamp((run - len[q]) / Math.max(1e-6, len[q + 1] - len[q])); line.push({ x: flat[i].x, z: flat[i].z, y: at[q].y + (at[q + 1].y - at[q].y) * f }) }
   return line
 }
+/** Somebody who may be in the water. */
+type Swims = { drawnAt?: Vector3; height?: number; swimming?: boolean; mover?: unknown }
 let swell: Swell | undefined
 /** The fine waves of all water in the scene. */
 const swellOf = (g: Game) => swell ??= new Swell(g)
@@ -128,7 +130,7 @@ export class Water {
     this.light.set(kind === 'lava' ? '#ffa552' : L.glow ?? '#000'); const col = (t: Tint) => { const c = toColor(t); return new Vector3(c.r, c.g, c.b) }, hot = kind === 'lava', { pipeline } = g.render, u: Uniforms = this.u = {
       ...(terrain?.uniforms ?? {}), tRip: { value: rippleMap(g) }, uWave: { value: this.sums.map((w) => new Vector4(0, 0, w.a, 0)) }, /** Height of its surface, of its waves, strength of ripples and of foam. */ uSea: { value: new Vector4(this.level, L.waves, L.ripple, L.foam) }, uShallow: { value: col(o.color ?? L.color) }, uDeep: { value: o.deep === undefined && o.color !== undefined ? col(o.color).multiplyScalar(0.16) : col(o.deep ?? L.deep) }, /** Metres one sees into it, how it shines, how it glows. */ uClear: { value: new Vector4(L.clear, L.gloss, L.hot ?? 0, 0) }, uGlowCol: { value: col(L.glow ?? '#000') },
       uScroll: { value: new Vector4() }, uTurn: { value: 0 }, uBox: { value: new Vector4(...(this.box ?? [0, 0, 0, 0])) }, uFlow: { value: new Vector2() }, tFlow: { value: null }, tWake: ripplesOf(g).map, /** For each eye the squares of water in which things make waves: see ripples.ts. */ uWake: ripplesOf(g).boxes,
-      tSwell: swellOf(g).map, uSquares: swellOf(g).squares, tFroth: { value: null }, /** From which share of its greatest height on a crest breaks, and how grey the sea is of all the air that is stirred into it. */ uBreak: { value: new Vector2(0.8, 0) }, /** Every eye, and 0 above the surface; below it 1 and the metres to whom it looks at. */ uEyes: { value: Array.from({ length: 4 }, () => new Vector4(0, 1e9, 0, 0)) },
+      tSwell: swellOf(g).map, uSquares: swellOf(g).squares, tFroth: { value: null }, /** From which share of its greatest height on a crest breaks, and how grey the sea is of all the air that is stirred into it. */ uBreak: { value: new Vector2(0.8, 0) }, /** Every eye, and 0 above the surface; below it 1 and the metres to whom it looks at. */ uEyes: { value: Array.from({ length: 4 }, () => new Vector4(0, 1e9, 0, 0)) }, /** Whom each eye follows from behind, if he is in the water: his middle, and how tall he is. */ uHims: { value: Array.from({ length: 4 }, () => new Vector4()) },
     }, sea = !o.path && !this.box, high = this.most > SURF && !g.render.software, fine = q.name === 'low' ? high ? 40 : 28 : q.name === 'medium' ? high ? 64 : 40 : high ? 96 : 48
     this.open = sea; this.finer = !o.path && kind !== 'lava' && kind !== 'ice' && L.ripple > 0; const m = this.material = new Shader({ name: `water ${kind}`, code: WATER, uniforms: u, transparent: !hot, premultipliedAlpha: true, depthWrite: hot, side: DoubleSide, flags: { BED: !!terrain, SURF: this.most > SURF, SHORE: !!bed.shore, STREAM: !!o.path, ROUND: this.round, SEA: sea, NET: `${fine}.0`, CELL: (RING * 2 / fine).toFixed(3), SWELL: 0, LAVA: hot, GLOWS: !!L.glow, ICE: kind === 'ice' } }); m.userData.skin = true
     this.mesh = new Mesh(o.path ? this.stream(o, bed.line) : bed.shore ? this.disc(bed.shore) : this.box ? this.pool() : net(fine), m); this.mesh.name = m.name; this.mesh.frustumCulled = !!(this.box || o.path); this.mesh.userData.noCollide = this.mesh.userData.noRoof = true
@@ -224,7 +226,7 @@ export class Water {
     if (this.finer && u.tSwell.value && (!sees || !there || there.some((p) => sees(p.x, this.level, p.z, p.r + 3)))) { const [a] = this.sums, { waves } = this.look; swellOf(g).want(t, !!this.material.flags.COPY && this.look.clear > 0.3, this.open && this.most > SURF ? 1 / Math.hypot(a.x, a.z) : 0, waves) } const wild = Swell.rage(this.look.waves, GLOBALS.gWind.value.z); u.uBreak.value.set(0.94 - 0.27 * wild, 0.6 * wild)
     if (this.box) { const { shore: s, mesh: { position: p, scale } } = this, k = s ? 1 + this.wider / s.r : 1; scale.set(k, 1, k); p.set(s ? s.x * (1 - k) : 0, this.up, s ? s.z * (1 - k) : 0) } // a pool that rises covers more of its banks
     const { air } = g.render.pipeline, c = u.uShallow.value; let below = false
-    u.uEyes.value.forEach((q: Vector4, i: number) => { const rig = g.render.rigs[i], p = rig?.three.position; if (!p) { q.set(0, 1e9, 0, 0); return } const under = p.y < this.level + this.look.waves + 0.3 && p.y < this.height(p.x, p.z) + 0.02, him = rig.mode === 'third' ? rig.target as { drawnAt?: Vector3 } | undefined : undefined; q.set(p.x, p.y, p.z, under ? 1 + (him?.drawnAt?.distanceTo(p) ?? 0) : 0); below ||= under })
+    u.uEyes.value.forEach((q: Vector4, i: number) => { const rig = g.render.rigs[i], p = rig?.three.position; if (!p) { q.set(0, 1e9, 0, 0); u.uHims.value[i].w = 0; return } const under = p.y < this.level + this.look.waves + 0.3 && p.y < this.height(p.x, p.z) + 0.02, him = rig.mode === 'third' ? rig.target as Swims | undefined : undefined, at = him?.drawnAt, h = him?.mover && at ? him.height ?? 0 : 0, mid = h ? at!.y + (him!.swimming ? 0 : h / 2) : 0; q.set(p.x, p.y, p.z, under ? 1 + (at?.distanceTo(p) ?? 0) : 0); below ||= under; u.uHims.value[i].set(at?.x ?? 0, mid, at?.z ?? 0, h && this.covers(at!.x, at!.z) ? h * smooth(0.3 * h, 0, mid - this.level) : 0) })
     this.shine(); this.murmur?.frame(); this.veil.geometry.setDrawRange(0, below ? 3 : 0); if (below && this.kind !== 'lava') air.sea = this.sea.set(c.x, c.y, c.z, this.level); else if (air.sea === this.sea) air.sea = undefined
   }
   private lamp?: NearLamp
@@ -292,7 +294,7 @@ struct Vary { ray: vec3f, @flat him: f32 }
   let c = mix(m.uDeep, m.uShallow, 0.18 + 0.5 * up) * light * exp(-deep * 0.05) + g.sunColor * m.uShallow * smoothstep(0.28, 0.6, shaft) * 0.16 * up * exp(-deep * 0.12) + airLit(g.eye + dir * far).rgb;
   // Near by it is clear, and paler right behind whoever dives; and the light from above runs along his outline. So one sees him over any bed.
   let reach = m.uClear.x * 2.6 + 0.6; let near = far / reach; let past = max(far - v.him - 0.4, 0.0) * step(0.2, v.him) / reach; let much = 1.0 - exp(-near * near * 0.7 - past * 1.7); var more = vec3f(0);
-  if (v.him > 0.2 && abs(there * l - v.him) < 1.5) { let uv = screenUv(v.clip); let w = 0.007 * g.proj[1][1] / v.him; let x = vec2f(w * g.texel.x / g.texel.y, 0); more = light * mix(m.uShallow, vec3f(1), 0.4) * smoothstep(0.25, 1.2, max(behindDepth(uv - vec2f(0, w)), 0.4 * there + 0.6 * max(behindDepth(uv - x), behindDepth(uv + x))) - there) * 0.45 * exp(-deep * 0.12); }
+  if (v.him > 0.2 && abs(there * l - v.him) < 1.5 && there * l * dir.y < deep - 0.08 /* what is over the water has none */) { let uv = screenUv(v.clip); let w = 0.007 * g.proj[1][1] / v.him; let x = vec2f(w * g.texel.x / g.texel.y, 0); more = light * mix(m.uShallow, vec3f(1), 0.4) * smoothstep(0.25, 1.2, max(behindDepth(uv - vec2f(0, w)), 0.4 * there + 0.6 * max(behindDepth(uv - x), behindDepth(uv + x))) - there) * 0.45 * exp(-deep * 0.12); }
 #if SWELL && COPY && SUN
   let at = g.eye + dir * far; let down = m.uSea.x - at.y; if (down > 0.05 && far < 40.0 && g.sunDir.y > 0.05) { // the waves above weave a net of light over all that lies here
     let share = lum(g.sunColor) * g.sunDir.y * 0.3; more += behindColor(screenUv(v.clip)) * ((gathered(at.xz, down, m.uSea.z * 1.25, far * 2.0 * g.texel.y / g.proj[1][1]) - 1.0) * sunPlain(at, there) * share / (share + lum(sky)) * smoothstep(0.02, 0.2, down) * exp(-down * 0.14) * (1.0 - much));
@@ -531,7 +533,13 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 #endif
 #endif
 #endif
-  let made = madeAt(q, i32(v.who + 0.5)); if (made.w < -0.5) { discard; } fine += made.yz; let churned = max(made.w, 0.0); // there is none in a boat
+  let made = madeAt(q, i32(v.who + 0.5)); if (made.w < -0.5) { discard; } fine += made.yz; // there is none in a boat
+#if !LAVA && !ICE // whom this eye follows the water does not hide: on the way to him foam opens, and one sees deeper into it
+  let him = m.uHims[i32(v.who + 0.5)]; var open = 0.0; if (him.w > 0.0) { let to = him.xyz - g.eye; let on = dot(to, -V); open = smoothstep(0.95, 0.35, length(to + V * on) / him.w) * smoothstep(-0.4, 0.1, (on - dist) / him.w); }
+#else
+  let open = 0.0;
+#endif
+  let churned = max(made.w, 0.0) * (1.0 - 0.8 * open);
   // How sharply the waves that something has made bend here, below 0 on their crests. A crest catches the light, and gathers it on the floor of a pool. Only close by, where they are laid out finely.
   let layer = i32(v.who + 0.5) * 2 + 1; let close = m.uWake[layer]; let nu = (q - close.xy) * close.z; let brink = max(abs(nu.x), abs(nu.y)); var bend = 0.0;
   if (close.w > 0.0 && brink < 0.5) {
@@ -607,6 +615,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   let bent = (g.view * vec4f(N.x - made.y, 0, N.z - made.z, 0)).xy * vec2f(1, -1) * 0.07 * min(thick, 1.6) / (1.0 + ahead * 0.08); var ruv = clamp(suv + bent, vec2f(0.002), vec2f(0.998)); let there = solidAt(ruv); if (there < ahead) { ruv = suv; } else { beyond = there; }
   thick = mix(thick, max(0.0, (beyond - ahead) * ray), 0.7);
 #endif
+  thick *= 1.0 - 0.6 * open;
 #if BED && SEA
   thick += sinks * max(straight * V.y - 1.2, 0.0) * 8.0 / max(V.y, 0.2) + strange * 200.0 * smoothstep(420.0, 950.0, length(q - m.uGridAt)); // around it only the shores of hills far off are shallow: their feet end somewhere, and would be seen to do so from the air
 #endif

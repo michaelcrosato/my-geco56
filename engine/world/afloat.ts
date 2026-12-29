@@ -94,7 +94,7 @@ export function plunge(g: Game) {
     const was = soaked.get(e), top = g.water.height(e.pos.x, e.pos.z), wet = top > e.pos.y + (was ? -0.6 : walks ? 0.2 : 0); if (wet === was) continue
     soaked.set(e, wet); if (!wet || was === undefined || e._afloat) continue
     const speed = e.vel.length(), at = new Vector3(e.pos.x, top, e.pos.z); e.emit('splash', { kind: g.water.at(at.x, at.z)?.kind ?? 'lake', speed, at }); const r = (e as { radius?: number }).radius ?? (e.body && !('half' in e) ? girthOf(e.body).r : 0.4)
-    if (speed > 1.5) spray(g, at, clamp(speed * 0.13 * r / 0.4, 0.2, 3), e.vel, r)
+    if (speed > 1.5) spray(g, at, clamp(speed * 0.13 * r / 0.4, 0.2, 3), e.vel, r, walks ? 0.35 : 1)
   }
 }
 /** A shot that comes through the surface on its way: the water jumps up there. */
@@ -102,9 +102,9 @@ export function struck(g: Game, from: Vector3, to: Vector3, power: number) {
   const top = g.water.height(to.x, to.z); if (top === -Infinity || to.y > top || from.y < g.water.height(from.x, from.z) || power <= 0) return; let a = 0, b = 1
   for (let i = 0; i < 9; i++) { const k = (a + b) / 2, y = g.water.height(from.x + (to.x - from.x) * k, from.z + (to.z - from.z) * k); if (from.y + (to.y - from.y) * k > y) a = k; else b = k } spray(g, _c.copy(from).lerp(to, b), power)
 }
-/** Water that is thrown up, never larger than somebody who jumps in. What comes in fast throws it to both sides and leaves it behind. */
-export function spray(g: Game, at: Vector3, power: number, vel?: Vector3, r = 0.4) {
-  const w = g.water.at(at.x, at.z), fast = vel ? Math.hypot(vel.x, vel.z) : 0, o = { scale: Math.min(1, 0.4 + power * 0.7), ...(w && !['lake', 'river', 'ocean'].includes(w.kind) ? { color: w.tint } : {}) }; wakesOf(g).hold(at.x, at.z, 0.4 + power * 0.5, 0.15 + power * 0.45, 0.2, Math.min(1, power * 0.8))
+/** Water that is thrown up, never larger than somebody who jumps in. What comes in fast throws it to both sides and leaves it behind. share: how much of the power presses the water: a body slips into it where a stone drives it all aside. */
+export function spray(g: Game, at: Vector3, power: number, vel?: Vector3, r = 0.4, share = 1) {
+  const w = g.water.at(at.x, at.z), fast = vel ? Math.hypot(vel.x, vel.z) : 0, o = { scale: Math.min(1, 0.4 + power * 0.7), ...(w && !['lake', 'river', 'ocean'].includes(w.kind) ? { color: w.tint } : {}) }, into = power * share; wakesOf(g).hold(at.x, at.z, 0.4 + into * 0.5, 0.15 + into * 0.45, 0.2, Math.min(1, into * 0.8))
   try {
     if (!vel || fast < 5) return void g.fx?.((poolAt(g, at.x, at.z)?.waves ?? 0) < 0.12 ? 'splash' : 'plunge' /* flat rings only on flat water */, at, o); const x = vel.x / fast, z = vel.z / fast
     for (const s of [-1, 1]) g.fx?.('spray', [at.x + z * r * s, at.y, at.z - x * r * s], { ...o, dir: [z * s - x * 0.4, 0.9, -x * s - z * 0.4], ...(s > 0 ? { sfx: false } : {}) })
