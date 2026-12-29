@@ -104,7 +104,7 @@ export class Poser implements Look {
     this.mantle = Mantle.of(c.model)
     this.limbs = new Limbs(this.body, (at, up, down, g) => { const P = c.g.physics, h = P.ground(at.x, at.z, at.y + up, c); if (!h || h.normal.y <= 0 || h.y < at.y - down) return false; const on = gripOn(h.entity, 'point', 'flat', _v.set(at.x, h.y, at.z), h.normal); g.host = on.host; copy(g.at, on.at); copy(g.out, on.out); return true }, palmsOf(c.pivot, c.g.assets.meta('model', c.modelName)?.sockets, [this.body.bones[B.handL], this.body.bones[B.handR]], (n) => { const i = rig.index.get(n); return i === undefined ? undefined : anim.bones[i] }), (p, q, dt, fresh) => this.visor(p, q, dt, fresh))
     const breast = this.breast = this.body.hip.clone(); for (const i of [B.spine, B.middle, B.chest]) { breast.x += this.body.off[i * 3]; breast.y += this.body.off[i * 3 + 1]; breast.z += this.body.off[i * 3 + 2] }
-    let neck = this.body.hip.y; for (const i of [B.spine, B.middle, B.chest, B.neck, B.head]) neck += this.body.off[i * 3 + 1]; this.crown = (this.springs.upright = c.mover.s.height) - neck
+    let neck = this.body.hip.y; for (const i of [B.spine, B.middle, B.chest, B.neck, B.head]) neck += this.body.off[i * 3 + 1]; this.crown = (this.springs.upright = c.mover.s.height) - neck; this.springs.deep = 0.6 * this.crown
     this.age = c.id * 1.37 % 7; const pose = anim.pose.bind(anim); if (c.nerves || !this.body.whole || !this.clips.get('idle') || !this.clips.get('walk')) this.old = new ShowToday(c)
     // Whoever puts him into a move by hand and calls pose() of the animator, a photographer say, sees him as things stand at that moment. Loops of the animator are its own business.
     else anim.pose = () => { if (anim.base.length) pose(); else { const { before, now } = c.cues; this.snap(); this.frame(before, now, c.g.alpha, 0, 0) } }
@@ -504,6 +504,8 @@ export class Poser implements Look {
           changed = true
         }
         if (changed) p.hang(a + 3)
+        // Off the slope his legs still catch up by and by, and not in one picture.
+        if (part < 1) this.slopeTime = Math.max(this.slopeTime, 0.03)
         // Turning a long boot can put the heel back through the surface.
         // On the descent take it out along the normal so it also moves ahead.
         if (ground && (rising || changed && (low || q.floor.out.y < 0.989))) {

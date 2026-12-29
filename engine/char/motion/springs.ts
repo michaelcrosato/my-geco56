@@ -57,6 +57,7 @@ export class Springs {
   /** Bones of the spine that this body has. */ private spine: number[] = []
   /** Share of what weight does that is not in the recording already. */ private own = 1
   /** How steep it is where he goes, as he leans into it. */ private hill = 0
+  /** Both palms are on a wall that he runs into, by this share: they take the stop, and his face stays off it. For this frame, and then forgotten. far: metres to it, ahead of his feet; deep: those from the joint of his head to his nose. */ caught = 0; far = 0; deep = 0.14
   /** Where habits have him look on this frame, and how much of the way there he turns: used once and then forgotten, and only if the rules name nothing. */ readonly eyes = new Vector3(); heed = 0
   /** Radians that his eyes are ahead of his head, to his left and down. */ readonly glance = { left: 0, down: 0 }
   /** Is his breath to be seen? */ breathes = true
@@ -106,6 +107,12 @@ export class Springs {
     for (let i = B.neck; i <= B.head; i++) { const k = i === B.neck ? 0.4 : 0.6; turn(p, i, B.head, bow(_q, k * (bend - 0.45 * o[BEND] - lungs + ahead), k * (aside - 0.45 * o[ASIDE] - 0.7 * this.side /* his eyes stay level in a turn */ + 0.045 * this.leg - across), k * (twist + 0.35 * behind + 0.8 * this.look)), _o.fromArray(P, i * 3)) }
     for (let i = B.armL; i <= B.armR; i += B.armR - B.armL) turn(p, i, i + 2, bow(_q, 0.8 * bend, i === B.armL ? -out : out, 0), _o.fromArray(P, i * 3))
     if (!stands && o[TUCK] > 0) for (let i = B.footL; i <= B.footR; i += B.footR - B.footL) { const y = 0.35 * o[TUCK] * (P[1] - P[i * 3 + 1]); P[i * 3 + 1] += y; P[i * 3 + 4] += y }
+    if (this.caught || this.reared) this.rears(p, dt)
+  }
+  /** His trunk comes up from the hips until his face is off the wall before him, and leans in again by and by. */ private reared = 0
+  private rears(p: BodyPose, dt: number) {
+    const { P } = p, h = B.head * 3, over = P[h + 2] + this.deep - this.far, need = this.caught * (over + Math.sqrt(over * over + 2e-3)) / (P[h + 1] - P[1]), a = this.reared = Math.min(0.55, Math.max(need, this.reared * Math.exp(-9 * dt))); this.caught = 0; if (a < 1e-3) this.reared = 0
+    for (const i of this.spine) turn(p, i, B.handR, bow(_q, -a / this.spine.length, 0, 0), _o.fromArray(P, i * 3))
   }
   /** The six go on, worked out exactly for whatever time has passed. */
   private swing(dt: number) { const { x, v } = this, e = Math.exp(-LOSS * TURNS * dt), c = Math.cos(ROUND * dt), s = Math.sin(ROUND * dt) / ROUND; for (let i = 0; i < N; i++) { const a = x[i], b = v[i]; x[i] = clamp(e * (a * c + (b + LOSS * TURNS * a) * s), LEAST[i], MOST[i]); v[i] = e * (b * c - (LOSS * TURNS * b + TURNS * TURNS * a) * s) } }
@@ -131,7 +138,8 @@ export class Springs {
   /** Leaning into what pushes him, and the chest that goes on when he stops. */
   private weigh(now: Cue, pace: number, stands: boolean, dt: number) {
     // Brace against the turn while throwing. A ball follows one shoulder, a box needs both level.
-    const cast = now.job?.name === 'toss', own = this.own * (cast ? 0.12 : 1)
+    // At a door he has a hold: a quick step aside does not tip him over the leaf that comes.
+    const cast = now.job?.name === 'toss', own = this.own * (cast ? 0.12 : now.job?.name === 'door' ? 0.3 : 1)
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, u = now.push, soft = u.x * now.vel.x + u.z * now.vel.z > 0 ? clamp(pace / 1.6) : 1, k = 1 - Math.exp(-10 * dt), w = now.wind, into = -(w.x * s + w.z * c), over = -(w.x * c - w.z * s), to = stands ? own * (clamp(tips(u.x * s + u.z * c, soft, f.x * s + f.z * c), -0.21, 0.297 * soft) + clamp(0.05 * into, -0.2, 0.34)) : 0
     // He comes up again faster than he leans back.
     const by = cast ? 1 - Math.exp(-21 * dt) : k
@@ -141,7 +149,7 @@ export class Springs {
     // A floor that starts or stops under him takes the feet first.
     const jx = f.x - this.floor.x, jz = f.z - this.floor.z, jerk = flat(jx, jz); if (jerk > 3) this.push('brace', Math.min(0.3, 0.015 * jerk), _v.set(jx, 0, jz)); if (Math.abs(f.y - this.floor.y) > 2) this.push('rise', clamp(0.05 * (f.y - this.floor.y), -0.3, 0.9), _v.set(0, 0, 0)); this.floor.copy(f as Vector3)
     // His feet stop, his chest goes on: from the last two fifths of the braking, so that it is furthest when he stands.
-    if (!stands || now.asked > pace - 0.3 && pace > 0.3 || pace > this.top) this.top = pace; else if (this.top > 2) { const lost = Math.min(this.paced, 0.4 * this.top) - pace; if (lost > 0) { this.v[BEND] += 0.18 * own * lost / PEAK; this.v[DOWN] += 0.018 * own * lost / PEAK } } this.paced = pace
+    if (!stands || now.asked > pace - 0.3 && pace > 0.3 || pace > this.top) this.top = pace; else if (this.top > 2) { const lost = Math.min(this.paced, 0.4 * this.top) - pace; if (lost > 0) { this.v[BEND] += 0.18 * own * (1 - 0.75 * this.caught) * lost / PEAK; this.v[DOWN] += 0.018 * own * lost / PEAK } } this.paced = pace
   }
   /** Hands that take hold stop him and the rest swings on. Pressing up on
    * a ledge already carries the body over the lip in the pose itself. */

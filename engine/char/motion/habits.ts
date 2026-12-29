@@ -56,6 +56,7 @@ export interface Feels {
   /** Looks there on this frame, turning so much of the way, unless somebody has said already where. */ gaze(x: number, y: number, z: number, much?: number): void; readonly gazing: boolean
   /** Puts his hips, and all above them, so many metres to his left, lifts his heels by so many radians, and has his feet go that much on one line, 0..1; where they stand they stay. */ shift(left: number, heels?: number, line?: number): void
   /** On a wall one knee is high and the other leg long: 1 his left one, -1 his right one, or between the two. */ weighs(leg: number): void
+  /** His palms are on a wall that he runs into, by this share: his arms take the stop, and his face stays off it. far: metres to it, ahead of his feet. */ catches(share: number, far: number): void
   /** A hand lets go of what it holds so far, 0..1, on this frame. Only in the picture: the rules do not know of it. */ loosens(s: Side, off: number): void
   /** Arms that nobody has yet on this frame: 1 the left one, 2 the right one. */ readonly arms: number
   /** Who comes past him: metres to his left, how near they get, and in how many seconds. */ readonly past: { left: number; near: number; soon: number } | null
@@ -94,7 +95,10 @@ const palms: HeroHabit = {
     return m
   },
   at: (f, s, m, g) => { const { at, reach: k, size } = f, n = m.out, gap = (at.x - m.at.x) * n.x + (at.z - m.at.z) * n.z, low = m.high > 0, x = (s ? -1 : 1) * (size.wide + 0.05 * k), y = low ? m.high : (0.9 + (s ? 0.03 : 0)) * size.shoulder, z = low ? gap + 0.05 * k : gap; g.kind = 'point'; g.palm = 'flat'; if (low) { g.out.x = g.out.z = 0; g.out.y = 1 } else copy(g.out, n); g.at.x = at.x - n.x * z - n.z * x; g.at.y = at.y + y; g.at.z = at.z - n.z * z + n.x * x },
-  lay: (f, _s, share, add) => { const push = f.speed < 1 ? 1 : 0.4; add.bend += 0.16 * push * share; add.down += 0.05 * push * share },
+  lay: (f, _s, share, add) => {
+    const push = f.speed < 1 ? 1 : 0.4, { at: a, out: n } = f.mind as { at: Vector3; out: Vector3 }; add.bend += 0.16 * push * share; add.down += 0.05 * push * share
+    f.catches(share, ((f.at.x - a.x) * n.x + (f.at.z - a.z) * n.z) / Math.max(0.5, -f.on.x * n.x - f.on.z * n.z) - 0.04 * f.speed /* before he is there */)
+  },
 }
 /** His hands go up to an edge before the rules have him on it: the same test, so many seconds ahead, and nearer where that is inside the wall already. */
 const reach: HeroHabit = {
@@ -262,6 +266,7 @@ export class Habits implements Feels {
     for (let i = 0; i <= B.thighL; i++) P[i * 3] += x; P[B.thighR * 3] += x; this.moved = this.heels = this.line = 0
   }
   get gazing() { return this.springs.heed > 0 }
+  catches(share: number, far: number) { this.springs.caught = share; this.springs.far = far }
   weighs(leg: number) { this.limbs.high = leg } loosens(s: Side, off: number) { this.limbs.loosens(s, off) }
   /** Who is about, looked for now and then; and the one of them whom he will pass closest, if he goes on as he does. */
   private meets(dt: number) {

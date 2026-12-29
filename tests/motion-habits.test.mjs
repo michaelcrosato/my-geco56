@@ -51,6 +51,18 @@ const town = (seed) => {
   let n = seed; const dice = () => (n = (n * 16807) % 2147483647) / 2147483647, out = [[0, 30], [0, -30], [30, 0], [-30, 0]].map(([x, z]) => `g.box({ pos: [${x}, 2, ${z}], size: [${x ? 1 : 61}, 4, ${x ? 61 : 1}] });`); for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { if (!i && !j) continue; const w = 3.4 + dice() * 1.8, d = 3.4 + dice() * 1.8; out.push(`g.box({ pos: [${i * 8 + dice()}, 1.6, ${j * 8 + dice()}], size: [${w}, 3.2, ${d}], rot: ${dice() < 0.3 ? dice() * 0.5 : 0}, mat: 'stone_wall' });`); if (dice() < 0.5) out.push(`g.box({ pos: [${i * 8 + 3.6}, 0.5, ${j * 8 + dice() * 4}], size: [1, 1, 1], mat: 'wood_oak' });`); if (dice() < 0.3) out.push(`g.box({ pos: [${i * 8 - 3.7}, 1.2, ${j * 8 - dice() * 4}], size: [0.24, 2.4, 0.24] });`) }
   const keys = []; let way = 0; for (let i = 0; i < 90; i++) { way += (dice() - 0.5) * 150; if (Math.abs(way) > 180) way -= Math.sign(way) * 360; keys.push(`turn ${way.toFixed(0)}`, `${['walk', 'run', 'run', 'sprint'][Math.floor(dice() * 4)]} ${(0.4 + dice() * 1.8).toFixed(1)}`); if (dice() < 0.2) keys.push('jump 0.2'); if (dice() < 0.12) keys.push(`stop ${(0.3 + dice()).toFixed(1)}`) } return [out.join('\n'), keys.join(', ')]
 }
+test('whoever runs into a wall is caught by his arms: his face stays off it, at a run, at a sprint and at an angle', async () => {
+  for (const who of ['adventurer_f', 'knight_m', 'goblin', 'toy_knight']) for (const [hold, x] of [[[], 0], [['sprint'], 0], [[], 0.45]]) {
+    const s = await lawn(`g.box({ pos: [0, 3, 6], size: [12, 6, 2], body: 'static' })`, { who }), { g } = s, h = g.state.hero, v = h.pos.clone(), skins = []; let deep = -9, on = 0
+    h.model.traverse((m) => { if (m.isSkinnedMesh) skins.push([m, [...Array(m.geometry.attributes.position.count).keys()].filter((i) => { const { skinIndex: b, skinWeight: w } = m.geometry.attributes, k = [0, 1, 2, 3].reduce((k, n) => w.getComponent(i, n) > w.getComponent(i, k) ? n : k, 0); return i % 3 === 0 && /head|jaw|brow|lid|eye|mouth/i.test(m.skeleton.bones[b.getComponent(i, k)].name) })]) })
+    for (let i = 0; i < 110; i++) {
+      g.player.input.set({ dir: { x, z: Math.sqrt(1 - x * x) }, press: [], hold }); await s.tick(1); s.frame(1 / 60, 1); if (h.pos.z < 4) continue; on++; h._ob.updateMatrixWorld(true)
+      for (const [m, list] of skins) for (const i of list) deep = Math.max(deep, m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).z - 5)
+    }
+    // Until here his face went 5 to 21 cm into it as he braked.
+    assert.ok(on > 30 && deep < 0.02, `${who}${hold.length ? ' at a sprint' : ''}${x ? ' at an angle' : ''}: his face is ${(100 * deep).toFixed(0)} cm in the wall, ${on} pictures`); assert.deepEqual(s.errors(), []); await s.close()
+  }
+})
 test('hands go with what they lie on: a wall that comes and goes, a wall on a train, and palms on one that pushes back', async () => {
   const say = []; for (const [what, code, keys, pos, most] of [
     ['a wall that comes and goes', "const w = g.state.w = g.box({ pos: [1, 1.5, 12], size: [1, 3, 24], body: 'kinematic' }); w.update = () => { w.pos.x = 1 + 0.12 * Math.sin(g.time * 2) }", 'run 3.4', '0, 0, 0', 0.015],

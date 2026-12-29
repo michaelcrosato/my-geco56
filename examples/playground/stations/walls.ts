@@ -12,7 +12,7 @@ const { roof: ROOF, hang: HANG, two: TWO, scramble: LOW } = SIZE
 const tower = (y: Yard, x: number, z: number, w: number, d: number, top: number, rim: Mat = 'hands') => y.block('rubble', [x, (top - 0.2) / 2, z], [w, top - 0.2, d]).block(rim, [x, top - 0.1, z], [w + 0.05, 0.2, d + 0.05], { round: 0.03 })
 /** The top of this one sits loose: it gives way under whoever takes hold of it or stands on it, grinds and dusts, and holds all the same. */
 function loose(y: Yard, x: number, z: number) {
-  const { g } = y, w = 1.2, d = 1.5, high = 0.42; y.block('rubble', [x, (HANG - high - 0.16) / 2, z], [w - 0.06, HANG - high - 0.16, d - 0.06])
+  const { g } = y, w = 1.2, d = 1.88, high = 0.42; y.block('rubble', [x, (HANG - high - 0.16) / 2, z], [w - 0.06, HANG - high - 0.16, d - 0.06])
   const stone = g.box({ pos: y.to(x, HANG - high / 2, z), size: [w + 0.05, high, d + 0.05], mat: '#ffc020', body: 'kinematic', data: { surface: 'stone' } }), top = stone.pos.y; let down = 0
   stone.update = (dt) => {
     const on = ([g.player.entity, g.state.double] as (Body | undefined)[]).some((e) => { const dx = Math.abs((e?.pos.x ?? 99) - stone.pos.x), dz = Math.abs((e?.pos.z ?? 99) - stone.pos.z); return !!e && dx < w / 2 + 0.5 && dz < d / 2 + 0.5 && (/^(hang|pull_up)$/.test(e.motion?.name ?? '') || e.grounded && Math.abs(e.pos.y - stone.pos.y - high / 2) < 0.1) })
@@ -24,7 +24,7 @@ function loose(y: Yard, x: number, z: number) {
 const blue = (y: Yard, at: V3, size: V3) => y.block('run', at, size, { air: true, round: 0.006 })
 
 export const walls: Station[] = [
-  station({ id: 'shaft', at: [35, 29], from: [0, -5.6], post: [-2.4, -4.4], sign: 'The shaft', moves: ['wall_kick', 'wall_slide'], say: 'From wall to wall, all the way up.', show: 'run 0.75, left+run 0.1, jump 0.25, wait 0.05, jump 0.25, wait 0.1, jump 0.25, wait 0.1, jump 0.25, ahead+run 0.5, stop 0.6',
+  station({ id: 'shaft', at: [35, 29], from: [0, -5.6], post: [2.1, -4.4], sign: 'The shaft', moves: ['wall_kick', 'wall_slide'], say: 'From wall to wall, all the way up.', show: 'run 0.75, left+run 0.1, jump 0.25, wait 0.05, jump 0.25, wait 0.1, jump 0.25, wait 0.1, jump 0.25, ahead+run 0.5, stop 0.6',
     build(y) {
       // Three metres from wall to wall. The left one is higher: from there he comes over the edge of the right one, and on to the roof.
       tower(y, -2.75, 1.5, 2.5, 9, ROOF); y.block('rubble', [2.1, 3.6, 1.5], [1.2, 7.2, 9]).block('stone', [2.1, 7.28, 1.5], [1.4, 0.16, 9.2], { round: 0.04 }).block('rubble', [0, 3.6, 5.25], [3, 7.2, 1.5])
@@ -32,7 +32,7 @@ export const walls: Station[] = [
     } }),
 
   station({ id: 'ledges', at: [29.4, 25.4], from: [0, -5], post: [-1.9, -3.4], sign: 'Edges', moves: ['hang', 'pull_up', 'edge_leap', 'kick_off'], say: 'Yellow takes hands. Go along it, round every corner.', show: 'run 0.5, jump 0.35, until hang, left+run 0.6, left+jump 0.1, left+run 0.5, stop 0.5, right+run+jump 0.1, right+run 3.6, stop 0.2, jump, until go, stop 0.6',
-    build(y) { tower(y, 0, 0, 2.6, 2.6, HANG); tower(y, 0.7, 2.45, 1.2, 2.3, HANG); loose(y, 3.2, -0.55) } }),
+    build(y) { tower(y, 0, 0, 2.6, 2.6, HANG); tower(y, 0.7, 2.45, 1.2, 2.3, HANG); loose(y, 3.2, -0.385) /* up to the wall of the shaft: no gap to get caught in */ } }),
 
   station({ id: 'terrace', at: [25.4, 26.2], from: [0, -5.4], post: [-1.5, -4], sign: 'The terrace', moves: ['scramble', 'hop_down'], say: 'Up over the edge in one go, and down on the other side.', show: 'run 0.55, jump 0.3, until go, right+walk 0.62, jump, until land, walk 0.4, stop 0.5',
     build(y) { tower(y, 0, 0, 2.4, 2.6, LOW) } }),
