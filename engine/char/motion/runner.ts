@@ -52,6 +52,7 @@ const ROLLS = entry('roll', CARRIED.roll), DASHES = entry('dash', CARRIED.dash),
 /** With all of his body he only waits in these, for somebody who may never come. */ const QUITS = new Set(['cups', 'reaches_down', 'cower'])
 /** Has it no end of its own? */ const endless = (x: Entry) => x.ends[x.ends.length - 1] === Infinity
 /** Moves made by name that a hand before his eyes can show. What he uses shows itself (kit/combat.ts). */ const GESTURES = new Set(['wave', 'beckon', 'point', 'give', 'fives', 'fived', 'shakes', 'shaken'])
+/** He goes up to somebody first: if nothing comes of that he has not done it. */ const MEETS = new Set(['high_five', 'handshake', 'hug', 'pet', 'help_up', 'carry', 'shoulder', 'lead', 'leg_up', 'boost', 'throw', 'tackle', 'hand_up', 'take_hand'])
 /** Moves that only lead to what was asked for: to which one, and whether it was done if they end without that. */ const WAITS: Record<string, readonly [next: string, done: boolean]> = { reaches_down: ['pulls_up', false], wakes: ['helps_up', true] }
 interface Order { x: Entry; at?: Entity; done(ok: boolean): void; on: boolean }
 const UP = { x: 0, y: 1, z: 0 }
@@ -104,7 +105,8 @@ export class Runner implements Rules, Maker {
     // A rope comes before everything else: it hears its buttons, and does what it does while it has not got hold of him.
     const { tow } = S; if (tow && c.alive && !S.floats) { if (b.steered && tow.read(c.player!)) b.pad.eat('crouch'); if (!ROPED.has(S.state)) tow.step(STEP) }
     const air = !m.grounded && (m.air > 0.1 || m.free > 0), held = !b.locked || S.state !== ''
-    if (b.lead) this.leads(b.lead)
+    // Whom nobody plays does not walk on by himself when a move that has led him somewhere needs him there no more.
+    if (b.lead) this.leads(b.lead); else if (this.led && !b.steered) c.wish.set(0, 0, 0); this.led = !!b.lead
     if (b.steered || b.pad.told) {
       const free = !S.state, wet = this.ways.afloat(b), began = this.presses(held, free && b.steered && (held || S.floats && !(c.rooted > 9) /* a ball leaps whatever happens to it, unless it is held, as in the countdown of a match */) && (!b.flows || S.floats || wet)); if (held && !wet && b.steered && (S.state ? S.state === 'glide' : free)) this.lets(air)
       if (b.steered) this.ways.acts?.(b, !free || began || S.state !== '')
@@ -113,6 +115,7 @@ export class Runner implements Rules, Maker {
     const { late } = this; if (late && (now > late.until || !late.at.alive || b.load || late.at.place.distanceToSquared(c.pos) > 9 || this.reaches(late.x, late.at, late.o))) this.late = undefined
     const over = b.body.tick(STEP); this.settle(now); this.live(over); this.hands(); this.clocks(); this.feet(); copy(this.at, c.pos); const turn = angleTo(yaw, c.yaw); if (b.flows && Math.abs(turn) > AT_ONCE) this.spun += turn
   }
+  private led = false
   private wishes() {
     const { b, c } = this, p = b.pad, w = b.flows && b.steered && b.m.grounded ? b.around.water() : null; b.sunk = w ? w.top - c.pos.y : b.flows && b.m.grounded && b.m.grip > 1.2 ? 0.07 * c.height : 0; if (b.sunk > 0.2 * b.h) this.ways.streams?.(b); b.ail = ailOf(b); if (!b.steered) { b.sprints = !!c.sprinting; p.read(); this.strays(); ask(b); return }
     const i = c.player!.input; if (c.strafe) c.yaw = i.yaw; p.read(i); this.strays(); if (c.crouching !== undefined) { const down = c.g.inputs.index.has('crouch') && i.down('crouch'); b.spent &&= down; c.crouching = down && !b.spent }
@@ -173,7 +176,7 @@ export class Runner implements Rules, Maker {
   /** The move that was asked for is over: did it run to its end? Whoever has gone up to somebody and now makes a move with him that has an end is done with that one. */
   private done(x: Entry, ok: boolean, next?: Entry) {
     const o = this.order, l = this.b.body; if (!o?.on || o.x !== x) return; const waits = WAITS[x.name]; if (waits) { if (next?.name === waits[0]) o.x = next; else this.finish(ok && waits[1]); return }
-    if (ok && 'legs' in x.m && !l.t && (isFinite(l.seconds) || l.name in WAITS) && !RESTS.has(l.name)) o.x = l.x; else this.finish(ok)
+    if (ok && 'legs' in x.m && !l.t && (isFinite(l.seconds) || l.name in WAITS) && !RESTS.has(l.name)) o.x = l.x; else this.finish(ok && !(MEETS.has(x.name) && (RESTS.has(l.name) || l.t)))
   }
   /** With the whole body, or with the hands while the legs go on. */
   private begins(x: Entry) { if ('legs' in x.m) this.puts(x); else this.to(x, true) }
