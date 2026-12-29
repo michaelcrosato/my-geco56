@@ -116,7 +116,7 @@ test('from above, walls in front of the room are cut low, its back wall stays, o
 test('the first picture from above has its walls cut already, and so has the first one after a jump; a room close behind the back wall takes nothing from it', async () => {
   const s = await play(`const l: any = g.level(['#######', '#.....#', '#.....#', '#######', '#######', '#.....#', '#.....#', '#######'], { style: 'house', dress: 0 }); g.state.l = l; g.state.hero = g.character('knight_m', { pos: l.at(3, 6), control: true, camera: 'iso', hp: 100 })`)
   // How high a wall may stand in this very picture, in metres, at a place of the map.
-  const wall = (c, r) => s.eval((g, [c, r]) => { const l = g.state.l, C = l.cutter, p = l.at(c, r), i = (Math.floor((p.z - C.z0) * C.k) * C.nx + Math.floor((p.x - C.x0) * C.k)) * 4, D = C.now, k = C.t * C.t * (3 - 2 * C.t); return +((D[i] + (D[i + 2] - D[i]) * k) / 255 * C.high).toFixed(1) }, [c, r])
+  const wall = (c, r) => s.eval((g, [c, r]) => { const l = g.state.l, [C] = l.cuts, p = l.at(c, r), i = (Math.floor((p.z - C.z0) * C.k) * C.nx + Math.floor((p.x - C.x0) * C.k)) * 4, D = C.now, k = C.t * C.t * (3 - 2 * C.t); return +((D[i] + (D[i + 2] - D[i]) * k) / 255 * C.high).toFixed(1) }, [c, r])
   const look = async (back, before, side, what) => { assert.ok(await wall(3, back) > 2.6, `${what}: its back wall`); assert.ok(await wall(3, before) < 0.7, `${what}: the wall before it`); assert.ok(await wall(0, side) < 0.7, `${what}: the wall beside it`) }
   await look(4, 7, 6, 'first'); await s.eval((g) => { g.state.hero.pos.copy(g.state.l.at(3, 2)); g.state.hero._snap(); g.camera.cut() }); await s.run(1 / 30); await look(0, 3, 2, 'after a jump'); assert.deepEqual(await s.errors(), []); await s.close()
 })
