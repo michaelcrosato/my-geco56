@@ -13,6 +13,8 @@ export interface Outlet { at: Vector3; right: Vector3; up: Vector3; front: Vecto
 interface Shining { of: object; at: Vector3; color: { r: number; g: number; b: number }; power: number; range: number }
 /** So many images of cones at once, each with a map of its own, and of other lamps. */
 const CAST = { low: 1, medium: 2, high: 2, ultra: 3 }, PLAIN = { low: 0, medium: 4, high: 8, ultra: 8 }
+/** What a mirror or a door has to pass on of a lamp to be worth a map: as a share of what a square metre gets that is held to it one metre before it. */
+const LEAST = { glass: 0.012, door: 0.002 }
 /** Of the light that falls on it silver throws back so much. */
 const SILVER = 0.88
 const _a = new Vector3(), _q = new Vector3(), _m = new Matrix4(), _day = new Color()
@@ -31,14 +33,14 @@ export class Images {
   private meets(p: Pane, l: Lamp, at: Vector3, dir: Vector3): number {
     const d = _a.subVectors(at, p.at).dot(p.front); if (d < 0.02) return 0; const into = -dir.dot(p.front), q = _q.copy(at).addScaledVector(dir, into > 0.05 ? d / into : 30).sub(p.at), x = q.dot(p.right), y = q.dot(p.up)
     q.copy(p.at).addScaledVector(p.right, clamp(x, -p.wide / 2, p.wide / 2)).addScaledVector(p.up, clamp(y, -p.tall / 2, p.tall / 2)).sub(at); const far = q.length(); if (far > l.range * 0.8) return 0
-    const outer = Math.min(1.5, l.cone / 2), off = Math.acos(clamp(q.dot(dir) / far, -1, 1)) / outer; return off >= 1 ? 0 : l.power * l._f * (l.beam ? off < 0.5 ? 1 : 0.3 * (1 - off) : 1 - off) * p.wide * p.tall * (d / far) / (1 + far * far)
+    const outer = Math.min(1.5, l.cone / 2), off = Math.acos(clamp(q.dot(dir) / far, -1, 1)) / outer; const share = off >= 1 ? 0 : (l.beam ? off < 0.5 ? 1 : 0.3 * (1 - off) : 1 - off) * p.wide * p.tall * (d / far) / (1 + far * far); return share < (p.exit ? LEAST.door : LEAST.glass) ? 0 : share * l.power * l._f
   }
   frame() {
     const { g, all } = this, R = g.render, { panes, lamps } = R, seen = new Set<string>(), name = R.quality.name as keyof typeof CAST; this.turn++
     const open = panes.all.filter((p) => p.on && (p.kind === 'glass' || p.exit) && panes.there(p)); if (!open.length && !all.size) return
     // Cones: the strongest few.
     const cones: { p: Pane; l: Lamp; at: Vector3; dir: Vector3; worth: number }[] = []
-    for (const l of lamps) if (l.enabled && l.cone > 0 && !l.out && l.power * l._f > 0.02) { const at = l.on ? l._w : l.pos, dir = l.on ? l._d : l.dir; for (const p of open) { const worth = this.meets(p, l, at, dir); if (worth > 1e-4) cones.push({ p, l, at, dir, worth }) } }
+    for (const l of lamps) if (l.enabled && l.cone > 0 && !l.out && l.power * l._f > 0.02) { const at = l.on ? l._w : l.pos, dir = l.on ? l._d : l.dir; for (const p of open) { const worth = this.meets(p, l, at, dir); if (worth) cones.push({ p, l, at, dir, worth }) } }
     cones.sort((a, b) => b.worth - a.worth); for (const { p, l, at, dir } of cones.slice(0, CAST[name] ?? 2)) {
       const key = `${idOf(p)}/${idOf(l)}`, M = p.way(_m), x = p.exit ?? p; seen.add(key); const i = this.image(key); i.pos.copy(at).applyMatrix4(M); i.dir.copy(dir).transformDirection(M); i.color.copy(l.color); i.power = l.power; i._f = l._f; i.range = l.range; i.cone = l.cone; i.beam = l.beam; i.shadow = true; i._level = l._level
       if (!p.exit) i.color.multiply(p.tint).multiplyScalar(SILVER * (1 - 0.7 * p.age)); i.out = { at: x.at, right: x.right, up: x.up, front: x.front, half: [x.wide / 2, x.tall / 2], round: x.round, glass: !p.exit }

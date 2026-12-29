@@ -55,7 +55,7 @@ const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const, ROUND = [[0, 0], 
 export class Glimpse {
   /** The eye that takes it. */ readonly eye: Eye; sheet?: Sheet; private spare?: Sheet; /** Where a point of the pane lies in it. */ readonly look = new Matrix4()
   /** When it was painted last, in seconds of the display; -1 never. */ at = -1; /** The share of the display that it covers now. */ share = 0; /** The part of the lens in which the pane is seen now: left, top, right, bottom, 0 to 1. */ readonly need = new Vector4()
-  /** Metres behind the pane at which most of what it shows lies. */ deep = 0; /** So many times in a row nobody could see it. */ missed = 0; /** Those that other panes show in it. */ readonly within = new Map<Pane, Glimpse>()
+  /** Metres behind the pane at which most of what it shows lies. */ deep = 0; /** Draw calls of its last picture. */ calls = 0; /** So many times in a row nobody could see it. */ missed = 0; /** Those that other panes show in it. */ readonly within = new Map<Pane, Glimpse>()
   constructor(readonly pane: Pane, readonly by: Eye | undefined, /** The glimpse in which it is seen, if it is not the picture of a player. */ readonly of?: Glimpse) { this.eye = new Eye(new PerspectiveCamera(60, 1, 0.05, 1200), undefined, by); if (!by) this.eye.from.copy(this.eye.at) }
   /** Something to paint on. Its own old picture may be needed meanwhile. */
   canvas(g: Game, w: number, h: number, keep: boolean): Sheet {
@@ -107,7 +107,7 @@ export class Pane {
 
 /** All panes of a scene: finds out who can be seen from where, says so to all that decide what is drawn, and has their pictures painted. */
 export class Panes {
-  readonly all: Pane[] = []; /** Those that are looked at in this picture. */ readonly on: Glimpse[] = []; /** Their eyes. */ readonly eyes: Eye[] = []; private time = 0; private count = 0; /** So many were painted for the last picture of the game. */ painted = 0
+  readonly all: Pane[] = []; /** Those that are looked at in this picture. */ readonly on: Glimpse[] = []; /** Their eyes. */ readonly eyes: Eye[] = []; private time = 0; private count = 0; /** So many were painted for the last picture of the game, with so many draw calls. */ painted = 0; private drawn = 0
   constructor(readonly g: Game) {}
   add(p: Pane): Pane { this.all.push(p); if (p.kind !== 'screen') void this.g.render.pipeline.outlets /* asked for ahead: a torch may shine into it */; return p }
   remove(p: Pane) { const i = this.all.indexOf(p); if (i >= 0) this.all.splice(i, 1); p.dispose(); for (const q of this.all) if (q.exit === p) q.exit = undefined }
@@ -186,19 +186,24 @@ export class Panes {
   /** Milliseconds that a picture of those who play takes the card, and one of a pane this thread, on the mean. */ private work = 0; private toll = 0
   /** Has those painted whose turn it is, before the pictures of those who play. all: everything, however long it takes, for a tool that wants one picture. */
   paint(dt: number, all: boolean) {
-    this.painted = 0; if (!this.all.length) return; this.time += dt; const { on, time } = this, R = this.g.render, most = EACH[this.name] ?? 2
+    this.painted = this.drawn = 0; if (!this.all.length) return; this.time += dt; const { on, time } = this, R = this.g.render, most = EACH[this.name] ?? 2
     // Where the card says that it has time left, mirrors and doors get a picture each time, so that the world in them moves as smoothly as that around them; where it has none, or does not say, they take turns.
     this.work += (R.gpu.time * R.eyes.own.length - this.work) * (this.work ? 0.05 : 1); let left = this.work ? Math.min(12, 750 / Math.max(30, R.fps)) - this.work : 0, long = 4; const free = left > this.work * 0.3
-    const due = on.filter((s) => s.at < 0 || s.pane.now || all && s.pane.every < Infinity || time - s.at >= (free && !s.of ? s.pane.every : this.pace(s)) - 1e-3 || !s.of && s.by && !this.covers(s, s.by)); if (!due.length) return
+    const due = on.filter((s) => s.at < 0 || s.pane.now || all && s.pane.every < Infinity || time - s.at >= (free && !s.of && !s.pane.camera && s.share > 0.006 ? s.pane.every : this.pace(s)) - 1e-3 || !s.of && s.by && !this.covers(s, s.by)); if (!due.length) return
     const worth = (s: Glimpse) => (s.at < 0 || s.pane.now ? 40 : 0) + (!s.of && s.by && !this.covers(s, s.by) ? 20 : 0) + (0.02 + s.share) * (1 + Math.min(20, (time - s.at) * 30)) * (s.of ? 0.3 : 1)
-    const some = all ? due : due.sort((a, b) => worth(b) - worth(a)).filter((s, i) => { left -= this.work * (0.25 + s.share); long -= this.toll; return i < most || left > 0 && long > 0 })
+    const some = all ? due : due.sort((a, b) => worth(b) - worth(a)).filter((s, i) => { if (i >= most && (s.of || s.pane.camera)) return false; left -= this.work * (0.25 + s.share); long -= this.toll; return i < most || left > 0 && long > 0 })
     for (const s of some.sort((a, b) => +!!b.of - +!!a.of)) { const at = performance.now(); this.take(s); this.toll += (performance.now() - at - this.toll) * 0.1 }
+  }
+  /** What they cost: how many are looked at, the draw calls of the last picture for them; and those of a picture while a game runs, on the mean and at most, where they take turns. A tool that holds the time has all of them painted each time. */
+  get load(): { count: number; calls: number; mean: number; most: number } {
+    const each = EACH[this.name] ?? 2, l = this.on.filter((s) => s.calls && s.pane.every < Infinity), turns = l.map((s) => Math.min(1, 1 / 60 / Math.max(1 / 60, this.pace(s)))), k = Math.min(1, each / Math.max(1e-6, turns.reduce((a, b) => a + b, 0)))
+    return { count: l.length, calls: this.drawn, mean: Math.round(l.reduce((n, s, i) => n + s.calls * turns[i] * k, 0)), most: l.map((s) => s.calls).sort((a, b) => b - a).slice(0, each).reduce((a, b) => a + b, 0) }
   }
   private take(s: Glimpse) {
     const { g } = this, R = g.render, { pipeline: P, gpu } = R, { pane: p, eye } = s, c = eye.three, { width: w, height: h } = c.view!, out = p.exit ?? p, self = (!!p.exit || !!p.camera) && this.inside(p, s) === s && (!!p.camera && !p.mesh.parent || !!this.part(p, eye)), sheet = s.canvas(g, w, h, self)
     const G = GLOBALS, fog = G.gFog.value, start = fog.w, held = [G.gGap, G.gHole, G.gEyeLight, G.gEyeLightAt].map((u) => [u.value, u.value.clone()] as const), was = out.mesh.visible; g.emit('view', eye, eye); if (!p.camera) out.mesh.visible = false; const rim = p.exit?.rim, had = rim?.visible; if (rim) rim.visible = false; for (const q of this.all) { const x = this.inside(q, s); q.show(x === s && !self ? undefined /* nobody paints on what he looks at */ : x, x?.of !== s) } this.cast(p)
     G.gGap.value.w = G.gHole.value.w = 0; if (p.camera) { const { lamp = 0 } = p.camera; G.gEyeLight.value.set(8, 8, 8, lamp); G.gEyeLightAt.value.copy(eye.at) } else { if (eye.root) R.eyeLight(eye.root); else G.gEyeLight.value.set(0, 0, 0, 0); if (p.exit) G.gEyeLightAt.value.applyMatrix4(p.way(_m)); fog.w = Math.max(fog.w, eye.at.distanceTo(out.at)) } // the air before the glass counts where the glass is seen
-    P.glimpse(g.scene, c, sheet, eye.cut, !p.camera && s.share > AIRY); R.spent(gpu.shown); out.mesh.visible = was; if (rim) rim.visible = had!; fog.w = start; for (const [v, old] of held) v.copy(old as any)
+    P.glimpse(g.scene, c, sheet, eye.cut, !p.camera && s.share > AIRY); R.spent(gpu.shown); s.calls = gpu.shown.calls; this.drawn += s.calls; out.mesh.visible = was; if (rim) rim.visible = had!; fog.w = start; for (const [v, old] of held) v.copy(old as any)
     s.turn(sheet); if (!p.camera) s.deep = this.depth(s); s.at = this.time; p.now = false; this.painted++; if (p.camera) p.taken(s); else s.look.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).multiply(p.way(_m))
   }
   /** What a pane shows in a glimpse, or to a player: its own picture for that eye, or an older one of the same pane, from the glimpse in which this one is seen. */

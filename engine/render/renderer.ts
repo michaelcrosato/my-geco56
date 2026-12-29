@@ -102,7 +102,7 @@ export class Render {
   /** True when there is no graphics card and the processor draws. */
   software = false
   /** What the last picture cost: draw calls (a batch of many pieces counts as one), triangles, things and passes, and how many solid things in sight still wait for their shaders; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say). */
-  get info() { const { gpu, cost } = this; return { ...cost, triangles: Math.round(cost.triangles), shaders: gpu.shaders, pictures: gpu.pictures.count, shapes: gpu.shapes.kept, late: [...gpu.late.keys()], mb: Math.round(gpu.pictures.bytes / 1e5) / 10, ms: gpu.time } }
+  get info() { const { gpu, cost } = this; return { ...cost, views: this.panes.load, triangles: Math.round(cost.triangles), shaders: gpu.shaders, pictures: gpu.pictures.count, shapes: gpu.shapes.kept, late: [...gpu.late.keys()], mb: Math.round(gpu.pictures.bytes / 1e5) / 10, ms: gpu.time } }
   /** @internal */ spent(s: { calls: number; triangles: number; things: number; passes: number; waits: number }) { const { cost } = this; cost.calls += s.calls; cost.triangles += s.triangles; cost.things += s.things; cost.passes += s.passes; cost.waits += s.waits }
   private cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }; private asked: ((x: Promise<Uint8Array>) => void)[] = []
   /** The picture as numbers: red, green, blue and alpha of every pixel, row by row from the top. It is drawn anew for that, and the numbers arrive a moment later. */

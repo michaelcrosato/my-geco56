@@ -200,6 +200,7 @@ export class Pipeline {
   together(paint: () => void) { this.gpu.record(() => { this.joined = true; try { paint() } finally { this.joined = false } }) }
   /** The same as a recording of its own: a picture that is painted once. side: of a cube; slice: of a block. */
   paint(x: Shader, to: Sheet, o: { side?: number; mip?: number; slice?: number; only?: [number, number, number, number]; clear?: boolean } = {}) { const mip = o.mip ?? 0, layers = to.tex.dimension === '3d' ? 1 : to.tex.depthOrArrayLayers, run = () => this.pass(x, { ...face(to, mip * layers + (o.side ?? 0)), w: Math.max(1, to.w >> mip), h: Math.max(1, to.h >> mip), slice: o.slice }, o); if (this.joined) run(); else this.gpu.record(run) }
+  /** Whose shadows the maps of cone lights hold, as they stood then, and in the so many-th picture of the game. */ private readonly casts: { c?: ConeShadow; at: Vector3; dir: Vector3; map: Matrix4; nth: number; /** Drawn for one of the views beside, in which nobody is left out. */ aside?: boolean }[] = []; private nth = 0
   /** The maps of the sun and of cone lights. */
   private shadows(scene: Object3D, cam: Camera, /** A picture beside the game's own: of somebody else each time. */ alone: boolean, /** What one of the others sees, whose maps are their own. */ aside = false) {
     const { gpu, quality: Q, drawer, casting: C, eyes: E } = this, format = SUN, own: { sun?: Sun; sunMap?: Sheet } = aside ? this.aside : this, { sun } = own; E.sunParts.value.set(0, -1, 0, 0)
@@ -212,8 +213,12 @@ export class Pipeline {
       for (const p of sun.place(cam, lazy)) draw(map, sun.parts.indexOf(p), p.screen, p.sight); const n = sun.taken; for (let i = 0; i < n; i++) { const p = sun.parts[i]; from(E, p.map, E.sunMat.value[i]); E.sunCas.value[i].set(0, p.end, p.fade, 0) } const last = sun.parts[n - 1]; E.sunParts.value.set(n, last.end, last.fade, 0)
     }
     const lent = this.lights.cones, free = CONES - lent.length; if (this.cones.length + lent.length) {
-      const size = Q.shadow > 1536 ? 2048 : 1024; if (!this.coneMap || this.coneMap.w !== size) { this.coneMap?.dispose(); this.coneMap = gpu.pictures.sheet('cone shadows', size, size, 'depth32float', { layers: CONES, compare: true }) }
-      const cast = (c: ConeShadow, i: number) => { if (!aside && !c.out || shinesOn(c, this.sight)) draw(this.coneMap!, i, c.screen, c.sight, c.out); from(E, c.map, E.lampMat.value[i]) }
+      const size = Q.shadow > 1536 ? 2048 : 1024; if (!this.coneMap || this.coneMap.w !== size) { this.coneMap?.dispose(); this.coneMap = gpu.pictures.sheet('cone shadows', size, size, 'depth32float', { layers: CONES, compare: true }); this.casts.length = 0 }
+      // Beside the game's own picture that of the last one does, unless the lamp has moved far since: a torch would be drawn once more for every monitor and every mirror. Only light out of a mirror falls on whoever holds the torch as well, who is not in his own picture.
+      const cast = (c: ConeShadow, i: number) => {
+        const q = this.casts[i] ??= { at: new Vector3(), dir: new Vector3(), map: new Matrix4(), nth: -9 }, { at, dir } = c.sight; if (aside && q.c === c && (c.out ? q.aside && q.nth === this.nth : this.nth - q.nth < 2) && q.at.distanceToSquared(at) < 0.02 && q.dir.dot(dir) > 0.998) { from(E, q.map, E.lampMat.value[i]); return }
+        if (!aside && !c.out || shinesOn(c, this.sight)) { draw(this.coneMap!, i, c.screen, c.sight, c.out); q.c = c; q.nth = this.nth; q.aside = aside; q.at.copy(at); q.dir.copy(dir); q.map.copy(c.map) } from(E, c.map, E.lampMat.value[i])
+      }
       this.cones.slice(0, free).forEach(cast); lent.forEach((c, i) => cast(c, CONES - 1 - i)); for (const s of this.shines) if (s.shade! >= free) s.shade = -1
     }
   }
@@ -276,7 +281,7 @@ export class Pipeline {
     this.drawer.near(late, this.sight).forEach((list, i) => { if (!list.length) return; const to = T.needNear(i), u = i ? SHAPES : GLASS; this.nearest(list, to); if (u.value !== to) { u.value = to; for (const r of late) if ((r.m as Shader).uniforms?.glassDepth === u) r.dress.again() } })
   }
   private show(scene: Scene, view: View, dt: number, sunVisible: number, out: Canvas | null, first: boolean) {
-    this.scene = scene; if (first && !out) this.air.drift(dt); if (!out) this.turnAll(scene, view.camera); const { gpu, post: P, quality: Q, drawer, eyes: E } = this, cam = view.camera, px = P.pixel > 0 ? P.pixel : 1, pr = gpu.card.canvas.width / Math.max(1, this.across), W = Math.max(2, Math.round(view.w * pr)), H = Math.max(2, Math.round(view.h * pr)), w = Math.max(2, Math.round(W / px)), h = Math.max(2, Math.round(H / px)), T = this.targets(w, h), persp = !!(cam as PerspectiveCamera).isPerspectiveCamera
+    this.scene = scene; if (first && !out) { this.nth++; this.air.drift(dt) } if (!out) this.turnAll(scene, view.camera); const { gpu, post: P, quality: Q, drawer, eyes: E } = this, cam = view.camera, px = P.pixel > 0 ? P.pixel : 1, pr = gpu.card.canvas.width / Math.max(1, this.across), W = Math.max(2, Math.round(view.w * pr)), H = Math.max(2, Math.round(view.h * pr)), w = Math.max(2, Math.round(W / px)), h = Math.max(2, Math.round(H / px)), T = this.targets(w, h), persp = !!(cam as PerspectiveCamera).isPerspectiveCamera
     if (first && !out) this.risen = !gpu.turns.SHINE ? 0 : gpu.patient ? 1 : Math.min(1, this.risen + dt * 2)
     gpu.begin(); settle(scene); this.late.updateMatrixWorld(); cam.updateMatrixWorld(); if (this.unseen && gpu.patient && !out) this.foretell(T, scene, cam); if (!out) this.unseen = false; drawer.gather(scene, false, cam); drawer.gather(this.late, true, cam, false); lookThrough(E, cam, w, h); const past = this.recall(cam, E, w, h, !!out); this.sight.from(E.viewProj.value); this.sight.mask = cam.layers.mask; this.sight.eye = cam; this.sight.at.copy(E.eye.value); this.sight.dir.copy(E.look.value); this.sight.measure(cam.projectionMatrix, h, Q.rough[0]); const { scale } = past; if (persp && past.deepened >= 0 && past.deepened === past.row - 1) gpu.chooser.hide({ deep: past.deep, from: this.was.elements, proj: scale, w, h, gone: past.gone, sight: this.sight }); scale[0] = cam.projectionMatrix.elements[0]; scale[1] = cam.projectionMatrix.elements[5]
     this.lights.take(drawer.lights as Light[]); if (!out) this.aimed = this.lights.own.some((s) => !!s.dir || s.shade! >= 0); this.shadows(scene, cam, !!out)
