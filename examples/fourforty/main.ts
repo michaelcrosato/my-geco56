@@ -8,7 +8,7 @@ import { TUNES, type Tune } from './tunes'
 const T = tune({ flat: [45, 0, 100], band: [5, 1, 20] }), { BEAT } = stage, LONG = 440, LEVELS = Object.keys(TUNES)
 /** One note of the tune: its string, how many eighths it rings, the metre at which it is due. */ interface Note { string: number; long: number; at: number; got: boolean }
 /** Metres before its place at which a note can be taken: it waits until it is due, so that all sound together. */ const EARLY = 0.8, /** So many steps, and all of the orchestra plays. */ FULL = 6
-const BAND = ['pizzicato', 'upright', 'harp', 'cello', 'strings', 'spiccato', 'clarinet', 'flute', 'horn', 'trumpet', 'brass', 'timpani', 'crash', 'gong']
+const DOES = ['run', 'jump', 'slide', 'out'], BAND = ['pizzicato', 'upright', 'harp', 'cello', 'strings', 'spiccato', 'clarinet', 'flute', 'horn', 'trumpet', 'brass', 'timpani', 'crash', 'gong']
 
 game({
   title: 'Four Forty', tagline: 'The orchestra waits for its A. A is late.', look: 'cinematic', theme: { accent: '#e8b04a' }, controls: ['jump', 'slide'], sounds: { coin: null },
@@ -35,7 +35,7 @@ game({
   play(g, { level = 'allegro' }) {
     const s = g.state; Object.assign(s, { row: 0, most: 0, hit: 0, all: 0, flat: 0 }); 
     const endless = level === 'encore', tuned = TUNES[LEVELS.includes(level) ? level : 'allegro'], five = stage.strings(g), giants = [stage.pipes(g), stage.cello(g), stage.drum(g), stage.horn(g), stage.harp(g)], lamps = stage.stand(g); let now: Note | undefined, song = tuned
-    const a = g.actor(stage.fork(g), { control: true, solid: false, frame: (dt, me) => walks(dt, me) })
+    const poses = new WeakMap<Shown, Record<'step' | 'hum' | 'squash' | 'was' | 'lean' | 'left' | 'right' | 'up', number>>(), a = g.actor(stage.fork(g), { control: true, solid: false, numbers: { does: 0, ended: 0 }, frame: (dt, me) => walks(dt, me) })
     const run = g.runner(a, {
       lanes: 5, flies: false, speed: endless ? [9, 17] : tuned.speed, long: endless ? undefined : LONG, seed: endless ? undefined : level, hearts: 3, gifts: false, goals: false, ghost: false, coins: stage.note(g),
       style: { like: 'space', beside: false, sky: { space: 'ember' }, road: five.tile, music: false, things: { low: stage.bridge(g), high: stage.bow(g), wall: stage.metronome(g), roller: stage.cymbal(g), finish: stage.curtain(g) } },
@@ -85,16 +85,19 @@ game({
       else g.lose({ title: endless ? t`The curtain falls` : there ? t`Nobody heard a tune` : t`The concert is off`, stats, best: endless ? { [t`Notes`]: s.hit } : undefined, delay: there ? 1.6 : 0.4 })
     }
 
-    // ---- how he goes: stiff legs, like a pair of compasses, and ringing wherever he comes down ----
-    let step = 0, hum = 0, squash = 0, was = 'run'; const pose = { lean: 0, left: 0, right: 0, up: 0 }, to = { ...pose }
+    // ---- how he goes: stiff legs, like a pair of compasses, and ringing wherever he comes down. Others are shown by it too, so it reads nothing but who is shown ----
+    g.update(() => { const { doing, end, going } = run.of(a); a.n.does = end === 'finish' ? 4 : DOES.indexOf(doing); a.n.ended = going.ended }); g.frame((dt) => five.frame(dt))
     function walks(dt: number, me: Shown) {
-      const w = run.of(a), { doing, speed } = w, v = me.vel.y, [left, right, tailL, tailR] = ['left', 'right', 'tailL', 'tailR'].map((n) => me.part(n)), all = left.parent!; five.frame(dt); step += speed * dt * 1.5; if (doing !== was) { if (was === 'jump') { squash = -0.32; hum = 1 } else if (doing === 'jump') squash = 0.24; was = doing }
-      const wide = Math.min(0.72, speed * 0.075) * Math.sin(step); hum = damp(hum, 0, 3, dt); squash = damp(squash, 0, 11, dt)
-      if (doing === 'jump') Object.assign(to, { lean: -v * 0.035, left: v * 0.07, right: -v * 0.05, up: 0 }); else if (doing === 'slide') Object.assign(to, { lean: -1.2, left: 0.16, right: -0.1, up: 0.2 }); else if (doing === 'out') Object.assign(to, w.end === 'finish' ? { lean: Math.max(0, Math.sin(Math.min(3.1, w.going.ended * 1.6 - 1.4))) * 1.1, left: 0, right: 0, up: 0 } : { lean: -1.5, left: 0.5, right: -0.4, up: 0.12 })
-      else Object.assign(to, { lean: 0.1 + speed * 0.012, left: wide, right: -wide, up: 0.86 * (Math.cos(wide) - 1) + 0.1 * Math.cos(step) ** 2 })
-      for (const k of ['lean', 'left', 'right', 'up'] as const) pose[k] = damp(pose[k], to[k], doing === 'run' ? 30 : 16, dt)
-      all.rotation.set(pose.lean, 0, doing === 'run' ? Math.sin(step) * 0.05 : 0); all.position.y = pose.up; all.scale.set(1 - squash * 0.45, 1 + squash, 1 - squash * 0.45); const q = hum * 0.12 * Math.sin(g.time * 190); left.rotation.set(-pose.left, 0, q); right.rotation.set(-pose.right, 0, -q)
-      const fly = 0.35 + speed * 0.05 - v * 0.05; tailL.rotation.set(fly + Math.sin(step * 2) * 0.16, 0, -0.08); tailR.rotation.set(fly + Math.cos(step * 2) * 0.16, 0, 0.08)
+      let q = poses.get(me); if (!q) poses.set(me, q = { step: 0, hum: 0, squash: 0, was: 0, lean: 0, left: 0, right: 0, up: 0 }); const does = Math.round(me.n.does), v = me.vel.y, { speed } = me, [left, right, tailL, tailR] = ['left', 'right', 'tailL', 'tailR'].map((n) => me.part(n)), all = left.parent!
+      q.step += speed * dt * 1.5; if (does !== q.was) { if (q.was === 1) { q.squash = -0.32; q.hum = 1 } else if (does === 1) q.squash = 0.24; q.was = does } q.hum = damp(q.hum, 0, 3, dt); q.squash = damp(q.squash, 0, 11, dt); const wide = Math.min(0.72, speed * 0.075) * Math.sin(q.step)
+      const to = [
+        { lean: 0.1 + speed * 0.012, left: wide, right: -wide, up: 0.86 * (Math.cos(wide) - 1) + 0.1 * Math.cos(q.step) ** 2 },      // runs
+        { lean: -v * 0.035, left: v * 0.07, right: -v * 0.05, up: 0 }, { lean: -1.2, left: 0.16, right: -0.1, up: 0.2 },                // jumps, slides on his back
+        { lean: -1.5, left: 0.5, right: -0.4, up: 0.12 }, { lean: Math.max(0, Math.sin(Math.min(3.1, me.n.ended * 1.6 - 1.4))) * 1.1, left: 0, right: 0, up: 0 },   // lies there, bows
+      ][does] ?? q
+      for (const k of ['lean', 'left', 'right', 'up'] as const) q[k] = damp(q[k], to[k], does ? 16 : 30, dt)
+      all.rotation.set(q.lean, 0, does ? 0 : Math.sin(q.step) * 0.05); all.position.y = q.up; all.scale.set(1 - q.squash * 0.45, 1 + q.squash, 1 - q.squash * 0.45); const rings = q.hum * 0.12 * Math.sin(g.time * 190); left.rotation.set(-q.left, 0, rings); right.rotation.set(-q.right, 0, -rings)
+      const fly = 0.35 + speed * 0.05 - v * 0.05; tailL.rotation.set(fly + Math.sin(q.step * 2) * 0.16, 0, -0.08); tailR.rotation.set(fly + Math.cos(q.step * 2) * 0.16, 0, 0.08)
     }
     g.light({ on: a, pos: [0, 9, 7], toward: a.pos, cone: 0.42, power: 4, range: 22, shadow: true, color: '#ffe0ae' })
   },
