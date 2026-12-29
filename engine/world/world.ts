@@ -467,7 +467,7 @@ export const worldPlugin: Plugin = {
     water.press = (at, o = {}) => { check(o, 'PressOptions', 'g.water.press'); const p = toVec(at, new Vector3(), undefined, 'g.water.press'); wakesOf(g).hold(p.x, p.z, o.r ?? 1, o.depth ?? 0.5, o.seconds ?? 0.15, o.foam ?? 0) }
     water.struck = (from, to, power) => struck(g, from, to, power); g.water = water
     g.surfaceAt = (x, z) => { if (water.depth(x, z) > 0.12) return 'water'; return live?.surface(x, z) ?? 'stone' }
-    Object.defineProperty(g, 'worldMap', { configurable: true, get: () => live?.map })
+    Object.defineProperty(g, 'worldMap', { configurable: true, get: () => live?.map ?? ((g as any)._levels?.() as { _chart?: WorldMap }[] | undefined)?.find((l) => l._chart)?._chart })
     Object.defineProperty(g, 'land', { configurable: true, get: () => live })
     g.scatter = (names, o) => scatter(g, names, o); g.grass = (o = {}) => { check(o, 'GrassOptions', 'g.grass'); const f = lawn(g, o); fields.push(f); g.scene.add(f.root); f.gone = () => { const i = fields.indexOf(f); if (i >= 0) fields.splice(i, 1) }; return f }
     installBoard(g, (plants, field) => { if (field) return void fields.push(field); if (live || loose) fail(`g.board() came after ${live ? 'g.world()' : 'g.scatter()'}.`, live ? 'A board is a landscape of its own: use one or the other.' : 'Call g.board() first; what you scatter then keeps off its roads and houses.'); loose = new Scenery(plants!) })

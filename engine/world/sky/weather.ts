@@ -24,7 +24,7 @@ interface Recipe {
   /** So many on 'high' where the graphics card moves them (fx/swarm.ts): then they land on roofs, cars and shoulders, lie there and whirl up behind whoever comes by. How they do that says AIRS in fx/presets.ts. */ card?: number; /** And as wide as this, for what lies on the ground is seen from afar. */ wide?: number
 }
 const RECIPES: Record<Kind, Recipe> = {
-  rain: { n: 6500, box: [24, 13, 24], size: 0.0035, px: 0.5, fall: -11, wind: 1.6, colors: ['#cfe0f0', '#ffffff'], glow: 0, ahead: 8, card: 12000 },
+  rain: { n: 6500, box: [24, 13, 24], size: 0.0035, px: 0.6, fall: -11, wind: 1.6, colors: ['#cfe0f0', '#ffffff'], glow: 0, ahead: 8, card: 12000 },
   splash: { n: 1100, box: [22, 1, 22], size: 0.05, px: 0.5, fall: 0, wind: 0, colors: ['#dfeaf5', '#ffffff'], glow: 0, ahead: 11 },
   snow: { n: 6500, box: [30, 15, 30], size: 0.021, px: 0.95, fall: -1.5, wind: 1.5, colors: ['#ffffff', '#eef4ff'], glow: 0, ahead: 10, card: 15000 },
   snowflakes: { n: 2000, box: [24, 12, 24], size: 0.024, px: 1, fall: -0.8, wind: 0.6, colors: ['#ffffff', '#e6f0ff'], glow: 0, ahead: 9, card: 2400 },
@@ -107,7 +107,7 @@ fn tumble(a: vec3f) -> mat3x3f { let s = sin(a); let c = cos(a); return mat3x3f(
   return vec4f(v.color.rgb, clamp(a, 0.0, 1.0) * v.color.a);
 }`
 const TINTS: Record<Kind, string> = {
-  rain: 'col *= day * 1.25 + sun * 0.12; a *= 0.42;', splash: 'col *= day * 1.4 + sun * 0.15; a *= 0.7;',
+  rain: 'col *= day * 2.1 + sun * 0.12; a *= 0.62;', splash: 'col *= day * 1.4 + sun * 0.15; a *= 0.7;',
   snow: 'col *= day * 1.5 + sun * 0.5;', snowflakes: 'col *= day * 1.5 + sun * 0.5;', grit: 'col *= day * 1.2 + sun * 0.3; a *= 0.75;', ash: 'col *= day * 1.3 + sun * 0.4; if (seed.x > 0.965) { col = vec3f(5, 1.3, 0.25) * (0.6 + 0.4 * sin(t * 9.0 + seed.y * 90.0)); }',
   sheet: 'col = hazeAt(p, g.eye).rgb * (1.0 + 0.16 * seed.y); a *= 0.42;',
   dust: 'let ph = pow(max(dot(to / dist, g.sunDir), 0.0), 5.0); col *= sun * (0.10 + 1.5 * ph) + day * 0.12; a *= 0.75 + 0.25 * sin(t * 1.3 + seed.x * 70.0);',
@@ -116,7 +116,7 @@ const TINTS: Record<Kind, string> = {
   embers: 'col *= 5.5 * (0.55 + 0.45 * sin(t * (5.0 + 7.0 * seed.w) + seed.x * 80.0));', leaves: '', petals: '',
 }
 const FLAGS: Record<Kind, Flags> = {
-  rain: { STREAK: '0.028', SEEN: '0.1' }, splash: { SPLASH: 1, SEEN: '0.2' }, snow: { FLOAT: '0.22', STREAK: '0.012', ROUND: 1, SEEN: '0.35' }, snowflakes: { FLOAT: '0.35', SEEN: '0.35' }, ash: { FLOAT: '0.3', SEEN: '0.3' }, grit: { FLOAT: '0.3', STREAK: '0.016', ROUND: 1, SEEN: '0.3' }, sheet: { SHEET: 1, SEEN: '1.0', LOW: 1 },
+  rain: { STREAK: '0.042', SEEN: '0.22' }, splash: { SPLASH: 1, SEEN: '0.2' }, snow: { FLOAT: '0.22', STREAK: '0.012', ROUND: 1, SEEN: '0.35' }, snowflakes: { FLOAT: '0.35', SEEN: '0.35' }, ash: { FLOAT: '0.3', SEEN: '0.3' }, grit: { FLOAT: '0.3', STREAK: '0.016', ROUND: 1, SEEN: '0.3' }, sheet: { SHEET: 1, SEEN: '1.0', LOW: 1 },
   dust: { FLOAT: '0.35', SEEN: '0.25' }, pollen: { FLOAT: '0.6', SEEN: '0.3' }, fireflies: { FLOAT: '1.3', SEEN: '1.0', GLOW: 1, LOW: 1 }, spores: { FLOAT: '0.7', SEEN: '0.6', GLOW: 1 }, embers: { FLOAT: '0.4', SEEN: '0.6', STREAK: '0.012', ROUND: 1 }, leaves: { FLOAT: '0.7', SPIN: 1, SEEN: '1.0', LEAF: 1 }, petals: { FLOAT: '0.6', SPIN: 1, SEEN: '1.0', PETAL: 1 },
 }
 

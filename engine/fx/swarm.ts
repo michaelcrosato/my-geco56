@@ -166,7 +166,9 @@ fn tumble(a: vec3f) -> mat3x3f { let s = sin(a); let c = cos(a); return mat3x3f(
   var light = vec3f(1); if (takes.x + more.w > 0.0) {
     if (dot(N, eye) < 0.0) { N = -N; } var ways: mat3x3f; let lamps = lampsOn(b.at, w, clip, mid, &ways); let sun = g.sunColor * sunOn(b.at, mid);
     if (sheet) { let l = dot(N, g.sunDir); let toLamps = vec3f(dot(N, ways[0]), dot(N, ways[1]), dot(N, ways[2])); light = skyUnder(skyOn(N), b.at) + sun * (max(l, 0.0) + 0.45 * max(-l, 0.0)) + lamps * 0.3 + max(toLamps, vec3f(0)) + 0.45 * max(-toLamps, vec3f(0)); }
-    else { light = skyUnder((skyOn(vec3f(0, 1, 0)) + skyOn(vec3f(eye.x, 1e-3, eye.z))) * 0.5, b.at) + sun * (0.45 + 1.4 * more.z * pow4(saturate(-dot(eye, g.sunDir)))) + lamps * (0.8 + more.z); } // what is clear shines against the sun
+    else { // what is clear shines against the sun; a drop of rain holds the whole sky in it, and is seen by that
+      let rain = look == ${LOOKS.rain}u; light = skyUnder((skyOn(vec3f(0, 1, 0)) + skyOn(vec3f(eye.x, 1e-3, eye.z))) * select(0.5, 0.9, rain), b.at) + sun * (0.45 + 1.4 * more.z * pow4(saturate(-dot(eye, g.sunDir)))) + select(lamps * (0.8 + more.z), lamps / (1.0 + 0.7 * max(lamps.r, max(lamps.g, lamps.b))), rain);
+    }
   }
   let c = color.rgb * (0.88 + 0.24 * lot.x) * (light * takes.x + now.z * mix(vec3f(1), light, more.w));
   shown[to] = bitcast<u32>(at.x); shown[to + 1u] = bitcast<u32>(at.y); shown[to + 2u] = bitcast<u32>(at.z); shown[to + 3u] = pack2x16float(X.xy); shown[to + 4u] = pack2x16float(vec2f(X.z, Y.x)); shown[to + 5u] = pack2x16float(Y.yz); shown[to + 6u] = pack2x16float(c.rg); shown[to + 7u] = pack2x16float(vec2f(c.b, min(alpha, 1.0)));
@@ -197,9 +199,12 @@ fn edge(d: f32) -> f32 { return saturate(0.5 - d / max(fwidth(d), 1e-4)); }
     case ${LOOKS.paper}u: { a = 1.0; c *= 1.0 + 0.12 * q.x; }
     case ${LOOKS.shard}u: { let k = v.kind.w * 40.0; var d = -1.0; for (var i = 0.0; i < 5.0; i += 1.0) { let e = i * 1.2566 + 0.5 * sin(k + i * 2.4); d = max(d, dot(q, vec2f(cos(e), sin(e))) - 0.62 - 0.24 * sin(k * 1.7 + i * 1.9)); } a = edge(d); c *= 0.85 + 0.35 * step(0.0, dot(q, vec2f(cos(k), sin(k))) - 0.1); }
     case ${LOOKS.picture}u: { a = smoothstep(v.cut.x, v.cut.x + v.cut.y, picture.a); hot = picture.b; }
-    case 9u: { // where a drop came down: a ring that widens and a small crown
-      let k = v.cut.z; let p = vec2f(q.x, q.y + 0.8); let up = 2.6 * k * (1.2 - k); let ring = abs(length(p * vec2f(1, 3)) - (0.25 + 0.6 * k)); let crown = abs(x - (0.12 + 0.35 * k) * (0.6 + 0.5 * p.y));
-      a = min(smoothstep(0.14, 0.0, ring) * 0.55 + smoothstep(0.1, 0.0, crown) * smoothstep(up, up * 0.3, p.y) * smoothstep(0.0, 0.1, p.y) + smoothstep(0.09, 0.0, length(p - vec2f((v.kind.w - 0.5) * 0.5, up * 1.25))), 1.0);
+    case 9u: { // where a drop came down: a ring that widens, and threads of water with a bead at the end of each, every one thrown another way
+      let k = v.cut.z; let p = vec2f(q.x, q.y + 0.8); let ring = abs(length(p * vec2f(1, 3)) - (0.2 + 0.65 * k)); a = smoothstep(0.13, 0.0, ring) * 0.45;
+      for (var i = 0; i < 5; i++) {
+        let h = fract(sin(vec3f(1.0, 2.0, 3.0) * (f32(i) * 7.13 + v.kind.w * 91.7)) * vec3f(437.58, 961.23, 713.31)); let way = (f32(i) + h.x) * 0.4 - 1.0; let end = vec2f(way * (0.08 + 0.75 * k), (0.9 + 2.4 * h.y) * k * (1.12 - k)); let foot = vec2f(way * 0.16, 0.0);
+        let u = end - foot; let t = clamp(dot(p - foot, u) / max(dot(u, u), 1e-4), 0.0, 1.0); a = max(a, smoothstep(0.06, 0.015, length(p - foot - u * t)) * (0.25 + 0.55 * t) * (1.0 - k)); a = max(a, smoothstep(0.075 + 0.03 * h.z, 0.02, length(p - end)) * 0.9);
+      }
     }
     default: { let r = length(q); a = smoothstep(1.0, 0.3, r); hot = smoothstep(0.62, 0.15, r); }
   }

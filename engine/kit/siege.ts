@@ -11,7 +11,7 @@ import { visit } from '../core/save'
 import type { BuildModel } from './builder'
 import { Marks } from './foes'
 import { Fray, STREAKS, voice } from './fray'
-import { Route } from './defense'
+import { Route, type FollowOptions } from './defense'
 import { Card } from './siege/card'
 import { Eye } from './siege/eye'
 import { FOES, type Foe, type FoeName, type FoeOptions } from './siege/foes'
@@ -184,13 +184,19 @@ export class Siege {
     const g = this.g; if (g.demo) return; g.emit('boss', e); g.camera.shake(0.45); voice(g, 'roar', e, { volume: 1.1, gap: 0 }); if (this.eye) this.eye.guest = g.time + 2.4; g.fx('slam', [e.pos.x, g.groundAt(e.pos.x, e.pos.z), e.pos.z], { scale: 1.1 }); (e as any).play?.('roar'); let step = 0; const off = g.every(0.7, () => { if (!e.alive) { off.stop?.(); return } if (!f.fly && e.haste > 0) { g.camera.shake(0.06); if (step++ % 2) g.fx('dust', e.pos, { scale: 0.7 }) } }) as any
     e.haste = 0; g.after(1.7, () => { if (e.haste === 0) e.haste = 1 })
   }
+  /** Has it come to the end of its road? Whom a game leads another way is not through yet: at the end of that way it goes on along its road, from the nearest place. */
+  private through(e: Entity): boolean {
+    const w = e._route, i = w ? this.roads.indexOf(w.r) : -1; if (w && i < 0) { e.data.$away = true; return false }
+    if (w) { e.data.$road = [i, w.o]; e.data.$away = false; return e.along >= this.to[i] }
+    const [road, o] = (e.data.$road ?? [0, {}]) as [number, FollowOptions]; if (!e.data.$away) return true; e.follow(this.roads[road], { ...o, from: this.roads[road].near(e.pos).d }); return false
+  }
   private leak(e: Entity) {
     const g = this.g, f = this.kinds[e.data.kind]; this.tally[e.data.kind].leaked++; this.leaked++; this.harm?.hit(); if (!g.demo) this.notes.leak(e, f.harm); if (!g.demo) { this.cost += f.harm; const low = this.most * 0.3, had = g.state.lives; g.state.lives = Math.max(0, had - f.harm); if (had > low && g.state.lives <= low && g.state.lives > 0) { g.hud.toast(t.n(g.state.lives, { one: 'Only {count} left', other: 'Only {count} left' }) /* lives */, { kind: 'bad', icon: 'heart' }); g.sfx('alarm', { volume: 0.35 }) } g.hud.popup(this.keep ?? e, `−${f.harm}`, { icon: 'heart', color: '#ff6a5a', crit: true }); g.flash?.('#ff3a22', 0.16, 0.3); g.camera.shake(0.25) } g.fx('hit_blunt', this.keep ?? e, { scale: 1.2 }); g.sfx('impact_stone', { volume: 0.8 }); g.emit('leak', e); if (this.o.onLeak) guard('g.siege onLeak', () => this.o.onLeak!(e)); e.remove(); if (g.state.lives <= 0 && !g.demo) this.fall()
   }
   private tick(dt: number) {
     const g = this.g; if (this.ended) return; this.rest = Math.max(0, this.rest - dt); if (this.foes.some((e) => !e.alive)) this.foes = this.foes.filter((e) => e.alive)
     for (let i = this.young.length - 1; i >= 0; i--) { const [e, size] = this.young[i], k = clamp(e.age / 0.35); if (e.alive) e.scale.setScalar(size * (0.4 + 0.6 * smooth(0, 1, k))); if (k >= 1 || !e.alive) this.young.splice(i, 1) } this.notes.step(dt)
-    this.ranks.step(this.foes, dt); for (const f of this.foes) { const i = this.roads.indexOf((f as any)._route?.r); if (i < 0 || f.along >= this.to[i]) this.leak(f); if (this.ended) return } while (this.todo.length && this.todo[0].at <= g.time) { const x = this.todo.shift()!; this.spawn(x.kind, x.road, this.from[x.road], x.hp, x.side) }
+    this.ranks.step(this.foes, dt); for (const f of this.foes) { if (this.through(f)) this.leak(f); if (this.ended) return } while (this.todo.length && this.todo[0].at <= g.time) { const x = this.todo.shift()!; this.spawn(x.kind, x.road, this.from[x.road], x.hp, x.side) }
     for (const e of this.foes) { const h = this.kinds[e.data.kind].heals; if (!h) continue; const w = e.data.$heal = (e.data.$heal ?? 1) - dt; if (w > 0) continue; e.data.$heal = 1; let any = false; for (const x of this.foes) if (x !== e && x.alive && x.hp < x.maxHp && e.dist(x) < h[0]) { x.heal(h[1] * this.k.hp); g.fx('heal', x, { scale: 0.4, sfx: false, light: false }); any = true } if (any) g.fx('pulse', e, { color: '#7fe07a', scale: h[0] / 7, sfx: false, shake: false, light: false }) }
     if (g.demo) { if (!this.todo.length && this.foes.length < 6) { this.n = this.n % this.waves.length; this.begin() } return }
     if (!this.todo.length && !this.foes.length && !this.clear) { this.clear = true; if (this.n >= this.waves.length) { this.hold(); return } const help = Math.min(80, Math.round(this.cost * (this.o.relief ?? this.k.relief))), gift = 8 + this.n * 2 + help, why = this.notes.end(); this.cost = 0; this.pay(gift, this.keep?.pos); g.emit('wave_clear', this.n); g.hud.toast(help ? t`Wave ${this.n} held · +${gift} to repair` /* so many coins */ : t`Wave ${this.n} held · +${gift}` /* so many coins */, { kind: 'good', icon: 'flag', seconds: 2 }); if (why) { if (this.o.why !== false) g.hud.toast(why.text, { kind: 'bad', icon: 'heart', seconds: 6 }); g.emit('why', why) } g.sfx('cheer', { volume: 0.25 }); g.music?.mood?.(0.12); this.next = this.o.calm ?? 16; if (this.o.onClear) guard('g.siege onClear', () => this.o.onClear!(this.n, this.notes.list[this.notes.list.length - 1])) }

@@ -1,5 +1,5 @@
 // Library assets that are used by name in code the needs tool cannot follow. See tools/level-needs.mjs.
-const GARDEN = ['tree_oak_1', 'tree_oak_2', 'tree_beech_1', 'bush_1', 'bush_3', 'bush_flowers', 'flower_yellow_group', 'flower_red_group'], HOUSES = ['house_1', 'house_2', 'house_3', 'house_4', 'house_small_1', 'house_small_2', 'house_small_3', 'tavern', 'smithy', 'warehouse'], WOOD = ['planks_worn', 'wood_dark'], STONE = ['stone_blocks', 'concrete_worn'], METAL = ['metal_diamond', 'metal_painted'], SCIFI = ['scifi_floor', 'scifi_wall'], CARS = ['low_car_taxi', 'low_car_sedan_blue', 'low_car_hatchback_red', 'low_car_suv_black', 'low_car_coupe_silver', 'low_car_sedan_white']
+const GARDEN = ['tree_oak_1', 'tree_oak_2', 'tree_beech_1', 'bush_1', 'bush_3', 'bush_flowers', 'flower_yellow_group', 'flower_red_group'], HOUSES = ['house_1', 'house_2', 'house_3', 'house_4', 'house_small_1', 'house_small_2', 'house_small_3', 'tavern', 'smithy', 'warehouse'], WOOD = ['planks_worn', 'wood_dark'], STONE = ['stone_blocks', 'concrete_worn'], METAL = ['metal_diamond', 'metal_painted'], SCIFI = ['scifi_floor', 'scifi_wall'], CARS = []
 export const NEEDS: { styles: Record<string, string[]>; words: Record<string, string[]> } = {
   styles: {
     outpost: ['snow'],
