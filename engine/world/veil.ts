@@ -86,7 +86,10 @@ export class VeilStroke implements PromiseLike<void> {
   then<A = void, B = never>(ok?: ((v: void) => A | PromiseLike<A>) | null, bad?: ((e: any) => B | PromiseLike<B>) | null) { return this.veil.g.until(() => this.done || this.on && this._k >= 1).then(() => ok ? ok() : undefined as any, bad) as Promise<A | B> }
   /** @internal One step further. */
   _go(c: Cells) {
-    const { o, on } = this, far = (o.half ? Math.sqrt(o.half[0] ** 2 + o.half[1] ** 2) : o.line ? long(o.line) + o.r : o.r) + o.soft + o.torn; if (on) { if (!on.alive) { this.stop(); return } const p = on.place; o.x = p.x; o.z = p.z; this.was = -1e9 }
+    const { o, on } = this, far = (o.half ? Math.sqrt(o.half[0] ** 2 + o.half[1] ** 2) : o.line ? long(o.line) + o.r : o.r) + o.soft + o.torn; if (on) {
+      if (!on.alive) { this.stop(); return } const p = on.place; if (this._k >= 1 && (c.now + on.id) % BEAT && (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < c.cell * c.cell / 4) return // it is there, and what grows back does so in every sixth step
+      o.x = p.x; o.z = p.z; this.was = -1e9
+    }
     this._k = this.ticks > 0 ? Math.min(1, this._k + 1 / this.ticks) : 1; o.reach = this._k >= 1 ? on ? far : 1e6 : far * this._k * (2 - this._k) ; c.press(o, this.was); this.was = o.reach === 1e6 ? far : o.reach; if (this._k >= 1 && !on) this.stop()
   }
 }

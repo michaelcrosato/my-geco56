@@ -40,7 +40,6 @@ export class Cells {
   /** Counts all changes. */ turn = 0
   /** Squares in which something still grows. */ private readonly front = new Set<number>()
   /** Which squares have changed since somebody asked. */ readonly fresh = new Set<number>()
-  /** The same for whoever makes something solid of it. */ watch?: Set<number>
   /** Squares in which an edge runs, for whoever shows it: no rule looks at them. */ readonly edges = new Set<Tile>()
   /** The step it is now. */ now = 0
   /** How well something grows at a place, 0 to 1; asked once for each. Without it, everywhere alike. */ may?: (x: number, z: number) => number
@@ -82,7 +81,7 @@ export class Cells {
   /** Something in it is another number now. */
   private touched(t: Tile) { t.turn++; this.news(t.key) }
   /** That square is another one now, and so are those before it, which have its first places at their rim. */
-  private news(k: number) { const { n, fresh, watch } = this; this.turn++; for (const s of k % n ? k >= n ? [k, k - 1, k - n, k - n - 1] : [k, k - 1] : k >= n ? [k, k - n] : [k]) { fresh.add(s); watch?.add(s) } }
+  private news(k: number) { const { n, fresh } = this; this.turn++; for (const s of k % n ? k >= n ? [k, k - 1, k - n, k - n - 1] : [k, k - 1] : k >= n ? [k, k - n] : [k]) fresh.add(s) }
   private wake(k: number) {
     const { n, front } = this, u = k % n, v = Math.floor(k / n); front.add(k); if (u > 0) front.add(k - 1); if (u < n - 1) front.add(k + 1); if (v > 0) front.add(k - n); if (v < n - 1) front.add(k + n)
   }
