@@ -234,7 +234,7 @@ export class Creature extends Entity {
   get span() { const s = spanOf(this.plant), u = this.unit * this.scale.x; return { wide: s.half * 2 * u, ahead: s.ahead * u, behind: s.behind * u } }
   /** Where the eyes are. */
   get eyes() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.eye, p.z) }
-  /** The way it aims: along the view of a player in first and third person; ahead for others, and seen from above or from the side. */
+  /** Where it aims: along the view in first and third person, else ahead. */
   get aim() { return this.player && !this.player.bot && this.player.input.sight || this.forward }
   /** How it sounds when it has no recorded voice. */
   get babble() { const { kind, look } = this.made; return { voice: look.material === 'metal' ? 'robot' : kind === 'alien' ? 'alien' : look.material === 'glow' || kind === 'shade' || kind === 'stalker' ? 'ghost' : this.height > 1.9 ? 'giant' : 'critter', pitch: clamp(1.15 / Math.sqrt(this.height), 0.75, 1.4) } }

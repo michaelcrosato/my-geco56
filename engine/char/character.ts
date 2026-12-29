@@ -342,7 +342,7 @@ export class Character extends Entity {
   get center() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.height * 0.55, p.z) }
   /** Where the eyes are. */
   get eyes() { const L = (this.peek ?? 0) * 0.42, p = this.parent ? this.place : this.pos; return new Vector3(p.x - Math.cos(this.yaw) * L, p.y + this.eye * (this.swimming ? 0.2 : this.crouching ? 0.65 : 1), p.z + Math.sin(this.yaw) * L) }
-  /** The way it aims: along the view of a player in first and third person; ahead for others, and seen from above or from the side. */
+  /** Where it aims: along the view in first and third person, else ahead. */
   get aim() { return this.player && !this.player.bot && this.player.input.sight || this.forward }
 
   // ---- harm ----

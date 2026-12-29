@@ -3806,7 +3806,7 @@
     {
      "name": "aim",
      "sig": "aim: Vector3",
-     "doc": "The way it aims: along the view of a player in first and third person; ahead for others, and seen from above or from the side."
+     "doc": "Where it aims: along the view in first and third person, else ahead."
     },
     {
      "name": "aiming",
@@ -4026,7 +4026,7 @@
     {
      "name": "reach",
      "sig": "reach(at: Entity | Vector3, way?: 'push' | 'take' | 'climb' | 'bind')",
-     "doc": "Stretches out a free hand, in first person; g.use does it by itself. 'bind' winds a bandage round the other arm."
+     "doc": "A hand in first person reaches out; 'bind' bandages an arm."
     },
     {
      "name": "rest",
@@ -4708,7 +4708,7 @@
     {
      "name": "aim",
      "sig": "aim: Vector3",
-     "doc": "The way it aims: along the view of a player in first and third person; ahead for others, and seen from above or from the side."
+     "doc": "Where it aims: along the view in first and third person, else ahead."
     },
     {
      "name": "babble",
@@ -9462,7 +9462,7 @@
     {
      "name": "aim",
      "sig": "aim: Vector3",
-     "doc": "The way it aims: along the view of a player in first and third person; ahead for others, and seen from above or from the side."
+     "doc": "Where it aims: along the view in first and third person, else ahead."
     },
     {
      "name": "bump",
@@ -32346,6 +32346,11 @@
      "type": "number",
      "optional": true,
      "doc": "Strength of its lamps, 1 as the others, 0 for none."
+    },
+    "train": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "On a platform: does a train stand at it? Without a word one does where there is room for it, unless the map has a carriage of its own somewhere."
     },
     "sign": {
      "type": "string | false",

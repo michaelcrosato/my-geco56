@@ -84,7 +84,7 @@ export class Hero extends Prop {
   /** Middle of the body, for aiming and effects. */ get center() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.height * 0.5, p.z) }
   /** Where the eyes are. */ get eyes() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.eye, p.z) }
   get eye() { return this.height * 0.85 }
-  /** The way it aims: along the view of a player in first and third person; ahead for others, and seen from above or from the side. */
+  /** Where it aims: along the view in first and third person, else ahead. */
   get aim() { return this.player && !this.player.bot && this.player.input.sight || this.forward }
   /** Runs in a direction, or stops with nothing. Call it on every step, or once; length 0..1 sets how fast, false walks. */
   move(dir?: { x: number; z: number } | null, run = true) { const x = dir?.x ?? 0, z = dir?.z ?? 0; if (Number.isNaN(x + z)) fail(`${this.label}.move() was given NaN.`, 'Pass a direction such as input.dir, or e.dirTo(target).'); this.wish.set(x, 0, z); if (this.wish.lengthSq() > 1) this.wish.normalize(); this.run = run; if (this.runner) this.runner.b.runs = run; return this }

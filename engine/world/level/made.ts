@@ -73,7 +73,19 @@ function gurney(m: Maker, spoilt = false) {
   drape(m, 0.6, 1.05, 0.842, [0.24, 0.02], (x, z) => 0.05 * Math.exp(-((z + 0.45) ** 2) * 40) + 0.02 * Math.max(0, Math.sin(x * 14 + z * 9)), { seed: 6, crease: 0.016, hue: (x, z) => { const d = Math.hypot(x + 0.05, (z + 0.1) * 0.8) + 0.03 * Math.sin(x * 40 + z * 23), k = !spoilt ? 1 : d < 0.15 ? 0.3 : d < 0.18 ? 0.2 : 1; return k < 1 ? [k * 1.35, k * 0.75, k * 0.6] : [1, 1, 1] } }).at(0, 0, 0.32)
   m.paint('#4a3524', 'leather'); for (const z of [-0.42, 0.1]) m.box(0.61, 0.006, 0.045, 0).at(0, 0.846, z); m.paint(STEEL, 'metal'); for (const z of [-0.42, 0.1]) m.box(0.05, 0.01, 0.06, 0.003).at(0.14, 0.851, z)
 }
+/** Rows of a full bag from the floor up over its neck and into its mouth: height and half its width. */
+const BAG = [[0, 0.02], [0, 0.17], [0.012, 0.25], [0.05, 0.3], [0.12, 0.325], [0.2, 0.318], [0.28, 0.28], [0.345, 0.222], [0.4, 0.155], [0.44, 0.095], [0.468, 0.05], [0.484, 0.032], [0.5, 0.036], [0.53, 0.07], [0.565, 0.1], [0.585, 0.112], [0.57, 0.08], [0.53, 0.03]] as const
+/** Thin stuff over what is in it: it hangs in folds from the knot, bulges where something presses, and lies on the floor. */
+function bag(m: Maker) {
+  const p = Array.from({ length: 5 }, () => m.rng.range(0, 6.28)), tip = m.rng.range(-0.05, 0.05), n = BAG.length - 1
+  skin(m, 46, n, (u, v) => {
+    const a = u * 6.2832, [y, r] = BAG[Math.round(v * n)], up = Math.min(1, y / 0.47), over = y > 0.484 || v * n > 14, fold = Math.sin(a * 7 + p[0] + 1.4 * Math.sin(a * 2 + p[1])) * 0.5 + Math.sin(a * 12 + p[2] + up * 2) * 0.3 + Math.sin(a * 19 + p[3] - up * 3) * 0.2
+    const deep = over ? 0.3 : 0.018 + 0.17 * up ** 3, press = over ? 0 : (Math.sin(a * 2 + p[4] + up * 2.2) * 0.05 + Math.sin(a * 3 - p[1] + up * 5) * 0.045) * Math.sin(Math.min(1, up * 1.25) * Math.PI), q = r * (1 + fold * deep + press)
+    return [Math.cos(a) * q * 1.06 + tip * up * up, y + (over ? 0.03 * fold : 0.012 * fold * (y > 0.02 ? 1 : 0)), Math.sin(a) * q * 0.96]
+  }); m.paint('#8a7f5c', 'cloth'); m.ring(0.034, 0.006).at(tip * 1.02, 0.485, 0)
+}
 export const MADE: Record<string, (m: Maker) => void> = {
+  bag_rubbish(m) { m.paint('#1b1d21', 'rubber'); bag(m) },
   bunk_army(m) {
     const C = '#4b5042'; m.paint(C, 'paint'); for (const z of [-0.97, 0.97]) { for (const x of [-0.41, 0.41]) { m.cylinder(0.021, 1.74, { sides: 12 }).at(x, 0.87, z); m.paint(BLACK, 'rubber'); m.cylinder(0.026, 0.03, { sides: 10 }).at(x, 0.015, z); m.paint(C, 'paint') } for (const y of [0.42, 0.62, 1.3, 1.52, 1.7]) barX(m, 0.015, 0.82, 0, y, z) }
     for (const y of [0.4, 1.28]) { for (const x of [-0.4, 0.4]) { m.box(0.006, 0.045, 1.93, 0).at(x, y, 0); m.box(0.035, 0.005, 1.93, 0).at(x * 0.96, y - 0.02, 0) } m.paint(IRON, 'metal'); for (let i = 0; i < 9; i++) barX(m, 0.004, 0.78, 0, y - 0.005, -0.84 + i * 0.21); for (let i = 0; i < 4; i++) barZ(m, 0.004, 1.9, -0.3 + i * 0.2, y, 0); bolts(m, [[-0.41, y], [0.41, y]], 0.995); m.paint(C, 'paint') }

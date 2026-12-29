@@ -88,7 +88,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | farm, life, story | world houses characters story |
 | your own rules | actors engine controls |
 
-More pages: **`finish`** all that goes round a game, instead of `challenges` `attract` `dev` `page` `words` `52in1` · `abilities` cooldowns · `rest` fires, shells, hooks · `missions` jobs · `menus` settings, screens · `html` title, menus, input · `heroes` own model · `looks` style, fog · `sky` · `water` `wakes` · `shapes` lamps · `assets` files · `nav` ways · `physics` · `audio` · `camera` `views` mirrors, portals · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins.
+More pages: **`finish`** what goes round a game, instead of `challenges` `attract` `dev` `page` `words` `52in1` · `abilities` cooldowns · `supplies` · `under` cellars · `rest` fires, shells, hooks · `missions` jobs · `menus` settings, screens · `html` title, menus, input · `heroes` own model · `looks` style, fog · `sky` · `water` `wakes` · `shapes` lamps · `assets` files · `nav` ways · `physics` · `audio` · `camera` `views` mirrors, portals · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
@@ -99,7 +99,7 @@ More pages: **`finish`** all that goes round a game, instead of `challenges` `at
 - **Real voices**: `voice: 'nova'` on a character, or `cast: { Mira: 'nova', Radio: { voice: 'fenrir', as: 'radio' } }` in `game()`, and the build records every line they say in `g.say` (box) and `g.speak` (only heard). Twenty voices: **story**.
 - **On the screen**: teach with `g.hud.hint('[jump] twice to glide')`, say where to go with `g.hud.goal('Find Mira', { at: mira })`, end a day or a wave with `g.report`, keep records with `g.win({ best: { Time: g.time } })`. `theme: { accent, paper }` recolours all of it. From above, `controls: { tapToWalk: true }` adds walking by tap.
 - **The library**: `g.prop('barrel', { pos: [2, 4] })`. Names in quotes pack themselves, names put together while running go into `assets: ['tree_*']`.
-- **More files**: `import { THREE, vec, type Game } from 'geco'` and `export function town(g: Game) { … }`. Never write `as any`, not for tables of levels either: then one check names every wrong option, with the right one. So do not look option lists up in advance; guess.
+- **More files**: `import { THREE, vec, type Game } from 'geco'` and `export function town(g: Game) { … }`. Never write `as any`, not for tables of levels either: then one check names every wrong option, with the right one. So do not look options up; guess.
 - What your own code moves: `g.actor`. Any part can be bypassed: `g.scene`, `THREE` (page `engine`).
 
 ## What makes it good
@@ -115,11 +115,11 @@ Any game looks decent here; a player must want to tell a friend about it.
 ## How to work
 **Every call sends your whole conversation again.** Plan 30 calls: 4 to read and search, 6 to write, 15 to look and repair, 5 to prove and ship.
 - One command does many things: several pages, searches, plays. Read its picture in the same message: they run in order.
-- Collect: write whole files, look again when ten things are repaired, not one.
+- Collect: write whole files, look again when ten things are mended, not one.
 
 1. Read the pages of your kind in one go, no more. Decide idea, look, levels and finale before you type.
 2. Write the whole game in a few files, its numbers in `tune({ run: 5.2 })`: they become sliders (page `dev`). `./geco check` until it says "All good".
-3. Look at it as somebody who paid for it: `./geco tour`, and a `play` through every level with many shots. List the fifteen weakest things in clarity, feel, looks and sound, repair them all, look again; two or three times over.
+3. Look at it as somebody who paid for it: `./geco tour`, and a `play` through every level with many shots. List the fifteen weakest things in clarity, feel, looks and sound, repair them all, look again, two or three times.
 4. Challenges, title clips, texts, loading words: copy `./geco docs finish`. Tests that win and lose the game (`./geco docs testing`), `play --auto` for the balance.
 5. `./geco build my-game --out game.html` proves the file with real hands, all menus too. No browser scripts: `play` has `t.key`, `t.pad`, `t.touch`. Done when a test wins the whole game and you would be proud of every picture: title, play, phone.
 

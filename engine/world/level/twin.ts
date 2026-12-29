@@ -10,7 +10,7 @@ import type { Level, LevelRoomOptions, PlaceOptions } from './level'
 import type { LevelLamp } from './light'
 import { DIRS, type LevelRoom } from './map'
 import type { Still } from './mesh'
-import type { LevelThing } from './things'
+import { LITTER, type LevelThing } from './things'
 
 export interface LevelCrossOptions {
   /** Which time to go to, by the letter of its room, where there are more than two. Default the next one. */
@@ -26,8 +26,6 @@ interface Pair { room: LevelRoom; of: LevelRoom; /** Metres, columns, rows and s
 /** What was put into a room, in the order it came: a thing, or a lamp with what holds it. */
 interface Put { name: string; x: number; y: number; z: number; yaw: number; t?: LevelThing; o?: PlaceOptions; lamp?: LampOptions; /** What a lamp hangs in, as it was drawn. */ stills?: Still[] }
 
-/** What only lies about where nobody has cleaned for years. */
-const LITTER = /^(papers|debris|bag_rubbish|tile_fallen|ceiling_gap|rubble|books_fallen|tray_fallen|shelf_fallen|panel_open|cables_floor)$/
 const WHITE = new Color(1, 1, 1), DUST = new Color('#94897a'), TIP = Math.PI / 2
 /** The cells of a room, by their places in it. */
 const plan = (r: LevelRoom) => { const c0 = Math.min(...r.cells.map((c) => c.col)), r0 = Math.min(...r.cells.map((c) => c.row)); return { c0, r0, w: Math.max(...r.cells.map((c) => c.col)) - c0 + 1, h: Math.max(...r.cells.map((c) => c.row)) - r0 + 1, at: new Map(r.cells.map((c) => [`${c.col - c0},${c.row - r0}`, c.kind])) } }

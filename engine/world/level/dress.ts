@@ -11,7 +11,7 @@ import type { Level, Pose } from './level'
 import { FURNITURE, WALL as ON_WALL } from './furniture'
 import { DULL, FACES, FLOOR as STANDS, FULL, KITS, kindOf, LEANS, LIES, HOME, LIKE, NEXT, ROOM_KIT, SCALE, SETS, USED } from './sets'
 import { LAMP_IN, SCREENS } from './fixtures'
-import type { LevelThing } from './things'
+import { LITTER, type LevelThing } from './things'
 import TOPS from './tops.json'
 
 const WHITE = new Color(1, 1, 1), WALL = 1, WAY = 2, TAKEN = 4, FLATS = TOPS as unknown as Record<string, [y: number, x: number, z: number, w: number, d: number, clear: number][]>
@@ -81,7 +81,7 @@ export class Dresser {
   /** Old: stone and timber. New: made in our time. Next: of the future. */ get era() { return this.level.style.era ?? 'old' }
   /** Width, height and depth of a thing. */
   size(name: string, raw = false): [number, number, number] { const w = this.deep || raw ? undefined : this.kit?.swap[name]; if (w) name = [w].flat().find((n) => this.has(n, true)) ?? name; const s = SETS[name]; if (s) return this.size([s.main].flat().find((n) => this.has(n, true)) ?? 'crate_wood', true); return name in FURNITURE ? this.level.furniture(name).size : (this.level.g.assets.meta('model', name)?.size ?? [1, 1, 1]) as [number, number, number] }
-  has(name: string, raw = false): boolean { const s = SETS[name]; if (s) return [s.main].flat().some((n) => this.has(n, true)); if (!raw && this.kit?.swap[name]) return true; return name in FURNITURE || this.level.g.assets.has('model', name) }
+  has(name: string, raw = false): boolean { if (this.level.young(this.room) && LITTER.test(name) && !this.asked.has(name)) return false /* in a new room nothing lies about */; const s = SETS[name]; if (s) return [s.main].flat().some((n) => this.has(n, true)); if (!raw && this.kit?.swap[name]) return true; return name in FURNITURE || this.level.g.assets.has('model', name) }
   /** Stands something on the floor (or at height y) if there is room for it. */
   put(name: string, x: number, z: number, yaw = 0, o: ThingOptions = {}): boolean {
     if (!this.has(name)) return false; name = this.real(name); if (SETS[name]) return this.group(name, x, z, yaw, undefined, o); const k = o.scale ?? 1, [w, h, d] = this.size(name), gap = o.gap ?? 0.02

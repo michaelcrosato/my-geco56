@@ -77,6 +77,8 @@ export interface LevelRoomOptions {
   mould?: number
   /** Strength of its lamps, 1 as the others, 0 for none. */
   light?: number
+  /** On a platform: does a train stand at it? Without a word one does where there is room for it, unless the map has a carriage of its own somewhere. */
+  train?: boolean
   /** What the plate over its doors says: 'WARD 3'. In places where people worked it says what the room is for; false for none. */
   sign?: string | false
 }
@@ -360,7 +362,7 @@ export class Level {
     const S = surfacesOf(this.g), k = wear / (this.style.wear || 1); if (!this.style.wear) return p; const surf = (s: Surf): Surf => { const by = (v?: number, least = 0) => v && clamp(v * (least + (1 - least) * k)), q = { ...s, grime: by(s.grime, 0.25), moss: by(s.moss), wet: by(s.wet, 0.3), runs: by(s.runs), hands: by(s.hands) }; return wear < NEW ? S.fresh(q) : q }
     const all = (v: any): any => Array.isArray(v) ? v.map(all) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([n, q]) => [n, q && typeof q === 'object' && /^(s|floor|ceil|other|reveal|step|side)$/.test(n) && !('s' in q) ? surf(q as Surf) : all(q)])) : v; return all(p)
   }
-  /** Is a room of a worn style as good as new? */ private young(r?: LevelRoom) { return !!this.style.wear && (r ? this.wearOf(r) : this.wear) < NEW }
+  /** @internal Is a room of a worn style as good as new? */ young(r?: LevelRoom) { return !!this.style.wear && (r ? this.wearOf(r) : this.wear) < NEW }
   private reskin(s: Skin): Skin {
     const o = this.o, k: Skin = { ...s, cell: o.cell ?? s.cell, tall: o.tall ?? s.tall }; if (!(k.cell >= 1 && k.cell <= 12)) fail(`g.level: cell is ${k.cell}.`, 'Use 1.5 to 8 metres.'); if (k.thick > k.cell) k.thick = k.cell
     if (o.vault === false) k.vault = undefined; else if (o.vault && !k.vault && !s.pieces && !s.panels && !this.style.rock) k.vault = { from: k.tall * 0.42, ring: k.ribs && { s: k.ribs.s, w: k.ribs.w, d: Math.min(0.22, k.ribs.h), every: Math.max(2.4, k.cell * k.ribs.every) } }
@@ -422,7 +424,7 @@ export class Level {
       if (this.style.spare && !r.outside && !DARK.has(r.theme)) guard('more light', () => { const l = (THEMES[r.theme] as any)?.kind?.lamp, own = l && /^(pendant|bulb|tube|bulkhead|bay|grow)$/.test(l[0]) ? [l[0], this.style.spare![1], l[2] ?? 0.8, l[3]] as [string, number, number, string?] : [this.style.spare![0], this.style.spare![1], this.style.spare![2], l?.[3] ?? this.style.spare![3]] as [string, number, number, string?]; if (!style.paint?.[r.theme]?.fall) moreLight(d, own) })
     }
     // Rooms at another time are furnished as the first one is; what the game wants in them comes on top.
-    if (again.length) this.twins!.furnish(); for (const d of again) { const r = d.room, more = has.get(r), first = this.twins!.of(r); if (this.style.exits && !r.outside) guard('way out', () => wayOut(d)); if (this.wearOf(first) <= 0.25) this.spare(d); if (want > 0 && d.wear > 0) this.late.push(() => decay(d, d.wear, this.bloodIn(r))); if (more) guard(`g.level has, room ${r.id}`, () => { more.forEach((n) => d.ask(n)); d.finish() }) }
+    if (again.length) this.twins!.furnish(); for (const d of again) { const r = d.room, more = has.get(r), first = this.twins!.of(r); if (this.style.exits && !r.outside) guard('way out', () => wayOut(d)); if (this.wearOf(first) <= 0.25) this.spare(d); if (want > 0 && d.wear > 0) this.late.push(() => { const lies = (THEMES[r.theme] as { kind?: { strew?: [string[], number] } } | undefined)?.kind?.strew; if (lies && this.young(first)) d.strew(lies[0], Math.round(lies[1] * Math.max(0.6, d.w * d.d / 26))) /* what the first was too new for */; decay(d, d.wear, this.bloodIn(r)) }); if (more) guard(`g.level has, room ${r.id}`, () => { more.forEach((n) => d.ask(n)); d.finish() }) }
     for (const f of this.late) guard('level wear', f); this.late = []
     this.rock.forEach((r, f) => this.spaces[f].rock(r.open))
   }
@@ -439,7 +441,8 @@ export class Level {
     const T = this.tracks!, legend = this.o.legend ?? {}, own = new Set<LevelRoom>(), is = (l: LegendEntry) => (typeof l === 'object' && l ? l.model : l) === 'carriage'
     for (const c of this.read.marks) if (is(legend[c.ch]) && c.room) { own.add(c.room); T.carriage(c.room, c) }
     for (const [l, names] of Object.entries(this.o.has ?? {})) if ([names].flat().includes('carriage')) { const c = this.read.marks.find((c) => c.ch === l && c.room); if (c) { own.add(c.room!); T.carriage(c.room!, c) } }
-    if (want >= 1) for (const r of this.rooms) if (r.way && !r.narrow && !own.has(r) && !this.twins?.copy(r)) T.carriage(r)
+    const mine = own.size > 0, say = new Map(this.read.marks.flatMap((c): [LevelRoom, boolean][] => { const t = this.o.rooms?.[c.ch]; return c.room && typeof t === 'object' && t.train !== undefined ? [[c.room, t.train]] : [] }))
+    for (const r of this.rooms) if (r.way && !r.narrow && !own.has(r) && !this.twins?.copy(r) && (say.get(r) ?? (want >= 1 && !mine))) T.carriage(r)
     for (const p of this.twins?.pairs ?? []) for (const { cell: c, x, mid } of p.same ? T.stand.get(p.of) ?? [] : []) T.carriage(p.room, this.read.storeys[p.room.floor].at(c.col + p.by[0], c.row + p.by[1]), mid + (x ? p.d.x : p.d.z))
   }
   private late: (() => void)[] = []

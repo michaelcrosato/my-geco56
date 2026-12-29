@@ -142,7 +142,7 @@ declare module '../char/character' {
     /** Takes another of its guns in hand. */ draw(gun: Gun | number): void
     /** Gives it a torch that shines where it looks; the light action switches it. */ torch(o?: TorchOptions): Torch
     /** Looks at what it holds, as the action 'inspect' does. */ inspect(): void
-    /** Stretches out a free hand, in first person; g.use does it by itself. 'bind' winds a bandage round the other arm. */ reach(at: Entity | Vector3, way?: 'push' | 'take' | 'climb' | 'bind'): void
+    /** A hand in first person reaches out; 'bind' bandages an arm. */ reach(at: Entity | Vector3, way?: 'push' | 'take' | 'climb' | 'bind'): void
     /** Dresses the arms seen in first person: hero.sleeves({ sleeve: '#2f3d2c', glove: '#26231f' }). */ sleeves(o: SleeveOptions): void
     /** Inside a hiding place, see g.hide. */ hiding?: Entity
     /** @internal */ _carry(): void

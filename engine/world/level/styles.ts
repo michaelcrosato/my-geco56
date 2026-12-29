@@ -21,6 +21,7 @@ export interface Style {
   light(d: Dresser): void
   /** Kinds of rooms and how common they are; and over the ground floor, where that is another matter. */ rooms: Record<string, number>; above?: Record<string, number>; corridor?: string
   /** Kinds of rooms that have surfaces of their own. */ paint?: Record<string, Paint>
+  /** What lies about where nobody cleans, instead of paper, rubble and rubbish bags. */ litter?: string[]
   extra?(d: Dresser): void
   /** What rooms with a track are, those one cell wide and all others. */ tracks?: [tunnel: string, station: string]
   /** Adds to the architecture, before anything is furnished. */ build?(l: Level): void
