@@ -163,6 +163,8 @@ export interface FxRecipeOptions {
   sfx?: string | false
   /** Where it sits when it is given an entity instead of a place. Default 'middle'. */
   where?: 'feet' | 'middle' | 'head'
+  /** What rises from the surface in its stead where it is thrown into shallow water, and how many times as big: ['splash', 0.5] for dust. */
+  wet?: [string, number]
   /** Moves along with the entity it was given. */
   follow?: boolean
   /** The air is already full of it when it starts, as with falling leaves. */

@@ -92,7 +92,7 @@ export class Effects {
 
   define(name: string, r: FxRecipeOptions, own = false) {
     if (typeof name !== 'string' || !name) fail('g.fx.define() needs a name first.', "Example: g.fx.define('goo', { layers: [{ sprite: 'puff', count: 10, speed: 3, color: 'lime' }] }).")
-    if (!own) { check(r, 'FxRecipeOptions', `g.fx.define('${name}')`); if (!Array.isArray(r?.layers) || !r.layers.length) fail(`g.fx.define('${name}') has no layers.`, "Give at least one: { layers: [{ sprite: 'puff', count: 10, size: [0.3, 1], speed: 3 }] }.") }
+    if (!own) { check(r, 'FxRecipeOptions', `g.fx.define('${name}')`); if (!Array.isArray(r?.layers) || !r.layers.length) fail(`g.fx.define('${name}') has no layers.`, "Give at least one: { layers: [{ sprite: 'puff', count: 10, size: [0.3, 1], speed: 3 }] }."); if (r.wet) pickNamed(Object.fromEntries(this.recipes), r.wet[0], 'effect', `g.fx.define('${name}') wet`, 'All of them: ./geco docs fx.') }
     if (own) this.mine.delete(name); else this.mine.add(name)
     this.recipes.set(name, r); for (const k of [...this.ready.keys()]) if (k.startsWith(name + '|')) this.ready.delete(k)
     if (!own) this.make(name, null) // find mistakes now, not when it is first used
@@ -126,6 +126,8 @@ export class Effects {
     const r = this.recipes.get(name) ?? pickNamed(Object.fromEntries(this.recipes), name, 'effect', 'g.fx', 'All of them: ./geco docs fx. Your own: g.fx.define(name, { layers }).'); check(o, 'FxOptions', `g.fx('${name}')`)
     if (at === undefined || at === null) fail(`g.fx('${name}') was not told where.`, `Example: g.fx('${name}', enemy.pos) or g.fx('${name}', [0, 1, 5]).`)
     if (name === 'blood' && this.gentle && o.color === undefined) name = 'hit'
+    // Under water nothing raises dust. Deeper down than somebody stands it may: there the surface is too far to be stirred.
+    if (r.wet && !o.on) { const p = at instanceof Entity ? at.place : toVec(at as Place, _a, (x, z) => this.g.groundAt(x, z), `g.fx('${name}')`), top = this.waterAt(p); if (top > p.y + 0.04 && top < p.y + 1.3) return this.play(r.wet[0], [p.x, top, p.z], { ...o, color: undefined, scale: (o.scale ?? 1) * r.wet[1] }) }
     const e = new Effect(name), g = this.g; e._since = g.time; const usual = this.recipes.get(name)!.dir; if (usual) e.dir.fromArray(usual).normalize(); e._r = r; e._o = o; e.scale = o.scale ?? 1; e.amount = o.amount ?? 1; e._loop = o.loop ?? (!!r.loop && o.seconds === undefined)
     if (at instanceof Entity && (!o.on || o.on === at)) {
       e._from = at; e.pos.copy(at.place); if (usual && !o.dir) e.dir.applyQuaternion(at.quat); if (r.follow || r.loop || o.on) e._on = at

@@ -102,7 +102,7 @@ export const PRESETS = {
     layers: [{ decal: 'wave', size: [0.5, 10], life: 0.5, power: [2, 0.6], alpha: [1, 0], color: '#2ea8ff' }, { decal: 'ring', size: [0.3, 9.2], life: 0.6, delay: 0.05, power: [2.4, 0.8], alpha: [0.9, 0], color: '#5cc4ff' }, flash('#2ea8ff', 2.4, 1.6, 0.25), motes(['#bfeaff', '#3fa8ff'], { count: 280, shape: 'ring', r: 0.6, go: 'flat', spread: 0.2, speed: [7, 15], drag: 3.4, life: [0.35, 0.85] })],
   },
   slam: {
-    about: 'Something heavy hits the ground: cracks, stones, dust', sfx: 'hit_heavy', color: '#c2ad8e', where: 'feet', shake: 0.6, bend: 3, light: { color: '#ffd9a0', power: 1.5, range: 8, seconds: 0.2 },
+    about: 'Something heavy hits the ground: cracks, stones, dust', sfx: 'hit_heavy', color: '#c2ad8e', where: 'feet', wet: ['splash', 1.3], shake: 0.6, bend: 3, light: { color: '#ffd9a0', power: 1.5, range: 8, seconds: 0.2 },
     layers: [
       { decal: 'crack', size: [[0, 2.4], [0.02, 4], [1, 4]], life: 9, alpha: [[0, 1], [0.7, 0.9], [1, 0]], color: '#0c0a08', keep: true }, { decal: 'wave', size: [1, 7.5], life: 0.32, alpha: [0.95, 0], color: '#e4d8c0' }, sweep('#b8a282', 22, 1.7, [8, 14], { r: 0.7 }), cloud('#a8947a', 7, 1.6, [0.6, 1.8], { shape: 'disc', r: 0.8, lift: [0.5, 2] }),
       pieces('rock', '#7a6e60', 14, 0.17, [4, 9], { shape: 'disc', r: 1.1, spread: 0.9 }), grit(['#7a6e60', '#a8987c', '#5e5448'], 340, 0.045, [3, 11], { shape: 'disc', r: 1.1, spread: 1.3, life: [1.2, 3] }), sparks(['#fff0c8', '#ffc878'], 80, [5, 10], { go: 'up', spread: 2 }),
@@ -210,17 +210,17 @@ export const PRESETS = {
     ],
   },
   // ---- ground ----
-  dust: { about: 'A small burst of dust', color: '#c2ad8e', where: 'feet', layers: [sweep('#c2ad8e', 9, 0.95, [1.2, 3], { r: 0.2, spread: 0.5 }), grit('#a89474', 40, 0.018, [1, 3.4], { shape: 'disc', r: 0.25, life: [0.6, 1.3] })] },
-  land: { about: 'Someone lands from a jump', sfx: 'land', color: '#c2ad8e', where: 'feet', layers: [sweep('#c2ad8e', 14, 0.75, [2.6, 4.4], { r: 0.28, life: [0.35, 0.65] }), grit(['#8a7c68', '#c2ad8e'], 70, 0.022, [1, 3.6], { shape: 'ring', r: 0.28, life: [0.5, 1.2] })] },
+  dust: { about: 'A small burst of dust', color: '#c2ad8e', where: 'feet', wet: ['paddle', 1.6], layers: [sweep('#c2ad8e', 9, 0.95, [1.2, 3], { r: 0.2, spread: 0.5 }), grit('#a89474', 40, 0.018, [1, 3.4], { shape: 'disc', r: 0.25, life: [0.6, 1.3] })] },
+  land: { about: 'Someone lands from a jump', sfx: 'land', color: '#c2ad8e', where: 'feet', wet: ['splash', 0.5], layers: [sweep('#c2ad8e', 14, 0.75, [2.6, 4.4], { r: 0.28, life: [0.35, 0.65] }), grit(['#8a7c68', '#c2ad8e'], 70, 0.022, [1, 3.6], { shape: 'ring', r: 0.28, life: [0.5, 1.2] })] },
   push: {
-    about: 'Dust from feet that push off hard. dir: where it is thrown', color: '#c2ad8e', where: 'feet',
+    about: 'Dust from feet that push off hard. dir: where it is thrown', color: '#c2ad8e', where: 'feet', wet: ['spray', 0.35],
     layers: [{ sprite: 'puff', count: 9, shape: 'disc', r: 0.16, go: 'dir', spread: 0.8, speed: [1.1, 3.6], drag: 4, gravity: -0.3, life: [0.35, 0.7], size: [0.14, 0.62], color: '#c2ad8e', alpha: [[0, 0.7], [0.4, 0.45], [1, 0]], wear: [0.05, 0.7], spin: 0.8 }, grit('#a89474', 50, 0.016, [1.2, 4.6], { go: 'dir', spread: 0.7, life: [0.5, 1.1] })],
   },
   spin: {
     about: 'A ring of air around somebody who whirls', color: '#ffffff', where: 'middle', follow: true,
     layers: [{ sprite: 'swirl', turn: 'flat', life: 0.42, size: [0.9, 2.5], power: 0.75, lit: 1, color: '#ffffff', alpha: [0.5, 0], spin: 15, stick: 1, vary: 0 }, ring('#ffffff', 2.3, 0.9, 0.34, { turn: 'flat', lit: 1, alpha: [0.45, 0], stick: 1 }), { sprite: 'puff', count: 7, h: -0.8, shape: 'ring', r: 0.35, go: 'flat', spread: 0.3, speed: [1.6, 3], drag: 4, life: [0.3, 0.6], size: [0.12, 0.5], color: '#d8ccb6', alpha: [0.4, 0], wear: [0.1, 0.8] }],
   },
-  step: { about: 'A footstep', color: '#c2ad8e', where: 'feet', layers: [{ sprite: 'puff', count: 3, shape: 'disc', r: 0.08, go: 'up', spread: 1.6, speed: [0.3, 0.8], drag: 3, life: [0.3, 0.55], size: [0.1, 0.36], color: '#c2ad8e', alpha: [0.5, 0], wear: [0.05, 0.7], spin: 0.8 }] },
+  step: { about: 'A footstep', color: '#c2ad8e', where: 'feet', wet: ['paddle', 1], layers: [{ sprite: 'puff', count: 3, shape: 'disc', r: 0.08, go: 'up', spread: 1.6, speed: [0.3, 0.8], drag: 3, life: [0.3, 0.55], size: [0.1, 0.36], color: '#c2ad8e', alpha: [0.5, 0], wear: [0.05, 0.7], spin: 0.8 }] },
   skid: {
     about: 'Tyre smoke while drifting. Follows its entity', color: '#e4e0dc', loop: true, follow: true, where: 'feet',
     layers: [

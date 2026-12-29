@@ -64,6 +64,13 @@ test('your own effects, and mistakes that say how to fix them', async () => {
   await s.run(1); const log = await s.eval((g) => g.state.log); [/Did you mean "explosion"/, /not told where/, /unknown option "size"[\s\S]*scale/, /no sprite called "pufff"[\s\S]*"puff"/, /unknown option "speeed"[\s\S]*speed/, /no layers/, /"scorch"/, /not told where/, /something that moves/, /not possible/].forEach((re, i) => assert.match(log[i], re)); for (const m of log) assert.match(m, /Fix: /)
   assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('nothing raises dust under water: in the shallows it splashes, on the bank, on a jetty and deep down it does not', async () => {
+  const s = await play(`g.plane({ size: 60, pos: [0, -0.4, 0] }); g.box({ size: [2, 0.2, 2], pos: [6, 0.6, 0], body: 'static' }); g.water({ level: 0, kind: 'lake' }); g.camera.look([0, 4, -12], [0, 0, 0])
+    g.fx.define('soot', { wet: ['paddle', 2], layers: [{ sprite: 'puff', count: 2, speed: 1 }] }); const t = (f: () => void) => { try { f(); return 'nothing' } catch (e: any) { return e.message } }, who = (e: any) => [e.name, +e.scale.toFixed(2), Math.round(e.pos.y * 5) / 5 + 0].join(' ') /* a lake has small waves */
+    g.after(0.2, () => { g.state.log = [g.fx('land', [0, -0.4, 0]), g.fx('slam', [2, -0.4, 0], { scale: 0.5, color: 'red' }), g.fx('soot', [4, -0.4, 0]), g.fx('land', [6, 0.7, 0]), g.fx('land', [0, -5, 0]), g.fx('explosion', [0, -0.4, 3])].map(who); g.state.said = t(() => g.fx.define('y', { wet: ['plash', 1], layers: [{ sprite: 'puff', count: 1 }] })) })`, { sees: true })
+  await s.run(0.6); const { log, said } = await s.eval((g) => ({ log: g.state.log, said: g.state.said }))
+  assert.deepEqual(log.slice(0, 5), ['splash 0.5 0', 'splash 0.65 0', 'paddle 2 0', 'land 1 0.8', 'land 1 -5']); assert.match(log[5], /^explosion/); assert.match(said, /"plash"[\s\S]*Fix: Did you mean "splash"/); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('the guide names every effect and marks the lasting ones', async () => {
   const s = await play(''), all = await s.eval((g) => Object.fromEntries(g.fx.names().map((n) => [n, !!g.fx.recipe(n).loop]))); await s.close()
   const table = fs.readFileSync(new URL('../docs/fx.md', import.meta.url), 'utf8').split('|---|---|\n')[1].split('\n\n')[0].split('\n').flatMap((row) => row.split('|')[2].trim().split(' '))

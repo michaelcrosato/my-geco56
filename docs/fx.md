@@ -64,7 +64,7 @@ g.fx.define('honey', {
   ],
 })
 ```
-`count` is a burst, `rate` is per second: for half a second, or `seconds: 3`, or `loop: true` until `stop()`. `size`, `alpha`, `power`, `heat`, `wear` run over a particle's life: `2`, `[start, end]`, or `[[0, 1], [0.2, 3], [1, 0]]`. Without `power` clouds and drops take the light of the scene; with it they shine (1 paper in the sun, 3 a strong glow). All pictures, pieces and fields: `./geco docs FxLayerOptions`.
+`count` is a burst, `rate` is per second: for half a second, or `seconds: 3`, or `loop: true` until `stop()`. `size`, `alpha`, `power`, `heat`, `wear` run over a particle's life: `2`, `[start, end]`, or `[[0, 1], [0.2, 3], [1, 0]]`. Without `power` clouds and drops take the light of the scene; with it they shine (1 paper in the sun, 3 a strong glow). All pictures, pieces and fields: `./geco docs FxLayerOptions`. Dust thrown into shallow water becomes a splash by itself; for yours say `wet: ['splash', 0.5]`.
 
 **By the thousand**: `swarm` in place of `sprite` makes small bits that bounce off, lie on or burst on whatever is seen and whirl up behind whoever runs by; the graphics card moves them: `{ swarm: 'leaf', rate: 40, shape: 'box', r: 6, h: 5 }`. Kinds: `spark drop rain dust shard snow leaf petal paper`, or any sprite. Say `count` or `rate`, `bounce`, `land` ('lie' 'ring' 'stain' 'gone'), `swirl`, `wind`. Weak devices show a tenth.
 
