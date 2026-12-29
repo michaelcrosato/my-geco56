@@ -4,7 +4,7 @@ import { check } from '../core/errors'
 import type { Place } from '../core/math'
 import type { Vector3 } from 'three'
 import type { CameraRig } from '../render/camera'
-import { Level, surfacesOf, type LevelHoldOptions, type LevelMapOptions } from './level/level'
+import { Level, surfacesOf, type LevelHoldOptions, type LevelMapOptions, type LevelRoomOptions } from './level/level'
 import { Door, type DoorOptions } from './level/doors'
 import { makeBuilding, makeCity, makeDungeon, makeVillage, type Building, type BuildingOptions, type City, type CityOptions, type Dungeon, type DungeonOptions, type Village, type VillageOptions } from './level/places'
 import { Hazard, makeArena, makeBridge, makeFence, makeIsland, makePlatform, makeSpring, makeStairs, Platform, type Arena, type ArenaOptions, type BridgeOptions, type Fence, type FenceOptions, type HazardKind, type HazardOptions, type IslandOptions, type PlatformOptions, type SpringOptions, type StairsOptions } from './level/course'
@@ -13,9 +13,10 @@ import { endPool, poolOf } from './level/pool'
 export { Level, Door, Platform, Hazard }
 export { LevelHold } from './level/hold'
 export { LevelThing } from './level/things'
-export type { LevelMapOptions, LevelHoldOptions, DoorOptions, Dungeon, DungeonOptions, City, CityOptions, Building, BuildingOptions, Village, VillageOptions, Arena, ArenaOptions, BridgeOptions, Fence, FenceOptions, HazardKind, HazardOptions, IslandOptions, PlatformOptions, SpringOptions, StairsOptions }
+export type { LevelMapOptions, LevelRoomOptions, LevelHoldOptions, DoorOptions, Dungeon, DungeonOptions, City, CityOptions, Building, BuildingOptions, Village, VillageOptions, Arena, ArenaOptions, BridgeOptions, Fence, FenceOptions, HazardKind, HazardOptions, IslandOptions, PlatformOptions, SpringOptions, StairsOptions }
 export type { LevelCell, LevelRoom } from './level/map'
 export type { LevelLamp } from './level/light'
+export type { LevelCrossOptions } from './level/twin'
 export type { LevelStyle } from './level/styles'
 declare module '../game' {
   interface Game {

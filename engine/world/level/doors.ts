@@ -17,6 +17,7 @@ import { poolOf, type PoolSlot } from './pool'
 import { curve } from './shell'
 import type { Surfaces } from './surface'
 import { t } from '../../ui/lines'
+import type { Player } from '../../input/input'
 
 export type DoorLook = 'wall' | 'wood' | 'planks' | 'panel' | 'office' | 'glass' | 'bars' | 'steel' | 'stone' | 'scifi' | 'scifi_white' | 'shutter' | 'rusty' | 'blast' | 'manor' | 'barn'
 export interface DoorOptions {
@@ -34,6 +35,8 @@ export interface DoorOptions {
   color?: Tint
   /** Name of the key it needs, such as 'gold' or 'red'. It stays shut until door.unlock(). The name also colours the lock when it is a colour. */
   lock?: string
+  /** What whoever tries it is told while it is locked: 'It is bolted from the other side'. */
+  says?: string
   /** Opens for anybody who comes. Default true. With false it waits for door.open(), or for the interact button if the game has one. */
   auto?: boolean
   /** Which way a leaf swings. Default: away from whoever comes. 1: the way rot points, so that from there one has to pull it; -1: the other way. */
@@ -76,7 +79,7 @@ class Palm implements Knob {
 }
 /** A door. Walkers find it by itself; door.open(), close(), lock and unlock() are yours. */
 export class Door extends Entity {
-  /** Nobody gets through until it is unlocked. */ locked = false
+  /** Nobody gets through until it is unlocked. */ locked = false; /** What whoever tries it meanwhile is told. */ says?: string
   /** Name of the key it needs. */ key?: string
   /** 0 shut, 1 open. */ t = 0
   auto: boolean; readonly width: number; readonly tall: number; readonly look: DoorLook
@@ -95,7 +98,7 @@ export class Door extends Entity {
       this.leaves.push({ slot: poolOf(g).add(key, () => leafParts(g, surfaces, look, h, w, top, two ? side : 0, o), _m.identity(), { far: 110 }), side, x })
     }
     const R = g.physics.R; this.body = new Body(g.physics, this, { body: 'static' }, [R.ColliderDesc.cuboid(w / 2, h / 2, thick / 2 + 0.02).setTranslation(0, h / 2, 0)]); this.data.surface = /wood|planks|panel|office|manor|barn/.test(look) ? 'wood' : look === 'stone' ? 'stone' : 'metal'
-    this.deep = thick; this.data.$size = [w, h, thick]; if (look === 'wall') { this.stay = true; this.seconds = o.seconds ?? 1.6 } if (o.lock) { this.locked = true; this.key = o.lock }
+    this.deep = thick; this.data.$size = [w, h, thick]; if (look === 'wall') { this.stay = true; this.seconds = o.seconds ?? 1.6 } this.says = o.says; if (o.lock) { this.locked = true; this.key = o.lock }
     if (!this.auto && g.use && g.inputs?.index?.has('interact')) g.use(this, { label: () => this.want ? t`Close` /* button: a door, max 14 */ : t`Open` /* button: a door, max 14 */, how: 'door', run: (who: Entity) => { this.want ? this.close() : this.open(who) } }); else this.on('interact', (who) => { this.open(who) })
     this._place(1)
   }
@@ -118,7 +121,7 @@ export class Door extends Entity {
   }
   /** Opens it, away from whoever opens it, or else from whoever is near. A locked door only rattles. */
   open(by?: Entity) {
-    if (this.locked) { if (this.g.time > this.told) { this.told = this.g.time + 1.2; this.rattle(); this.emit('locked', by) } return false }
+    if (this.locked) { if (this.g.time > this.told) { this.told = this.g.time + 1.2; this.rattle(); this.emit('locked', by); const p = (by as { player?: Player } | undefined)?.player; if (this.says && p) p.hud?.toast(this.says, { kind: 'warn' }) } return false }
     if (by && this.holds(by)) return false
     this.stayT = 1.4; if (this.want) return true; this.want = 1; this.rate = 0; if (this.t < 0.05) { const who = by ?? this.nearest(4); this.side = this.swing ? -this.swing : who && this.own(_p.copy(who.pos).sub(this.pos)).z < 0 ? -1 : 1 }
     this.creak('door_open'); this.emit('open', by); return true
@@ -132,7 +135,7 @@ export class Door extends Entity {
   /** Takes the lock off. */
   unlock() { if (!this.locked) return this; this.locked = false; (this.g as any).sfx?.('unlock', { at: this }); this.emit('unlock'); return this }
   /** Locks it, with a key's name if you like. */
-  lock(key?: string) { this.locked = true; if (key) this.key = key; this.close(); return this }
+  lock(key?: string | { key?: string; says?: string }) { const o = typeof key === 'object' ? key : { key }; this.locked = true; if (o.key) this.key = o.key; if (o.says !== undefined) this.says = o.says; this.close(); return this }
 
   // ---- who comes ----
   /** A place or a way as the door has it: x along it, z through it. */ private own(v: Vector3) { return v.applyQuaternion(_q.copy(this.quat).invert()) }

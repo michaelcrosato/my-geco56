@@ -69,6 +69,8 @@ export const FINISH: Record<string, Partial<Kind>> = {
   scullery: { air: ['#120f08', 0.018] },
   attic: { air: ['#0c0c14', 0.034], face: 'window_round', shine: [1.8, '#8aacff', 2.6], hang: [['cables', 2.3, 1]] },
   music: { air: ['#0e0b16', 0.018], face: 'organ' },
+  // ---- metro ----
+  tickethall: { lamp: ['tube', 5, 0.8], mid: 'turnstiles', back: [['booth_ticket', 1], ['bench_station', 2], ['vending', 1], ['real_payphone', 0]], hang: [['clock', 2.4], ['wall_plan', 1.6]], corner: ['bin_station', 'bag_rubbish'], strew: [['papers', 'debris'], 3] },
   // ---- places of their own ----
   greenhouse: GREENHOUSE, shaft: SHAFT, garage: GARAGE, laundry: LAUNDRY, cinema: CINEMA, oratory: ORATORY, grotto: GROTTO,
   snowyard: yard('snow', YARDS.snowyard, '#1a2836', { fall: 'snow', lamp: ['mast', 9, 0.42, '#ffbe74'], fairy: ['#ffb860', '#ff8a4a', '#ffd89a'], mid: 'real_snowcat', back: [['real_crate_military', 0.3], ['real_welding_cart', 0.2]], corner: ['real_drum_blue', 'real_jerrycan', 'real_gas_bottle'] }),

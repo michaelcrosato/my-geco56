@@ -10,6 +10,7 @@ import { finish } from './finish'
 import { GRIM } from './grim'
 import { ceilingLights, wallLights } from './hang'
 import { clouds, panelLights } from './themes'
+import { UNDERGROUND } from './under'
 
 export interface Mood { /** Haze per metre, and the colour of the air. */ haze: number; air: Tint; /** Colour that light leans to where no lamp reaches; the look decides how far. */ shade?: Tint; /** Light that is everywhere. */ fill: Tint; fillPower: number; /** How strongly surfaces pass light on; 1 is as in nature. */ bounce?: number; /** Colour of an open sky above. */ sky?: Tint; /** How bright the darkest corner of a room is, as a share of the whole room. Default 0.22. */ lift?: number; /** What the lamps of a room must give together, by the size of its walls. Default 2. */ least?: number; /** Colour of the faint light when the power is out. */ night?: Tint }
 export interface Style {
@@ -21,6 +22,7 @@ export interface Style {
   /** Kinds of rooms and how common they are; and over the ground floor, where that is another matter. */ rooms: Record<string, number>; above?: Record<string, number>; corridor?: string
   /** Kinds of rooms that have surfaces of their own. */ paint?: Record<string, Paint>
   extra?(d: Dresser): void
+  /** What rooms with a track are, those one cell wide and all others. */ tracks?: [tunnel: string, station: string]
   /** Adds to the architecture, before anything is furnished. */ build?(l: Level): void
   /** Rough rock instead of straight walls: how far it bulges, in metres. */ rock?: { bulge: number; ceil: boolean }
   /** Under the sky, with walls only where they are drawn. */ outdoors?: boolean
@@ -67,6 +69,7 @@ const table = {
     skin: {
       cell: 3, thick: 1.4, tall: 3.5, wallGap: 0.2, wall: [{ s: brick('#b4bfcc', { moss: 0.3, grime: 0.9 }) }], cap: BLACK, floor: { map: 'flagstone_dark', tile: 3, tint: '#f4faff', grime: 0.6, tone: 0.5, wet: 0.45, bump: 0.55 }, other: stone('#8a93a0'), ceil: brick('#8d98a6'), moldings: [plinth(stone('#8e98a6'), 0.5, 0.18), corbel(stone('#8e98a6'), 0.36, 0.2)],
       door: { w: 1.7, h: 2.7, top: 'flat', frame: { s: stone('#98a2b0'), w: 0.34, out: 0.12 } }, window: { w: 1.1, h: 2.4, sill: 1.3, top: 'arch', frame: { s: stone('#98a2b0'), w: 0.18, out: 0.06 } }, pool: { kind: 'pit', depth: 9, level: 8.9, s: brick('#7d8794') }, stairs: { s: stone('#98a2b0') },
+      vault: { from: 1.5, ring: { s: stone('#98a2b0'), w: 0.44, d: 0.17, every: 3 }, edge: { s: stone('#98a2b0'), w: 0.2, d: 0.12 } },
       ribs: { s: brick('#a4aebb'), kind: 'arch', w: 0.55, h: 0.34, every: 1, both: true, max: 12, post: { s: brick('#a4aebb'), w: 0.62, d: 0.3, base: 0.5, cap: 0.3 }, pillar: { s: stone('#9aa4b2'), r: 0.34, round: true, every: 2.5, base: 0.6, cap: 0.4 } },
     },
     light(d) { wallLights(d, 'torch', 1.75, 7, { power: 0.75 }); for (const c of d.corners) if (d.rng.chance(0.6)) d.lamp('candelabra', c.x + Math.sin(c.yaw) * 0.9, 0, c.z + Math.cos(c.yaw) * 0.9, 0, { power: 0.9 }) }, rooms: { tomb: 3, ossuary: 1.5, chapel: 1, ritual: 0.8, ruin: 1 }, corridor: 'niches', extra(d) { d.strew(['skulls', 'candle_1', 'vase_broken', 'stone_block_1'], Math.round(d.w * d.d / 45), { edge: true }) },
@@ -84,7 +87,8 @@ const table = {
     star: 'campfire', about: 'Wet brick tunnels with channels, pipes and caged lamps.', ground: 'stone', ambience: 'sewer', door: 'steel', doorColor: '#5f6f62', locked: 'bars', mood: { haze: 0.02, air: '#1c261c', fill: '#8fb48c', fillPower: 0.5, bounce: 2 }, lamps: { tone: '#f4e48c' },
     skin: {
       cell: 3, thick: 1.4, tall: 3.8, wallGap: 0.1, wall: [{ s: brick('#c4d0b0', { grime: 0.9, moss: 0.8 }) }], cap: BLACK, floor: { map: 'concrete_worn', tile: 3, tint: '#a9ada0', grime: 0.8, tone: 0.6, wet: 1, moss: 0.35 }, other: { map: 'metal_diamond', tint: '#a8a8a0' }, ceil: brick('#98a488', { grime: 0.5, moss: 0.3 }),
-      moldings: [{ s: { map: 'concrete_worn', tile: 2, tint: '#90958a', moss: 0.8, grime: 1 }, pts: [[-0.1, 0.4], [0.05, 0.4], [0.14, 0.3], [0.14, 0]] }], door: { w: 1.7, h: 2.75, top: 'arch', frame: { s: { map: 'concrete_worn', tile: 2, tint: '#a0a59a' }, w: 0.26, out: 0.08 } }, window: { w: 1.4, h: 2.3, sill: 0.9, top: 'arch' }, pool: { kind: 'slime', depth: 0.4, level: 0.12, s: { map: 'concrete_worn', tint: '#6d745e', moss: 1 } }, stairs: { s: { map: 'concrete_worn', tint: '#a0a59a', moss: 0.4 } },
+      moldings: [{ s: { map: 'concrete_worn', tile: 2, tint: '#90958a', moss: 0.8, grime: 1 }, pts: [[-0.1, 0.4], [0.05, 0.4], [0.14, 0.3], [0.14, 0]] }], door: { w: 1.7, h: 2.75, top: 'arch', frame: { s: { map: 'concrete_worn', tile: 2, tint: '#a0a59a' }, w: 0.26, out: 0.08 } }, window: { w: 1.4, h: 2.3, sill: 0.9, top: 'arch' }, pool: { kind: 'slime', depth: 0.36, level: 0.1, s: { map: 'concrete_worn', tint: '#6d745e', moss: 1 } }, stairs: { s: { map: 'concrete_worn', tint: '#a0a59a', moss: 0.4 } },
+      vault: { from: 1.45, round: true, ring: { s: brick('#b0bc9c', { moss: 0.5 }), w: 0.46, d: 0.14, every: 3 } }, channel: true,
       ribs: { s: brick('#b0bc9c', { moss: 0.5 }), kind: 'arch', w: 0.5, h: 0.3, every: 1, max: 14, post: { s: brick('#b0bc9c', { moss: 0.7 }), w: 0.56, d: 0.24, base: 0.5 }, pillar: { s: brick('#b0bc9c', { moss: 0.7 }), r: 0.4, every: 2.5 } },
     },
     light(d) { wallLights(d, 'cage', 2.2, 5.5, { power: 1.5 }) }, rooms: { pump: 2, drains: 3, store: 0.6, den: 1 }, corridor: 'drains',
@@ -247,7 +251,8 @@ const table = {
     light(d) { ceilingLights(d, 'pendant', 5, { power: 0.62 }) }, rooms: { living: 1.4, kitchen: 1, bedroom: 1.2, desks: 1, store: 1, lounge: 0.8, dining: 0.6 }, corridor: 'hallway',
   },
   ...GRIM,
+  ...UNDERGROUND,
 } satisfies Record<string, Style>
-export type LevelStyle = 'asylum' | 'bunker' | 'outpost' | 'plant' | 'manor' | 'dungeon' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'barn' | 'tavern' | 'village' | 'scifi' | 'station' | 'lab' | 'spaceship' | 'office' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'
+export type LevelStyle = 'metro' | 'winecellar' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'manor' | 'dungeon' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'barn' | 'tavern' | 'village' | 'scifi' | 'station' | 'lab' | 'spaceship' | 'office' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'
 for (const [n, s] of Object.entries(table)) finish(n, s as Style)
 export const STYLES: Record<string, Style> = table
