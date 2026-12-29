@@ -3,7 +3,7 @@ import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Matrix
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { fail, pickNamed } from '../core/errors'
-import { clamp, damp, lerp, toVec, type Place, type Tint } from '../core/math'
+import { clamp, damp, smooth, toVec, type Place, type Tint } from '../core/math'
 import { Body } from '../physics/physics'
 import { finishSculpt, Maker } from '../render/sculpt'
 import { Drawn } from '../world/level/pool'
@@ -124,7 +124,7 @@ export interface RopeOptions {
 /** A rope that hangs, swings and carries one at a time. */
 export class Rope extends Entity {
   /** How far it leans to x and z, in radians, and how fast that changes. */ readonly swing = { x: 0, z: 0, vx: 0, vz: 0, rider: undefined as Entity | undefined, pushX: 0, pushZ: 0, held: 0 }
-  private geo = new BufferGeometry(); private drawn = [NaN, 0, 0, 0, 0]; private readonly up = new Matrix4()
+  private geo = new BufferGeometry(); private drawn = [NaN, 0, 0, 0, 0]; private readonly up = new Matrix4(); private readonly paint = { there: 1 }; private held = -9
   /** @internal A place for hands and feet: where it hangs from, and y up along it. */ readonly line: Knob = { e: this, matrix: (drawn) => {
     const { swing: s, drawn: d } = this, x = Math.sin(drawn ? d[0] : s.x), z = Math.sin(drawn ? d[1] : s.z), y = Math.sqrt(Math.max(0.05, 1 - x * x - z * z)), l = Math.hypot(x, y, z), a = -x / l, b = y / l, c = -z / l, k = Math.hypot(a, b) || 1, p = drawn ? this._ob.position : this.pos
     return this.up.set(b / k, a, -a * c / k, p.x, -a / k, b, -b * c / k, p.y, 0, c, k, p.z, 0, 0, 0, 1).elements
@@ -132,7 +132,7 @@ export class Rope extends Entity {
   constructor(g: Game, readonly o: RopeOptions, readonly h: number) {
     if (!(h > 0.5)) fail(`g.rope: h is ${h}.`, 'Give the metres it hangs down, at least 1.'); if (Array.isArray(o.at) && o.at.length === 2) fail('g.rope was not told how high it hangs.', 'Give at: [x, y, z], with y the height of its upper end: g.rope({ at: [5, 9, 0], h: 5 }).'); const at = toVec(o.at, new Vector3(), undefined, 'g.rope at'); super(g, { pos: [at.x, at.y, at.z], tag: tags(o.tag, 'rope'), name: 'rope' }); const style = pickNamed({ rope: '#c9a06a', vine: '#5d9440', chain: '#8b96a3' } as Record<string, string>, o.style ?? 'rope', 'style', 'g.rope')
     const n = 18, k = 7, idx: number[] = []; for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) { const a = i * k + j, b = i * k + (j + 1) % k; idx.push(a, b, a + k, b, b + k, a + k) } this.geo.setIndex(idx); this.geo.setAttribute('position', new Float32BufferAttribute(new Float32Array((n + 1) * k * 3), 3)); this.geo.setAttribute('normal', new Float32BufferAttribute(new Float32Array((n + 1) * k * 3), 3))
-    const m = new Mesh(this.geo, g.mat({ color: style, rough: o.style === 'chain' ? 0.35 : 0.9, metal: o.style === 'chain' ? 0.8 : 0 })); m.castShadow = true; m.frustumCulled = false; this._ob.add(m); const knob = new Maker(1); knob.paint(style); knob.ball(0.13).at(0, 0, 0); const end = finishSculpt(knob, {}, 4); end.name = 'end'; this._ob.add(end)
+    const m = new Mesh(this.geo, g.mat({ color: style, rough: o.style === 'chain' ? 0.35 : 0.9, metal: o.style === 'chain' ? 0.8 : 0 })); m.castShadow = true; m.frustumCulled = false; this._ob.add(m); const knob = new Maker(1); knob.paint(style); knob.ball(0.13).at(0, 0, 0); const end = finishSculpt(knob, {}, 4); end.name = 'end'; this._ob.add(end); this._ob.traverse((x) => { (x as any).paint = this.paint })
   }
   /** One step of the swing. */
   update = (dt: number) => {
@@ -142,8 +142,10 @@ export class Rope extends Entity {
     } s.pushX = s.pushZ = 0
   }
   at(d: number, out: Vector3) { const s = this.swing, x = Math.sin(s.x), z = Math.sin(s.z); return out.set(this.pos.x + x * d, this.pos.y - d * Math.sqrt(Math.max(0.05, 1 - x * x - z * z)), this.pos.z + z * d) }
+  /** Right before one's eyes nobody wants a rope: it thins out, and for a moment further off too as somebody has let go, for he flies on and the view goes past it after him. */
+  private near() { const w = smooth(1.3, 0.8, this.g.time - this.held); let k = 1; for (const { three: { position: e } } of this.g.render.rigs) k = Math.min(k, smooth(0.5 + 1.7 * w, 1.5 + 2.7 * w, this.at(clamp(this.pos.y - e.y, 0, this.h), _v).distanceTo(e))); return k }
   /** @internal */ _place(alpha: number) {
-    super._place(alpha); if (!this.geo) return; const s = this.swing, t = this.g.time, idle = s.rider ? 0 : 0.02, sx = s.x + s.vx * (alpha - 1) / 60 + Math.sin(t * 0.9 + this.id) * idle, sz = s.z + s.vz * (alpha - 1) / 60, bx = clamp(-s.vx * 0.1, -0.2, 0.2), bz = clamp(-s.vz * 0.1, -0.2, 0.2), d = this.drawn, tight = s.rider ? Math.min(this.h - 0.05, s.held + 1.2) : 0; if (Math.abs(d[0] - sx) + Math.abs(d[1] - sz) + Math.abs(d[2] - bx) + Math.abs(d[3] - bz) + Math.abs(d[4] - tight) < 1e-4) return; d[0] = sx; d[1] = sz; d[2] = bx; d[3] = bz; d[4] = tight
+    super._place(alpha); if (!this.geo) return; const s = this.swing, t = this.g.time; if (s.rider) this.held = t; this.paint.there = s.rider ? 1 : this.near(); const idle = s.rider ? 0 : 0.02, sx = s.x + s.vx * (alpha - 1) / 60 + Math.sin(t * 0.9 + this.id) * idle, sz = s.z + s.vz * (alpha - 1) / 60, bx = clamp(-s.vx * 0.1, -0.2, 0.2), bz = clamp(-s.vz * 0.1, -0.2, 0.2), d = this.drawn, tight = s.rider ? Math.min(this.h - 0.05, s.held + 1.2) : 0; if (Math.abs(d[0] - sx) + Math.abs(d[1] - sz) + Math.abs(d[2] - bx) + Math.abs(d[3] - bz) + Math.abs(d[4] - tight) < 1e-4) return; d[0] = sx; d[1] = sz; d[2] = bx; d[3] = bz; d[4] = tight
     const P = this.geo.attributes.position.array as Float32Array, N = this.geo.attributes.normal.array as Float32Array, H = this.h, x = Math.sin(sx), z = Math.sin(sz), y = Math.sqrt(Math.max(0.05, 1 - x * x - z * z)), vine = this.o.style === 'vine', chain = this.o.style === 'chain'; let q = 0, ex = 0, ey = 0, ez = 0
     for (let i = 0; i <= 18; i++) { const u = i / 18, r = (vine ? 0.045 + 0.02 * Math.sin(i * 2.7) : chain ? 0.035 + 0.03 * (i % 2) : 0.045), loose = Math.max(0, u * H - tight), b = tight ? 1.6 * loose * loose / (H - tight) /* tight down to his feet, and what is below them comes after */ : 4 * u * (1 - u) * H * 0.5 + (u > 0.9 ? (u - 0.9) * H * -2 : 0), cx = x * u * H + bx * b, cy = -y * u * H, cz = z * u * H + bz * b; ex = cx; ey = cy; ez = cz; for (let j = 0; j < 7; j++) { const a = j / 7 * 6.2832 + i * 0.5, nx = Math.cos(a), nz = Math.sin(a); P[q] = cx + nx * r; P[q + 1] = cy; P[q + 2] = cz + nz * r; N[q] = nx; N[q + 1] = 0; N[q + 2] = nz; q += 3 } }
     this.geo.attributes.position.needsUpdate = this.geo.attributes.normal.needsUpdate = true; this._ob.children[1].position.set(ex, ey, ez)

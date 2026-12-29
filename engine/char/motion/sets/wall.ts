@@ -55,6 +55,8 @@ function brings(b: Body, n: V3): number { const v = b.vel, into = Math.max(0, -(
 
 /** Is he in the middle of a somersault? Nobody finds a foothold like that. */
 function tumbles(b: Body): boolean { const { rise, look: { turn } } = b.body.shown; return !!rise && turn?.axis === 'x' && b.body.t < 0.75 * (turn.by ?? 1) * 2 * Math.sqrt(2 * b.e.jumpHeight * rise / b.m.pull(1, false)) }
+/** Two steps up a wall, m/s: so fast at least, so fast out of the second one, and so fast at most, if he does not rise as fast already. */
+const STEPS = [4.4, 2.6, 6.5]
 
 export const wall: MoveSet = {
   wall_slide: { of: 'wall', like: 'wall', on: 'air', say: text`Push into a wall while you fall.`, hands: 1, starts: { world: 'air' }, cut: { dash: 0, jump: 0, roll: false, crouch: false, world: false },
@@ -99,13 +101,16 @@ export const wall: MoveSet = {
       if (!b.once()) return 'once in a flight'; if (b.flows && tumbles(b)) return 'he is head over heels'; if (b.again > 0 || b.off < 0.05 || b.vel.y < -3) return 'he does not rise'; const w = b.around.ahead(0.06), v = b.vel; if (!w || w.gap > b.r + 0.1 + b.speed * 0.03 || w.top < b.h * (b.flows ? HELP.lip[1] /* what hands do not reach */ : 1.2)) return 'no high wall right before him'; if (w.top < b.h * HELP.lip[1] + Math.max(0, v.y) ** 2 / (2 * b.m.pull(1, false))) return 'its top is within reach without it'
       const { way, push } = b.pad, into = b.m.wall ? b.met : -(v.x * w.out.x + v.z * w.out.z); if (into < 0.72 * b.run || push < 0.5 || way.x * w.out.x + way.z * w.out.z > -0.8 || w.host?.is('slippery')) return 'he does not run straight at it'; b.found = w; return b.around.deep() > b.h ? 'he is too high already' : undefined
     },
-    begin: (b: Body) => { const w = b.found as Wall & { out: Vector3 }; b.out.copy(w.out); rideOn(b, w.host); b.yaw = yawOf(-b.out.x, -b.out.z); b.moved = true; b.stick = 0 },
+    begin: (b: Body) => { const w = b.found as Wall & { out: Vector3 }; b.out.copy(w.out); rideOn(b, w.host); b.yaw = yawOf(-b.out.x, -b.out.z); b.moved = true; b.stick = 0
+      // Whoever jumped late begins far down: he keeps as much of his rise as brings his hands to the edge, if there is one that they can come to.
+      const last = STEPS[1] ** 2 / (2 * b.m.pull(1, false)), up = (w.top - b.h * HELP.lip[1] - last + 0.08) / 0.22; b.span = b.flows && up < Math.max(STEPS[2], b.vel.y + 0.6) ? Math.max(STEPS[0], up) : STEPS[0]
+    },
     step: (b: Body) => {
       const { e, m, out: n } = b, v = e.vel, p = e.pos; if (b.beat === 'up') { b.drop(); b.fly(0.6); return } const h = b.around.cast(p.x, p.y + b.h * 0.3, p.z, -n.x, 0, -n.z, b.r + 0.4); b.beside.copy(n); b.besideAt = e.g.time; if (!h || !rides(b)) return ''
       // The cast starts before the step. The boot stays on that face as
       // his middle goes on another few centimetres towards it.
       const edgeX = p.x - n.x * h.timeOfImpact, edgeZ = p.z - n.z * h.timeOfImpact
-      v.x = -n.x * 1.5; v.z = -n.z * 1.5; v.y = 4.4; m.free = 0.03; b.shift(); v.y = b.u >= 0.85 && b.beat === 'two' ? 2.6 : v.y
+      v.x = -n.x * 1.5; v.z = -n.z * 1.5; v.y = b.span; m.free = 0.03; b.shift(); v.y = b.u >= 0.85 && b.beat === 'two' ? STEPS[1] : v.y
       const one = b.at('one')
       if (one || b.at('two')) {
         const s = (b.phase < 0.5) === one ? 1 : 0, across = s ? -0.1 : 0.1

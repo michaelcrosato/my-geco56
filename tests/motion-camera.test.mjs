@@ -46,6 +46,15 @@ test('small hops stay in the picture and the picture stays where it is; a landin
   const up = await lawn(wall(0, 6, 6, 4, 1.4)), G = await watch(up, 'run 0.5, jump 0.4, until land, stop 1'), k = G.findIndex((f, i) => i > 40 && f.on === 'ground' && f.at[1] > 1.3), low = G[0].aim[1], share = (G[k].aim[1] - low) / 1.4; assert.ok(k > 0 && share > 0.5 && share < 1.25, `${share} of the way`); assert.ok(Math.abs(G[k + 30].aim[1] - low - 1.4) < 0.05); await fine(up)
 })
 
+test('while he swings what he hangs from stands still in the picture, and as he lets go the view comes over to him', async () => {
+  for (const [code, move, at] of [['g.rope({ at: [0, 6.2, 3.4], h: 4.6 })', 'rope', [0, 6.2, 3.4]], ['g.bar({ at: [0, 2.7, 3.6] })', 'high_bar', [0, 2.7, 3.6]]]) {
+    const s = await lawn(code, { hero: 'skills: true' }), F = await watch(s, `run 0.4, jump 0.3, until ${move}, run 8, jump 0.2, until land, stop 0.8`), on = F.findIndex((f) => f.move === move), l = F.slice(on + 150, on + 450), y = l.map((f) => f.p[1]), him = l.map((f) => f.at[1]), wide = (a) => Math.max(...a) - Math.min(...a); assert.ok(on > 0 && l.every((f) => f.move === move), `${move}: ${l.map((f) => f.move)}`)
+    // How high the place is in the picture, in shares of its height.
+    const seen = l.map((f) => { const d = [0, 1, 2].map((k) => at[k] - f.p[k]), flat = Math.hypot(d[0], d[2]); return Math.tan(Math.atan2(d[1], flat) + f.pitch) / 2 / Math.tan(f.fov * Math.PI / 360) })
+    assert.ok(wide(him) > 0.8 && wide(y) < 0.6 && wide(seen) < 0.2, `${move}: he goes up and down by ${wide(him).toFixed(1)} m, the eye by ${wide(y).toFixed(2)}, the place by ${(100 * wide(seen)).toFixed(0)} of 100`); const r = operator(F); assert.ok(r.off < 0.02 && !r.inside && !r.gone, told(r)); await fine(s)
+  }
+})
+
 test('it never turns by itself in the air, on a hold or in a skid, nor just after; on foot it comes round, for thumbs faster, for a mouse not at all', async () => {
   // Radians it has turned while he was not on his feet, but for what is left of a turn in the first moment.
   const still = (F) => { let sum = 0, off = 1e9, since = 0; F.forEach((f, i) => { const feet = f.on === 'ground' && f.move !== 'skid'; since = feet ? since + STEP : 0; off = feet && since > 0.48 ? 0 : off + STEP; if (i && off > 0.15) sum += Math.abs(turned(F[i - 1].way, f.way)) }); return sum }
