@@ -1485,7 +1485,7 @@
 "rogue.yh2b": {"line":"Rogue","max":18,"note":"what a fighter is","of":[".battle",".campaign",".encounter"]},
 "roll.ilbm": {"line":"Roll","max":14,"note":"what a button does, also on a small round button of a phone","of":["flightControls()","roll&-controls"]},
 "roll_aside.q4s0": {"line":"Roll aside","max":14,"note":"a control","of":["vehicleControls()","cityControls()","flightControls()"]},
-"roll_in_the_air.z8u3": {"line":"[roll] in the air, or at a sprint.","of":["moveNamed()"]},
+"roll_in_the_air.vhzy": {"line":"[roll] in the air, at a sprint, or chest-deep in water.","of":["moveNamed()"]},
 "roll_on_the_ground.gmx9": {"line":"[roll] on the ground.","of":["moveNamed()"]},
 "roll_on_the_ground.sgal": {"line":"[roll] on the ground, after a fall, and the stick to one side.","of":["moveNamed()"]},
 "rolling_stone.8yx3": {"line":"Rolling stone","note":"something that happens in a tower defence game","of":[".siege"]},

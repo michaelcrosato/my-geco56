@@ -98,6 +98,12 @@ test('from his feet onto his chest and back: wading in, wading out and landing o
   } assert.deepEqual(bad, [])
 })
 
+test('a roll is a header where the water reaches his chest, and a roll where it reaches his knees', async () => {
+  const s = await lawn(`for (const [x, level] of [[0, 1.05], [20, 0.5]]) g.water({ level, kind: 'lake', area: { at: [x, 6], size: [16, 30] }, dig: false, plants: false })`), h = s.g.state.hero, out = []
+  for (const x of [0, 20]) { h.vel.set(0, 0, 0); h.pos.set(x, 0, 0); h.yaw = 0; h._snap(); await film(s, 'stop 0.5', { take: () => false }); const moves = []; await film(s, 'run 0.6, roll 0.1, run 1.4', { take: () => { const m = h.motion.name; if (moves.at(-1) !== m) moves.push(m); return false } }); out.push(moves.join()) }
+  assert.match(out[0], /^go,dive,(swim,)?dive_in/); assert.match(out[1], /^go,roll,go$/); await done(s)
+})
+
 test('one hears what the world does to him: a blow knocks the breath out of him, coals have him cry out again and again, and after a long dive he gasps for air', async () => {
   const hears = async (code, start, keys, at = [0, 0, 0]) => {
     const s = await lawn(code), h = s.g.state.hero, heard = [], { sfx } = s.g; h.pos.set(...at); h._snap(); await film(s, 'stop 0.3', { take: () => false }); s.g.sfx = function (n, o) { if (o?.bus === 'voice') heard.push(n); return sfx.apply(this, arguments) }; start?.(h); await film(s, keys, { take: () => false }); await done(s); return heard.join(' ')
