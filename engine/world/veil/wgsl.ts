@@ -100,3 +100,21 @@ fn veiled(surface: Surface, p: Spot, id: u32) -> Surface {
   return s;
 }
 `)
+/** Regions on water: frost turns it to ice, night darkens it, all others give it their colour. */
+part('frozen', /* wgsl */`
+#include veil
+/// How far the water is frozen at a place, 0 to 1.
+fn frozenAt(p: vec2f) -> f32 { var f = 0.0; for (var v = 0u; v < veils(); v++) { let k = bookFloat(${FIRST}u + v * ${ROW}u + 48u); if (k > 0.0) { f = max(f, veilAt(v, p).x); } } return f; }
+/// What becomes of the colour of the water, and how much of it is ice (a). light: what falls on it, per: metres that a pixel covers.
+fn onWater(was: vec4f, q: vec2f, light: vec3f, px: vec2f, per: f32) -> vec4f {
+  var c = was.rgb; var ice = 0.0; for (var v = 0u; v < veils(); v++) {
+    let x = veilAt(v, q); if (x.x + x.y + x.z < 0.002) { continue; } let last = veilRow(v, 11u); c *= mix(vec3f(1), vec3f(0.05, 0.065, 0.12), last.y * smoothstep(0.08, 0.92, x.x)); if (last.y > 0.5) { continue; }
+    if (bookFloat(${FIRST}u + v * ${ROW}u + 48u) <= 0.0) { let dye = veilRow(v, 4u); c = mix(c, dye.rgb * lum(c) / max(lum(dye.rgb), 0.05), dye.a * 0.8 * smoothstep(0.1, 0.8, x.x)); continue; }
+    let a = veilPatches(q * 0.041, per * 0.041); let b = veilPatches(q * 0.23 + 0.37, per * 0.23); let d = veilPatches(q * 1.31 + 0.71, per * 1.31); let n = clamp(vec3f(a.x * 0.6 + a.y * 0.4, b.x * 0.55 + b.y * 0.45, d.x * 0.5 + d.y * 0.5) * 2.1 - 0.55, vec3f(0.02), vec3f(0.98));
+    let fine = smoothstep(0.08, 0.01, per); let needle = pow4(1.0 - abs(2.0 * fract(n.y * 1.7 + n.z * 0.5) - 1.0)); let plate = veilCells(q * 0.21 + (n.yz - 0.5) * 0.35); let split = veilCells(q * 1.15 + (n.yz - 0.5) * 0.4); let grows = x.y * step(x.z, x.y); // it closes with needles, and breaks up into floes
+    let m = veilMask(smoothstep(mix(0.02, 0.22, grows), 0.68, x.x), clamp(mix(mix(n.x * 0.5 + n.y * 0.5, split.z, 0.72), mix(n.y, 1.0 - needle, 0.5), grows), 0.02, 0.98), mix(0.02, 0.07, grows)) * mix(smoothstep(0.0, 0.05, split.y + smoothstep(0.62, 0.8, x.x)), 1.0, grows); let crack = (1.0 - smoothstep(0.0, 0.012 + 0.02 * n.z, plate.y)) * 0.85 + (1.0 - smoothstep(0.0, 0.02, split.y)) * 0.3 * step(0.5, n.x);
+    let blown = smoothstep(0.5, 0.85, n.x * 0.55 + n.y * 0.45); var body = mix(vec3f(0.1, 0.26, 0.36), vec3f(0.36, 0.56, 0.68), clamp(0.15 + 0.6 * n.y + 0.35 * plate.z, 0.0, 1.0)); body = mix(body, vec3f(0.85, 0.93, 1.0), max(crack * fine, blown * 0.8)); let rim = m * (1.0 - m) * 4.0;
+    c = mix(c, body * light, m) + (veilRow(v, 6u).rgb * x.y + veilRow(v, 7u).rgb * x.z) * (rim * 0.5) + light * rim * 0.12; ice = max(ice, m * (1.0 - 0.6 * blown));
+  } return vec4f(c, ice);
+}
+`)

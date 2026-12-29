@@ -475,7 +475,7 @@ export const physicsPlugin: Plugin = {
     g.physics = new Physics(g)
     g.ray = (from, dir, o) => g.physics.ray(from, dir, o)
     g.canSee = (a, b) => { const lift = (p: Place) => { const v = toVec(p); if ((p as any).pos) v.y += (p as any).height ? (p as any).height * 0.85 : 1; return v }, from = lift(a), to = lift(b); return g.physics.clear(from, to) && g.mist.clear(from, to) > LEAST }
-    g.groundAt = (x, z) => g.physics.floor(x, z) ?? g.terrainHeight?.(x, z) ?? 0
+    g.groundAt = (x, z) => g._iced?.(x, z) ?? g.physics.floor(x, z) ?? g.terrainHeight?.(x, z) ?? 0
   },
   sceneReady(g) { g.physics.flush() },
   sceneEnd(g) { g.physics.reset() },

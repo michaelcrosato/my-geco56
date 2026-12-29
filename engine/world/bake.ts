@@ -65,6 +65,12 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(clamp(a * 0.95 + 0.5, 0.0, 1.0), clamp(b * 0.95 + 0.5, 0.0, 1.0), clamp(c.y - c.x, 0.0, 1.0), h1(floor(uv * 256.0) + 7.0));
 }` })
 }
+let blots: Sheet | undefined
+/** Patches of two sizes in green and blue, as every shader finds them in cloudMap under a sky: for scenes that have none, such as rooms. */
+export function patches(g: Game): Sheet {
+  return blots ??= bake(g, { name: 'patches', w: 256, repeat: true, mips: true, aniso: 4, code: /* wgsl */`#include tiles
+fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(1.0, clamp(gfbm(uv * 5.0, 5.0, 6) * 0.95 + 0.5, 0.0, 1.0), clamp(gfbm(uv * 15.0 + 3.0, 15.0, 4) * 0.95 + 0.5, 0.0, 1.0), 1.0); }` })
+}
 /** Weather on things that paint their own colours: snow settles on what faces up, rain darkens. */
 part('dusted', /* wgsl */`
 #include globals

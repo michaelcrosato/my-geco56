@@ -39,6 +39,8 @@ export class Cells {
   /** Counts all changes. */ turn = 0
   /** Squares in which something still grows. */ private readonly front = new Set<number>()
   /** Which squares have changed since somebody asked. */ readonly fresh = new Set<number>()
+  /** The same for whoever makes something solid of it. */ watch?: Set<number>
+  /** Squares in which an edge runs, for whoever shows it: no rule looks at them. */ readonly edges = new Set<Tile>()
   /** The step it is now. */ now = 0
   /** How well something grows at a place, 0 to 1; asked once for each. Without it, everywhere alike. */ may?: (x: number, z: number) => number
   /** cell: metres of a place. n: squares along the land. x0, z0: its corner. */
@@ -77,12 +79,14 @@ export class Cells {
     this.tiles[k] = t = { key: k, a: new Float32Array(ALL).fill(this.even[k]), when: new Int32Array(ALL), hot: 0, rough, turn: 0 }; this.many++; return t
   }
   /** Something in it is another number now. */
-  private touched(t: Tile) { t.turn++; this.turn++; this.fresh.add(t.key) }
+  private touched(t: Tile) { t.turn++; this.news(t.key) }
+  /** That square is another one now, and so are those before it, which have its first places at their rim. */
+  private news(k: number) { const { n, fresh, watch } = this; this.turn++; for (const s of k % n ? k >= n ? [k, k - 1, k - n, k - n - 1] : [k, k - 1] : k >= n ? [k, k - n] : [k]) { fresh.add(s); watch?.add(s) } }
   private wake(k: number) {
     const { n, front } = this, u = k % n, v = Math.floor(k / n); front.add(k); if (u > 0) front.add(k - 1); if (u < n - 1) front.add(k + 1); if (v > 0) front.add(k - n); if (v < n - 1) front.add(k + n)
   }
   /** One number is enough for it, once it is alike all over and no edge glows there any more. */
-  private close(t: Tile, all: number) { this.even[t.key] = all; this.tiles[t.key] = undefined; this.many--; this.turn++; this.fresh.add(t.key) }
+  private close(t: Tile, all: number) { this.even[t.key] = all; this.tiles[t.key] = undefined; this.edges.delete(t); this.many--; this.news(t.key) }
   /** Squares whose edges have been cold for so many steps: whoever shows them forgets the glow. */
   cool(steps: number) { for (const t of this.tiles) if (t && t.hot && this.now - t.hot > steps) { t.hot = 0; t.when.fill(0); this.touched(t); const first = t.a[0]; if ((first === 0 || first === 1) && t.a.every((v) => v === first)) this.close(t, first) } }
 
@@ -91,8 +95,8 @@ export class Cells {
   flood(on: boolean, amount: number, k: number) {
     const to = on ? amount * k : 1 - amount * k, { even, now } = this; if (on ? this.rim < to : this.rim > to) this.rim = to
     for (let i = 0; i < even.length; i++) {
-      const t = this.tiles[i]; if (!t) { if (on ? even[i] < to : even[i] > to) { even[i] = to; this.fresh.add(i) } continue }
-      let some = false; for (let q = 0; q < ALL; q++) { const v = t.a[q]; if (on ? v < to : v > to) { t.a[q] = to; if (v < 0.5 !== to < 0.5) t.when[q] = on ? now : -now; some = true } } if (some) { t.hot = now; this.touched(t); if (k >= 1 && t.a.every((v) => v === to)) this.close(t, to) }
+      const t = this.tiles[i]; if (!t) { if (on ? even[i] < to : even[i] > to) { even[i] = to; this.news(i) } continue }
+      let some = false; for (let q = 0; q < ALL; q++) { const v = t.a[q]; if (on ? v < to : v > to) { t.a[q] = to; if (v < 0.5 !== to < 0.5) t.when[q] = on ? now : -now; some = true } } if (some) { t.hot = now; this.edges.add(t); this.touched(t); if (k >= 1 && t.a.every((v) => v === to)) this.close(t, to) }
     } this.turn++; if (k >= 1) this.front.clear()
   }
   /** Lays a stroke on the land as far as it has got. was: how far that was the last time, so what is finished is left alone. */
@@ -108,14 +112,14 @@ export class Cells {
       if (near > reach + far || most < was - far) continue
       if (!t && (on ? this.even[k] >= full : this.even[k] <= full)) continue
       if (!half && !line && most < Math.min(r, reach) - far) { // all of it lies within
-        if (!t) { this.even[k] = full; this.turn++; this.fresh.add(k); this.wake(k); continue }
+        if (!t) { this.even[k] = full; this.news(k); this.wake(k); continue }
       }
       t ??= this.open(k); const { a, when, rough } = t; let some = false, lo = 2, hi = -1
       for (let j = 0, q = 0; j < SIDE; j++) {
         const pz = Z + (j + 0.5) * cell, dz = pz - z; for (let i = 0; i < SIDE; i++, q++) {
           const px = X + (i + 0.5) * cell, dx = px - x, d = Math.sqrt(dx * dx + dz * dz); let e = d - Math.min(reach, half || line ? reach : r)
           if (half) { const a1 = Math.abs(dx * c - dz * s) - half[0] + r, b1 = Math.abs(dx * s + dz * c) - half[1] + r, a2 = a1 > 0 ? a1 : 0, b2 = b1 > 0 ? b1 : 0; e = Math.max(e, Math.sqrt(a2 * a2 + b2 * b2) + Math.min(Math.max(a1, b1), 0) - r) } else if (line) e = Math.max(e - r, along(line, px, pz) - Math.min(r, reach))
-          e += rough[q] * torn; let w = 0.5 - e / soft; const b = a[q]; if (w > 0) { w = w >= 1 ? 1 : w * w * (3 - 2 * w); const to = on ? amount * w : 1 - amount * w; if (on ? to > b : to < b) { a[q] = to; some = true; if (b < 0.5 !== to < 0.5) { when[q] = on ? now : -now; t.hot = now } } }
+          e += rough[q] * torn; let w = 0.5 - e / soft; const b = a[q]; if (w > 0) { w = w >= 1 ? 1 : w * w * (3 - 2 * w); const to = on ? amount * w : 1 - amount * w; if (on ? to > b : to < b) { a[q] = to; some = true; if (b < 0.5 !== to < 0.5) { when[q] = on ? now : -now; t.hot = now; this.edges.add(t) } } }
           const h = a[q]; if (h < lo) lo = h; if (h > hi) hi = h
         }
       }
@@ -141,7 +145,7 @@ export class Cells {
       for (let p = 0; p < parts; p++) {
         for (let i = 0; i < SIDE; i++) { P[(i + 1) * WIDE] = this.get(u * SIDE - 1, v * SIDE + i); P[(i + 1) * WIDE + SIDE + 1] = this.get(u * SIDE + SIDE, v * SIDE + i); P[i + 1] = this.get(u * SIDE + i, v * SIDE - 1); P[(SIDE + 1) * WIDE + i + 1] = this.get(u * SIDE + i, v * SIDE + SIDE) } for (let j = 0; j < SIDE; j++) P.set(t.a.subarray(j * SIDE, j * SIDE + SIDE), (j + 1) * WIDE + 1)
         lo = 2; hi = -1; for (let j = 0, o = 0, m = WIDE + 1; j < SIDE; j++, m += 2) for (let i = 0; i < SIDE; i++, o++, m++) {
-          const f = may[o], b = P[m]; let a = b; if (f > 0) { a += q * f * (D * (P[m - 1] + P[m + 1] + P[m - WIDE] + P[m + WIDE] - 4 * b) + (back ? -K * b * (1 - b) * (1 - b) : K * b * b * (1 - b))); a = a < LEAST ? 0 : a > 1 - LEAST ? 1 : a; const d = Math.abs(a - b); if (d > moved) moved = d; if (b < 0.5 !== a < 0.5) { t.when[o] = back ? -now : now; t.hot = now } t.a[o] = a }
+          const f = may[o], b = P[m]; let a = b; if (f > 0) { a += q * f * (D * (P[m - 1] + P[m + 1] + P[m - WIDE] + P[m + WIDE] - 4 * b) + (back ? -K * b * (1 - b) * (1 - b) : K * b * b * (1 - b))); a = a < LEAST ? 0 : a > 1 - LEAST ? 1 : a; const d = Math.abs(a - b); if (d > moved) moved = d; if (b < 0.5 !== a < 0.5) { t.when[o] = back ? -now : now; t.hot = now; this.edges.add(t) } t.a[o] = a }
           if (a < lo) lo = a; if (a > hi) hi = a
         }
       }
@@ -158,13 +162,13 @@ export class Cells {
   /** Everything gets so much more of it, up to a share: snow that falls. */
   rise(by: number, most: number) {
     if (this.rim < most) this.rim = Math.min(most, this.rim + by); const { even } = this
-    for (let k = 0; k < even.length; k++) { const t = this.tiles[k]; if (!t) { if (even[k] < most) { even[k] = Math.min(most, even[k] + by); this.turn++; this.fresh.add(k) } continue } let some = false; for (let q = 0; q < ALL; q++) { const b = t.a[q]; if (b < most) { t.a[q] = Math.min(most, b + by); some = true } } if (some) this.touched(t); else if (!t.hot && t.a.every((v) => v === most)) this.close(t, most) }
+    for (let k = 0; k < even.length; k++) { const t = this.tiles[k]; if (!t) { if (even[k] < most) { even[k] = Math.min(most, even[k] + by); this.news(k) } continue } let some = false; for (let q = 0; q < ALL; q++) { const b = t.a[q]; if (b < most) { t.a[q] = Math.min(most, b + by); some = true } } if (some) this.touched(t); else if (!t.hot && t.a.every((v) => v === most)) this.close(t, most) }
   }
   /** Everything loses so much of itself: what is not renewed goes by itself. */
   fade(by: number) {
     if (this.rim > 0) this.rim = Math.max(0, this.rim - by); const { even, now } = this
-    for (let k = 0; k < even.length; k++) { const t = this.tiles[k]; if (!t) { if (even[k] > 0) { even[k] = Math.max(0, even[k] - by); this.turn++; this.fresh.add(k) } continue }
-      let left = 0; for (let q = 0; q < ALL; q++) { const b = t.a[q]; if (!b) continue; const a = b - by < LEAST ? 0 : b - by; t.a[q] = a; if (b >= 0.5 && a < 0.5) { t.when[q] = -now; t.hot = now } left += a } if (!left && !t.hot) this.close(t, 0); else if (left) this.touched(t) }
+    for (let k = 0; k < even.length; k++) { const t = this.tiles[k]; if (!t) { if (even[k] > 0) { even[k] = Math.max(0, even[k] - by); this.news(k) } continue }
+      let left = 0; for (let q = 0; q < ALL; q++) { const b = t.a[q]; if (!b) continue; const a = b - by < LEAST ? 0 : b - by; t.a[q] = a; if (b >= 0.5 && a < 0.5) { t.when[q] = -now; t.hot = now; this.edges.add(t) } left += a } if (!left && !t.hot) this.close(t, 0); else if (left) this.touched(t) }
   }
 }
 const WIDE = SIDE + 2, /** A square with a row of its neighbours all around. */ P = new Float64Array(WIDE * WIDE)

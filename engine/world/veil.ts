@@ -5,12 +5,15 @@ import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed } from '../core/errors'
 import { clamp, toColor, toVec, type Place, type Tint } from '../core/math'
-import { GLOBALS } from '../gpu/globals'
+import { GLOBALS, PICTURES } from '../gpu/globals'
 import { BEAT, Cells, SIDE, type Stroke } from './veil/cells'
 import { LOOKS, type Look, type VeilLook } from './veil/looks'
 import { ROUND } from './veil/wgsl'
 import { Shown } from './veil/shown'
+import { Ice } from './veil/ice'
+import { Front } from './veil/front'
 import type { Surface } from './ground'
+import { patches } from './bake'
 
 export type { VeilLook }
 export interface VeilOptions {
@@ -135,7 +138,7 @@ export class Veil {
   }
   private sum?: { turn: number; at: number; is: number }
   /** Takes all of it away for good, over some seconds. */
-  remove(seconds = 0) { if (seconds > 0) { this.clear(); this.all(false, { seconds }, 'clear'); this.going = true; return } (this as { alive: boolean }).alive = false; this.shown?.end(); this.shown = undefined; const l = this.g._veils, i = l.indexOf(this); if (i >= 0) l.splice(i, 1) }
+  remove(seconds = 0) { if (seconds > 0) { this.clear(); this.all(false, { seconds }, 'clear'); this.going = true; return } (this as { alive: boolean }).alive = false; this.shown?.end(); this._drop(); const l = this.g._veils, i = l.indexOf(this); if (i >= 0) l.splice(i, 1) }
   private going = false
 
   // ---- inside ----
@@ -148,7 +151,8 @@ export class Veil {
   private weather(c: Cells) { const { white, snow } = this.g.sky.now; if (white !== this.white) { if (white < this.white) c.flood(false, 1 - white, 1); else if (this.white < 0) c.flood(true, white, 1); this.white = white } if (white > 0 && this.g.clock.tick % BEAT === 0) c.rise(BEAT / 60 * (this.white < 1 ? 0.2 : Math.max(0.1, snow) * snow / FILLS), white) } private white = -1
   /** @internal Tells the card what has changed; i: which of all it is. */
   _show(i: number) { const { g } = this; this.shown ??= new Shown(g.render.gpu.book, this._cells); this.shown.write(i, this._o, this.between, !!g.land && this._o.kind === 'powder') }
-  /** @internal */ _drop() { this.shown = undefined }
+  /** @internal What flies and is heard at its edge. */ _frame(dt: number) { if (!this.front) { this.front = new Front(this.g, this._o); this.front.ready() } if (this.made && !this.g.paused) this.front.frame(this.made, dt) } private front?: Front
+  /** @internal */ _drop() { this.shown = undefined; this.front?.quiet() }
 }
 /** The part of the world that a veil has numbers for, and how close they lie. */
 function extent(g: Game): { x: number; z: number; wide: number; cell: number } {
@@ -170,21 +174,32 @@ declare module '../game' {
     veil(look?: VeilLook | VeilOptions, o?: VeilOptions): Veil
     /** @internal All of them, the oldest first. */ _veils: Veil[]
     /** @internal What the ground is made of, without any veil on it. */ _under(x: number, z: number): string
+    /** @internal What lies on it: ice, snow that has fallen, a veil. */ _lies?(x: number, z: number): string | undefined
+    /** @internal The height of the ice on water that is frozen there. */ _iced?(x: number, z: number): number | undefined
+    /** @internal How firmly feet hold on what lies there, if not as ever. */ _slips?(x: number, z: number, y: number): number | undefined
   }
 }
-/** So many at once are drawn. */ const MOST = 7
-export const veilPlugin: Plugin = {
+/** Is there a roof over the ground? */
+const roofed = (g: Game, x: number, z: number) => isFinite((g as any).roofAt?.(_v.set(x, (g.terrainHeight?.(x, z) ?? 0) + 0.5, z)) ?? Infinity)
+/** So many at once are drawn. */ const MOST = 7, /** Grounds on which frost is slippery: grass and earth hold feet all the same. */ HARD = /stone|rock|path|ice|wood|metal|tile|glass|concrete/
+export const veilPlugin: Plugin & { ice?: Ice } = {
   name: 'veil', order: -2 /* grass asks the card for it when it is drawn */,
   install(g) {
-    g._veils = []; g._under ??= (x, z) => g.surfaceAt?.(x, z) ?? 'stone'
+    const all: Veil[] = g._veils = [], ice = this.ice = new Ice(g); g._iced = (x, z) => ice.at(x, z)
+    g._lies = (x, z) => {
+      if (ice.at(x, z) !== undefined) return 'ice'; const { white } = g.sky.now; let fallen = white > 0.55 && !all.some((v) => v.look === 'snow'); for (let i = all.length; i--;) { const v = all[i], l = v._o; if ((l.surface || fallen && l.melts) && v.at(x, z) > 0.5) { if (l.surface) return l.surface; fallen = false } }
+      return fallen && !roofed(g, x, z) ? 'snow' : undefined
+    }
+    g._slips = (x, z) => { if (!all.length) return undefined; if (ice.at(x, z) !== undefined) return 0.3; for (let i = all.length; i--;) { const v = all[i], k = v._o.grip; if (k !== undefined && k !== 1 && v.at(x, z) > 0.5 && (v._o.kind !== 'crystal' || HARD.test(g._under(x, z)))) return k } return undefined }
     g.veil = (look, more) => {
       const o = typeof look === 'string' ? { ...more, look } : { ...look, ...more }; check(o, 'VeilOptions', 'g.veil'); if (g._veils.length >= MOST) fail(`g.veil(): there are ${MOST} already.`, 'One veil may lie in any number of places: const ash = g.veil(\'ash\'), then ash.spread(…) again and again. Take away what is over with veil.remove().')
       const v = new Veil(g, o); g._veils.push(v); g.render.gpu.wants.veil = true /* before the first picture, so that all shaders know of it */; return v
     }
   },
-  postTick(g) { for (const v of [...g._veils]) v._tick() },
+  postTick(g) { if (!g._veils.length) return; for (const v of [...g._veils]) v._tick(); this.ice!.tick(g._veils) },
+  frame(g, dt) { for (const v of g._veils) v._frame(dt) },
   draw(g) {
-    const { gpu } = g.render, l = g._veils; if (!l.length) { gpu.wants.veil = false; return } const { book } = gpu; l.forEach((v, i) => v._show(i)); const F = book.floats /* asked now, for it may have grown */; if (l.some((v) => v.look === 'snow')) GLOBALS.gCover.value.x = 0 /* that veil shows it */; F[0] = l.length; F[1] = ((g.clock.tick + g.alpha - 1) / 8) % ROUND + 1; book.changed(0, 2); book.send()
+    const { gpu } = g.render, l = g._veils; if (!l.length) { gpu.wants.veil = false; return } if (!(PICTURES.cloudMap.value as { isSheet?: boolean }).isSheet) PICTURES.cloudMap.value = patches(g) /* a room has no sky that would have painted them */; const { book } = gpu; l.forEach((v, i) => v._show(i)); const F = book.floats /* asked now, for it may have grown */; if (l.some((v) => v.look === 'snow')) GLOBALS.gCover.value.x = 0 /* that veil shows it */; F[0] = l.length; F[1] = ((g.clock.tick + g.alpha - 1) / 8) % ROUND + 1; book.changed(0, 2); book.send()
   },
-  sceneEnd(g) { for (const v of g._veils) v._drop(); g._veils.length = 0; const { gpu } = g.render; if (gpu.wants.veil) { gpu.wants.veil = false; gpu.book.clear() } },
+  sceneEnd(g) { this.ice!.clear(); for (const v of g._veils) v._drop(); g._veils.length = 0; const { gpu } = g.render; if (gpu.wants.veil) { gpu.wants.veil = false; gpu.book.clear() } },
 }
