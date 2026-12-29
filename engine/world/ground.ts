@@ -197,7 +197,7 @@ export class Ground {
       ...terrain.uniforms, tNoise, tGroundA: { value: a }, tGroundB: { value: b }, tColor: { value: this.tColor },
       uTiles: { value: tile }, /** Roughness of each layer as a whole. */ uDry: { value: L.map((l) => low ? 0.92 : l?.rough ?? (WET[l?.paint ?? 'turf'] ?? [0.9, 0.9]).reduce((p, q) => (p + q) / 2)) }, uGlow: { value: L.map((l) => l?.glow ?? 0) }, uAccent: { value: L.map((l) => col(l?.accent ?? '#000')) }, uHas: { value: L.map((l) => l ? 1 : 0) },
       uCliff: { value: new Vector4(cl[0], cl[1], spec.shore ?? 0.9, 0) }, uTop: { value: new Vector4(top[0], top[1], 0, spec.bands ?? 0) }, uTintA: { value: col(tints[0]) }, uTintB: { value: col(tints[1]) }, uLevel: { value: level },
-      uGrassFar: { value: new Vector4(gr.x, gr.y, gr.z, spec.grass ? 1 : 0) }, uFade: { value: new Vector4(26, 80, 0, 0) }, uCaustic: { value: new Vector4(0, 0, 0, 0) }, uSeaTime: { value: 0 }, ...(terrain.wide ? { /** From which level of its pieces on woods are a colour of the ground; and their colours in shade and light. */ uWood: { value: new Vector4(99, 0, 0, 0) }, uLeafA: { value: col(leaf[0]) }, uLeafB: { value: col(leaf[1]) } } : {}), /** The height of the sea when the land was made, and now. */ uTide: { value: new Vector2(level, level) },
+      uGrassFar: { value: new Vector4(gr.x, gr.y, gr.z, spec.grass ? 1 : 0) }, uFade: { value: new Vector4(26, 80, 0, 0) }, uCaustic: { value: new Vector4(0, 0, 0, 0) }, uSeaTime: { value: 0 }, ...(terrain.wide ? { /** From which level of its pieces on woods are a colour of the ground, and between which distances they are painted there tree by tree; and their colours in shade and light. */ uWood: { value: new Vector4(99, 0, 1, 0) }, uLeafA: { value: col(leaf[0]) }, uLeafB: { value: col(leaf[1]) } } : {}), /** The height of the sea when the land was made, and now. */ uTide: { value: new Vector2(level, level) },
     }
     this.material = new MeshStandardMaterial({ roughness: 1, metalness: 0 }); this.material.name = 'ground'
     hook(this.material, {
@@ -349,7 +349,7 @@ fn soilAt(at: vec3f, lie: Lie, dx: vec3f, dy: vec3f) -> Soil {
       let crag = (k1.r - 0.5) * 0.85 + (k2.g - 0.5) * 0.6 + (k1.b - 0.35) * 0.25; r.color *= mix(1.0, clamp(0.97 + crag * CRAG, 0.55, 1.4), rock); let e = textureSample(tNoise, tNoiseS, at.xz * 0.021 + at.y * 0.011).rg - 0.5; let e2 = textureSample(tNoise, tNoiseS, at.xz * 0.0055 + at.y * vec2f(0.004, 0.009)).rg - 0.5; let e3 = (textureSample(tNoise, tNoiseS, at.xz * 0.062).rg + textureSample(tNoise, tNoiseS, mat2x2f(0.031, 0.022, -0.022, 0.031) * at.xz).rg - 1.0) * 0.8;
       r.n = normalize(r.n + vec3f(e.x, 0, e.y) * (0.75 * rock + 0.5 * wood) + vec3f(e2.x, 0.3 * e2.x, e2.y) * (1.1 * rock) + vec3f(e3.x, 0, e3.y) * wood); r.color *= 1.0 - wood * 0.35 * saturate(0.5 - e3.x - e.y);
     }
-    let fine = smoothstep(${CROWN * 0.5}, ${CROWN * 0.16}, max(length(dx.xz), length(dy.xz))) * lie.woods; if (fine > 0.01 && lie.cover > 0.004) { // each tree for itself, as long as it is larger than a few pixels
+    let fine = smoothstep(${CROWN * 0.5}, ${CROWN * 0.16}, max(length(dx.xz), length(dy.xz))) * lie.woods * smoothstep(m.uWood.y, m.uWood.z, dist) * (1.0 - all6[2]); if (fine > 0.01 && lie.cover > 0.004) { // each tree for itself, as long as it is larger than a few pixels
       let c = crownsAt(at.xz, lie.cover); let leaf = mix(m.uLeafA, m.uLeafB, c.y); r.color = mix(r.color * (1.0 - 0.55 * c.z * fine), max(mix(vec3f(lum(leaf)), leaf, 1.25), vec3f(0)) * (0.55 + 0.75 * c.y), c.x * fine);
     }
   }
