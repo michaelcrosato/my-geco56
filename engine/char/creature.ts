@@ -174,7 +174,7 @@ export class Creature extends Entity {
   /** Metres per second when it runs. */ speed: number
   /** Metres per second when it walks, and while the sprint action is held. */ walkSpeed: number; sprintSpeed: number
   /** Metres it jumps, and how often before it must land. */ jumpHeight: number; jumps: number
-  /** Multiplies its speed, for mud, haste or heavy loads. */ pace = 1
+  /** Multiplies its speed. */ pace = 1
   /** Seconds it cannot walk, during strikes and after a stun. */ rooted = 0
   /** Never turns by itself: a played one faces where the camera looks, others the way you turn them with face(). */ strafe: boolean
   /** What it does while it stands about: any move, such as 'guard', 'sit' or 'dance'. */ rest = 'idle'
@@ -316,7 +316,7 @@ export class Creature extends Entity {
     return new Promise((r) => { this.acts.push({ play: p, t: 0, marks: [...o.at ?? []].sort((a, b) => a[0] - b[0]), next: 0, done: r, over: false }) })
   }
   /** Ends what it is doing: everything, or one move by name. */
-  stop(name?: string | number) { this.mime = null; const n = typeof name === 'string' ? this.find(name)?.name ?? name : undefined; for (const a of [...this.acts]) if (!n || a.play.move.name === n) this.end(a, false); return this }
+  stop(name?: string | number) { this.mime = null; const n = typeof name === 'string' ? this.find(name)?.name ?? name : undefined; for (const a of [...this.acts]) if (!n || a.play.move.name === n) this.end(a, false); for (const p of this._pose.plays) if (p.move.hold && !p.ending && (!n || p.move.name === n)) { p.ending = true; p.fade = 0.12 } /* it was over, and stayed in its last pose */ return this }
   private end(a: Act, finished: boolean) { if (a.over) return; a.over = true; const i = this.acts.indexOf(a); if (i >= 0) this.acts.splice(i, 1); if (a === this.lull) this.lull = undefined; if (!finished || a.play.loop) a.play.ending = true; else if (!a.play.move.hold) { const l = this._pose.plays, k = l.indexOf(a.play); if (k >= 0) l.splice(k, 1) } if (!finished) a.play.fade = Math.min(a.play.fade, 0.12) || 0.12; this.g.clock.woke = true; a.done(finished) }
   /**
    * Attacks what is in front of it: steps in, plays its attack and, at the moment it lands, hurts everything within reach that is not on its team.
@@ -469,7 +469,7 @@ export class Creature extends Entity {
       // Hoppers cover ground only while they are in the air.
       moved = (this.skills as SkillsToday).step(dt); if (!moved) { w.top = Math.max(this.speed, top); w.want.copy(this.wish).multiplyScalar(still ? 0 : top * (!hop ? 1 : this._phase < 0.3 ? 0.35 : 1.28)); const hard = w.step(dt); if (hard > 0) this.landed(hard) }
     } else if (!this.riding) { if (still) top = 0; if (this.gait >= 0) { this.vel.x = this.wish.x * top; this.vel.z = this.wish.z * top } this.pos.addScaledVector(this.vel, dt) }
-    if (still) want = 0; const doing = this.skills.state; if (doing !== this.acted) { const p = SHOWN[doing], was = SHOWN[this.acted]; this.acted = doing; if (p) this.play(p, { fade: 0.06, seconds: doing === 'dash' ? 0.3 : undefined }); else if (was) this.stop(was); this._pose.bump(doing === 'pound' ? 5 : 2.5) }
+    if (still) want = 0; const trick = this.motion?.name ?? '', doing = trick in LEAPS ? trick : this.skills.state; if (doing !== this.acted) { const p = SHOWN[doing], was = SHOWN[this.acted]; this.acted = doing; if (was) this.stop(was); if (p) this.play(p, { fade: 0.06, seconds: doing === 'dash' ? 0.3 : LEAPS[doing] === 0 ? clamp(1.9 * this.vel.y / this.g.physics.gravity, 0.4, 1.1) : LEAPS[doing] }); this._pose.bump(doing === 'pound' ? 5 : 2.5) }
     const on = this.grounded, u = this.unit * this.scale.x, v = v0 / u, ahead = this.mime?.ahead ?? this.mime?.side ?? 0, speed = Math.abs(ahead) || (hop ? Math.max(v, want / u) : v), old = this._phase; this._pp = old
     if (speed > 0.12 && (on || w && (w.o.hover > 0 || w.swimming)) || hop && old > 0.02) { this._phase += cadence(speed, plan) * dt * (ahead < 0 ? -1 : 1); const p = this._phase; if (p >= 1 || p < 0) { this._phase = hop && speed <= 0.12 ? 0 : p - Math.floor(p); this._pp = this._phase - (p - old); if (on) this.tread(speed) } else if (old < 0.5 && p >= 0.5 && !hop && on) this.tread(speed) } else if (!hop && speed <= 0.12) this._pp = this._phase
     if (!R && !moved) this.heads(dt)
@@ -549,7 +549,9 @@ export class Creature extends Entity {
   }
 }
 /** Moves that go with what it does. */
-const SHOWN: Record<string, string> = { wall: 'cling', hang: 'hang', pull: 'climb', climb: 'climb', rope: 'climb', rail: 'surf', zip: 'hang', hook: 'reel', swing: 'hang', glide: 'glide', pound: 'tuck', slide: 'skid', dash: 'dash' }
+const SHOWN: Record<string, string> = { wall: 'cling', hang: 'hang', pull: 'climb', climb: 'climb', rope: 'climb', rail: 'surf', zip: 'hang', hook: 'reel', swing: 'hang', glide: 'glide', pound: 'tuck', slide: 'skid', dash: 'dash', triple: 'roll', roll_out: 'roll', backflip: 'over_back', sideflip: 'over_back', whirl: 'spin', spin_jump: 'spin', pound_jump: 'spin', dive: 'dive', belly: 'belly', roll: 'roll', land_roll: 'roll', roll_on: 'roll' }
+/** Those of them that are moves by name (motion/law.ts), which count before what they are like: how many seconds they take, 0 for as long as the leap lasts. */
+const LEAPS: Record<string, number> = { triple: 0, roll_out: 0, backflip: 0, sideflip: 0, spin_jump: 0, pound_jump: 0, whirl: 0.45, dive: 0.3, belly: 0.2, roll: 0.38, land_roll: 0.38, roll_on: 0.34 }
 const _c = new Color(), _at = new Vector3()
 /** Writes colours, materials and face into a creature's row. */
 function dress(h: Herd, r: number, made: Resolved, plant: Plant, height: number) {

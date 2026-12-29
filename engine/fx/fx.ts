@@ -15,7 +15,7 @@ import { Decals, type Decal, type DecalName, type DecalOptions, type Telegraph, 
 import { Effects, type Effect, type FxOptions } from './effects'
 import { Ghosts, type GhostOptions } from './ghosts'
 import { fxUniforms } from './particles'
-import { AIRS, PRESETS, RUSH } from './presets'
+import { AIRS, PAST, POOL, PRESETS, RUSH } from './presets'
 import type { BookInfo, FxRecipeOptions } from './recipe'
 import { Ribbons, type Beam, type BeamOptions, type Trail, type TrailOptions } from './ribbons'
 import { explode, Screen, type ExplodeOptions } from './screen'
@@ -109,7 +109,7 @@ export const fxPlugin: Plugin = {
     sys = new Effects(g, shared, { low: 1500, medium: 3500, high: 7000, ultra: 10000 }[q] ?? 7000); decals = sys.decals = new Decals(g, shared, floor); ribbons = sys.ribbons = new Ribbons(g, shared, floor); bends = sys.bends = new Bends(g); ghosts = new Ghosts(g, pipe.late); beacons = new Beacons(g, shared, sys, decals); clear = sys.sight = new Clear(g, sys); screen = new Screen(g); for (const m of [sys.particles.mesh, sys.swarm.mesh, ribbons.mesh]) m.userData.effect = true // heroes and foes are seen through them: see clear.ts
     // Swarms move when everything solid is drawn: what is seen then is what they bounce off. Nobody waits for their shaders: until they are there the processor shows a few.
     pipe.stages.solid.push(Object.assign((p: typeof pipe) => sys.swarm.run(p, g.entities, g.render.eyes.own), { stays: true })); pipe.later(() => { sys.swarm.waits = false; if (!g.tool.hold) sys.swarm.make() })
-    for (const k in PRESETS) sys.define(k, (PRESETS as any)[k], true); for (const k in AIRS) sys.define(k, AIRS[k], true); sys.define('_rush', RUSH, true)
+    for (const k in PRESETS) sys.define(k, (PRESETS as any)[k], true); for (const k in AIRS) sys.define(k, AIRS[k], true); sys.define('_rush', RUSH, true); sys.define('_past', PAST, true); sys.define('_pool', POOL, true)
     const { books, places } = await flipbooks(g); for (const [k, x] of places) sys.books.set(k, x)
     // The pictures are painted as soon as the shaders for that are there; until then they are empty, and nobody waits: the first picture of a game needs none of them.
     atlas = new Atlas(pipe, q === 'low' ? 96 : q === 'medium' ? 128 : 256, books); shared.atlas.value = atlas.pictures; shared.noisy.value = atlas.noise

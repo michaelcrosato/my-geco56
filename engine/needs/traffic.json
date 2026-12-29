@@ -113,13 +113,18 @@
    "sfx:tyre_skid_2"
   ],
   ".wanted": [
+   "icon:coin",
    "icon:handcuffs",
-   "model:pistol_1",
    "model:police_m",
    "model:real_police_car",
    "sfx:siren_police",
    "sfx:siren_wail_us_loop",
    "sfx:siren_yelp_us_loop"
+  ],
+  ".wanted+:shoots": [
+   "sfx:shot_pistol_1",
+   "sfx:shot_pistol_2",
+   "sfx:shot_pistol_3"
   ]
  },
  "icons": [],
@@ -242,6 +247,17 @@
    "walk_phone",
    "walk_relaxed",
    "walk_woman"
+  ],
+  ".wanted": [
+   "help"
+  ],
+  ".wanted+:shoots": [
+   "aim",
+   "crouch",
+   "idle_fight",
+   "idle_look",
+   "reload",
+   "shoot"
   ]
  }
 }

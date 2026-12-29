@@ -3,20 +3,20 @@ import { clamp, damp } from '../../core/math'
 import { say, texts } from '../../ui/lines'
 import type { Traffic } from '../traffic'
 import type { Fleet, Shown } from './fleet'
-import type { Car } from './flow'
-import type { Person, Word } from './folk'
+import type { Flow } from './flow'
+import type { Passer, Word } from './folk'
 
 const CALLS = texts({ /* what people in the street call after a reckless driver, short and funny, max 26 */ hey: 'Hey! Watch it!', mad: 'Are you out of your mind?', walk: 'People walk here!', brake: 'It has brakes, you know!', licence: 'Who gave you a licence?', coffee: 'My coffee!', shoes: 'New shoes!', police: "I'm calling the police!", lane: 'That is a pavement!', grandma: 'My gran drives better!' })
 const HURT = texts({ /* what somebody says who was pulled out of his car or knocked over, max 26 */ car: 'My car!', stop: 'Stop! Thief!', back: 'My back …', why: 'What was that for?', plate: 'I have your number!' })
 const HER = /_f/, MOTOR: Record<string, string> = { bus: 'truck', police: 'sport' }
 interface Loop { set(rpm: number, load?: number): void; stop(fade?: number): void; volume: number }
 export class Talk {
-  private last = -9; private motors = new Map<Shown, { run: Loop; rpm: number }>(); private steps = new Map<Person, number>(); private bad = 0; /** The cars one hears, chosen anew a few times a second. */ private close: Shown[] = []; private heard = 0
+  private last = -9; private motors = new Map<Shown, { run: Loop; rpm: number }>(); private steps = new Map<Passer, number>(); private bad = 0; /** The cars one hears, chosen anew a few times a second. */ private close: Shown[] = []; private heard = 0
   constructor(readonly T: Traffic) {}
   private get g() { return this.T.g as any }
   /** Metres to the nearest ear. */
   private away(x: number, z: number) { let d = Infinity; for (const e of this.g.render.eyes.at) d = Math.min(d, Math.hypot(e.x - x, e.z - z)); return d }
-  horn({ what, car }: { what: 'honk' | 'brakes'; car: Car }) {
+  horn({ what, car }: Flow['news'][number]) {
     if (this.away(car.x, car.z) > 60) return; const at = { x: car.x, y: car.y + 1, z: car.z }, big = car.frame.len > 6; if (what === 'honk') this.g.sfx?.(big ? 'car_horn_4' : `car_horn_${1 + car.id % 3}`, { at, volume: 0.55, pitch: big ? 0.8 : 0.94 + (car.id % 7) * 0.02, range: 60 }); else this.g.sfx?.('tyre_skid_2', { at, volume: 0.35, range: 45 })
   }
   word({ what, who, speed = 0 }: Word) {

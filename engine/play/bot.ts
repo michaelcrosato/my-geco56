@@ -111,6 +111,8 @@ export class Bot {
   }
 
   // ---- errands ----
+  /** A car in the streets of a city is only a place from afar; near it, it is a thing with a door. */
+  private async close(x: Place, o?: AutopilotOptions): Promise<Place | Entity> { const { g } = this, e = isThing(x) ? x : g._stands?.(x); if (e || !('lane' in x)) return e ?? x; await this.goTo(spot(x), { ...o, near: 14 }); return g._stands?.(x) ?? x }
   /** The nearest thing with a tag, or somebody by the name that players read. */
   private nearest(tag: string, who: string): Entity {
     const { g, hero } = this, called = () => g.entities.filter((e) => e.name === tag && e.alive && e !== hero).sort((a, b) => a.dist(hero) - b.dist(hero))[0]
@@ -118,7 +120,7 @@ export class Bot {
   }
   /** Walks, drives or flies to a place, an entity or the nearest thing with a tag, around what is in the way. Fails with the reason when there is no way. */
   async goTo(to: Place | string, o: AutopilotOptions = {}) {
-    const { g, player } = this, at = typeof to === 'string' ? this.nearest(to, 'goTo') : to; let done = false, bad: unknown; this.looks++
+    const { g, player } = this, at = typeof to === 'string' ? this.nearest(to, 'goTo') : await this.close(to, o); let done = false, bad: unknown; this.looks++
     g.autopilot(player).goTo(at, o).then(() => { done = true }, (e) => { bad = e }); if (this.held.size) this.hold() // what it holds it goes on holding: sprint
     await this.until(() => { if (bad) throw bad; return done }, o.timeout ?? 60, `reach ${typeof to === 'string' ? to : Array.isArray(to) ? `(${to.join(', ')})` : 'pos' in to ? (to as Entity).label ?? place(to.pos) : place(to)}`); this.move(0, 0)
   }
@@ -129,8 +131,8 @@ export class Bot {
     try { await this.until(() => { if (over()) return true; if (bad) throw bad }, o.timeout ?? 60, `beat ${foe.label}, which has ${Math.ceil(foe.hp)} of ${foe.maxHp} health left`) } finally { this.foe = undefined; if (h.alive) a.stop(); this.release(); this.move(0, 0) } return !foe.alive
   }
   /** Goes up to a thing, or the nearest one with a tag, looks at it and uses it. What takes a while is held that long. Fails with the reason when the hand gets hold of something else. */
-  async use(what: Entity | string, action = 'interact') {
-    const e = typeof what === 'string' ? this.nearest(what, 'use') : what, { data } = this.player, said = typeof what === 'string' ? `'${what}'` : e.label; await this.goTo(e, { near: 1.4 }); await this.look(e)
+  async use(what: Entity | Place | string, action = 'interact') {
+    const e = typeof what === 'string' ? this.nearest(what, 'use') : await this.close(what), { data } = this.player; if (!isThing(e)) fail('use(): at that place is nothing to use.', 'Give it the thing itself, or its tag. A car of a city can be used where take is on: g.city({ take: true }).'); const said = typeof what === 'string' ? `'${what}'` : e.label; await this.goTo(e, { near: 1.4 }); await this.look(e)
     const can = this.in._usable?.some((x) => x.e === e && !x.done && (!x.o.when || x.o.when(this.hero))), held = () => data.$use as Use | undefined; data.$want = e // of two things side by side it takes this one
     try {
       if (can) for (let i = 0; held()?.e !== e; i++) { if (i > 15) { const other = held(); fail(`use(${said}): the hand does not reach it${other?.e ? `, but "${other.o.label ?? 'Use'}" of ${other.e.label}` : ` from ${this.hero.dist(e).toFixed(1)} m away`}.`, `${other?.e ? 'Give it more room' : 'Look whether a wall or its height is in the way'}, or let it be used from further away: g.use(…, { r: 3 }).`) } await this.pass(1 / 60) }
@@ -194,10 +196,10 @@ export class Bot {
       if (wheel) { const stop = ['brake', 'drift'].find((x) => g.inputs.index.has(x)); for (let i = 0; i < 12 && Math.abs(h.speed ?? 0) > 1; i++) { if (stop) this.hold(stop); this.move(0, 0); await this.pass(0.1) } this.release() } if (u && seated) return
       if (u) { await this.look(thing); await this.handle(u); await this.pass(0.6); count(1); return }
       // It is there, and the game still asks for it: that may take a while, or has to be done on foot.
-      for (let t = 0; t < 2 && this.asks(() => 0)?.key === ask.key; t += 0.2) await this.pass(0.2); count(0.3); if (seated && ++this.sat > 2) { this.sat = 0; await alight() }
+      for (let t = 0; t < 2 && this.asks(() => 0)?.key === ask.key; t += 0.2) await this.pass(0.2); count(0.3); if (this.satAt !== ask.key) { this.satAt = ask.key; this.sat = 0 } if (seated && ++this.sat > 2) { this.sat = 0; await alight() }
     }; return q
   }
-  /** How often it has sat in a car at a place, and nothing came of it. */ private sat = 0
+  /** How often it has sat in a car at a place, and nothing came of it. */ private sat = 0; private satAt = ''
   /** Presses what uses a thing, or holds it as long as that takes. */
   private async handle(u: Use) { const act = u.o.action ?? 'interact'; if (u.o.hold) { this.hold(act); await this.pass(u.o.hold + 0.3); this.release(act) } else { this.press(act); await this.pass(0.25) } }
   /** Uses buttons as a lesson asks for it: so many times, or held for so long. */

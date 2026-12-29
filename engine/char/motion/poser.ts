@@ -58,7 +58,7 @@ class Source {
 export class Poser implements Look {
   readonly seen: Seen = { slip: 0, under: 0, short: 0, held: { handL: false, handR: false, footL: false, footR: false }, leap: 0 }
   /** Leads the head of a tool onto what he works on; and whether it does in this picture. */ private blow?: Blow; private strikes = false
-  readonly clips: Repertoire; readonly body: Build; readonly pose: Pose; readonly join: Join; readonly climb: Climb; readonly fall = new Fall(); readonly springs: Springs; readonly limbs: Limbs; /** What he does by himself, once somebody has seen him from near by. */ habits?: Habits; /** Hair that swings, if he has some. */ private hair?: Hair | null; /** What water, mud and embers have left on him. */ private traces?: Traces
+  readonly clips: Repertoire; readonly body: Build; readonly pose: Pose; readonly join: Join; readonly climb: Climb; readonly fall: Fall; readonly springs: Springs; readonly limbs: Limbs; /** What he does by himself, once somebody has seen him from near by. */ habits?: Habits; /** Hair that swings, if he has some. */ private hair?: Hair | null; /** What water, mud and embers have left on him. */ private traces?: Traces
   /** Whoever has no such body, or no clips for it (four legs, toys, realistic creatures with nerves of their own), is drawn as before. */ private readonly old?: ShowToday
   /** A climber's change of direction as seen in the shoulders and head. */ private readonly climbing = new Vector3()
   private openGround = -1
@@ -99,7 +99,7 @@ export class Poser implements Look {
   /** Where he was drawn last, in the world; the move he was in, the step on which that began, and what his face says to it. */ private readonly root = new Vector3(); private shown = ''; private began = -1; private says?: string; /** Metres a second that he was moved then beyond his own speed. */ private readonly drift = new Vector3()
   /** Radians that rules turned him by at once, which no picture has shown yet; and the last step that was asked. */ private spun = 0; private asked = -1
 
-  constructor(readonly c: Character) { this.springs = new Springs(c.id);
+  constructor(readonly c: Character) { this.springs = new Springs(c.id); this.fall = new Fall((x, z, from) => c.g.physics.ground(x, z, from, c))
     const { anim, rig } = c; this.clips = new Repertoire(c); this.body = new Build(rig, (i) => anim.bones[i], c.pivot, c.radius, c.g.assets.model(c.modelName).root); this.pose = new Pose(this.body); this.was = new Pose(this.body); this.join = new Join(this.body); this.climb = new Climb(this.body.size.hip / 0.932); this.hands = new Hands(FINGERS, (n) => { const i = rig.index.get(n); return i === undefined ? undefined : anim.bones[i] }, c.pivot)
     // A ray that starts inside a wall returns its origin with a zero normal. It is no foothold.
     this.cape = Cape.of(c.model)
@@ -334,7 +334,7 @@ export class Poser implements Look {
     if (this.mantle) this.mantle.frame(p, body, q, c, limbs, dt, care)
     if (care < 1) {
       this.palm(0, dt); this.palm(1, dt)
-      if (c.player) { const lines = this.aloft?.frame(now, dt); this.streaks(q.body.move.look.wind ?? lines) }
+      if (c.player) { this.aloft?.frame(now, dt); this.streaks(q.body.move.look.wind) }
       if (this.hair === undefined) this.hair = Hair.of(c.model)
       this.hair?.frame(p, c.pivot.matrixWorld, now.vel, body.size.hip / 0.932, now.on === 'ground' ? c._ob.matrixWorld.elements[13] : -Infinity, dt)
       if (c.player && c.habits.traces && (c._rules as Runner).b?.flows) (this.traces ??= new Traces(c, body, limbs)).frame(p, q, dt); else this.traces?.clear()
@@ -347,8 +347,9 @@ export class Poser implements Look {
   private pushes(p: Pose, now: Cue, alpha: number) {
     const { fall, limbs, body: { size } } = this, t = fall.late(now, alpha), on = t >= 0, was = this.pusher; if (!on && !was) return; const e = p.at, scale = Math.hypot(e[4], e[5], e[6])
     if (on && !was && t < 0.05) {
-      const l = p.P[B.toeL * 3 + 1] < p.P[B.toeR * 3 + 1] ? 'footL' : 'footR', o = (l === 'footL' ? B.toeL : B.toeR) * 3, x = p.P[o], z = p.P[o + 2]; if (now.holds[l]) return
-      this.pusher = l; limbs.all[l].hold(gripOn(fall.support, 'point', 'flat', _v.set(e[12] + e[0] * x + e[8] * z, fall.surface, e[14] + e[2] * x + e[10] * z), now.floor.out.y > 0.7 ? now.floor.out : UP), 0)
+      // That one is it that is nearest to the ground, or furthest in it: up a slope the one ahead.
+      let least = Infinity, by: LimbName = 'footL'; for (const l of FEET) { const o = (l === 'footL' ? B.toeL : B.toeR) * 3, x = p.P[o], y = p.P[o + 1], z = p.P[o + 2], X = e[12] + e[0] * x + e[8] * z, Z = e[14] + e[2] * x + e[10] * z, at = fall.under(X, Z), over = e[13] + e[5] * y - at; if (over < least) { least = over; by = l; _v.set(X, at, Z) } }
+      if (now.holds[by]) return; this.pusher = by; limbs.all[by].hold(gripOn(fall.support, 'point', 'flat', _v, fall.out), 0)
     } else if (was) {
       const limb = limbs.all[was], o = (was === 'footL' ? B.thighL : B.thighR) * 3, g = limb.grip && gripDrawn(limb.grip, _v)
       const far = g ? Math.hypot(e[12] + e[0] * p.P[o] + e[4] * p.P[o + 1] + e[8] * p.P[o + 2] - g.x, e[13] + e[1] * p.P[o] + e[5] * p.P[o + 1] + e[9] * p.P[o + 2] - g.y, e[14] + e[2] * p.P[o] + e[6] * p.P[o + 1] + e[10] * p.P[o + 2] - g.z) / scale : 9
@@ -1255,7 +1256,7 @@ function readiness(q: Cue) {
   return q.on === 'air' && q.landing ? smooth(0, 1, 1.1 - q.landing.t / 0.17) : 0
 }
 /** Flights in which his arms do nothing that counts. */
-const FLIES = new Set<unknown>(['jump', 'fall', 'air_jump', 'double', 'triple', 'long', 'wall_kick', 'kick_off', 'leap_off', 'let_go'])
+const FEET: readonly LimbName[] = ['footL', 'footR'], FLIES = new Set<unknown>(['jump', 'fall', 'air_jump', 'double', 'triple', 'long', 'wall_kick', 'kick_off', 'leap_off', 'let_go'])
 /** How high his knees are, in the places of a pose. */
 const KNEES = [(B.thighL + 1) * 3 + 1, (B.thighR + 1) * 3 + 1]
 /** Each limb and its side. */

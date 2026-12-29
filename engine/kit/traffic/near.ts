@@ -14,10 +14,11 @@ import type { Dress } from './crowd'
 import type { Coat, Kind } from './fleet'
 import { Chauffeur } from './chauffeur'
 import { Car, type Frame } from './flow'
-import type { Person, Threat } from './folk'
+import type { Passer, Threat } from './folk'
+import type { Lane } from './net'
 
 /** A car that stands at the kerb. */
-export interface Parked { coat: Coat; x: number; y: number; z: number; yaw: number; frame: Frame }
+export interface Parked { coat: Coat; x: number; y: number; z: number; yaw: number; frame: Frame; /** @internal The one it stands beside. */ lane: Lane }
 /** Metres from a player within which cars and people have bodies; a body goes again a little farther away. */
 const CARS = 48, PEOPLE = 26, MORE = 8
 const rows = (g: Game, model: string) => shapeOf(g.assets.model(model, 'g.traffic')).meta.boxes
@@ -30,12 +31,13 @@ export class Auto extends Entity {
   }
   get car() { return this.of instanceof Car ? this.of : undefined }
   /** Metres per second. */ get speed() { return this.car?.v ?? 0 }
+  /** @internal */ override get _soft() { return this.speed > 1 }
   goesOn() { const c = this.car; if (!c) return; this.pos.set(c.x, c.y, c.z); this.yaw = c.yaw; this.vel.set(Math.sin(c.yaw) * c.v, 0, Math.cos(c.yaw) * c.v) }
 }
 /** Somebody on the pavement whom one can touch. */
 export class Walker extends Entity {
-  /** @internal */ readonly _soft = true
-  constructor(readonly T: Traffic, readonly of: Person) { super(T.g, { pos: [of.x, of.y, of.z], rot: of.yaw, tag: 'pedestrian', name: t`Passer-by` /* somebody in the street, max 14 */, hp: T.o.mortal ? 40 : undefined }); this.body = new Body(T.g.physics, this, { body: 'kinematic' }, [T.g.physics.R.ColliderDesc.capsule(0.55, 0.27).setTranslation(0, 0.84, 0)]) }
+  /** @internal */ override get _soft() { return true }
+  constructor(readonly T: Traffic, readonly of: Passer) { super(T.g, { pos: [of.x, of.y, of.z], rot: of.yaw, tag: 'pedestrian', name: t`Passer-by` /* somebody in the street, max 14 */, hp: T.o.mortal ? 40 : undefined }); this.body = new Body(T.g.physics, this, { body: 'kinematic' }, [T.g.physics.R.ColliderDesc.capsule(0.55, 0.27).setTranslation(0, 0.84, 0)]) }
   goesOn() { const { of: p } = this; this.pos.set(p.x, p.y, p.z); this.yaw = p.yaw }
   override hurt(amount: number, o: HurtOptions = {}) {
     const { T, of: p } = this, from = o.from as Entity | undefined, at = from?.place ?? this.pos, dx = this.pos.x - at.x, dz = this.pos.z - at.z, d = Math.hypot(dx, dz) || 1, hard = Math.max(o.push ?? 0, amount * 0.25), done = this.maxHp ? super.hurt(amount, o) : 0
@@ -49,11 +51,11 @@ export function touch(ax: number, az: number, ay: number, al: number, aw: number
   return Math.abs(dx * s + dz * c) < al + bl * f + bw * n + more && Math.abs(dx * c - dz * s) < aw + bl * n + bw * f + more && Math.abs(dx * t + dz * k) < bl + al * f + aw * n + more && Math.abs(dx * k - dz * t) < bw + al * n + aw * f + more
 }
 /** A car that has left its lane: struck, taken or abandoned. */
-export interface Loose { v: Vehicle; coat: Coat; frame: Frame; /** Who sits at the wheel and is none of the players. */ dress?: Dress; t: number; state: 'hit' | 'back' | 'left' | 'ours'; by?: Entity; hard: number; pilot?: Chauffeur }
+export interface Loose { v: Vehicle; coat: Coat; frame: Frame; /** Who sits at the wheel and is none of the players. */ dress?: Dress; /** He has got out and stands beside it, and what he looks like. */ out?: { who: Passer; dress: Dress; /** How far he is in again, 0 to 1. */ in: number }; t: number; /** Seconds it has not got on. */ still: number; state: 'hit' | 'back' | 'left' | 'ours'; by?: Entity; hard: number; /** When its last crash was told, and how hard that was. */ told: number; worst: number; pilot?: Chauffeur }
 
 const _p = new Vector3(), _q = new Quaternion()
 export class Near {
-  readonly autos = new Map<Car | Parked, Auto>(); readonly walkers = new Map<Person, Walker>(); readonly loose: Loose[] = []; readonly threats: Threat[] = []; /** Where the players are, and those of them on foot. */ readonly eyes: Vector3[] = []; private spares: Vector3[] = []; private struck = new Map<Entity, number>(); private seen: Entity[] = []
+  readonly autos = new Map<Car | Parked, Auto>(); readonly walkers = new Map<Passer, Walker>(); readonly loose: Loose[] = []; readonly threats: Threat[] = []; /** Where the players are, and those of them on foot. */ readonly eyes: Vector3[] = []; private spares: Vector3[] = []; private struck = new Map<Entity, number>(); private seen: Entity[] = []
   constructor(readonly T: Traffic) {}
   private far(x: number, z: number) { let d = Infinity; for (const e of this.eyes) d = Math.min(d, (e.x - x) ** 2 + (e.z - z) ** 2); return d }
   /** Metres to the nearest player. */ dist(x: number, z: number) { return Math.sqrt(this.far(x, z)) }
@@ -72,9 +74,9 @@ export class Near {
   /** After them: bodies go where the sums say, and whatever has touched something wakes. */
   after(dt: number) {
     const { T } = this, { g, flow, folk } = T, add = CARS * CARS, off = (CARS + MORE) ** 2, tick = g.clock.tick % 5 === 0
-    if (tick) { for (const c of flow.cars) if (!c.led && !this.autos.has(c) && this.far(c.x, c.z) < add) this.hull(c); for (const c of T.parked) if (!this.autos.has(c) && this.far(c.x, c.z) < add) this.hull(c); for (const p of folk.people) if (!this.walkers.has(p) && this.far(p.x, p.z) < PEOPLE * PEOPLE) this.walkers.set(p, new Walker(T, p)) }
+    if (tick) { for (const c of flow.cars) if (!c.led && !this.autos.has(c) && this.far(c.x, c.z) < add) this.hull(c); for (const c of T.parked) if (!this.autos.has(c) && this.far(c.x, c.z) < add) this.hull(c); for (const p of folk.people) if (!p.thin && !this.walkers.has(p) && this.far(p.x, p.z) < PEOPLE * PEOPLE) this.walkers.set(p, new Walker(T, p)) }
     for (const [c, a] of this.autos) { if (tick && this.far(c.x, c.z) > off || c instanceof Car && !T.has(c)) this.drop(c); else a.goesOn() }
-    for (const [p, w] of this.walkers) { if (p.out || tick && this.far(p.x, p.z) > (PEOPLE + MORE) ** 2) { w.remove(); this.walkers.delete(p) } else w.goesOn() }
+    for (const [p, w] of this.walkers) { if (p.out || p.thin || tick && this.far(p.x, p.z) > (PEOPLE + MORE) ** 2) { w.remove(); this.walkers.delete(p) } else w.goesOn() }
     // Whatever drives into a hull wakes it: from the next step on it has weight.
     for (const v of g.vehicles) { if (!v.alive || v._boards) continue; for (const [c, a] of this.autos) { const f = c.frame, dx = a.vel.x - v.vel.x, dz = a.vel.z - v.vel.z, rel = Math.sqrt(dx * dx + dz * dz); if (rel > 0.25 && Math.abs(a.pos.y - v.pos.y) < 2 && touch(v.pos.x, v.pos.z, v.yaw, v.half.z, v.half.x, c.x, c.z, c.yaw, f.len / 2, f.wide / 2, 0.06 + rel * dt * 1.6)) { const l = this.wake(a); l.by = v.player?.entity === v ? v.rider ?? v : v } } }
     this.graze(); this.run(); for (let i = this.loose.length - 1; i >= 0; i--) this.mind(this.loose[i], dt)
@@ -110,21 +112,35 @@ export class Near {
   wake(a: Auto): Loose {
     const { T } = this, { g } = T, c = a.of, coat = c instanceof Car ? T.coat(c)! : c.coat, dress = c instanceof Car ? T.driver(c) : undefined, kind = T.kinds[coat.kind], v = c instanceof Car ? c.v : 0
     this.drop(c); T.forget(c); const e = g.vehicle('car', { body: kind.model, color: coat.color || undefined, wear: coat.wear, pos: [c.x, c.y, c.z], rot: c.yaw, breaks: true, tag: ['car', 'loose'], auto: false, name: t`Car` /* a car in the street, max 14 */ }); e.vel.set(Math.sin(c.yaw) * v, 0, Math.cos(c.yaw) * v); if (c instanceof Car && c.pitch) { e.quat.multiply(_q.setFromAxisAngle(_p.set(1, 0, 0), c.pitch)); e._snap() } T.dressUp(e, coat)
-    e.on('remove', () => l.pilot?.leave()); const l: Loose = { v: e, coat, frame: c.frame, dress, t: 0, state: dress ? 'hit' : 'left', hard: 0 }; e.on('dent', (i: { speed: number }) => { l.hard = Math.max(l.hard, i.speed); T.crashed(l, i.speed) }); e.on('enter', () => { l.state = 'ours'; l.dress = undefined; e.lights(T.dark ? true : {}) }); e.on('exit', () => { if (l.state === 'ours') { l.t = 0; l.state = 'left' } })
+    e.on('remove', () => l.pilot?.leave()); const l: Loose = { v: e, coat, frame: c.frame, dress, t: 0, still: 0, state: dress ? 'hit' : 'left', hard: 0, told: -9, worst: 0 }; e.on('dent', (i: { speed: number }) => { l.hard = Math.max(l.hard, i.speed); T.crashed(l, i.speed) }); e.on('enter', (who: Entity) => { l.state = 'ours'; l.dress = l.out = undefined; this.keep(e, who); e.lights(T.dark ? true : {}) }); e.on('exit', () => { if (l.state === 'ours') { l.t = 0; l.state = 'left' } })
     e.on('remove', () => { const i = this.loose.indexOf(l); if (i >= 0) this.loose.splice(i, 1) }); this.loose.push(l); T.offers(e); if (dress) T.wheel.set(e, dress); if (!dress && c instanceof Car === false) T.alarm(e); return l
   }
   /** What becomes of a car that has left its lane. */
   private mind(l: Loose, dt: number) {
     const { v } = l; l.t += dt; if (l.state === 'ours' || v._boards) return; if (l.dress && l.state !== 'back') v.halt()
-    if (l.state === 'hit') { if (Math.abs(v.speed) > 0.6 || l.t < 1 + (v.id % 5) * 0.25) return; if (l.hard) { this.leaves(l); return } l.state = 'back'; l.t = 0 }
-    if (l.state === 'back') { if (this.joins(l, dt)) return; if (l.t > 14 || l.hard) this.leaves(l) }
-    // Forgotten when nobody is there any more.
-    if (l.state === 'left' && l.t > 12 && this.dist(v.pos.x, v.pos.z) > (v.data.$kept ? 260 : 95)) v.remove()
+    if (l.state === 'hit') { if (Math.abs(v.speed) > 0.6 || l.t < 1 + (v.id % 5) * 0.25) return; if (l.hard > 4.5) { this.leaves(l); return } if (l.hard) this.T.flow.news.push({ what: 'honk', car: { id: v.id, x: v.pos.x, y: v.pos.y, z: v.pos.z, frame: l.frame } }); this.sets(l) }
+    if (l.state === 'back') { // whoever has dents stays what he is, and drives on with them
+      l.still = Math.abs(v.speed) < 0.4 ? l.still + dt : 0; if (v.damage < 0.01) { if (this.joins(l, dt)) return } else { l.pilot!.step(dt); if (l.t > 15 && this.gone(v)) { v.remove(); return } } if (l.hard > 4.5 || l.still > 25) this.leaves(l)
+    }
+    if (l.out) this.calms(l, dt)
+    // Forgotten when nobody is there any more; the one somebody drove last waits for him.
+    if (l.state === 'left' && l.t > 20 && (v.data.$kept ? this.dist(v.pos.x, v.pos.z) > 260 : this.gone(v))) v.remove()
+  }
+  /** Off again, into the lane beside it. */
+  private sets(l: Loose) { l.state = 'back'; l.t = l.still = l.hard = 0; l.pilot ??= new Chauffeur(this.T.g, l.v); l.v.lights(this.T.dark) }
+  /** Only the last car that somebody drove waits for him. */
+  private keep(v: Vehicle, who: Entity) { const was = this.last.get(who); if (was && was !== v) was.data.$kept = false; v.data.$kept = true; this.last.set(who, v) } private last = new Map<Entity, Vehicle>()
+  /** When a driver has said what he had to say, and his car still goes, he gets in again and drives on. */
+  private calms(l: Loose, dt: number) {
+    const { T } = this, { v } = l, o = l.out!, { who } = o, s = v.rig.seat.position, side = s.x < 0 ? -1 : 1, door = v.local(side * (v.half.x + 0.55), 0, s.z - 0.1), seat = v.local(s.x, 0, s.z)
+    if (who.out || who.fear > 0 || who.mood !== 'angry' && who.mood !== 'walk' || v.rider || v.damage > 0.7 || !o.in && Math.hypot(who.x - door.x, who.z - door.z) > 1.4) { l.out = undefined; return } if (who.mood === 'angry' && who.t < who.long - 0.1) return
+    const k = o.in = Math.min(1, o.in + dt / 0.6); who.thin = true; T.folk.turn(who, 'walk'); T.folk.place(who, door.x + (seat.x - door.x) * k, v.pos.y + 0.1 * k, door.z + (seat.z - door.z) * k, v.yaw - side * Math.PI / 2 * (1 - k), 1.2); if (k < 1) return
+    T.lose(who); l.out = undefined; l.dress = o.dress; T.wheel.set(v, o.dress); const n = doorOf(v); if (n) void v.open(n, false); this.sets(l)
   }
   /** Its driver gets out: thrown about if it was hard, else with a word for whoever did it. */
   leaves(l: Loose, pulled = false) {
-    const { T } = this, { v } = l, d = l.dress; l.pilot?.leave(); if (l.state !== 'ours') l.state = 'left'; v.halt(); l.t = 0; if (!d) return; l.dress = undefined; T.wheel.delete(v); const s = v.rig.seat.position, side = s.x < 0 ? -1 : 1, at = v.local(side * (v.half.x + 0.55), 0, s.z - (pulled ? 0.5 : 0.1))
-    const who = T.enter(d, at.x, at.y, at.z, v.yaw + side * Math.PI / 2), by = l.by ?? v; who.by = by; who.data.robbed = true; who.ex = by.place.x; who.ez = by.place.z; if (pulled) { _p.set(Math.cos(v.yaw) * side, 0, -Math.sin(v.yaw) * side); T.folk.throws(who, _p.x * 3.2 - Math.sin(v.yaw) * 1.4, _p.z * 3.2 - Math.cos(v.yaw) * 1.4) } else if (l.hard > 11) T.folk.throws(who, 0, 0); else { T.folk.turn(who, 'angry', 5 + (v.id % 4)); T.folk.news.push({ what: 'call', who, by }) }
+    const { T } = this, { v } = l, d = l.dress, hard = l.hard; l.pilot?.leave(); l.pilot = undefined; if (l.state !== 'ours') l.state = 'left'; v.halt(); l.t = l.hard = 0; if (!d) return; l.dress = undefined; T.wheel.delete(v); const s = v.rig.seat.position, side = s.x < 0 ? -1 : 1, at = v.local(side * (v.half.x + 0.55), 0, s.z - (pulled ? 0.5 : 0.1))
+    const who = T.enter(d, at.x, at.y, at.z, v.yaw + side * Math.PI / 2), by = l.by ?? v; who.by = by; who.data.robbed = true; who.ex = by.place.x; who.ez = by.place.z; if (pulled) { _p.set(Math.cos(v.yaw) * side, 0, -Math.sin(v.yaw) * side); T.folk.throws(who, _p.x * 3.2 - Math.sin(v.yaw) * 1.4, _p.z * 3.2 - Math.cos(v.yaw) * 1.4) } else if (hard > 11) T.folk.throws(who, 0, 0); else { T.folk.turn(who, 'angry', 5 + (v.id % 4)); T.folk.news.push({ what: 'call', who, by }); l.out = { who, dress: d, in: 0 } }
     if (!pulled) { const door = doorOf(v); if (door) void v.open(door); v.lights({ hazard: true }) }
   }
   /** Back into its lane, when it was only nudged: he drives there like anybody at a wheel, and the sums take him over where he is. */
