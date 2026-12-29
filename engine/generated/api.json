@@ -15368,7 +15368,7 @@
     {
      "name": "pos",
      "sig": "pos: Vector3",
-     "doc": "Where it was set down; on a raft as if the water lay still, and e.pos is where the waves have it just now."
+     "doc": "The place it was given. On a raft the waves lift it: e.pos is where it is just now."
     },
     {
      "name": "yaw",

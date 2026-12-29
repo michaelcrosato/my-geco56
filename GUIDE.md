@@ -85,7 +85,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | city, cabs, police | cities missions |
 | tactics, party battles | battles characters |
 | puzzle, board, cards | boards shapes controls |
-| farm, crafting | gardens bags world |
+| farm, crafting | gardens crops bags |
 | life, story | world houses characters story |
 | your own rules | actors engine controls |
 

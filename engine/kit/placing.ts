@@ -60,7 +60,7 @@ declare module '../game' {
 }
 /** Something that was set down. */
 export interface PlacedThing {
-  readonly kind: string; readonly e: Entity; /** Where it was set down; on a raft as if the water lay still, and e.pos is where the waves have it just now. */ readonly pos: Vector3; readonly yaw: number
+  readonly kind: string; readonly e: Entity; /** The place it was given. On a raft the waves lift it: e.pos is where it is just now. */ readonly pos: Vector3; readonly yaw: number
   /** What it stands on, if that was set down as well. */ on?: PlacedThing
   /** What lies in it, if it is a chest. */ bag?: Bag
   /** @internal */ lamp?: Lamp; /** @internal Where its light is, seen from it. */ shines?: Vector3; /** @internal Lets the grass grow again. */ grass?: () => void; /** @internal The blanket over whoever sleeps there. */ cover?: Object3D
