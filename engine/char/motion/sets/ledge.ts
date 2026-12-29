@@ -7,7 +7,7 @@ import { t as text } from '../../../ui/lines'
 import { strains } from '../airs'
 import type { Body } from '../body'
 import type { Cue } from '../cue'
-import { asideOf, edgeAt, faceOf, follows, goAlong, meant, means, rideOn, rides, STAYS, takes, TURNS, wallAt, type Holds } from '../holding'
+import { asideOf, edgeAt, faceOf, follows, goAlong, meant, means, rideOn, rides, STAYS, takes, TURNS, wallAt, within, type Holds } from '../holding'
 import { gripOn } from '../knobs'
 import { HELP } from '../law'
 import type { HeroMove, MoveSet, Wall } from '../move'
@@ -28,11 +28,13 @@ const farOf = (b: Body) => b.r * 0.96
 /** Hands on the edge, and feet against the wall under it if there is one. all: both hands at once, else first the one that goes ahead round a corner. */
 function clings(b: Body, all: boolean) {
   const G = b.grasp; if (!G.hands || all) {
-    const n = faceOf(b), far = farOf(b), y = b.pos.y + b.h * 0.2, k = G.bent ? 0 : G.lead ? 0.3 : -0.3, x = G.edge.x + n.x * far + n.z * k, z = G.edge.z + n.z * far - n.x * k; b.grip = G.hands ??= edgeAt(b, 'hook', b.brim); const h = b.around.cast(x, y, z, -n.x, 0, -n.z, far + 0.14)
+    const n = faceOf(b), far = farOf(b), y = b.pos.y + b.h * 0.2, k = G.bent ? 0 : G.lead ? 0.3 : -0.3, x = G.edge.x + n.x * far + n.z * k, z = G.edge.z + n.z * far - n.x * k; if (!G.hands) { G.hands = edgeAt(b, 'hook', b.brim); if (all) G.comes = within(b, b.pos as Vector3, n, edge, G.hands) } b.grip = G.hands; const h = b.around.cast(x, y, z, -n.x, 0, -n.z, far + 0.14)
     G.feet = h && Math.abs(h.normal.y) < 0.3 ? wallAt(b, b.around.owner(h), 'flat', _b.set(x - n.x * h.timeOfImpact, y, z - n.z * h.timeOfImpact)) : undefined
   } takes(b, all)
 }
-const edge: Holds = (b, n, at) => { const y = b.around.top(n, b.h * (b.e._reach + 0.25), 0, at); return y !== undefined && Math.abs(y - b.brim) < 0.05 }
+const edgeOf = (top: (b: Body) => number): Holds => (b, n, at) => { const y = b.around.top(n, b.h * (b.e._reach + 0.25), 0, at); return y !== undefined && Math.abs(y - top(b)) < 0.05 }, edge = edgeOf((b) => b.brim), next = edgeOf(() => high); let high = 0
+/** Moves a place under an edge, and with it its place on that edge, so far to the right of whoever hangs there. */
+const aside = (n: Vector3, by: number, ...places: Vector3[]) => { for (const p of places) { p.x += n.z * by; p.z -= n.x * by } }
 /** One step of it: up with the stick against the wall, off with the stick held away from it, along the edge and round its corners. */
 function hangs(b: Body): string | void {
   const { e, pad, out: n, pos: p, grasp: G } = b, x = p.x, z = p.z; if (!rides(b)) return ''; follows(b)
@@ -40,7 +42,8 @@ function hangs(b: Body): string | void {
   // Whoever pulls away means to drop, or to kick off with a jump: that is given a moment.
   if (b.stick > b.n.wait) return 'pull_up'; if (b.stick < -0.22) return 'let_go'
   // Half way round a corner nobody stays: he goes on to the nearer side of it.
-  const way = side ? clamp(side * 1.25, -1, 1) : G.all ? (G.done > G.all / 2) === G.lead > 0 ? 0.8 : -0.8 : 0; let went = STAYS; if (way && b.t > 0.15) { went = goAlong(b, way * b.n.along * STEP, farOf(b), b.brim - 0.12, edge); if (went === TURNS) clings(b, false) }
+  // And from the very end of an edge he comes in a little, so that both his hands have room.
+  const step = b.n.along * STEP, way = side ? clamp(side * 1.25, -1, 1) : G.all ? (G.done > G.all / 2) === G.lead > 0 ? 0.8 : -0.8 : clamp(G.comes / step, -1, 1); let went = STAYS; if (way && b.t > 0.15) { G.comes = side || G.all ? 0 : G.comes - way * step; went = goAlong(b, way * step, farOf(b), b.brim - 0.12, edge); if (went === TURNS) clings(b, false) }
   e.skills.rate = went === STAYS ? 0 : Math.sign(way); const vx = (p.x - x) / STEP, vz = (p.z - z) / STEP; b.stay(p); b.face(-n.x, -n.z, G.all ? 40 : 14); e.vel.x = vx; e.vel.z = vz
 }
 /** The same by the numbers of before: he goes with what he hangs on, but does not turn with it, and stops at corners. */
@@ -134,7 +137,7 @@ function nextEdge(b: Body, way: number): number | undefined {
   for (const d of way ? LEAPS : [0]) {
     if (d && a.cast(p.x, y, p.z, x, 0, z, d + b.r)) return; _a.set(p.x + x * d, p.y, p.z + z * d); const top = a.top(n, underOf(b) + (way ? ACROSS[1] : UP_TO) * b.h, 0.75, _a); if (top === undefined || (way ? top < b.brim + ACROSS[0] * b.h : top < b.brim + 0.3 * b.h)) continue
     const f = a.cast(_a.x, top - 0.12, _a.z, -n.x, 0, -n.z, farOf(b) + 0.6); if (!f || Math.abs(f.normal.y) > 0.3) continue; _b.set(f.normal.x, 0, f.normal.z).normalize(); if (_b.dot(n) < 0.9) continue
-    _a.addScaledVector(n, -f.timeOfImpact).addScaledVector(_b, farOf(b)); _a.y = top - underOf(b); const floor = a.floor(_a.x, _a.y + 0.4, _a.z); if (floor !== undefined && floor > _a.y - 0.03) continue; b.found = a.owner(f); return top
+    _a.addScaledVector(n, -f.timeOfImpact).addScaledVector(_b, farOf(b)); _a.y = top - underOf(b); high = top; aside(_b, within(b, _a, _b, next), _a) /* with room for both his hands on it */; const floor = a.floor(_a.x, _a.y + 0.4, _a.z); if (floor !== undefined && floor > _a.y - 0.03) continue; b.found = a.owner(f); return top
   }
 }
 
@@ -205,7 +208,7 @@ export const ledge: MoveSet = {
     step: (b: Body) => {
       const { e, pos: p, from: a, to: z, grasp: G } = b; if (!rides(b)) return ''; const u = clamp(b.t / b.span), k = 1 - (1 - u) ** 1.5, x = p.x, y = p.y, Z = p.z; if (b.t > 0.04 && b.t < b.span - 0.13) b.drop(); p.set(a.x + (z.x - a.x) * k, a.y + (z.y - a.y) * k + 4 * b.stick * k * (1 - k), a.z + (z.z - a.z) * k); e.vel.set(p.x - x, p.y - y, p.z - Z).divideScalar(STEP); b.clings(); b.m.lift *= Math.exp(-14 * STEP); b.face(-b.along.x, -b.along.z, 14)
       // His hands are up for it before he is there.
-      if (b.t >= b.span - 0.13 && G.edge.distanceToSquared(_a.copy(z).addScaledVector(b.along, -farOf(b))) > 1e-6) { b.out.copy(b.along); b.brim = b.mark; G.clear(); G.edge.copy(_a); G.hands = b.grip = edgeAt(b, 'hook', b.brim); b.hold('handL', G.hands, 0.1); b.hold('handR', G.hands, 0.12) } if (u >= 1) return 'hang'
+      if (b.t >= b.span - 0.13 && G.edge.distanceToSquared(_a.copy(z).addScaledVector(b.along, -farOf(b))) > 1e-6) { b.out.copy(b.along); b.brim = b.mark; G.clear(); G.edge.copy(_a); G.hands = b.grip = edgeAt(b, 'hook', b.brim); within(b, z, b.out, edge, G.hands); b.hold('handL', G.hands, 0.1); b.hold('handR', G.hands, 0.12) } if (u >= 1) return 'hang'
     },
     look: { effort: 'hup', face: 'effort', stance: 'climb_leap', palm: 'loose', feet: 'free' } },
   // Whatever he holds on to: the press that lets go starts nothing else.
@@ -216,7 +219,7 @@ export const ledge: MoveSet = {
     when: (b: Body) => { const { pad } = b; return b.speed > 1.3 * b.walk ? 'too fast for it' : pad.waits('crouch') ? brink(b) : b.flows && pad.push > 0.3 && (pad.down('crouch') || pad.since('crouch') < 0.6) ? brink(b, 0.12) : 'he does not crouch' },
     begin: (b: Body) => {
       brink(b); const { e, grasp: G, pos: p } = b; b.climbs = ladderAt(b, _b.x, p.y, _b.z); b.out.copy(_a); rideOn(b, b.found as Entity | undefined); b.from.copy(p); b.brim = p.y; b.to.copy(_b).addScaledVector(_a, farOf(b)); b.to.y = p.y - underOf(b); b.due = 0.46; G.clear(); G.edge.copy(_b); e.vel.set(0, 0, 0); e.yaw = yawOf(-_a.x, -_a.z); e.emit('lower'); e.g.sfx?.('whoosh', { at: e, volume: 0.12 })
-      G.hands = b.grip = edgeAt(b, 'hook', b.brim); b.hold('handL', G.hands, 0.2); b.hold('handR', G.hands, 0.16)
+      aside(b.out, within(b, b.to, b.out, edge), b.to, G.edge); G.hands = b.grip = edgeAt(b, 'hook', b.brim); within(b, b.to, b.out, edge, G.hands); b.hold('handL', G.hands, 0.2); b.hold('handR', G.hands, 0.16)
     },
     step: (b: Body) => {
       const { from: a, to: z, pos: p, out: n } = b; if (!rides(b)) return ''; b.due = Math.max(1e-3, 0.46 - b.t); const f = smooth(0, 0.26, b.t), y = smooth(0.12, 0.46, b.t); p.set(a.x + (z.x - a.x) * f, a.y + (z.y - a.y) * y, a.z + (z.z - a.z) * f); b.e.vel.set(0, 0, 0); b.clings(); b.face(-n.x, -n.z); if (b.t >= 0.46) return b.climbs ? 'ladder' : 'hang'
