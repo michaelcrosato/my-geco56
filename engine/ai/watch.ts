@@ -126,8 +126,8 @@ export function open(b: Brain, who: Entity): boolean {
 /** Does it, or fails: then it knows. */
 export function takes(b: Brain, who: Entity): boolean {
   const e = b.e, w = who as any; if (!open(b, who) || e.dist(who) > 2.2) { if (b.on && !(b.asleep > 0) && e.dist(who) < 3) b.senses.tell(who, true, 'touch'); return false }
-  who.face(e); if ('rooted' in w) w.rooted = Math.max(w.rooted, 0.7); act(who, w.holding?.('right') ? 'stab' : 'punch', { seconds: 0.65 }); b.daze(0.6); e._legs?.stop(); if ('rooted' in e) (e as any).rooted = 0.6; b.g.sfx?.('whoosh', { at: e, volume: 0.35 })
-  b.g.after(0.22, () => { if (!e.alive) return; b.g.sfx?.('hit', { at: e, volume: 0.5, pitch: 0.8 }); if (b.o.takedown === 'kill') e.die({ amount: e.hp, from: who, kind: 'takedown' }); else b.sleep(b.o.sleeps ?? 45); b.g.ai.noise(e, 3, who); who.emit('takedown', e); e.emit('taken', who) }); return true
+  who.face(e); if ('rooted' in w) w.rooted = Math.max(w.rooted, 0.7); const near = w._bodied && (e as any)._bodied && w._rules.makes?.(e, 'takes_down', 'taken_down'); b.grasped = b.g.time + 0.3; if (!near) act(who, w.holding?.('right') ? 'stab' : 'punch', { seconds: 0.65 }); b.daze(0.6); e._legs?.stop(); if ('rooted' in e) (e as any).rooted = 0.6; b.g.sfx?.('whoosh', { at: e, volume: 0.35 })
+  b.g.after(0.22, () => { if (!e.alive) return; b.g.sfx?.('hit', { at: e, volume: 0.5, pitch: 0.8 }); if (b.o.takedown === 'kill') e.die({ amount: e.hp, from: who, kind: 'takedown' }); else b.sleep(b.o.sleeps ?? 45, near ? 0.68 : 0); b.g.ai.noise(e, 3, who); who.emit('takedown', e); e.emit('taken', who) }); return true
 }
 
 // ---- what is not as it was ----

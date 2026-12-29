@@ -30,7 +30,9 @@ const FOLLOW = ['belly', 'belly_up', 'stagger', 'knockdown', 'scramble', 'climb_
   'high_five', 'handshake', 'hug', 'help_up', 'carry', 'shoulder', 'lead', 'leg_up', 'boost', 'cups', 'hand_up', 'catch', 'pet', 'pets', 'petted', 'tackle', 'throw', 'fives', 'fived', 'shakes', 'shaken', 'hugs', 'hugged', 'helps_up', 'helped_up', 'hoists', 'borne', 'set_off', 'leads', 'led', 'climbs', 'boosts', 'boosted', 'reaches_down', 'pulls_up', 'pulled_up', 'tackles', 'tackled', 'throws', 'thrown_over', 'hauls', 'hauled',
   'asleep', 'downed', 'comes_to', 'cower', 'dizzy', 'drunk', 'sick', 'ride', 'gets_off', 'fish', 'reels', 'saw', 'dance', 'sing', 'guitar', 'drums', 'cheer', 'clap', 'laugh', 'rage', 'weep', 'tremble', 'bow', 'salute', 'pray',
   // Blows (sets/blade.ts, fists.ts): strike() asks for them.
-  'strikes', 'cut', 'backhand', 'cleave', 'smash', 'charge', 'whirlwind', 'plunge_hit', 'jab', 'cross', 'boot', 'haymaker', 'roundhouse'] as const
+  'strikes', 'cut', 'backhand', 'cleave', 'smash', 'charge', 'whirlwind', 'plunge_hit', 'jab', 'cross', 'boot', 'haymaker', 'roundhouse',
+  // At a wall, and from behind (sets/aim.ts, stealth.ts).
+  'cover', 'listen', 'takes_down', 'taken_down'] as const
 /** Every move of the plan. */
 export const NAMES: readonly string[] = [...new Set([...Object.values(LAW).flatMap((on) => Object.values(on).flat()), ...FOLLOW])]
 

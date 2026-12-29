@@ -380,7 +380,7 @@ export class Runner implements Rules, Maker {
     const A = q.aim = q.sights, at = C._aims, bow = C.holding('left')?.userData.how === 'bow'; A.how = right === 'gun' ? 'pistol' : right === 'long' ? 'rifle' : bow ? 'bow' : right === 'two' ? 'staff' : 'throw'; A.up = x.up; A.kick = Math.min(9, since); A.power = x.power
     if (at !== undefined && at !== true) { const p = toVec(at, _to) as Vector3 & { height?: number }, e = at as { pos?: V3; height?: number }, X = p.x - c.pos.x, Z = p.z - c.pos.z, y = p.y + (e.pos ? 0.6 * (e.height ?? 0) : 0) - c.pos.y - 0.78 * c.height; A.yaw = angleTo(c.yaw, Math.atan2(X, Z)); A.pitch = Math.atan2(y, Math.max(0.4, Math.hypot(X, Z))) }
     else { const w = C.aim, t = (C._levels || !c.player) && C.watching as { pos?: V3; height?: number } | undefined; if (t && t.pos) { const X = t.pos.x - c.pos.x, Z = t.pos.z - c.pos.z; A.yaw = angleTo(c.yaw, Math.atan2(X, Z)); A.pitch = Math.atan2(t.pos.y + 0.6 * (t.height ?? 1) - c.pos.y - 0.78 * c.height, Math.max(0.4, Math.hypot(X, Z))) } else { A.yaw = angleTo(c.yaw, Math.atan2(w.x, w.z)); A.pitch = Math.asin(clamp(w.y, -1, 1)) } }
-    return RESTS.has(b.body.name)
+    return RESTS.has(b.body.name) || b.body.name === 'cover'
   }
   fires(recoil: number) { const { sights: x } = this.b; x.shot = this.c.g.time; x.power = recoil }
   wards(info: Hurt, aside: boolean): boolean { const { b, c } = this, { ward: w } = b, at = info.from?.pos, a = at ? angleTo(c.yaw, Math.atan2(at.x - c.pos.x, at.z - c.pos.z)) : 0, { way } = info; if (aside) w.beat = c.g.time; else w.hit = c.g.time; w.side = clamp(1.2 * a + (way ? -(way.x * Math.cos(c.yaw) - way.z * Math.sin(c.yaw)) : 0), -1, 1); return (c as unknown as Character)._bodied }

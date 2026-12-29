@@ -154,7 +154,7 @@ export class Brain {
   /** @internal */ ringAngle = 0; ringSince = -1; seen = false
   /** The marked attacks it has. */ private arts: ReturnType<typeof attackOf>[]; private next = -1; private lastArt = -1
   /** The alarm it shares. */ alarm?: Alarm; /** @internal its round */ stops: Stop[] = []; /** @internal made by g.guard: it minds doors, bodies and lamps */ keen = false
-  /** Seconds it will still lie asleep; 0 is awake. */ asleep = 0; private zed?: { stop(seconds?: number): void }
+  /** @internal Until then somebody has him from behind, and he can do nothing about it. */ grasped = 0; /** Seconds it will still lie asleep; 0 is awake. */ asleep = 0; private zed?: { stop(seconds?: number): void }
   /** @internal the attack under way: marks and waits end with it */ run: { marks: Telegraph[]; at: number } | null = null
   constructor(readonly ai: Ai, readonly e: Entity, readonly o: Full, private states: Record<string, BrainState>, readonly def: KindDef) {
     const g = this.g = ai.g; this.kind = o.kind ?? 'custom'; this.skill = clamp(o.skill ?? ai.skill); toVec(o.home ?? e, this.home, (x, z) => g.groundAt(x, z)); this.homeYaw = e.yaw
@@ -162,7 +162,7 @@ export class Brain {
     if (o.skill === undefined && ai.chosen && !(e.team && g.players.some((p) => p.entity?.team === e.team))) { const k = this.skill - 0.5; o.damage = +(o.damage * (1 + (k > 0 ? 0.75 : 1) * k)).toFixed(2); o.hearing *= 1 + 0.9 * k }
     this.senses = new Senses(g, e, o, () => ai.foesOf(this), (now, was) => this.mood(now, was))
     this.arts = (o.attacks ?? []).map((a) => attackOf(a, `The brain of ${e.label}`)); e.on('stun', (s) => { this.cancel(); this.daze(typeof s === 'number' ? s : 1) })
-    e.on('hurt', (i) => this.hurt(i)); e.on('touch', (x: any) => { if (x && this.on && this.hostile(x) && (!this.led || ai.pace.awake(this))) this.senses.tell(x) }); e.on('attack', (x: any) => { if (this.led && x?.player) this.after(0.45, () => { if (ai.pace.now === this) ai.pace.leave() }) }); e.on('death', () => this.end()); e.on('remove', () => this.end())
+    e.on('hurt', (i) => this.hurt(i)); e.on('touch', (x: any) => { if (x && this.on && this.g.time > this.grasped && this.hostile(x) && (!this.led || ai.pace.awake(this))) this.senses.tell(x) }); e.on('attack', (x: any) => { if (this.led && x?.player) this.after(0.45, () => { if (ai.pace.now === this) ai.pace.leave() }) }); e.on('death', () => this.end()); e.on('remove', () => this.end())
   }
 
   // ---- what it knows ----
@@ -260,10 +260,10 @@ export class Brain {
   /** Runs something later, unless the brain dies first. */ after(seconds: number, fn: () => void) { this.g.after(seconds, () => { if (this.on) fn() }) }
   /** Cannot act for some seconds. */ daze(seconds: number) { this.dazed = Math.max(this.dazed, seconds) }
   /** Puts it to sleep: it lies there, sees and hears nothing, until the time is over, somebody hurts it or another guard wakes it. For darts and gas of your own: g.shoot({ damage: 0, hit: (e) => e?.brain?.sleep(40) }). */
-  sleep(seconds = 45) {
+  sleep(seconds = 45, /** @internal Seconds for which whoever took it down still has it in his arms. */ held = 0) {
     const e = this.e as any; if (!this.on || !e.alive || this.asleep > 0) { this.asleep = Math.max(this.asleep, this.asleep > 0 ? seconds : 0); return }
     this.cancel(); this.act = null; this.done(); this.senses.set('calm'); this.senses.sees = false; this.senses.shut = true; this.asleep = seconds; this.mem.mate = this.mem.nook = this.mem.odd = undefined; e._legs?.stop(); e.vel.x = e.vel.z = 0; if (e.move) e.move({ x: 0, z: 0 }); if ('rooted' in e) e.rooted = Math.max(e.rooted, seconds)
-    if (e.charge) act(e, 'sleep'); else if (e.can?.('knockdown')) e.play('knockdown', { hold: true, fade: 0.1 }); else if (e.can?.('die')) e.play('die', { hold: true, fade: 0.1 }); gaze(e); this.g.after(1, () => { if (this.asleep > 0) this.zed = this.g.fx?.('sleep', e) }); this.ai.watch.add('body', e, e.pos); e.emit('sleep', seconds)
+    if (held) this.g.after(held, () => { if (this.asleep > 0 && e.alive && e.can?.('die')) { const { action: a } = e.play('die', { hold: true, fade: 0.25 }); a.t = a.clip.dur - 0.01 } }) /* he lies already */; else if (e.charge) act(e, 'sleep'); else if (e.can?.('knockdown')) e.play('knockdown', { hold: true, fade: 0.1 }); else if (e.can?.('die')) e.play('die', { hold: true, fade: 0.1 }); gaze(e); this.g.after(1, () => { if (this.asleep > 0) this.zed = this.g.fx?.('sleep', e) }); this.ai.watch.add('body', e, e.pos); e.emit('sleep', seconds)
   }
   /** Wakes it. by: who does. */
   wake(by?: Entity) {

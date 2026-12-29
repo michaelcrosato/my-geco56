@@ -57,7 +57,7 @@ const meets = (say: string, o: Meeting): HeroJob => ({ of: 'go', like: 'stand', 
 const both = (lead: string, mate: string) => (b: Body, m: Body, does: () => void) => { joins(b, m, lead, mate, does) }
 
 /** Neither of them walks off by himself, and his stick lets go only when it is pushed anew. */
-const BOTH = { stick: false, world: false, hit: 0, dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, attack: 0 } as const
+export const BOTH = { stick: false, world: false, hit: 0, dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, attack: 0 } as const
 /** Where his two hands wait for what flies to him. */ const catching = new WeakMap<Body, [Meet, Meet]>()
 /** Whoever throws somebody up has his back to the wall, if there is one within two steps, and throws him at that. mid: where he stands. */
 function walls(P: Pair) {
@@ -91,7 +91,7 @@ const low = (b: Body) => Math.min(b.shoulder, b.pair!.other(b).shoulder)
 const CLAP: RecipeOptions = { volume: 0.5, layers: [{ wave: 'noise', seconds: 0.07, attack: 0.0008, filter: 'band', cutoff: 1900, cutoffTo: 900, q: 0.8, fade: 4, volume: 1 }, { wave: 'noise', delay: 0.006, seconds: 0.14, filter: 'band', cutoff: 1300, q: 0.7, fade: 3, volume: 0.4 }] }
 const PAT: RecipeOptions = { volume: 0.3, layers: [{ wave: 'noise', seconds: 0.08, attack: 0.002, filter: 'low', cutoff: 700, fade: 4, volume: 1 }, { wave: 'sine', freq: 130, to: 80, seconds: 0.09, fade: 3, volume: 0.6 }] }
 const GRASP: RecipeOptions = { volume: 0.3, layers: [{ wave: 'noise', seconds: 0.05, attack: 0.001, filter: 'band', cutoff: 1100, cutoffTo: 600, q: 0.8, fade: 4, volume: 1 }] }
-const sound = (b: Body, r: RecipeOptions | string, volume: number, pitch = 1) => b.e.g.sfx?.(r, { at: b.e, volume, pitch, vary: 0.06 })
+export const sound = (b: Body, r: RecipeOptions | string, volume: number, pitch = 1) => b.e.g.sfx?.(r, { at: b.e, volume, pitch, vary: 0.06 })
 
 export const two: MoveSet = {
   // ---- hands that meet ----
@@ -277,4 +277,4 @@ function near(b: Body, m: Body) { return 0.115 * (b.full + m.full) }
 /** Both halves of a move that is the same for both. */
 function pairOf(lead: string, mate: string, say: string, more: Partial<HeroMove> & Pick<HeroMove, 'beats' | 'look'>, each: (b: Body, lead: boolean) => string | void): MoveSet { return { [lead]: half(say, more, each), [mate]: half(say, more, each) } }
 /** Both halves of one in which each has something else to do. */
-function halves(say: string, both: Record<string, Partial<HeroMove> & Pick<HeroMove, 'look'>>, beats: Record<string, number>, each: (b: Body, lead: boolean) => string | void): MoveSet { return Object.fromEntries(Object.entries(both).map(([name, more]) => [name, half(say, { ...more, beats }, each)])) }
+export function halves(say: string, both: Record<string, Partial<HeroMove> & Pick<HeroMove, 'look'>>, beats: Record<string, number>, each: (b: Body, lead: boolean) => string | void): MoveSet { return Object.fromEntries(Object.entries(both).map(([name, more]) => [name, half(say, { ...more, beats }, each)])) }

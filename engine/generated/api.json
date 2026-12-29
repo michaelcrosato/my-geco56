@@ -2863,7 +2863,7 @@
     },
     {
      "name": "sleep",
-     "sig": "sleep(seconds?: number)",
+     "sig": "sleep(seconds?: number, held?: number)",
      "doc": "Puts it to sleep: it lies there, sees and hears nothing, until the time is over, somebody hurts it or another guard wakes it. For darts and gas of your own: g.shoot({ damage: 0, hit: (e) => e?.brain?.sleep(40) })."
     },
     {
@@ -4289,7 +4289,7 @@
     {
      "name": "playing",
      "sig": "playing(move?: string): string",
-     "doc": "What play() shows now, or that move if it still plays."
+     "doc": "What play() or strike() shows now, or that move if it still lasts."
     },
     {
      "name": "possess",
@@ -4369,7 +4369,7 @@
     {
      "name": "stop",
      "sig": "stop(move?: string | number, fade?: number)",
-     "doc": "Ends what play() shows, or only that move."
+     "doc": "Ends what play() and strike() show, or only that move."
     },
     {
      "name": "strafe",
@@ -4390,6 +4390,11 @@
      "name": "swimming",
      "sig": "swimming: boolean",
      "doc": "Does deep water carry it?"
+    },
+    {
+     "name": "takeAim",
+     "sig": "takeAim(at?: Place | boolean): this",
+     "doc": "Holds what is in his hands on somebody, on a place, or where he looks (true): a gun, a bow, a staff; with empty hands he draws an arm back to throw. takeAim(false) lowers it. A gun of hero.arm() comes up by itself with [aim] and with each shot."
     },
     {
      "name": "talk",
@@ -5433,6 +5438,11 @@
      "doc": "What ails him."
     },
     {
+     "name": "aim",
+     "sig": "aim: { how: 'pistol' | 'rifle' | 'bow' | 'staff' | 'throw'; up: number; yaw: number; pitch: number; kick: number; power: number }",
+     "doc": "What he holds is on something: how it is held, how far it is up, 0..1, radians to his left and up to where it points, seconds since it was let off and how hard that throws it up."
+    },
+    {
      "name": "asked",
      "sig": "asked: number",
      "doc": "Metres a second he wants to go."
@@ -5456,6 +5466,11 @@
      "name": "going",
      "sig": "going: boolean",
      "doc": "Goes on his own feet."
+    },
+    {
+     "name": "guard",
+     "sig": "guard: { how: 'shield' | 'blade' | 'two' | 'fists'; to: number; hit: number; side: number; beat: number }",
+     "doc": "His guard is up: with what, radians to his left to whoever it is meant for, seconds since it took a blow and from which side that came, -1 from his left, and since it beat one aside."
     },
     {
      "name": "hit",
@@ -20174,7 +20189,7 @@
     {
      "name": "to",
      "sig": "to: V3",
-     "doc": "Where he will stand as it lands, if nothing holds him up."
+     "doc": "Where he will stand as it lands, if nothing holds him up; left out: he is on his way, and nobody has said how far."
     },
     {
      "name": "way",
