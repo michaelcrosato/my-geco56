@@ -16,18 +16,20 @@ const SIZES: Record<string, [number, number]> = { low: [160, 1.3], medium: [224,
 interface Layer { key: number; level: number; i: number; j: number; at: number; turn: number; born: number; /** Has it its colours, may it be seen, and is it still fading in? */ dyed: boolean; there: boolean; young: boolean; spans: Float32Array; lo: number; hi: number }
 
 export class Sheets {
-  readonly flags: Flags = { WIDE: 1 }; readonly uniforms: Uniforms; mesh?: Mesh; /** Seen from above: see Ground. */ readonly colours: Sheet
+  readonly flags: Flags = { WIDE: 1 }; readonly uniforms: Uniforms; mesh?: Mesh; /** Seen from above: see Ground. */ colours!: Sheet
   private heights: Sheet; private normals: Sheet; private masks: Sheet; private readonly n: number; /** For each cell of the map: the layer of the finest piece there, its level, whether there is one, and since when. */ private map: Uint16Array; /** The same as the card has it. */ private codes: Float32Array<ArrayBuffer>; private first: number; private on = new Map<number, Layer>(); private free: number[]; private eyes = [0, 1, 2, 3].map(() => new Vector4(0, 1e5, 0, 1)); private many = 1; private reach: number
   private key = ''; private wanted: { level: number; i: number; j: number; far: number }[] = []; private brushes: Shader[] = []; private patches!: InstancedBufferAttribute; private which!: InstancedBufferAttribute; private geo!: InstancedBufferGeometry; private born = -100
   /** How many sides of a piece away the next coarser one has taken over. */ get sides() { return this.reach }
   constructor(readonly land: Wide) {
     const { g, reach, top } = land, P = g.render.gpu.pictures, [much, sides] = SIZES[g.render.quality.name], n = this.n = 1 << top, side = CELLS + 1, more = (n / CELLS) ** 2, layers = this.first = Math.min(much, 256 - more); this.reach = sides
     this.heights = P.sheet('heights of the land', side, side, 'r32float', { layers: layers + more, hard: true }); this.normals = P.sheet('slopes of the land', side, side, 'rgba16float', { layers }); this.masks = P.sheet('masks of the land', side, side, 'rgba8unorm', { layers })
-    this.colours = P.sheet('land from above', DOTS, DOTS, 'rgba8unorm-srgb', { layers, mips: g.render.gpu.card.kind === 'webgpu' ? 3 : 1, aniso: 4 }); this.map = new Uint16Array(n * n * 4); this.codes = new Float32Array(n * n); this.free = Array.from({ length: layers }, (_, i) => layers - 1 - i)
+    this.map = new Uint16Array(n * n * 4); this.codes = new Float32Array(n * n); this.free = Array.from({ length: layers }, (_, i) => layers - 1 - i)
     this.uniforms = { tHeight: { value: this.heights }, tNormal: { value: this.normals }, tMask: { value: this.masks }, /** Half its side, cells of the map along it, how far off, in sides of a piece, the next coarser one has taken over, and the first layer of the map. */ uRoot: { value: new Vector4(reach, n, sides, layers) }, uEyes: { value: this.eyes }, uLod: { value: new Vector4(48, 36, 0, 0) }, uGridAt: { value: new Vector2() } }
     // After a loss of the card everything is sent once more, the coarse ones first as always.
-    this.heights.again = () => { for (const l of this.on.values()) { l.turn = -1; l.dyed = false } this.chart(0, 0, n); this.send(); this.whole() }
+    this.heights.again = () => { for (const l of this.on.values()) { l.turn = -1; l.dyed = false } this.chart(0, 0, n); this.send() }
   }
+  /** Makes the stack for the colours. Call it when there is all that they are painted from: after a loss of the card everything is painted again in the order in which it was made. */
+  above(): Sheet { const { render: { gpu } } = this.land.g, s = this.colours = gpu.pictures.sheet('land from above', DOTS, DOTS, 'rgba8unorm-srgb', { layers: this.first, mips: gpu.card.kind === 'webgpu' ? 3 : 1, aniso: 4 }); s.again = () => this.whole(); return s }
   /** Brings the brushes with which a piece gets its colours: each has values of its own. */
   dress(make: (uniforms: Uniforms) => Shader) { for (let i = 0; i < BRUSHES; i++) this.brushes.push(make({ uTile: { value: new Vector4() } })) }
   build(material: Material) {

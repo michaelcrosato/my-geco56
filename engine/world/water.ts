@@ -391,6 +391,9 @@ fn awayAt(p: vec3f) -> f32 {
   v.born = p.xz; let who = whose(); v.who = f32(who);
 #if STREAM
   p.y += madeAt(p.xz, who).x * (1.0 - smoothstep(0.04, 0.2, fract(in.aFlow.z)));
+#if WIDE
+  p.y += clamp((distance(p, g.eye) - 80.0) * 0.012, 0.0, 10.0); // far off the land is drawn with fewer corners than its bed has: there it lies above that
+#endif
   v.uv = in.uv; v.run = vec4f(in.aFlow.xy, fract(in.aFlow.z), in.aFlow.w); v.wave = vec4f(1, 0, 0, floor(in.aFlow.z) / 64.0);
 #else
   let bed = bedDepth(p.xz); let calm = smoothstep(0.0, 0.6 + m.uSea.y * 3.4, bed); let away = awayAt(p); var d = vec3f(0); var top = 0.0; var turns: array<f32, ${WAVES}>;

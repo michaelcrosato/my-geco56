@@ -183,11 +183,11 @@ export class Ground {
   readonly layers: (Layer | undefined)[]
   constructor(readonly g: Game, readonly terrain: Terrain | Wide, readonly spec: GroundSpec, level: number, toy = false, leaf: [string, string] = ['#23401c', '#5f8a34']) {
     const L = this.layers = ORDER.map((k) => spec.layers[k]), low = g.render.quality.name === 'low', W = !terrain.wide && terrain.T >= 384 && !low ? 2048 : 1024
-    const { a, b } = paintLayers(g, L, toy); this.a = a; this.b = b
-    if (terrain.wide) this.tColor = terrain.sheets.colours; else { this.tColor = g.render.gpu.pictures.sheet('ground from above', W, W, 'rgba8unorm-srgb' /* eight bits, spread as the eye sees them */, { mips: Math.log2(W) + 1, aniso: 4 }); this.tColor.again = () => this.paintMap() }
+    const { a, b } = paintLayers(g, L, toy), tNoise = { value: worldNoise(g) } /* before the picture that is painted from it: after a loss of the card everything comes back in the order in which it was made */; this.a = a; this.b = b
+    if (terrain.wide) this.tColor = terrain.sheets.above(); else { this.tColor = g.render.gpu.pictures.sheet('ground from above', W, W, 'rgba8unorm-srgb' /* eight bits, spread as the eye sees them */, { mips: Math.log2(W) + 1, aniso: 4 }); this.tColor.again = () => this.paintMap() }
     const tile = L.map((l) => 1 / (l?.tile ?? 4)), cl = spec.cliff ?? [0.62, 0.95], tints = spec.tints ?? ['#e6f0d8', '#fff4dc'], top = spec.top ?? [1e4, 1], gr = spec.grass ? col(spec.grass) : new Vector3(-1, 0, 0)
     this.uniforms = {
-      ...terrain.uniforms, tNoise: { value: worldNoise(g) }, tGroundA: { value: a }, tGroundB: { value: b }, tColor: { value: this.tColor },
+      ...terrain.uniforms, tNoise, tGroundA: { value: a }, tGroundB: { value: b }, tColor: { value: this.tColor },
       uTiles: { value: tile }, /** Roughness of each layer as a whole. */ uDry: { value: L.map((l) => low ? 0.92 : l?.rough ?? (WET[l?.paint ?? 'turf'] ?? [0.9, 0.9]).reduce((p, q) => (p + q) / 2)) }, uGlow: { value: L.map((l) => l?.glow ?? 0) }, uAccent: { value: L.map((l) => col(l?.accent ?? '#000')) }, uHas: { value: L.map((l) => l ? 1 : 0) },
       uCliff: { value: new Vector4(cl[0], cl[1], spec.shore ?? 0.9, 0) }, uTop: { value: new Vector4(top[0], top[1], 0, spec.bands ?? 0) }, uTintA: { value: col(tints[0]) }, uTintB: { value: col(tints[1]) }, uLevel: { value: level },
       uGrassFar: { value: new Vector4(gr.x, gr.y, gr.z, spec.grass ? 1 : 0) }, uFade: { value: new Vector4(26, 80, 0, 0) }, uCaustic: { value: new Vector4(0, 0, 0, 0) }, uSeaTime: { value: 0 }, ...(terrain.wide ? { /** From which level of its pieces on woods are a colour of the ground; and their colours in shade and light. */ uWood: { value: new Vector4(99, 0, 0, 0) }, uLeafA: { value: col(leaf[0]) }, uLeafB: { value: col(leaf[1]) } } : {}), /** The height of the sea when the land was made, and now. */ uTide: { value: new Vector2(level, level) },

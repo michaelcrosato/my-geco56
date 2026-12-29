@@ -81,7 +81,7 @@ export function flatPicture(g: Game, name: string, parts: CrowdPart[], leaves?: 
     if (all) { light = undefined; for (const s of sheets) gpu.pictures.halve(s.tex) } for (const x of scene.children) ((x as Mesh).material as Material).dispose(); depth.dispose(); return all
   }
   const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(new Float32Array([-R, -H, 0, R, -H, 0, R, H, 0, -R, H, 0]), 3)); geo.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); geo.setAttribute('uv', new BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0, 0, 0]), 2)); geo.setIndex([0, 1, 2, 0, 2, 3]); geo.computeBoundingSphere(); geo.computeBoundingBox()
-  const f: Flat = { sheets, take, taken: false, shown: false, part: { geo, material: picture(sheets, half, R, !!leaves, ends), ready: () => f.shown } }; known.set(name, f); sheets[0].again = () => { f.taken = f.shown = false }; if (g.tool.hold) f.taken = f.shown = take(false); return { ...f.part, geo: geo.clone() }
+  const f: Flat = { sheets, take, taken: false, shown: false, part: { geo, material: picture(sheets, half, R, !!leaves, ends), ready: () => f.shown } }; known.set(name, f); (sheets[0].again = () => { f.taken = f.shown = g.tool.hold ? take(false) : false })(); return { ...f.part, geo: geo.clone() }
 }
 /** @internal Takes the photos of one more kind of tree, if there is one without. */
 export function develop(g: Game) {
