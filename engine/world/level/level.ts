@@ -10,6 +10,7 @@ import { Common } from '../../gpu/common'
 import { GLOBALS, PICTURES, setColor } from '../../gpu/globals'
 import type { Sheet } from '../../gpu/pictures'
 import { DUST } from '../../render/air'
+import { partsOf } from '../../render/batch'
 import { LOOKS } from '../../render/looks'
 import { boxGeometry } from '../props'
 import type { MaterialLike } from '../../render/materials'
@@ -352,6 +353,9 @@ export class Level {
     if ((meta as any)?.motor) { // a vehicle stays a thing of its own: its doors open and its lamps can be lit
       const R = o.room !== undefined && o.room >= 0 ? this.rooms[o.room] : undefined, e = this.g.prop(name as any, { pos: [x, y, z], rot: yaw, wear: Math.min(1, this.wear + 0.15) } as any) as unknown as Entity, [w, h, d] = meta!.size!; this.used.add(name); this.parked.push(e); const low: Low = { x, z, hx: w / 2 * 0.9, hz: d / 2 * 0.94, yaw, h: h * 0.6, round: false, floor: o.floor ?? 0 }; this.lows.push(low); this.bulk.push({ shape: 'box', x, y: y + 0.3, z, w: w * 0.86, h: h * 0.62, d: d * 0.9, yaw }); if (!R) return undefined
       const t = new LevelThing(this, name, R, new Vector3(x, y, z), yaw, [w, h, d], y + h); t.ent = e; t.low = low; t.solid = this.bulk.length - 1; this.things.push(t); return t
+    }
+    if ((meta as any)?.col === 'trunk' && !(o.room! >= 0)) { // a tree in the open makes way for whoever looks from behind somebody, as those of a land do
+      const slot = this.g.batches.add(`level tree ${name}`, () => partsOf(this.g.assets.model(name, 'level').root), m, 300, true); this.used.add(name); this.ends.push(() => this.g.batches.remove(slot)); return undefined
     }
     if (name in FURNITURE) { const f = this.furniture(name); size = f.size; round = f.round; stills = this.stills.object('furniture:' + name, () => f.root, m, { ...put, fine: 0.3 }) } else { if (!this.g.assets.has('model', name)) { this.g.assets.need('model', name, 'level'); return undefined } size = this.g.assets.meta('model', name)!.size ?? [1, 1, 1]; round = this.g.assets.meta('model', name)!.col === 'cylinder'; stills = this.stills.model(name, m, put) }
     this.used.add(name); const [w, h, d] = size, R = o.room !== undefined && o.room >= 0 ? this.rooms[o.room] : undefined, flat = (TOPS as unknown as Record<string, number[][]>)[name]?.[0], t = R && new LevelThing(this, name, R, new Vector3(x, y, z), yaw, P ? P.size : o.roll ? [h * k, w * k, d * k] : [w * k * (o.stretch ?? 1), h * k, d * k], y + (P ? P.size[1] : o.roll ? w * k / 2 : flat && flat[0] > h * 0.5 ? flat[0] * k : WALL.has(name) || (meta as any)?.mount ? h * k / 2 : h * k)); if (t) { t.stills = stills; this.things.push(t); if (o.on) { t.base = o.on; o.on.holds.push(t) } }
