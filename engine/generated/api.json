@@ -3290,6 +3290,177 @@
     }
    ]
   },
+  "Car": {
+   "file": "engine/kit/traffic/flow.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "a",
+     "sig": "a: number",
+     "doc": "What its foot does: metres per second squared."
+    },
+    {
+     "name": "aside",
+     "sig": "aside: number",
+     "doc": ""
+    },
+    {
+     "name": "blink",
+     "sig": "blink: number",
+     "doc": "-1 it says that it turns left, 1 right."
+    },
+    {
+     "name": "data",
+     "sig": "data: Record<string, unknown>",
+     "doc": "Yours to use."
+    },
+    {
+     "name": "fear",
+     "sig": "fear: number",
+     "doc": "Seconds for which it only wants to get away, and for which it keeps to the kerb for a siren."
+    },
+    {
+     "name": "frame",
+     "sig": "frame: Frame",
+     "doc": ""
+    },
+    {
+     "name": "fresh",
+     "sig": "fresh: boolean",
+     "doc": "It has just been put somewhere."
+    },
+    {
+     "name": "gone",
+     "sig": "gone: number",
+     "doc": "Metres it has driven: wheels turn by it."
+    },
+    {
+     "name": "half",
+     "sig": "half: number",
+     "doc": ""
+    },
+    {
+     "name": "heed",
+     "sig": "heed: number",
+     "doc": ""
+    },
+    {
+     "name": "held",
+     "sig": "held: boolean",
+     "doc": "It stays where it is: its driver gets out, or somebody holds the door."
+    },
+    {
+     "name": "honked",
+     "sig": "honked: number",
+     "doc": "When it last sounded its horn."
+    },
+    {
+     "name": "id",
+     "sig": "id: number",
+     "doc": "Its number in this scene, the same on every machine."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: number",
+     "doc": "Which kind of the fleet."
+    },
+    {
+     "name": "nerve",
+     "sig": "nerve: number",
+     "doc": "Its driver's way: 1 is average, more is quick."
+    },
+    {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": "How far its nose is down."
+    },
+    {
+     "name": "rush",
+     "sig": "rush: boolean",
+     "doc": "It has a siren: no light and no limit counts, and it takes the middle of the road."
+    },
+    {
+     "name": "side",
+     "sig": "side: number",
+     "doc": "Metres to the right of the middle of its lane, where it wants to be, and where its rear wheels are."
+    },
+    {
+     "name": "since",
+     "sig": "since: number",
+     "doc": ""
+    },
+    {
+     "name": "steer",
+     "sig": "steer: number",
+     "doc": "How far its front wheels are turned."
+    },
+    {
+     "name": "tail",
+     "sig": "tail: number",
+     "doc": ""
+    },
+    {
+     "name": "till",
+     "sig": "till: number",
+     "doc": "So far along its lane it stays there."
+    },
+    {
+     "name": "v",
+     "sig": "v: number",
+     "doc": "Metres per second."
+    },
+    {
+     "name": "wait",
+     "sig": "wait: number",
+     "doc": "Seconds it has stood because of others, and when it first asked for the crossing."
+    },
+    {
+     "name": "why",
+     "sig": "why: Why",
+     "doc": "Why it stands."
+    },
+    {
+     "name": "x",
+     "sig": "x: number",
+     "doc": ""
+    },
+    {
+     "name": "x0",
+     "sig": "x0: number",
+     "doc": "Where it was one step ago."
+    },
+    {
+     "name": "y",
+     "sig": "y: number",
+     "doc": ""
+    },
+    {
+     "name": "y0",
+     "sig": "y0: number",
+     "doc": ""
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": ""
+    },
+    {
+     "name": "yaw0",
+     "sig": "yaw0: number",
+     "doc": ""
+    },
+    {
+     "name": "z",
+     "sig": "z: number",
+     "doc": ""
+    },
+    {
+     "name": "z0",
+     "sig": "z0: number",
+     "doc": ""
+    }
+   ]
+  },
   "Cell": {
    "file": "engine/kit/grid.ts",
    "doc": "One place on a board. Put your own values on data.",
@@ -3976,8 +4147,8 @@
     },
     {
      "name": "traffic",
-     "sig": "traffic: Entity[]",
-     "doc": ""
+     "sig": "traffic: Traffic",
+     "doc": "Its cars, people and lights: what g.traffic() gives."
     }
    ],
    "up": "Level"
@@ -4035,6 +4206,32 @@
      "name": "woke",
      "sig": "woke: boolean",
      "doc": "Set when a wait finished on this step, so the loop lets async code run before the next one."
+    }
+   ]
+  },
+  "Coat": {
+   "file": "engine/kit/traffic/fleet.ts",
+   "doc": "What one of them looks like: rolled once, by the rules, for whoever takes it keeps its paint.",
+   "members": [
+    {
+     "name": "color",
+     "sig": "color: string",
+     "doc": ""
+    },
+    {
+     "name": "kind",
+     "sig": "kind: number",
+     "doc": ""
+    },
+    {
+     "name": "trim",
+     "sig": "trim: string",
+     "doc": ""
+    },
+    {
+     "name": "wear",
+     "sig": "wear: number",
+     "doc": ""
     }
    ]
   },
@@ -6484,6 +6681,37 @@
     }
    ]
   },
+  "Frame": {
+   "file": "engine/kit/traffic/flow.ts",
+   "doc": "What a kind of car is to those who only count: metres long and wide, metres between its axles, metres per second at most, and how hard it pulls.",
+   "members": [
+    {
+     "name": "base",
+     "sig": "base: number",
+     "doc": ""
+    },
+    {
+     "name": "len",
+     "sig": "len: number",
+     "doc": ""
+    },
+    {
+     "name": "pull",
+     "sig": "pull: number",
+     "doc": ""
+    },
+    {
+     "name": "top",
+     "sig": "top: number",
+     "doc": ""
+    },
+    {
+     "name": "wide",
+     "sig": "wide: number",
+     "doc": ""
+    }
+   ]
+  },
   "Fray": {
    "file": "engine/kit/fray.ts",
    "doc": "The blows of one siege.",
@@ -6748,7 +6976,7 @@
     {
      "name": "bot",
      "sig": "bot(player: Player, how: BotKind | ((p: Player, pilot: Autopilot, dt: number) => void), o?: BotOptions): Autopilot",
-     "doc": "Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer; or your own function, which calls p.input.set({ … }).",
+     "doc": "Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer, driver (through the streets of a city); or your own function, which calls p.input.set({ … }).",
      "file": "engine/ai/bots.ts"
     },
     {
@@ -7776,8 +8004,8 @@
     {
      "name": "surfaceAt",
      "sig": "surfaceAt(x: number, z: number): string  or  surfaceAt(x: number, z: number): string",
-     "doc": "What the ground is made of at a place, for footsteps. What the ground is made of at a place, for footsteps and rules.",
-     "file": "engine/char/character.ts"
+     "doc": "What the ground is made of at a place, for footsteps and rules. What the ground is made of at a place, for footsteps.",
+     "file": "engine/world/world.ts"
     },
     {
      "name": "telegraph",
@@ -7814,6 +8042,12 @@
      "sig": "track(o?: TrackOptions): Track",
      "doc": "A race track with road, kerbs, barriers, arch and crowd: g.track({ style: 'beach' }) invents one; give points for your own. It cuts into g.world()'s hills and bridges itself.",
      "file": "engine/world/track.ts"
+    },
+    {
+     "name": "traffic",
+     "sig": "traffic(o?: TrafficOptions): Traffic",
+     "doc": "Cars and people on all roads of the scene. g.city() has them by itself; a world with roads, a track and roads of your own (g.roads.add) get them by this.",
+     "file": "engine/kit/traffic.ts"
     },
     {
      "name": "trail",
@@ -7892,6 +8126,12 @@
      "sig": "wait(seconds: number): Promise<void>",
      "doc": "For async code: await g.wait(1).",
      "file": "engine/game.ts"
+    },
+    {
+     "name": "wanted",
+     "sig": "wanted(o?: WantedOptions): Wanted",
+     "doc": "The police: whoever takes a car, runs somebody over or shoots gets stars once they see it or somebody tells them. They come, chase, seize, search and give up. Tells 'wanted' (player, stars), 'escaped' and 'busted'. Needs the traffic of a city.",
+     "file": "engine/kit/wanted.ts"
     },
     {
      "name": "water",
@@ -10193,6 +10433,11 @@
      "doc": ""
     },
     {
+     "name": "entrance",
+     "sig": "entrance: Vector3",
+     "doc": "A place outside, two steps before the main door, looking away from which one looks at the house. Without a face to the land: the middle of the largest room."
+    },
+    {
      "name": "find",
      "sig": "find(letter: string): Vector3[]",
      "doc": "Every place with this letter in the map."
@@ -10266,6 +10511,11 @@
      "name": "remove",
      "sig": "remove()",
      "doc": "Takes the whole place out of the world."
+    },
+    {
+     "name": "roads",
+     "sig": "roads: Street[]",
+     "doc": "The streets of a city, one by one: their middle, width, pavement and kerb."
     },
     {
      "name": "roomAt",
@@ -12337,6 +12587,42 @@
     {
      "name": "tint",
      "sig": "tint: Vector4",
+     "doc": ""
+    }
+   ]
+  },
+  "Parked": {
+   "file": "engine/kit/traffic/near.ts",
+   "doc": "A car that stands at the kerb.",
+   "members": [
+    {
+     "name": "coat",
+     "sig": "coat: Coat",
+     "doc": ""
+    },
+    {
+     "name": "frame",
+     "sig": "frame: Frame",
+     "doc": ""
+    },
+    {
+     "name": "x",
+     "sig": "x: number",
+     "doc": ""
+    },
+    {
+     "name": "y",
+     "sig": "y: number",
+     "doc": ""
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": ""
+    },
+    {
+     "name": "z",
+     "sig": "z: number",
      "doc": ""
     }
    ]
@@ -14963,6 +15249,11 @@
      "name": "route",
      "sig": "route(from: Place, to: Place, o?: RoadWishes): Vector3[]",
      "doc": "The way from one place to another along the roads, as a list of places: g.roads.route(car, shop, { wide: 3 }). Nothing where no road makes it any easier."
+    },
+    {
+     "name": "streets",
+     "sig": "streets(): Road[]",
+     "doc": "All roads there are now, one by one: what traffic drives on."
     }
    ]
   },
@@ -15708,6 +15999,11 @@
      "name": "outer",
      "sig": "outer: number",
      "doc": "Half the width of the cone, and of the part that is fully lit, in radians."
+    },
+    {
+     "name": "pane",
+     "sig": "pane: { min: Vector3; max: Vector3; deep: number }",
+     "doc": "The window that its light comes out of, and how far that is before it."
     },
     {
      "name": "power",
@@ -16894,6 +17190,47 @@
      "name": "who",
      "sig": "who: Figure",
      "doc": "Who stands on the podium in their place, if they race with no vehicle of the engine."
+    }
+   ]
+  },
+  "Street": {
+   "file": "engine/kit/traffic/net.ts",
+   "doc": "A road as whoever built it knows it.",
+   "members": [
+    {
+     "name": "closed",
+     "sig": "closed: boolean",
+     "doc": ""
+    },
+    {
+     "name": "high",
+     "sig": "high: (x: number, y: number, z: number) => number",
+     "doc": "How high it is at a place, where it lies on hills or leans in bends. y: about how high."
+    },
+    {
+     "name": "kerb",
+     "sig": "kerb: number",
+     "doc": "So far the road lies below the pavement."
+    },
+    {
+     "name": "park",
+     "sig": "park: number",
+     "doc": "Metres at either edge where cars stand."
+    },
+    {
+     "name": "pts",
+     "sig": "pts: { x: number; y: number; z: number }[]",
+     "doc": "Its middle, from end to end."
+    },
+    {
+     "name": "walk",
+     "sig": "walk: number",
+     "doc": "Metres of pavement on either side. 0: nobody walks there."
+    },
+    {
+     "name": "width",
+     "sig": "width: number",
+     "doc": "Metres from edge to edge."
     }
    ]
   },
@@ -18466,6 +18803,47 @@
     }
    ]
   },
+  "Traffic": {
+   "file": "engine/kit/traffic.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "cars",
+     "sig": "cars: readonly Car[]",
+     "doc": "All cars that drive just now."
+    },
+    {
+     "name": "dark",
+     "sig": "dark: boolean",
+     "doc": "Is it dark enough for lamps?"
+    },
+    {
+     "name": "nearest",
+     "sig": "nearest(place: Place, what?: string): Car | Parked",
+     "doc": "The nearest car, also one at the kerb: any, or one of a kind: 'taxi', 'bus', 'police', 'real_pickup', 'real_van'. For g.guide(() => city.traffic.nearest(hero, 'real_van'))."
+    },
+    {
+     "name": "o",
+     "sig": "o: TrafficOptions",
+     "doc": ""
+    },
+    {
+     "name": "parked",
+     "sig": "parked: Parked[]",
+     "doc": "Cars at the kerb."
+    },
+    {
+     "name": "people",
+     "sig": "people: readonly Person[]",
+     "doc": "Everybody on the pavements."
+    },
+    {
+     "name": "scare",
+     "sig": "scare(place: Place, r?: number, by?: Entity): this",
+     "doc": "Frightens people within r metres of a place: they run, and whoever is a little farther away looks. Shots and explosions do it by themselves."
+    }
+   ]
+  },
   "Trail": {
    "file": "engine/fx/ribbons.ts",
    "doc": "The tail of something that moves.",
@@ -18990,6 +19368,11 @@
      "doc": "Seconds since it left the ground."
     },
     {
+     "name": "alight",
+     "sig": "alight(): Promise<boolean>",
+     "doc": "Has them get out by the door. car.leave() puts them beside it at once."
+    },
+    {
      "name": "arm",
      "sig": "arm(o?: ArmsKind | ArmsOptions): Arms",
      "doc": "Gives it a weapon: v.arm('pulse'), v.arm({ kind: 'missile', ammo: 6 }). A player's fire, missile and next actions then work by themselves; code calls v.fire()."
@@ -19013,6 +19396,11 @@
      "name": "big",
      "sig": "big: boolean",
      "doc": "Too large to be pushed about: its model is solid where its surface is."
+    },
+    {
+     "name": "board",
+     "sig": "board(who: Entity, pull?: () => void): Promise<boolean>",
+     "doc": "Has somebody get in by the door: he goes there, opens it, sits down and shuts it, in a second and a half. Whoever sat there leaves; pull is called when he is dragged out. car.enter(who) puts him in at once. Can be awaited: true when he sits."
     },
     {
      "name": "boost",
@@ -19048,6 +19436,11 @@
      "name": "cruise",
      "sig": "cruise: number",
      "doc": "Share of top speed a ship keeps with hands off."
+    },
+    {
+     "name": "damage",
+     "sig": "damage: number",
+     "doc": "0: as new, 1: it can take no more. Only what breaks is ever above 0."
     },
     {
      "name": "dodge",
@@ -19093,6 +19486,11 @@
      "name": "gun",
      "sig": "gun: Arms",
      "doc": ""
+    },
+    {
+     "name": "halt",
+     "sig": "halt(): this",
+     "doc": "Holds it with the brake until it is told to drive again: v.drive({ brake: 1 }) would go backwards in the end."
     },
     {
      "name": "held",
@@ -19158,6 +19556,11 @@
      "name": "maxShield",
      "sig": "maxShield: number",
      "doc": ""
+    },
+    {
+     "name": "mend",
+     "sig": "mend(): this",
+     "doc": "Takes out all dents, and puts back what came off."
     },
     {
      "name": "mid",
@@ -19432,6 +19835,37 @@
      "name": "top",
      "sig": "top: number",
      "doc": "Height of its top over his feet."
+    }
+   ]
+  },
+  "Wanted": {
+   "file": "engine/kit/wanted.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "crime",
+     "sig": "crime(p: Player, what: Crime | number, at?: Vector3)",
+     "doc": "Somebody has done something. It only counts if the police see it, or somebody who does calls them. worth: stars, for a deed of your own."
+    },
+    {
+     "name": "level",
+     "sig": "level(p?: Player): number",
+     "doc": "Stars that somebody has, 0 to 5; the player at this device, if nobody is named."
+    },
+    {
+     "name": "o",
+     "sig": "o: WantedOptions",
+     "doc": ""
+    },
+    {
+     "name": "pardon",
+     "sig": "pardon(p?: Player)",
+     "doc": "Lets somebody go."
+    },
+    {
+     "name": "seen",
+     "sig": "seen(p?: Player): boolean",
+     "doc": "Does one of them see him just now?"
     }
    ]
   },
@@ -20234,7 +20668,7 @@
      "doc": "Puts a thing there: 'crate', 'barrel', 'boulder' …"
     },
     "lay": {
-     "type": "'water' | 'ice' | 'smoke' | 'oil' | 'fire'",
+     "type": "'ice' | 'smoke' | 'fire' | 'water' | 'oil'",
      "optional": true,
      "doc": "What the ground becomes: 'fire', 'smoke', 'ice', 'oil', 'water'."
     },
@@ -20777,7 +21211,7 @@
    "doc": "",
    "props": {
     "shape": {
-     "type": "'square' | 'round' | 'hex' | 'octagon'",
+     "type": "'square' | 'hex' | 'round' | 'octagon'",
      "optional": true,
      "doc": "'round', 'square', 'hex' or 'octagon'. Default 'round'."
     },
@@ -21820,6 +22254,11 @@
      "optional": true,
      "doc": "What a collector or a brawler picks up: a tag. Default 'pickup'. For brawlers also a function that says what a thing is worth to them: 1 is worth a few steps, 0 nothing, 3 a long way."
     },
+    "to": {
+     "type": "Place | (() => Place)",
+     "optional": true,
+     "doc": "Where a driver drives: a place, somebody, or a function that says so. Default where g.guide leads, else anywhere."
+    },
     "dir": {
      "type": "[number, number]",
      "optional": true,
@@ -22021,7 +22460,7 @@
      "doc": "Light and shadow matter to its eyes: people in the sun or under a lamp are seen from afar, those in the dark only close by; crouching and standing still help. How far, in metres: docs stealth. Default false; g.guard: true."
     },
     "light": {
-     "type": "'flee' | 'freeze' | 'seek'",
+     "type": "'freeze' | 'flee' | 'seek'",
      "optional": true,
      "doc": "What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it."
     },
@@ -23273,13 +23712,13 @@
      "from": "HeroOptions"
     },
     "handling": {
-     "type": "HandlingOptions | 'flow' | 'crisp'",
+     "type": "'flow' | 'crisp' | HandlingOptions",
      "optional": true,
      "doc": "How it answers the stick. 'flow': gathers speed, turns in arcs, skids when it is thrown about, keeps its speed in the air; the default for whoever a player steers in third person. 'crisp': there at once; the default for all others: strafing, first person, seen from the side or from above, not played. Numbers tune 'flow': { gather: 30, turn: 10 }.",
      "from": "HeroOptions"
     },
     "skills": {
-     "type": "boolean | SkillsOptions | Skill[]",
+     "type": "boolean | Skill[] | SkillsOptions",
      "optional": true,
      "doc": "What it can do: true for everything, or words: ['wall', 'tricks', 'dive'], or an object: { all: true, glide: false, slide: { grip: 4 } }. Change it while playing: hero.skills.glide = true.",
      "from": "HeroOptions"
@@ -23451,7 +23890,17 @@
     "cars": {
      "type": "number",
      "optional": true,
-     "doc": "How many cars drive through the streets. Default 6. Parked cars come by themselves."
+     "doc": "How many cars drive through the streets. Default: as many as they take, up to 90. Parked cars come by themselves."
+    },
+    "people": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many people walk there. Default: as many as fit, up to 220; none where cars is 0."
+    },
+    "take": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whoever is on foot may take any car by its door. Default false."
     },
     "parks": {
      "type": "number",
@@ -23471,7 +23920,7 @@
     "level": {
      "type": "LevelMapOptions",
      "optional": true,
-     "doc": "Anything g.level() takes: at, around, cars (parked), seed …"
+     "doc": "Anything g.level() takes: at, around, cars (parked), traffic, seed …"
     }
    }
   },
@@ -23704,7 +24153,7 @@
      "doc": "Start from this kind."
     },
     "body": {
-     "type": "'long' | 'round' | 'tall' | 'pear' | 'cube' | 'drop' | 'berry'",
+     "type": "'long' | 'drop' | 'round' | 'tall' | 'pear' | 'cube' | 'berry'",
      "optional": true,
      "doc": "Form of the body."
     },
@@ -23719,7 +24168,7 @@
      "doc": "How many legs: 0, 2, 4, 6 or 8."
     },
     "feet": {
-     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'none' | 'paw' | 'claw' | 'round' | 'hoof' | 'web' | 'bird' | 'boot'",
      "optional": true,
      "doc": ""
     },
@@ -23744,7 +24193,7 @@
      "doc": ""
     },
     "nose": {
-     "type": "'big' | 'none' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'big' | 'none' | 'dot' | 'button' | 'carrot' | 'triangle' | 'nostrils' | 'red'",
      "optional": true,
      "doc": ""
     },
@@ -23759,12 +24208,12 @@
      "doc": ""
     },
     "antennae": {
-     "type": "'none' | 'thin' | 'ball' | 'glow' | 'single'",
+     "type": "'none' | 'ball' | 'glow' | 'thin' | 'single'",
      "optional": true,
      "doc": ""
     },
     "tail": {
-     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'none' | 'puff' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": ""
     },
@@ -23779,12 +24228,12 @@
      "doc": ""
     },
     "spikes": {
-     "type": "'back' | 'none' | 'plates' | 'needles' | 'quills' | 'shell'",
+     "type": "'back' | 'none' | 'shell' | 'plates' | 'needles' | 'quills'",
      "optional": true,
      "doc": ""
     },
     "tuft": {
-     "type": "'none' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'leaf' | 'stem' | 'flower' | 'drip'",
+     "type": "'none' | 'leaf' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'stem' | 'flower' | 'drip'",
      "optional": true,
      "doc": "Something on top of the head."
     },
@@ -23844,7 +24293,7 @@
      "doc": "What it seems to be made of."
     },
     "hat": {
-     "type": "'top' | 'none' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
+     "type": "'top' | 'none' | 'halo' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'bow' | 'chef' | 'helmet' | 'headphones'",
      "optional": true,
      "doc": ""
     },
@@ -23909,7 +24358,7 @@
      "doc": "Attack, heavy and block do something when a player presses them. Default true."
     },
     "hold": {
-     "type": "CreatureHoldOptions | Held",
+     "type": "Held | CreatureHoldOptions",
      "optional": true,
      "doc": "What to carry: a library model or one of your own for the right hand, or { right, left, back, head }."
     },
@@ -24069,13 +24518,13 @@
      "from": "HeroOptions"
     },
     "handling": {
-     "type": "HandlingOptions | 'flow' | 'crisp'",
+     "type": "'flow' | 'crisp' | HandlingOptions",
      "optional": true,
      "doc": "How it answers the stick. 'flow': gathers speed, turns in arcs, skids when it is thrown about, keeps its speed in the air; the default for whoever a player steers in third person. 'crisp': there at once; the default for all others: strafing, first person, seen from the side or from above, not played. Numbers tune 'flow': { gather: 30, turn: 10 }.",
      "from": "HeroOptions"
     },
     "skills": {
-     "type": "boolean | SkillsOptions | Skill[]",
+     "type": "boolean | Skill[] | SkillsOptions",
      "optional": true,
      "doc": "What it can do: true for everything, or words: ['wall', 'tricks', 'dive'], or an object: { all: true, glide: false, slide: { grip: 4 } }. Change it while playing: hero.skills.glide = true.",
      "from": "HeroOptions"
@@ -24111,7 +24560,7 @@
      "from": "CreatureLookOptions"
     },
     "body": {
-     "type": "'long' | 'round' | 'tall' | 'pear' | 'cube' | 'drop' | 'berry'",
+     "type": "'long' | 'drop' | 'round' | 'tall' | 'pear' | 'cube' | 'berry'",
      "optional": true,
      "doc": "Form of the body.",
      "from": "CreatureLookOptions"
@@ -24129,7 +24578,7 @@
      "from": "CreatureLookOptions"
     },
     "feet": {
-     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'none' | 'paw' | 'claw' | 'round' | 'hoof' | 'web' | 'bird' | 'boot'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -24159,7 +24608,7 @@
      "from": "CreatureLookOptions"
     },
     "nose": {
-     "type": "'big' | 'none' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'big' | 'none' | 'dot' | 'button' | 'carrot' | 'triangle' | 'nostrils' | 'red'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -24177,13 +24626,13 @@
      "from": "CreatureLookOptions"
     },
     "antennae": {
-     "type": "'none' | 'thin' | 'ball' | 'glow' | 'single'",
+     "type": "'none' | 'ball' | 'glow' | 'thin' | 'single'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "tail": {
-     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'none' | 'puff' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -24201,13 +24650,13 @@
      "from": "CreatureLookOptions"
     },
     "spikes": {
-     "type": "'back' | 'none' | 'plates' | 'needles' | 'quills' | 'shell'",
+     "type": "'back' | 'none' | 'shell' | 'plates' | 'needles' | 'quills'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "tuft": {
-     "type": "'none' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'leaf' | 'stem' | 'flower' | 'drip'",
+     "type": "'none' | 'leaf' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'stem' | 'flower' | 'drip'",
      "optional": true,
      "doc": "Something on top of the head.",
      "from": "CreatureLookOptions"
@@ -24279,7 +24728,7 @@
      "from": "CreatureLookOptions"
     },
     "hat": {
-     "type": "'top' | 'none' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
+     "type": "'top' | 'none' | 'halo' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'bow' | 'chef' | 'helmet' | 'headphones'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -26253,7 +26702,7 @@
      "doc": "A mark on the ground instead: scorch crack splat ring wave blob … (docs: fx)."
     },
     "beam": {
-     "type": "'flow' | 'lightning' | 'laser'",
+     "type": "'lightning' | 'laser' | 'flow'",
      "optional": true,
      "doc": "A beam instead, h metres long, coming down the effect's direction. size is its width."
     },
@@ -26418,7 +26867,7 @@
      "doc": "Spaces a ring evenly instead of at random."
     },
     "turn": {
-     "type": "'face' | 'up' | 'flat' | 'along' | 'level'",
+     "type": "'face' | 'up' | 'along' | 'flat' | 'level'",
      "optional": true,
      "doc": "'face' the camera, 'along' its motion, 'flat' across the effect's direction, 'level' with its top towards the direction, 'up'right."
     },
@@ -26983,7 +27432,7 @@
      "doc": "Waves with which it comes. Default every third from the second for a foe, none for a friend: call now()."
     },
     "look": {
-     "type": "'claw' | 'foot' | 'tentacle' | 'hand'",
+     "type": "'foot' | 'claw' | 'tentacle' | 'hand'",
      "optional": true,
      "doc": "What reaches in. Default 'hand'."
     },
@@ -27385,7 +27834,7 @@
      "from": "BrainOptions"
     },
     "light": {
-     "type": "'flee' | 'freeze' | 'seek'",
+     "type": "'freeze' | 'flee' | 'seek'",
      "optional": true,
      "doc": "What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it.",
      "from": "BrainOptions"
@@ -27908,12 +28357,12 @@
      "doc": "Always faces where the camera looks and steps sideways, as in shooters."
     },
     "handling": {
-     "type": "HandlingOptions | 'flow' | 'crisp'",
+     "type": "'flow' | 'crisp' | HandlingOptions",
      "optional": true,
      "doc": "How it answers the stick. 'flow': gathers speed, turns in arcs, skids when it is thrown about, keeps its speed in the air; the default for whoever a player steers in third person. 'crisp': there at once; the default for all others: strafing, first person, seen from the side or from above, not played. Numbers tune 'flow': { gather: 30, turn: 10 }."
     },
     "skills": {
-     "type": "boolean | SkillsOptions | Skill[]",
+     "type": "boolean | Skill[] | SkillsOptions",
      "optional": true,
      "doc": "What it can do: true for everything, or words: ['wall', 'tricks', 'dive'], or an object: { all: true, glide: false, slide: { grip: 4 } }. Change it while playing: hero.skills.glide = true."
     },
@@ -28857,7 +29306,7 @@
      "doc": ""
     },
     "kind": {
-     "type": "'info' | 'good' | 'warn' | 'bad'",
+     "type": "'good' | 'warn' | 'bad' | 'info'",
      "optional": true,
      "doc": "Colours it."
     },
@@ -29022,7 +29471,7 @@
      "doc": "Radius in metres. Default 5."
     },
     "style": {
-     "type": "'snow' | 'stone' | 'toy' | 'lava' | 'sand' | 'grass'",
+     "type": "'snow' | 'stone' | 'lava' | 'sand' | 'toy' | 'grass'",
      "optional": true,
      "doc": "'grass', 'sand', 'snow', 'stone', 'toy' or 'lava' rock. Default 'grass'."
     },
@@ -29442,7 +29891,7 @@
      "doc": "Amount of furniture and clutter: 0 none, 1 normal, 2 crammed."
     },
     "liquid": {
-     "type": "'water' | 'slime' | 'acid' | 'lava' | 'pit'",
+     "type": "'lava' | 'slime' | 'water' | 'acid' | 'pit'",
      "optional": true,
      "doc": "What fills the places marked ~: 'water', 'slime', 'acid', 'lava' or 'pit'. The style decides unless you do. Acid and lava burn."
     },
@@ -29450,6 +29899,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Set false for no roof: courtyards and ruins under the sky. From above, ceilings are never drawn."
+    },
+    "outside": {
+     "type": "boolean | OutsideOptions",
+     "optional": true,
+     "doc": "Its face to the land: { walls: 'brick', roof: 'thatch', color: '#c9b08a' }. By itself every style has one that suits it wherever it stands on a g.world or a g.plane; false for bare walls."
     },
     "cut": {
      "type": "boolean",
@@ -29500,6 +29954,11 @@
      "type": "number",
      "optional": true,
      "doc": "Cars at the kerbs of a city: 0 for none. Default 1."
+    },
+    "traffic": {
+     "type": "false | TrafficOptions",
+     "optional": true,
+     "doc": "Cars that drive and people who walk through the streets of a city: anything g.traffic() takes, or false for none. Default: as many as fit."
     },
     "around": {
      "type": "boolean",
@@ -30127,7 +30586,7 @@
      "doc": "Shown but cannot be chosen. A text says why. Or (save) => save.stars >= 5 ? false : 'Needs 5 stars'."
     },
     "model": {
-     "type": "string | CreatureLookOptions | Sculpture | (() => any)",
+     "type": "string | Sculpture | CreatureLookOptions | (() => any)",
      "optional": true,
      "doc": "Shown in 3D: a library model, a kind of creature, a creature of your own ({ kind: 'panda', hat: 'crown' }), a g.model, or a function that gives a three.js object."
     },
@@ -30830,6 +31289,91 @@
      "type": "[number, number]",
      "optional": true,
      "doc": "Metres: [width, depth], for a rectangle instead of a circle."
+    }
+   }
+  },
+  "OutsideOptions": {
+   "doc": "",
+   "props": {
+    "walls": {
+     "type": "WallName",
+     "optional": true,
+     "doc": "What the walls are made of."
+    },
+    "roof": {
+     "type": "RoofName",
+     "optional": true,
+     "doc": "What covers it; 'flat' has a parapet, 'battlements' are for castles."
+    },
+    "shape": {
+     "type": "ShapeName",
+     "optional": true,
+     "doc": "Shape of the roof: 'gables', 'hips' on all sides, 'half' for hips over low gables, 'mansard' with a steep foot, 'barn', a round 'vault', 'saw' for factories, or 'flat'."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the walls."
+    },
+    "top": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the roof."
+    },
+    "trim": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of window frames, posts and the edges of the roof."
+    },
+    "door": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the doors and shutters."
+    },
+    "chimneys": {
+     "type": "number",
+     "optional": true,
+     "doc": "Chimneys: how many. A hearth inside always has one, and it smokes while the fire burns."
+    },
+    "dormers": {
+     "type": "number",
+     "optional": true,
+     "doc": "Small windows that stand in the roof: how many at most."
+    },
+    "towers": {
+     "type": "number",
+     "optional": true,
+     "doc": "Round towers at the corners: how many."
+    },
+    "shutters": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shutters beside the windows."
+    },
+    "bars": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Bars before the windows."
+    },
+    "porch": {
+     "type": "PorchName",
+     "optional": true,
+     "doc": "What stands before the main door: 'porch', 'hood', a 'portico' of columns, or 'none'."
+    },
+    "sign": {
+     "type": "string",
+     "optional": true,
+     "doc": "Words over the main door: 'The Gilded Goose'."
+    },
+    "green": {
+     "type": "number",
+     "optional": true,
+     "doc": "Bushes at the foot of its walls and a trodden way to its door, on a g.world: 0 none of it, 1 overgrown."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Same seed, same face. Default the level's."
     }
    }
   },
@@ -31593,7 +32137,7 @@
    "doc": "",
    "props": {
     "kind": {
-     "type": "'lava' | 'rock' | 'ice' | 'gas' | 'earth' | 'moon'",
+     "type": "'lava' | 'ice' | 'gas' | 'rock' | 'earth' | 'moon'",
      "optional": true,
      "doc": "Default 'gas', a giant with bands of cloud."
     },
@@ -31954,7 +32498,7 @@
      "from": "CreatureLookOptions"
     },
     "body": {
-     "type": "'long' | 'round' | 'tall' | 'pear' | 'cube' | 'drop' | 'berry'",
+     "type": "'long' | 'drop' | 'round' | 'tall' | 'pear' | 'cube' | 'berry'",
      "optional": true,
      "doc": "Form of the body.",
      "from": "CreatureLookOptions"
@@ -31972,7 +32516,7 @@
      "from": "CreatureLookOptions"
     },
     "feet": {
-     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'none' | 'paw' | 'claw' | 'round' | 'hoof' | 'web' | 'bird' | 'boot'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -32002,7 +32546,7 @@
      "from": "CreatureLookOptions"
     },
     "nose": {
-     "type": "'big' | 'none' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'big' | 'none' | 'dot' | 'button' | 'carrot' | 'triangle' | 'nostrils' | 'red'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -32020,13 +32564,13 @@
      "from": "CreatureLookOptions"
     },
     "antennae": {
-     "type": "'none' | 'thin' | 'ball' | 'glow' | 'single'",
+     "type": "'none' | 'ball' | 'glow' | 'thin' | 'single'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "tail": {
-     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'none' | 'puff' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -32044,13 +32588,13 @@
      "from": "CreatureLookOptions"
     },
     "spikes": {
-     "type": "'back' | 'none' | 'plates' | 'needles' | 'quills' | 'shell'",
+     "type": "'back' | 'none' | 'shell' | 'plates' | 'needles' | 'quills'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "tuft": {
-     "type": "'none' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'leaf' | 'stem' | 'flower' | 'drip'",
+     "type": "'none' | 'leaf' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'stem' | 'flower' | 'drip'",
      "optional": true,
      "doc": "Something on top of the head.",
      "from": "CreatureLookOptions"
@@ -32122,7 +32666,7 @@
      "from": "CreatureLookOptions"
     },
     "hat": {
-     "type": "'top' | 'none' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
+     "type": "'top' | 'none' | 'halo' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'bow' | 'chef' | 'helmet' | 'headphones'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -32692,13 +33236,13 @@
      "from": "HeroOptions"
     },
     "handling": {
-     "type": "HandlingOptions | 'flow' | 'crisp'",
+     "type": "'flow' | 'crisp' | HandlingOptions",
      "optional": true,
      "doc": "How it answers the stick. 'flow': gathers speed, turns in arcs, skids when it is thrown about, keeps its speed in the air; the default for whoever a player steers in third person. 'crisp': there at once; the default for all others: strafing, first person, seen from the side or from above, not played. Numbers tune 'flow': { gather: 30, turn: 10 }.",
      "from": "HeroOptions"
     },
     "skills": {
-     "type": "boolean | SkillsOptions | Skill[]",
+     "type": "boolean | Skill[] | SkillsOptions",
      "optional": true,
      "doc": "What it can do: true for everything, or words: ['wall', 'tricks', 'dive'], or an object: { all: true, glide: false, slide: { grip: 4 } }. Change it while playing: hero.skills.glide = true.",
      "from": "HeroOptions"
@@ -32833,7 +33377,7 @@
      "doc": "How strong the computer drivers are. Default: the player's choice in a 'difficulty' menu option, else 'normal'."
     },
     "catchup": {
-     "type": "'none' | 'mild' | 'strong'",
+     "type": "'none' | 'strong' | 'mild'",
      "optional": true,
      "doc": "How the field stays together. Default 'mild': two rivals run within 20 m of each person, the better somebody drives the more of the others they leave behind, and on the last stretch everybody is on their own. 'none': everybody drives their own race. 'strong': close to the line, whatever happens."
     },
@@ -34453,7 +34997,7 @@
      "doc": "How worn 'hull' looks, 0 fresh from the yard to 1. Default 0.5."
     },
     "shape": {
-     "type": "'none' | 'box' | 'ball' | 'cylinder' | 'hull' | 'mesh'",
+     "type": "'none' | 'box' | 'ball' | 'hull' | 'cylinder' | 'mesh'",
      "optional": true,
      "doc": "How it is solid when placed: 'box', 'hull', 'mesh', 'cylinder' or 'none'. Default 'hull'."
     }
@@ -34986,13 +35530,13 @@
      "from": "HeroOptions"
     },
     "handling": {
-     "type": "HandlingOptions | 'flow' | 'crisp'",
+     "type": "'flow' | 'crisp' | HandlingOptions",
      "optional": true,
      "doc": "How it answers the stick. 'flow': gathers speed, turns in arcs, skids when it is thrown about, keeps its speed in the air; the default for whoever a player steers in third person. 'crisp': there at once; the default for all others: strafing, first person, seen from the side or from above, not played. Numbers tune 'flow': { gather: 30, turn: 10 }.",
      "from": "HeroOptions"
     },
     "skills": {
-     "type": "boolean | SkillsOptions | Skill[]",
+     "type": "boolean | Skill[] | SkillsOptions",
      "optional": true,
      "doc": "What it can do: true for everything, or words: ['wall', 'tricks', 'dive'], or an object: { all: true, glide: false, slide: { grip: 4 } }. Change it while playing: hero.skills.glide = true.",
      "from": "HeroOptions"
@@ -36630,7 +37174,7 @@
      "doc": "Waves with which it comes: 4, or [3, 6]. Default a third and two thirds of the way. [] for only when you call now()."
     },
     "look": {
-     "type": "'snow' | 'rain' | 'magic' | 'sand' | 'quake'",
+     "type": "'snow' | 'rain' | 'sand' | 'quake' | 'magic'",
      "optional": true,
      "doc": "What it looks and sounds like. Default what suits the biome."
     },
@@ -37185,7 +37729,7 @@
    "doc": "",
    "props": {
     "look": {
-     "type": "'stone' | 'flare' | 'bottle' | 'can'",
+     "type": "'stone' | 'flare' | 'can' | 'bottle'",
      "optional": true,
      "doc": "Default 'bottle': breaks. 'stone' and 'can' bounce and roll, 'flare' burns where it comes to rest."
     },
@@ -37515,12 +38059,12 @@
      "doc": "Cells wide and deep, 1 to 3."
     },
     "lay": {
-     "type": "'one' | 'line' | 'area'",
+     "type": "'line' | 'one' | 'area'",
      "optional": true,
      "doc": "How it is laid: one at a time, a line (roads, walls, pipes) or a rectangle (fields, homes, trees)."
     },
     "near": {
-     "type": "'water' | 'rock' | 'trees'",
+     "type": "'rock' | 'water' | 'trees'",
      "optional": true,
      "doc": "Ground it needs beside it: water (a shore), rock or trees."
     },
@@ -37535,7 +38079,7 @@
      "doc": "What it uses up for that in a day."
     },
     "from": {
-     "type": "'water' | 'rock' | 'trees' | 'fields'",
+     "type": "'rock' | 'water' | 'trees' | 'fields'",
      "optional": true,
      "doc": "What its work lives on: the fields around it, trees or water. The fewer there are, the less it makes."
     },
@@ -37941,6 +38485,66 @@
     }
    }
   },
+  "TrafficOptions": {
+   "doc": "",
+   "props": {
+    "cars": {
+     "type": "number",
+     "optional": true,
+     "doc": "Cars on the road at the same time. Default: one for every 24 m of lane, 90 at most."
+    },
+    "people": {
+     "type": "number",
+     "optional": true,
+     "doc": "People on the pavements. Default: one for every 7 m, 220 at most."
+    },
+    "parked": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of the places at the kerb where a car stands, 0 to 1. Default 0.5."
+    },
+    "take": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whoever is on foot may take any car by its door, and pull out whoever sits there. Tells 'theft'. Default false."
+    },
+    "mortal": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "People can die: shots and hard blows kill them. Default false: they fall, get up and complain."
+    },
+    "lights": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Traffic lights where four streets meet. Default true."
+    },
+    "left": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Cars keep to the left. Default false."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second that are allowed. Default 11, which is 40 km/h."
+    },
+    "walk": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres of pavement along roads that have none of their own, such as those of g.roads.add(). Default 0: nobody walks there."
+    },
+    "calls": {
+     "type": "false | string[]",
+     "optional": true,
+     "doc": "What they call after whoever nearly ran them over. Default: a few words of the engine. false: nothing."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Same seed, same traffic. Default the scene's seed."
+    }
+   }
+  },
   "TrailOptions": {
    "doc": "",
    "props": {
@@ -38235,7 +38839,7 @@
      "doc": "Tag of what it shoots at. Default 'enemy'."
     },
     "pick": {
-     "type": "'first' | 'strong' | 'near' | 'weak'",
+     "type": "'first' | 'near' | 'strong' | 'weak'",
      "optional": true,
      "doc": "Which one: the furthest along its route, the nearest, the strongest, or the weakest. Default 'first'."
     },
@@ -38552,7 +39156,7 @@
     "auto": {
      "type": "boolean | 'touch'",
      "optional": true,
-     "doc": "Holds the accelerator by itself. Default 'touch': only for players on a touch screen."
+     "doc": "Holds the accelerator by itself. Default 'touch': only for players on a touch screen, and not with somebody at the wheel who can get out (interact): then a thumb on the stick drives."
     },
     "power": {
      "type": "number",
@@ -38588,6 +39192,11 @@
      "type": "number",
      "optional": true,
      "doc": "Rust, dirt and dents of a realistic body: 0 is new, 1 a hulk."
+    },
+    "breaks": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Blows dent a realistic body, its doors and lids come loose and fly off, its lamps go out. v.damage says how much it has suffered, v.mend() makes it new. Default false."
     },
     "lights": {
      "type": "boolean | MotorLights",
@@ -38970,6 +39579,46 @@
      "optional": true,
      "doc": "Gives up after this many seconds. Default never.",
      "from": "GoOptions"
+    }
+   }
+  },
+  "WantedOptions": {
+   "doc": "",
+   "props": {
+    "most": {
+     "type": "number",
+     "optional": true,
+     "doc": "Most stars there are, 1 to 5. Default 5."
+    },
+    "patience": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds unseen after which they give up at one star; every further star adds half as many. Default 14."
+    },
+    "cars": {
+     "type": "number",
+     "optional": true,
+     "doc": "Police cars after somebody at the same time, at most. One star brings two, every further star one more. Default 5."
+    },
+    "shoots": {
+     "type": "number",
+     "optional": true,
+     "doc": "From so many stars on the officers shoot. Default never: they only want to seize you."
+    },
+    "crimes": {
+     "type": "Partial<Record<Crime, number>>",
+     "optional": true,
+     "doc": "What each deed counts in stars: { theft: 1, struck: 0.5, shot: 0.6, police: 0.8, death: 1.5 }. 0: they do not mind."
+    },
+    "stars": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Stars at the top of the screen. Default true."
+    },
+    "busted": {
+     "type": "(who: Player) => void",
+     "optional": true,
+     "doc": "What happens to whoever is seized, in place of the engine's way: he is brought back to where he began, without a car, and is free."
     }
    }
   },
@@ -39495,7 +40144,7 @@
    "doc": "calm, suspicious (it noticed something and looks), alert (it knows and acts), lost (it knew, and searches)."
   },
   "ArmsKind": {
-   "is": "'bomb' | 'pulse' | 'cannon' | 'beam' | 'rocket' | 'missile'",
+   "is": "'bomb' | 'beam' | 'cannon' | 'pulse' | 'rocket' | 'missile'",
    "doc": ""
   },
   "AssetKind": {
@@ -39511,7 +40160,7 @@
    "doc": ""
   },
   "Barrier": {
-   "is": "'rail' | 'none' | 'blocks' | 'wall' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
+   "is": "'rail' | 'none' | 'wall' | 'stones' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'light'",
    "doc": ""
   },
   "BattleElement": {
@@ -39519,11 +40168,11 @@
    "doc": ""
   },
   "BattlePlace": {
-   "is": "'village' | 'dungeon' | 'station' | 'harbour' | 'forest' | 'pass' | 'ruins' | 'roofs'",
+   "is": "'village' | 'dungeon' | 'harbour' | 'forest' | 'station' | 'pass' | 'ruins' | 'roofs'",
    "doc": ""
   },
   "BattleShape": {
-   "is": "'blast' | 'chain' | 'one' | 'cone' | 'line' | 'around'",
+   "is": "'cone' | 'line' | 'chain' | 'blast' | 'one' | 'around'",
    "doc": ""
   },
   "BattleSide": {
@@ -39531,7 +40180,7 @@
    "doc": ""
   },
   "BattleState": {
-   "is": "'guard' | 'burn' | 'poison' | 'slow' | 'freeze' | 'stun' | 'sleep' | 'strong' | 'root' | 'mark' | 'blind' | 'taunt' | 'haste' | 'hidden'",
+   "is": "'burn' | 'poison' | 'slow' | 'freeze' | 'stun' | 'guard' | 'sleep' | 'strong' | 'root' | 'mark' | 'blind' | 'taunt' | 'haste' | 'hidden'",
    "doc": ""
   },
   "BattleWorld": {
@@ -39539,11 +40188,11 @@
    "doc": ""
   },
   "BiomeName": {
-   "is": "'alien' | 'island' | 'desert' | 'snow' | 'autumn' | 'mushroom' | 'beach' | 'jungle' | 'crystal' | 'moon' | 'swamp' | 'meadow' | 'cherry' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'tundra' | 'farmland' | 'wasteland'",
+   "is": "'alien' | 'island' | 'desert' | 'snow' | 'autumn' | 'swamp' | 'moon' | 'crystal' | 'mushroom' | 'meadow' | 'cherry' | 'jungle' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'beach' | 'tundra' | 'farmland' | 'wasteland'",
    "doc": ""
   },
   "BitName": {
-   "is": "'metal' | 'glass' | 'coin' | 'shell' | 'leaf' | 'rock' | 'splinter' | 'ice' | 'gem' | 'bone' | 'petal' | 'feather' | 'paper'",
+   "is": "'metal' | 'glass' | 'coin' | 'ice' | 'rock' | 'splinter' | 'gem' | 'shell' | 'bone' | 'leaf' | 'petal' | 'feather' | 'paper'",
    "doc": ""
   },
   "Blank": {
@@ -39551,7 +40200,7 @@
    "doc": "What can stand in a blank."
   },
   "BoardBiome": {
-   "is": "'desert' | 'snow' | 'autumn' | 'jungle' | 'swamp' | 'meadow' | 'cherry' | 'volcano' | 'graveyard'",
+   "is": "'desert' | 'snow' | 'autumn' | 'swamp' | 'meadow' | 'cherry' | 'jungle' | 'volcano' | 'graveyard'",
    "doc": ""
   },
   "BoardEdge": {
@@ -39559,7 +40208,7 @@
    "doc": ""
   },
   "BoardSight": {
-   "is": "'village' | 'castle' | 'crypt' | 'temple' | 'mine' | 'skull' | 'stones' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
+   "is": "'village' | 'castle' | 'skull' | 'mine' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'stones' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
    "doc": ""
   },
   "BoardStyle": {
@@ -39571,7 +40220,7 @@
    "doc": ""
   },
   "BodyShape": {
-   "is": "'auto' | 'none' | 'box' | 'cone' | 'ball' | 'capsule' | 'cylinder' | 'hull' | 'mesh'",
+   "is": "'auto' | 'none' | 'box' | 'cone' | 'ball' | 'hull' | 'capsule' | 'cylinder' | 'mesh'",
    "doc": ""
   },
   "BossAttack": {
@@ -39579,11 +40228,11 @@
    "doc": "One of a boss's attacks: the name of a built-in one, or your own. It may be async: use b.wait(seconds) to let time pass."
   },
   "BotKind": {
-   "is": "'fighter' | 'racer' | 'runner' | 'shooter' | 'collector' | 'brawler' | 'follower'",
+   "is": "'fighter' | 'runner' | 'racer' | 'shooter' | 'collector' | 'brawler' | 'follower' | 'driver'",
    "doc": ""
   },
   "BrainKind": {
-   "is": "'drone' | 'stalker' | 'melee' | 'ranged' | 'charger' | 'swarm' | 'zombie' | 'ambusher' | 'guard' | 'sniper' | 'healer' | 'coward' | 'flyer' | 'hunter' | 'turret' | 'animal' | 'villager' | 'companion' | 'boss' | 'wander' | 'flee' | 'fighter' | 'bomber' | 'wingman' | 'escort' | 'cruiser'",
+   "is": "'drone' | 'melee' | 'ranged' | 'charger' | 'swarm' | 'zombie' | 'ambusher' | 'guard' | 'sniper' | 'healer' | 'coward' | 'flyer' | 'hunter' | 'stalker' | 'turret' | 'animal' | 'villager' | 'companion' | 'boss' | 'wander' | 'flee' | 'fighter' | 'bomber' | 'wingman' | 'escort' | 'cruiser'",
    "doc": ""
   },
   "BrainState": {
@@ -39603,7 +40252,7 @@
    "doc": ""
   },
   "CellKind": {
-   "is": "'wall' | 'arch' | 'pillar' | 'pool' | 'hole' | 'door' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
+   "is": "'pillar' | 'pool' | 'hole' | 'wall' | 'door' | 'arch' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
   },
   "ChallengeKind": {
@@ -39627,19 +40276,23 @@
    "doc": "'play' is the player's own view. The others film from outside: 'front' ahead of them, 'side' beside them, 'behind', 'low' from the ground up, 'high' from far above, 'turn' round them, 'stand' from one spot that they pass, 'face' close up."
   },
   "CourseStyle": {
-   "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'toy' | 'ice' | 'grass'",
+   "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'ice' | 'toy' | 'grass'",
    "doc": ""
   },
   "CreatureKind": {
-   "is": "'robot' | 'ghost' | 'alien' | 'slime' | 'panda' | 'pig' | 'cat' | 'dog' | 'bear' | 'rabbit' | 'frog' | 'penguin' | 'chick' | 'cow' | 'fox' | 'koala' | 'tiger' | 'elephant' | 'sheep' | 'mouse' | 'monkey' | 'duck' | 'owl' | 'monster' | 'mushroom' | 'cactus' | 'bee' | 'crab' | 'dragon' | 'fish' | 'octopus' | 'snowman' | 'pumpkin' | 'dinosaur' | 'unicorn' | 'lion' | 'wolf' | 'horse' | 'deer' | 'raccoon' | 'squirrel' | 'hedgehog' | 'turtle' | 'giraffe' | 'shark' | 'bat' | 'spider' | 'ladybug' | 'imp' | 'golem' | 'shade' | 'stalker' | 'lurker' | 'strawberry' | 'carrot' | 'egg'",
+   "is": "'robot' | 'ghost' | 'alien' | 'slime' | 'stalker' | 'panda' | 'pig' | 'cat' | 'dog' | 'bear' | 'rabbit' | 'frog' | 'penguin' | 'chick' | 'cow' | 'fox' | 'koala' | 'tiger' | 'elephant' | 'sheep' | 'mouse' | 'monkey' | 'duck' | 'owl' | 'monster' | 'mushroom' | 'cactus' | 'bee' | 'crab' | 'dragon' | 'fish' | 'octopus' | 'snowman' | 'pumpkin' | 'dinosaur' | 'unicorn' | 'lion' | 'wolf' | 'horse' | 'deer' | 'raccoon' | 'squirrel' | 'hedgehog' | 'turtle' | 'giraffe' | 'shark' | 'bat' | 'spider' | 'ladybug' | 'imp' | 'golem' | 'shade' | 'lurker' | 'strawberry' | 'carrot' | 'egg'",
    "doc": ""
+  },
+  "Crime": {
+   "is": "'shot' | 'theft' | 'struck' | 'police' | 'death'",
+   "doc": "What the police mind: a car taken, somebody run over, a shot, a car of theirs struck, somebody killed."
   },
   "Crosshair": {
    "is": "'none' | 'circle' | 'dot' | 'cross' | 'brackets'",
    "doc": ""
   },
   "DecalName": {
-   "is": "'heart' | 'rays' | 'star' | 'target' | 'square' | 'circle' | 'ring' | 'paw' | 'claw' | 'glow' | 'halo' | 'burst' | 'wave' | 'swirl' | 'flake' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
+   "is": "'heart' | 'rays' | 'star' | 'target' | 'square' | 'circle' | 'ring' | 'glow' | 'burst' | 'wave' | 'swirl' | 'flake' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'paw' | 'claw' | 'hole' | 'halo'",
    "doc": ""
   },
   "DeviceKind": {
@@ -39655,11 +40308,11 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'wall' | 'rope' | 'glide' | 'pound' | 'slide' | 'swing' | 'swim' | 'hook' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
+   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'swing' | 'wall' | 'glide' | 'pound' | 'slide' | 'swim' | 'hook' | 'rope' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
-   "is": "'scifi' | 'wood' | 'glass' | 'stone' | 'manor' | 'office' | 'wall' | 'planks' | 'panel' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
+   "is": "'scifi' | 'wood' | 'glass' | 'stone' | 'wall' | 'planks' | 'manor' | 'office' | 'panel' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
    "doc": ""
   },
   "DreadKind": {
@@ -39671,15 +40324,15 @@
    "doc": ""
   },
   "Edge": {
-   "is": "'none' | 'water' | 'forest' | 'mountains' | 'cliffs'",
+   "is": "'none' | 'forest' | 'mountains' | 'cliffs' | 'water'",
    "doc": ""
   },
   "End": {
-   "is": "'left' | 'hit' | 'land' | 'water' | 'wall' | 'gone' | 'time'",
+   "is": "'left' | 'hit' | 'land' | 'gone' | 'wall' | 'water' | 'time'",
    "doc": "Why a move ends."
   },
   "EngineKind": {
-   "is": "'car' | 'spaceship' | 'kart' | 'sport' | 'truck' | 'bike' | 'boat' | 'tank' | 'prop' | 'heli' | 'jet' | 'hover' | 'electric'",
+   "is": "'car' | 'kart' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'spaceship' | 'sport' | 'prop' | 'jet' | 'electric'",
    "doc": ""
   },
   "EntityEvent": {
@@ -39715,11 +40368,11 @@
    "doc": ""
   },
   "FloorStyle": {
-   "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'toy' | 'ice' | 'grass' | 'cake' | 'glue'",
+   "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'ice' | 'toy' | 'grass' | 'cake' | 'glue'",
    "doc": ""
   },
   "FoeName": {
-   "is": "'ghost' | 'slime' | 'bat' | 'shell' | 'swarm' | 'healer' | 'grunt' | 'runner' | 'brute' | 'warlord' | 'drake'",
+   "is": "'ghost' | 'slime' | 'shell' | 'swarm' | 'healer' | 'bat' | 'grunt' | 'runner' | 'brute' | 'warlord' | 'drake'",
    "doc": ""
   },
   "FxCurve": {
@@ -39727,7 +40380,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'swing' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'jet' | 'pulse' | 'push' | 'dig' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'smoulder' | 'singe' | 'steam' | 'exhaust' | 'boost' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'paddle' | 'ripple' | 'bubbles' | 'trickle' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'muzzle' | 'feathers' | 'drip' | 'fire' | 'sleep' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'smoulder' | 'singe' | 'steam' | 'exhaust' | 'boost' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'paddle' | 'ripple' | 'bubbles' | 'trickle' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -39755,15 +40408,15 @@
    "doc": ""
   },
   "Habit": {
-   "is": "'mood' | 'reach' | 'look' | 'beam' | 'trail' | 'palms' | 'teeter' | 'flail' | 'ready' | 'nod' | 'shoulder' | 'hill' | 'breath' | 'traces' | 'idle'",
+   "is": "'mood' | 'reach' | 'trail' | 'palms' | 'beam' | 'teeter' | 'flail' | 'ready' | 'look' | 'nod' | 'shoulder' | 'hill' | 'breath' | 'traces' | 'idle'",
    "doc": ""
   },
   "Hand": {
-   "is": "'mouse' | 'touch' | 'keyboard' | 'gamepad'",
+   "is": "'touch' | 'mouse' | 'keyboard' | 'gamepad'",
    "doc": ""
   },
   "HazardKind": {
-   "is": "'saw' | 'laser' | 'roller' | 'fire' | 'spikes' | 'crusher' | 'blade'",
+   "is": "'saw' | 'laser' | 'fire' | 'roller' | 'spikes' | 'crusher' | 'blade'",
    "doc": ""
   },
   "Held": {
@@ -39771,11 +40424,11 @@
    "doc": "A library model by its name, one of g.model, or a three.js object: its origin is the grip, a blade points up."
   },
   "HoldLook": {
-   "is": "'none' | 'vines' | 'web' | 'ice' | 'sleep' | 'fire'",
+   "is": "'none' | 'ice' | 'web' | 'vines' | 'fire' | 'sleep'",
    "doc": ""
   },
   "HoleTop": {
-   "is": "'flat' | 'arch' | 'point' | 'cut'",
+   "is": "'cut' | 'flat' | 'arch' | 'point'",
    "doc": ""
   },
   "Horizon": {
@@ -39783,7 +40436,7 @@
    "doc": ""
   },
   "How": {
-   "is": "'key' | 'plate' | 'plant' | 'mine' | 'button' | 'lie' | 'touch' | 'look' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'pluck' | 'eat' | 'drink' | 'give'",
+   "is": "'key' | 'plate' | 'lie' | 'look' | 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'touch' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give'",
    "doc": "How hands work a thing; each is a move of that name (sets/hands.ts). What a game does not say is guessed from the thing and from the words on its prompt."
   },
   "HubGenre": {
@@ -39815,7 +40468,7 @@
    "doc": ""
   },
   "Landmark": {
-   "is": "'crypt' | 'temple' | 'skull' | 'stones' | 'volcano' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
+   "is": "'skull' | 'volcano' | 'stones' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
    "doc": ""
   },
   "Leaves": {
@@ -39827,7 +40480,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'manor' | 'crypt' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'office' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'",
+   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'mine' | 'plant' | 'toy' | 'temple' | 'crypt' | 'blocks' | 'asylum' | 'bunker' | 'outpost' | 'manor' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
   "LimbName": {
@@ -39863,7 +40516,7 @@
    "doc": ""
   },
   "Mote": {
-   "is": "'dust' | 'embers' | 'leaves' | 'petals' | 'fireflies' | 'ash' | 'pollen' | 'snowflakes' | 'spores'",
+   "is": "'dust' | 'ash' | 'fireflies' | 'pollen' | 'leaves' | 'petals' | 'embers' | 'snowflakes' | 'spores'",
    "doc": ""
   },
   "MotorName": {
@@ -39883,7 +40536,7 @@
    "doc": ""
   },
   "Notice": {
-   "is": "'body' | 'noise' | 'light' | 'touch' | 'door' | 'step' | 'blow' | 'sight' | 'lamp' | 'call'",
+   "is": "'body' | 'noise' | 'door' | 'touch' | 'light' | 'step' | 'blow' | 'sight' | 'lamp' | 'call'",
    "doc": "What made somebody look up."
   },
   "OutKind": {
@@ -39907,15 +40560,15 @@
    "doc": ""
   },
   "Palm": {
-   "is": "'fist' | 'bar' | 'flat' | 'point' | 'hook' | 'clip' | 'loose' | 'brush'",
+   "is": "'fist' | 'bar' | 'flat' | 'hook' | 'point' | 'clip' | 'loose' | 'brush'",
    "doc": "brush: only the fingers lie on it, bent back a little, as on something one runs along."
   },
   "PathName": {
-   "is": "'echo' | 'rain' | 'thunder' | 'salvo' | 'hunters' | 'shaker' | 'cluster' | 'rift' | 'glacier' | 'floe' | 'harpoon' | 'lance' | 'coil' | 'tar' | 'bearers' | 'furnace' | 'toll' | 'yard' | 'drums' | 'lookout'",
+   "is": "'echo' | 'rain' | 'salvo' | 'hunters' | 'shaker' | 'cluster' | 'rift' | 'glacier' | 'floe' | 'harpoon' | 'lance' | 'thunder' | 'coil' | 'tar' | 'bearers' | 'furnace' | 'toll' | 'yard' | 'drums' | 'lookout'",
    "doc": ""
   },
   "PerilKind": {
-   "is": "'laser' | 'fan' | 'cannon' | 'hammer' | 'sweeper' | 'spinner'",
+   "is": "'laser' | 'fan' | 'hammer' | 'cannon' | 'sweeper' | 'spinner'",
    "doc": ""
   },
   "PickupShape": {
@@ -39926,12 +40579,16 @@
    "is": "[number, number, number] | [number, number] | { x: number; y: number; z: number } | { pos: Vector3 }",
    "doc": "A place: [x, y, z], [x, z] (on the ground), a Vector3, or anything with a pos."
   },
+  "PorchName": {
+   "is": "'none' | 'porch' | 'hood' | 'portico'",
+   "doc": ""
+  },
   "PowerKind": {
    "is": "'auto' | 'shield' | 'double' | 'steal'",
    "doc": ""
   },
   "PuddleKind": {
-   "is": "'water' | 'ice' | 'mud' | 'oil' | 'glue'",
+   "is": "'ice' | 'water' | 'mud' | 'oil' | 'glue'",
    "doc": ""
   },
   "Reason": {
@@ -39944,6 +40601,14 @@
   },
   "RhythmLook": {
    "is": "'ring' | 'road' | 'fall'",
+   "doc": ""
+  },
+  "Road": {
+   "is": "Pick<Street, 'pts' | 'width' | 'closed'> & Partial<Street>",
+   "doc": ""
+  },
+  "RoofName": {
+   "is": "'clay' | 'metal' | 'flat' | 'iron' | 'tiles' | 'slate' | 'shingles' | 'thatch' | 'copper' | 'turf' | 'battlements'",
    "doc": ""
   },
   "RoomKind": {
@@ -39964,6 +40629,10 @@
   },
   "Season": {
    "is": "'spring' | 'summer' | 'autumn' | 'winter'",
+   "doc": ""
+  },
+  "ShapeName": {
+   "is": "'saw' | 'flat' | 'vault' | 'gables' | 'hips' | 'half' | 'mansard' | 'barn'",
    "doc": ""
   },
   "Side": {
@@ -39991,7 +40660,7 @@
    "doc": ""
   },
   "SpriteName": {
-   "is": "'heart' | 'rays' | 'star' | 'square' | 'cut' | 'ring' | 'drop' | 'paw' | 'claw' | 'dot' | 'ball' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'burst' | 'wave' | 'slash' | 'arc' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
+   "is": "'heart' | 'rays' | 'star' | 'square' | 'ring' | 'puff' | 'ball' | 'wisp' | 'splash' | 'drop' | 'glow' | 'dot' | 'spark' | 'glint' | 'flare' | 'pillar' | 'burst' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'paw' | 'claw' | 'hole'",
    "doc": ""
   },
   "Stance": {
@@ -40007,11 +40676,11 @@
    "doc": "Something with legs: control says who steers it."
   },
   "Surface": {
-   "is": "'snow' | 'water' | 'rock' | 'ice' | 'dirt' | 'mud' | 'leaves' | 'sand' | 'grass' | 'path' | 'gravel'",
+   "is": "'snow' | 'ice' | 'rock' | 'leaves' | 'sand' | 'water' | 'grass' | 'path' | 'mud' | 'dirt' | 'gravel'",
    "doc": ""
   },
   "SwarmName": {
-   "is": "'snow' | 'drop' | 'leaf' | 'spark' | 'shard' | 'petal' | 'paper' | 'rain' | 'dust'",
+   "is": "'snow' | 'drop' | 'spark' | 'shard' | 'leaf' | 'petal' | 'paper' | 'rain' | 'dust'",
    "doc": ""
   },
   "ThemeName": {
@@ -40023,7 +40692,7 @@
    "doc": "A colour: '#ff8800', 'gold', 0xff8800 or a three.js Color."
   },
   "TowerName": {
-   "is": "'frost' | 'cannon' | 'fire' | 'archer' | 'mage' | 'ballista' | 'tesla' | 'mortar' | 'mint' | 'banner'",
+   "is": "'frost' | 'fire' | 'archer' | 'cannon' | 'mage' | 'ballista' | 'tesla' | 'mortar' | 'mint' | 'banner'",
    "doc": ""
   },
   "TownFamily": {
@@ -40043,7 +40712,7 @@
    "doc": ""
   },
   "TrackStyle": {
-   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'castle' | 'toy' | 'lava' | 'ice' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'space' | 'rainbow'",
+   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'castle' | 'lava' | 'ice' | 'jungle' | 'toy' | 'beach' | 'dirt' | 'asphalt' | 'space' | 'rainbow'",
    "doc": ""
   },
   "TuneValue": {
@@ -40067,7 +40736,7 @@
    "doc": ""
   },
   "VehicleKind": {
-   "is": "'car' | 'kart' | 'truck' | 'bike' | 'boat' | 'tank' | 'heli' | 'hover' | 'racer' | 'buggy' | 'board' | 'plane' | 'ship'",
+   "is": "'car' | 'kart' | 'racer' | 'truck' | 'buggy' | 'bike' | 'hover' | 'board' | 'tank' | 'boat' | 'plane' | 'heli' | 'ship'",
    "doc": ""
   },
   "VoiceEffect": {
@@ -40082,8 +40751,12 @@
    "is": "'heart' | 'sarah' | 'sky' | 'bella' | 'aoede' | 'nova' | 'kore' | 'nicole' | 'emma' | 'isabella' | 'michael' | 'puck' | 'fenrir' | 'echo' | 'onyx' | 'santa' | 'george' | 'fable' | 'daniel' | 'lewis'",
    "doc": "Recorded voices, by first name."
   },
+  "WallName": {
+   "is": "'stone' | 'plaster' | 'boards' | 'planks' | 'logs' | 'timber' | 'brick' | 'blocks' | 'sandstone' | 'concrete' | 'iron' | 'panels' | 'hull'",
+   "doc": ""
+  },
   "WaterKind": {
-   "is": "'river' | 'slime' | 'lava' | 'ice' | 'lake' | 'ocean' | 'swamp' | 'toxic'",
+   "is": "'river' | 'lake' | 'ocean' | 'swamp' | 'lava' | 'slime' | 'toxic' | 'ice'",
    "doc": ""
   },
   "Wave": {
@@ -40098,12 +40771,16 @@
    "is": "'clear' | 'snow' | 'rain' | 'dust' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'storm' | 'blizzard' | 'ash'",
    "doc": ""
   },
+  "Why": {
+   "is": "'' | 'room' | 'red' | 'people' | 'thing' | 'others'",
+   "doc": "What keeps a car: a light, no room behind the crossing, people, other cars, a thing on the road."
+  },
   "XZ": {
    "is": "[number, number]",
    "doc": ""
   },
   "ZoneKind": {
-   "is": "'water' | 'ice' | 'mud' | 'oil'",
+   "is": "'ice' | 'water' | 'mud' | 'oil'",
    "doc": ""
   }
  },
@@ -40171,6 +40848,10 @@
   "buildVehicle": {
    "sig": "buildVehicle(g: Game, o: VehicleModelOptions): Object3D",
    "doc": "Builds a vehicle. Its moving parts are in userData.rig."
+  },
+  "cityControls": {
+   "sig": "cityControls: (more?: Record<string, any>) => Record<string, any>",
+   "doc": "On foot and at the wheel, for games in a city: game({ controls: cityControls({ attack: true }) }). Look, jump, sprint, interact; gas, brake, handbrake, horn, a look back."
   },
   "clamp": {
    "sig": "clamp: (v: number, lo?: number, hi?: number) => number",
