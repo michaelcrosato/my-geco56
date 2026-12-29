@@ -8,7 +8,7 @@ const COLUMN = /* wgsl */`#include object, air, behind, noise
 struct In { position: vec3f, slot: u32 }
 struct Vary { at: vec3f }
 /// How wide and how high it is from here.
-fn grown() -> vec2f { let far = distance(g.eye, m.foot); return vec2f(max(m.r, far * 0.0042), clamp(far * 0.3, m.tall, m.tall * 8.0)); }
+fn grown() -> vec2f { let far = distance(g.eye, m.foot); return vec2f(max(m.r, far * mix(0.0042, 0.006, smoothstep(130.0, 600.0, far))), clamp(far * 0.3, m.tall, max(m.tall * 8.0, far * 0.14))); }
 @vertex fn corner(in: In) -> Vary { let s = grown(); var v: Vary; v.at = m.foot + in.position * vec3f(s.x * 1.04, s.y, s.x * 1.04); v.clip = g.viewProj * vec4f(v.at, 1); return v; }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
   let s = grown(); let d = select(g.look, normalize(v.at - g.eye), g.persp > 0.5); let off = m.foot - v.at;
@@ -17,8 +17,9 @@ fn grown() -> vec2f { let far = distance(g.eye, m.foot); return vec2f(max(m.r, f
   let at = v.at + d * t; let x = distance(at.xz, m.foot.xz) / s.x; if (x >= 1.0) { discard; }
   let body = pow(1.0 - x * x, 1.5); let y = clamp((at.y - m.foot.y) / s.y, 0.0, 1.0); let rise = 0.8 + 0.2 * noise2(vec2f(x * 2.0 + 5.0, at.y * 1.3 / s.x - g.time * 2.2));
   let near = smoothstep(s.x + 0.5, s.x + 4.0, distance(g.eye.xz, m.foot.xz)); let seen = mix(0.17, 1.0, smoothstep(-0.2, 0.5, behindDepth(screenUv(v.clip)) - dot(at - g.eye, g.look)));
-  let a = body * pow(1.0 - y, 1.6) * rise * near * seen * m.k * (1.0 - 0.55 * airAmount(at, g.eye)); if (a < 0.004) { discard; }
-  return vec4f(mix(m.color, vec3f(1), pow(1.0 - x, 3.0) * 0.45) * g.white * 1.15 * a, a * 0.62);
+  // From hundreds of metres it is a thread in the haze: there it shines more, and up to its end.
+  let away = smoothstep(130.0, 600.0, distance(g.eye, m.foot)); let a = min(body * pow(1.0 - y, 1.6 - 0.9 * away) * rise * near * seen * m.k * (1.0 + 0.9 * away) * (1.0 - (0.55 - 0.3 * away) * airAmount(at, g.eye)), 1.0); if (a < 0.004) { discard; }
+  return vec4f(mix(m.color, vec3f(1), pow(1.0 - x, 3.0) * 0.45) * g.white * 1.15 * a, a * (0.62 + 0.3 * away));
 }`
 /** kind 0: an arrow that points along .to; 1: a ring. how: kind, strength, a number that runs along the way, and how much the ground rises along .to. */
 const GROUND = /* wgsl */`#include object, air, behind

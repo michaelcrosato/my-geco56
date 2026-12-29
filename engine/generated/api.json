@@ -5922,6 +5922,11 @@
      "doc": "Metres travelled along its route."
     },
     {
+     "name": "asleep",
+     "sig": "asleep: boolean",
+     "doc": "Does it rest there now?"
+    },
+    {
      "name": "attach",
      "sig": "attach(child: T, offset?: [number, number, number]): T",
      "doc": "Carries another entity along with this one."
@@ -6200,6 +6205,11 @@
      "name": "setRot",
      "sig": "setRot(r: number | [number, number, number]): this",
      "doc": ""
+    },
+    {
+     "name": "sleeps",
+     "sig": "sleeps: boolean",
+     "doc": "False keeps it going more than 400 m from every player, where people and creatures of a large land rest."
     },
     {
      "name": "stop",
@@ -7629,9 +7639,10 @@
     },
     {
      "name": "map",
-     "sig": "map()",
-     "doc": "Opens the map of the level, drawn by itself: rooms seen so far, doors, locks with their keys, papers, hiding places, the goal. The action 'map' does it too.",
-     "file": "engine/kit/papers.ts"
+     "sig": "map(p?: Player)",
+     "doc": "Opens the map, and knows its places: g.map(), or controls: { map: true }. It shows the land, the streets or whatever else stands there from above, the way, a goal, and the places that have been found; a click, a tap or a button sets a mark that g.guide leads to. g.map.place('Old lighthouse', [900, -340]) is there once somebody has been near. A picture of your own: g.worldMap = { image, area }.",
+     "more": "MapCall",
+     "file": "engine/kit/atlas.ts"
     },
     {
      "name": "mat",
@@ -8374,7 +8385,7 @@
     {
      "name": "worldMap",
      "sig": "worldMap: WorldMap",
-     "doc": "The landscape seen from above, for maps: { image, x, z, w, h } in metres.",
+     "doc": "What stands here seen from above, for maps: { image, x, z, w, h } in metres. The land or the streets, else a picture that the engine takes from above. Only for looks: every machine has its own. Set a picture of your own instead: g.worldMap = { image: 'island', area: [-200, -200, 200, 200] }, that is [minX, minZ, maxX, maxZ]; null brings the engine's back.",
      "file": "engine/world/world.ts"
     },
     {
@@ -9676,7 +9687,7 @@
     {
      "name": "corners",
      "sig": "corners: string",
-     "doc": "For a surface of many pictures: the names of those that only corners read; all others are for pixels alone. Some cards allow each of the two no more than 16, and the engine needs 8 of them, in a level 10."
+     "doc": "For a surface of many pictures: the names of those that only corners read, and with a star behind them those that both read; all others are for pixels alone. Some cards allow each of the two no more than 16, and the engine needs 8 of them, in a level 10."
     },
     {
      "name": "defs",
@@ -10353,14 +10364,19 @@
    "doc": "",
    "members": [
     {
+     "name": "bridges",
+     "sig": "bridges: Crossing[]",
+     "doc": "Where ways go over them."
+    },
+    {
      "name": "cover",
      "sig": "cover()",
      "doc": "Fills the masks that follow from the shape: which ground, how wet, how much grass."
     },
     {
      "name": "full",
-     "sig": "full: (x: number, z: number) => number",
-     "doc": "Height anywhere, out to the horizon."
+     "sig": "full: Nature['full']",
+     "doc": ""
     },
     {
      "name": "key",
@@ -10373,6 +10389,11 @@
      "doc": ""
     },
     {
+     "name": "lead",
+     "sig": "lead(p: { x: number; z: number }[], width: number): { x: number; z: number }[]",
+     "doc": "Points that lie far apart are joined by a way that goes round what is steep and wet. Where nothing is in the way it is as straight as it was drawn."
+    },
+    {
      "name": "level",
      "sig": "level(x: number, z: number, r: number, reach: number, y: number, keep?: number)",
      "doc": "Makes a round place level, easing into the land around it. keep spares what is much higher or lower."
@@ -10383,9 +10404,14 @@
      "doc": "Average height near a place."
     },
     {
+     "name": "nature",
+     "sig": "nature: Nature",
+     "doc": "What there was before anybody built or dug."
+    },
+    {
      "name": "out",
-     "sig": "out: (x: number, z: number) => number",
-     "doc": "Metres beyond the natural border of the play area; below 0 inside. The border wanders so the world does not look square."
+     "sig": "out: Nature['out']",
+     "doc": ""
     },
     {
      "name": "river",
@@ -10404,13 +10430,8 @@
     },
     {
      "name": "sights",
-     "sig": "sights: { x: number; z: number }[]",
+     "sig": "sights: ({ x: number; z: number } & { /** The last place of the way there, before it. */ from?: { x: number; z: number } })[]",
      "doc": "Good places for something worth finding, far apart, at the ends of the trails."
-    },
-    {
-     "name": "t",
-     "sig": "t: Terrain",
-     "doc": ""
     },
     {
      "name": "trail",
@@ -11659,6 +11680,79 @@
     }
    ]
   },
+  "MapCall": {
+   "file": "engine/kit/atlas.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "mark",
+     "sig": "mark(at: Place | null, p?: Player)",
+     "doc": "Leads a player to a mark of their own, as a click on the map does; null takes it away. Only for looks: online every device knows its own."
+    },
+    {
+     "name": "marked",
+     "sig": "marked(p?: Player): Vector3",
+     "doc": "Where the player's own mark is."
+    },
+    {
+     "name": "place",
+     "sig": "place(name: string, at: Place | Entity, o?: MapPlaceOptions): MapPlace",
+     "doc": "Puts a place with a name on it, once somebody has been there: g.map.place('Old lighthouse', [900, -340], { r: 60, icon: 'lighthouse' }). g.on('found', (place) => …) hears of it."
+    },
+    {
+     "name": "places",
+     "sig": "places: readonly MapPlace[]",
+     "doc": "The places that the game has put on it: { name, at, found }."
+    }
+   ]
+  },
+  "MapImage": {
+   "file": "engine/world/map.ts",
+   "doc": "A map of the game's own, for g.worldMap and g.hud.minimap: { image: 'island', area: [-200, -200, 200, 200] }.",
+   "members": [
+    {
+     "name": "area",
+     "sig": "area: [number, number, number, number]",
+     "doc": "What part of the world it shows, in metres: [minX, minZ, maxX, maxZ]."
+    },
+    {
+     "name": "image",
+     "sig": "image: string | HTMLCanvasElement | HTMLImageElement | ImageBitmap",
+     "doc": "The picture: the name of one in assets/, a canvas, an image or a data: address. North is up: smaller z at its top, larger x on the right. A canvas may be drawn on at any time."
+    }
+   ]
+  },
+  "MapPlace": {
+   "file": "engine/kit/atlas.ts",
+   "doc": "Something with a name on the map.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "found",
+     "sig": "found: boolean",
+     "doc": "Has somebody been there?"
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": "Its name, as the game wrote it."
+    },
+    {
+     "name": "o",
+     "sig": "o: MapPlaceOptions",
+     "doc": ""
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes it off the map."
+    }
+   ]
+  },
   "Match": {
    "file": "engine/kit/match.ts",
    "doc": "A match in progress.",
@@ -12502,6 +12596,37 @@
      "name": "stinger",
      "sig": "stinger(kind: 'win' | 'lose' | 'discovery' | 'danger')",
      "doc": "A short flourish over the music, in its key: 'win', 'lose', 'discovery', 'danger'."
+    }
+   ]
+  },
+  "Nature": {
+   "file": "engine/world/wide/nature.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "full",
+     "sig": "full: (x: number, z: number, cell?: number) => number",
+     "doc": "Height anywhere, out to the horizon."
+    },
+    {
+     "name": "half",
+     "sig": "half: number",
+     "doc": ""
+    },
+    {
+     "name": "out",
+     "sig": "out: (x: number, z: number) => number",
+     "doc": "Metres beyond the natural border of the play area; below 0 inside. The border wanders so the world does not look square."
+    },
+    {
+     "name": "piece",
+     "sig": "piece(X: number, Z: number, step: number, h: Float32Array, own?: (x: number, z: number, natural: number) => number, given?: Float64Array)",
+     "doc": "The heights of a piece. own: the game's own height(), and given: nature at its points, if somebody has worked that out already."
+    },
+    {
+     "name": "points",
+     "sig": "points(x: number, z: number, step: number, out: Float64Array): Float64Array",
+     "doc": "Nature at those points. x, z: the corner of the piece."
     }
    ]
   },
@@ -13492,7 +13617,7 @@
     {
      "name": "addWorld",
      "sig": "addWorld(desc: RAPIER.ColliderDesc, slim?: boolean): RAPIER.Collider",
-     "doc": "slim: a trunk or a post, which cameras look past."
+     "doc": "Adds level geometry that belongs to no entity. slim: a trunk or a post, which cameras look past."
     },
     {
      "name": "bodies",
@@ -14571,6 +14696,11 @@
      "name": "postTick",
      "sig": "postTick(g: Game, dt: number)",
      "doc": "Every step, after entities and physics."
+    },
+    {
+     "name": "sceneBuilt",
+     "sig": "sceneBuilt(g: Game): Promise<void> | void",
+     "doc": "After that, before anybody sees the scene: for what takes long and can be done in slices, while the loading screen goes on."
     },
     {
      "name": "sceneEnd",
@@ -18949,7 +19079,12 @@
     {
      "name": "finish",
      "sig": "finish()",
-     "doc": "Call after changing heights or masks: collider, normals (with hollows and the height of the water beside them), and the pictures the shaders read."
+     "doc": "Call after changing heights or masks: normals (with hollows and the height of the water beside them), and the pictures the shaders read. Whoever changes heights later on calls collide() on the same step: this here waits for the next picture, and pictures come at other moments on every machine."
+    },
+    {
+     "name": "flags",
+     "sig": "flags: {}",
+     "doc": ""
     },
     {
      "name": "gradient",
@@ -19013,13 +19148,18 @@
     },
     {
      "name": "soak",
-     "sig": "soak(x0: number, z0: number, x1: number, z1: number, was: number | ((k: number, x: number, z: number) => boolean), now: number, reaches: (x: number, z: number) => boolean)",
+     "sig": "soak(x0: number, z0: number, x1: number, z1: number, was: number | ((x: number, z: number, sea: number) => boolean), now: number, reaches: (x: number, z: number) => boolean)",
      "doc": "Water that lay at one height within a square lies at another now. Land that is lower, but where it does not reach, stays dry to the eye."
+    },
+    {
+     "name": "stamp",
+     "sig": "stamp(_box: readonly number[], fn: (t: Grid) => void)",
+     "doc": "Changes the land within a box: see Wide.stamp()."
     },
     {
      "name": "step",
      "sig": "step: number",
-     "doc": ""
+     "doc": "Metres between its points."
     },
     {
      "name": "tHeight",
@@ -19045,6 +19185,11 @@
      "name": "uniforms",
      "sig": "uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 }; /** 1 once something glows. */ uShine: { value: number } }",
      "doc": "Shared by every shader that stands on the ground. uGrid: half size, 1 / step, margin, points. uFar: step, growth, log(growth), top."
+    },
+    {
+     "name": "wide",
+     "sig": "wide: false",
+     "doc": ""
     },
     {
      "name": "xs",
@@ -21535,11 +21680,6 @@
      "doc": "Where it meets the land, when it dug its own bed."
     },
     {
-     "name": "terrain",
-     "sig": "terrain: Terrain",
-     "doc": ""
-    },
-    {
      "name": "tint",
      "sig": "tint: string",
      "doc": "Its colour where it is shallow."
@@ -22062,7 +22202,7 @@
     {
      "name": "terrain",
      "sig": "terrain: Terrain",
-     "doc": "Height grid, drawn ground and collider."
+     "doc": "Height grid, drawn ground and collider. A land of kilometres has no grid of all of it: change it with stamp(), which every piece gets."
     },
     {
      "name": "timing",
@@ -22581,6 +22721,12 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself.",
+     "from": "EntityOptions"
+    },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
      "from": "EntityOptions"
     },
     "brain": {
@@ -25237,6 +25383,12 @@
      "doc": "Seconds until it removes itself.",
      "from": "EntityOptions"
     },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
+     "from": "EntityOptions"
+    },
     "brain": {
      "type": "BrainKind | BrainOptions",
      "optional": true,
@@ -26081,6 +26233,12 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself.",
+     "from": "EntityOptions"
+    },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
      "from": "EntityOptions"
     },
     "brain": {
@@ -27391,6 +27549,11 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself."
+    },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes."
     },
     "brain": {
      "type": "BrainKind | BrainOptions",
@@ -30800,6 +30963,16 @@
      "type": "number",
      "optional": true,
      "doc": "Width in interface units. Default 132."
+    },
+    "image": {
+     "type": "MapImage['image'] | false",
+     "optional": true,
+     "doc": "A picture of your own: a name in assets/, a canvas, an image or a data: address. Without one it shows the land, the streets, or a picture that the engine takes from above. false: only a grid."
+    },
+    "area": {
+     "type": "[number, number, number, number]",
+     "optional": true,
+     "doc": "What part of the world the picture shows, in metres: [minX, minZ, maxX, maxZ]. Without image the engine takes the picture of just that part."
     }
    }
   },
@@ -32115,6 +32288,36 @@
      "type": "string",
      "optional": true,
      "doc": "Who may take it: a tag. Default 'player'."
+    }
+   }
+  },
+  "MapPlaceOptions": {
+   "doc": "",
+   "props": {
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "So near, in metres, somebody has to come to find it. Default 40."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its sign on the map, an icon: './geco find icon lighthouse'. Default: a small diamond."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "A line about it, shown when it is found and on the map."
+    },
+    "known": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It is on the map from the start. Default: only once somebody has been there."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb. Default the accent colour."
     }
    }
   },
@@ -34931,6 +35134,12 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself.",
+     "from": "EntityOptions"
+    },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
      "from": "EntityOptions"
     },
     "brain": {
@@ -38078,6 +38287,12 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself.",
+     "from": "EntityOptions"
+    },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
      "from": "EntityOptions"
     },
     "brain": {
@@ -42097,6 +42312,12 @@
      "doc": "Seconds until it removes itself.",
      "from": "EntityOptions"
     },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
+     "from": "EntityOptions"
+    },
     "brain": {
      "type": "BrainKind | BrainOptions",
      "optional": true,
@@ -42725,7 +42946,7 @@
     "size": {
      "type": "number",
      "optional": true,
-     "doc": "Side of the square people play in, in metres. Default 200. The view goes on far beyond."
+     "doc": "Side of the square people play in, in metres, up to 8000. Default 200. The view goes on far beyond. Over 1200 m it gets mountains, rivers, lakes and deep woods of its own, and whoever is far from every player rests (docs open-world)."
     },
     "seed": {
      "type": "string | number",
@@ -42761,6 +42982,16 @@
      "type": "boolean",
      "optional": true,
      "doc": "Set false to leave the sky alone, when you call g.sky yourself."
+    },
+    "rivers": {
+     "type": "number | false",
+     "optional": true,
+     "doc": "How many rivers run down from the heights of a land of over 1200 m. Default: about one for each kilometre, where it is not dry. false: none."
+    },
+    "rain": {
+     "type": "number",
+     "optional": true,
+     "doc": "How deep rain has cut gullies into steep slopes: 0 not at all, 1 what suits the biome, 2 wild. In a land of over 1200 m those of your own height() get them too; with 0 it stays as you say."
     },
     "trees": {
      "type": "number",
@@ -42815,7 +43046,7 @@
     "height": {
      "type": "(x: number, z: number, natural: number) => number",
      "optional": true,
-     "doc": "Your own heights: (x, z, natural) => metres. Add to natural, or ignore it."
+     "doc": "Your own heights: (x, z, natural) => metres. Add to natural, or ignore it. The same place must always get the same height: a large land is worked out while people walk through it."
     },
     "motes": {
      "type": "boolean",

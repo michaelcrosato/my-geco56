@@ -7,7 +7,7 @@ import type { Game } from '../game'
 import { Rng } from '../core/math'
 import type { DrawnBy } from '../gpu/draw'
 import { hook } from '../gpu/shader'
-import { part } from '../gpu/wgsl'
+import { part, type Flags } from '../gpu/wgsl'
 import { Work } from '../gpu/work'
 import { trail } from './trail'
 
@@ -53,7 +53,7 @@ const PLANTS: Record<GrassKind, (lod: number, fine: boolean) => Piece> = {
   bell: (l) => l > 1 ? side('bell') : join(stem(0.5), side('bell'), ...(l ? [] : [leafAt(1.2, 0.1, 6, 0.9), leafAt(3.9, 0.06, 6, 0.8)])), clover: (l) => l > 1 ? join(leafAt(0, 0.6, 5, 1.8), leafAt(2.6, 0.6, 5, 1.8)) : join(leafAt(0, 0.6, 5, 1.8), leafAt(2.1, 0.6, 5, 1.8), leafAt(4.2, 0.6, 5, 1.8), stem(), head(5, -0.05, 0.62)),
 }
 
-export interface GroundSource { uniforms: Record<string, { value: any }>; height(x: number, z: number): number; /** Half the size of the area it covers, and its middle. */ half: number; x?: number; z?: number }
+export interface GroundSource { uniforms: Record<string, { value: any }>; /** Switches of the shaders that read it. */ flags?: Flags; height(x: number, z: number): number; /** Half the size of the area it covers, and its middle. */ half: number; x?: number; z?: number }
 /** Between which distances plants have which shape. */
 interface Kind { from: number; to: number; lod: number }
 /** What draws them. cells: the squares it covers, where the corners grow the plants. */
@@ -76,7 +76,7 @@ export class GrassField {
     const own = o.colors ?? PETALS[o.kind] ?? [o.tip ?? '#ffffff'], cols = own.map((c) => { const x = new Color(c); return new Vector4(x.r, x.g, x.b, 1) }); while (cols.length < 4) cols.push(cols[cols.length % own.length].clone())
     const tip = new Color(o.tip ?? '#e8f08a')
     this.uniforms = { uGrassFar: { value: new Vector4() }, ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(turns[0], turns[1], far, thick) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : 0, Math.max(0.02, o.cover ?? 1)) }, uHead: { value: new Vector4(...(BLOOM[o.kind] ?? [0, 0, 0, 0])) } }
-    const flags = { TINY: tiny, HEAD: HEADS.indexOf(o.kind === 'daisy' || o.kind === 'clover' ? 'flower' : o.kind) + 1, ONE_FACE: 1, THIN: 1 }, m = this.material = new MeshLambertMaterial({ side: DoubleSide }); m.name = 'grass ' + o.kind
+    const flags = { ...source.flags, TINY: tiny, HEAD: HEADS.indexOf(o.kind === 'daisy' || o.kind === 'clover' ? 'flower' : o.kind) + 1, ONE_FACE: 1, THIN: 1 }, m = this.material = new MeshLambertMaterial({ side: DoubleSide }); m.name = 'grass ' + o.kind
     hook(m, {
       name: 'grass', uniforms: native ? Object.fromEntries(Object.entries(this.uniforms).filter(([k]) => !/^t[A-Z]/.test(k))) /* only who sows it looks at pictures of the land */ : this.uniforms, flags, attrs: native ? 'own: f32, p0: vec4u, p1: vec4u, p2: vec2u' : 'own: f32, seed: vec4f, rank: f32, cell: vec3f', vary: 'ink: vec4f, up: f32\n#if HEAD\nhead: vec4f\n#endif', defs: GRASS,
       vertex: `${native ? 'let plant = unpacked(in.p0, in.p1, in.p2);' : 'let root = rootOf(in.seed, in.cell); var plant = plantAt(in.seed, in.rank, in.cell.z, root, seenFrom(root), g.eye, trodden(root));\n#if GLEAM\nplant.shine = shineAt(gridUv(root.xz));\n#endif'}\nlet b = cornerOf(plant, vec4f(in.position, in.own)); p = b.p; n = b.n; v.ink = b.ink; v.up = in.position.y;\n#if HEAD\nv.head = b.head;\n#endif`,
@@ -179,15 +179,15 @@ const SQUARES = new Float64Array(4096), AT = new Int32Array(8192)
 const _s = new Sphere(), _v = new Vector3(), CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
 
 part('plant', /* wgsl */`
-#include maths, globals, grid
+#include maths, globals, lands
 /// All of a plant that is the same for its corners. tall 0: none grows here. wide: half a blade; bend: where the wind and what walks here lean its tip; side: across the blade; up: which way the ground faces; r1, r2, lot: numbers of its own; wave: how hard the gust blows; petal: which colour; soil: what the ground and the grass from afar look like.
 struct Plant { root: vec3f, tall: f32, wide: f32, bend: vec2f, side: vec2f, up: vec3f, r1: f32, r2: f32, lot: f32, wave: f32, soil: vec3f, petal: f32, shine: vec3f }
 /// Where a seed of a square (x, z of its corner, which way round it lies) stands.
 fn rootOf(seed: vec4f, cell: vec3f) -> vec3f { let way = i32(cell.z); var q = seed.xy - 0.5; if ((way & 1) == 1) { q.x = -q.x; } if ((way & 2) == 2) { q.y = -q.y; } if (way > 3) { q = q.yx; } let xz = cell.xy + (q + 0.5) * ${CELL.toFixed(1)}; return vec3f(xz.x, groundY(xz), xz.y); }
 /// Grows it. seed.zw: two numbers of its own. rank: how soon it goes as the eye moves away. dist: how far away it looks, whatever the lens. trodden: which way and how far something presses it down, 0..1.
 fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f, trodden: vec2f) -> Plant {
-  var P: Plant; P.root = root; let xz = root.xz; let uv = gridUv(xz); let below = textureSampleLevel(tColor, tColorS, uv, 0); let spots = textureSampleLevel(tNoise, tNoiseS, xz * 0.017 + m.uThin.w * vec2f(0.37, 0.71), 0); let k = seed.z; let r1 = fract(k * 7.31 + way * 0.37); let r2 = fract(seed.w * 5.7 + k * 3.1);
-  let want = select(below.a, textureSampleLevel(tMask, tMaskS, uv, 0, 0).b * 1.4 - 0.25, m.uLeaf.z > 0.5) * mix(1.0, smoothstep(0.5, 0.62, spots.g * 0.6 + spots.r * 0.4), m.uBlade.w);
+  var P: Plant; P.root = root; let xz = root.xz; let below = landColor(xz); let spots = textureSampleLevel(tNoise, tNoiseS, xz * 0.017 + m.uThin.w * vec2f(0.37, 0.71), 0); let k = seed.z; let r1 = fract(k * 7.31 + way * 0.37); let r2 = fract(seed.w * 5.7 + k * 3.1);
+  let want = select(below.a, landMask(xz).b * 1.4 - 0.25, m.uLeaf.z > 0.5) * mix(1.0, smoothstep(0.5, 0.62, spots.g * 0.6 + spots.r * 0.4), m.uBlade.w);
   // fewer, wider blades further off
   var few = mix(m.uThin.z, m.uThin.z * 0.6, (dist - m.uRing.y) / (m.uRing.z - m.uRing.y)); if (dist < m.uRing.x) { few = mix(m.uThin.x, m.uThin.y, dist / m.uRing.x); } else if (dist < m.uRing.y) { few = mix(m.uThin.y, m.uThin.z, (dist - m.uRing.x) / (m.uRing.y - m.uRing.x)); }
   var here = smoothstep(rank, rank + 0.1 * few, few * 1.1) * (1.0 - smoothstep(m.uRing.z * 0.62, m.uRing.z * 0.98, dist + (k - 0.5) * 9.0));
@@ -208,7 +208,7 @@ fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f,
   // gusts roll over the field as waves
   P.wave = smoothstep(0.34, 0.72, textureSampleLevel(tNoise, tNoiseS, xz * 0.0085 - g.wind.xy * g.time * 0.021 * (0.6 + 0.4 * g.wind.w), 0).r); let flut = sin(g.time * (4.0 + 2.0 * r1) + k * 40.0 + dot(xz, g.wind.xy) * 0.8) * 0.09;
   let down = min(1.0, length(trodden)); let bend = dir * lean + g.wind.xy * (0.12 + 0.72 * P.wave + flut) * g.wind.z * m.uBlade.z * (1.0 - 0.7 * down) + trodden * 2.6; tall *= 1.0 - 0.45 * down;
-  P.bend = bend * min(1.0, 1.25 / max(length(bend), 1e-3)); P.tall = tall; P.up = groundN(uv); P.r1 = r1; P.r2 = r2; P.lot = fract(r1 * 7.7 + k); P.petal = floor(fract(r1 * 3.7 + spots.b) * 3.999); return P;
+  P.bend = bend * min(1.0, 1.25 / max(length(bend), 1e-3)); P.tall = tall; P.up = groundN(xz); P.r1 = r1; P.r2 = r2; P.lot = fract(r1 * 7.7 + k); P.petal = floor(fract(r1 * 3.7 + spots.b) * 3.999); return P;
 }
 `)
 const GRASS = /* wgsl */`

@@ -25,8 +25,8 @@ function behind(p: V3[], s: Side, eps: number): V3[] {
 }
 const tidy = (p: V3[]) => { const out = p.filter((q, i) => { const o = p[(i + p.length - 1) % p.length]; return Math.hypot(q[0] - o[0], q[1] - o[1], q[2] - o[2]) > 1e-4 }); return out.length < 3 ? [] : out }
 const flip = (s: Side): Side => ({ n: [-s.n[0], -s.n[1], -s.n[2]], d: -s.d, tag: s.tag })
-/** Its faces. Sides that nothing is left of are not among them. */
-export function facesOf(S: Solid, far = 500): Face[] {
+/** Its faces. Sides that nothing is left of are not among them. far: the largest there may be, counted from the middle of the world: houses stand at the far end of a large land as well. */
+export function facesOf(S: Solid, far = 12000): Face[] {
   const out: Face[] = []; S.forEach((s, i) => {
     const u = unit(Math.abs(s.n[1]) > 0.9 ? cross(s.n, [0, 0, 1]) : cross([0, 1, 0], s.n)), v = cross(s.n, u), m: V3 = [s.n[0] * s.d, s.n[1] * s.d, s.n[2] * s.d], at = (a: number, b: number): V3 => [m[0] + (u[0] * a + v[0] * b) * far, m[1] + (u[1] * a + v[1] * b) * far, m[2] + (u[2] * a + v[2] * b) * far]
     let p = [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)]; for (let k = 0; k < S.length && p.length; k++) if (k !== i) { if (k < i && dot(S[k].n, s.n) > 1 - 1e-9 && Math.abs(S[k].d - s.d) < 1e-6) p = []; else p = behind(p, S[k], 1e-6) } if (p.length) out.push({ p, n: s.n, tag: s.tag, i })

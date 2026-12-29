@@ -43,6 +43,7 @@ export interface Layer {
   /** Left and right are those of the picture in it, whichever way one reads: a ring of choices, a map. */ eye?: boolean
   /** Chosen from by scripts that press actions. */ picks?: boolean
   /** Seconds in which nothing can be chosen yet. */ calm?: number
+  /** What its buttons do, for the line below it, where that is more than choose and back: [['$ok', 'Set a mark']]. */ hints?: () => [key: string, word: string][]
   /** Takes it away without an answer: the life it belongs to is over. */ drop?: () => void
   /** @internal ends the input module's menu */ stop?: () => void
   /** @internal the step it was opened on */ born?: number

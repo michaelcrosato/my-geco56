@@ -4,7 +4,7 @@ import { BufferAttribute, BufferGeometry, Color, DoubleSide, IcosahedronGeometry
 import type { Game } from '../game'
 import { Rng, clamp, lerp, noise3, smooth } from '../core/math'
 import { hook, type Hook } from '../gpu/shader'
-import type { Uniforms } from '../gpu/wgsl'
+import type { Flags, Uniforms } from '../gpu/wgsl'
 import { sway } from '../render/leafy'
 import { bakeArray } from './bake'
 
@@ -420,7 +420,7 @@ const PLANT: Hook = {
     s.albedo = dusted(s.albedo, up, clamp(light * 0.6, 0.0, 1.0)); s.glow += s.albedo * max(0.0, leaf - 1.0) * m.shine; s.leaf = max(1e-4, 0.9 * min(leaf, 1.0)); // light wraps round everything that grows, but shines only through leaves
     spot.shadeAt += (g.sunDir * 0.55 + normalize(v.face) * 0.6) * v.lift; // twigs would throw stripes of shadow on themselves, so they look for shade a little nearer to the sun`,
   ready: 's.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));',
-  holes: 'if (textureSample(tPic, tPicS, v.pic.xy, i32(v.pic.z + 0.5)).g < 0.45 || (v.pic.w > 0.9 && abs(dot(normalize(cross(dpdx(v.at), dpdy(v.at))), g.look)) < 0.4)) { discard; }',
+  holes: 'if (textureSample(tPic, tPicS, v.pic.xy, i32(v.pic.z + 0.5)).g < 0.45 || (v.pic.w > 0.9 && abs(dot(normalize(cross(dpdx(v.rel), dpdy(v.rel))), g.look)) < 0.4)) { discard; }',
 }
 /** The material of everything that grows. shine: how strongly glowing plants shine. */
 export function floraMaterial(g: Game, shine = 0): Material {
@@ -432,6 +432,12 @@ const STONE: Hook = {
   name: 'stone', vary: 'wear: vec3f, over: f32', defs: /* wgsl */`
 #if !LOOSE
 #include grid
+#if WIDE
+#include dyed
+fn below(at: vec2f) -> vec4f { return landColor(at); }
+#else
+fn below(at: vec2f) -> vec4f { return textureSample(tColor, tColorS, gridUv(at)); }
+#endif
 #endif
 #if GLEAM
 #include shine
@@ -451,7 +457,7 @@ fn around(t: texture_2d_array<f32>, smp: sampler, q: vec3f, w: vec3f) -> vec4f {
     let bx = textureSample(tGroundB, tGroundBS, q.zy, $LAYER).xy * 2.0 - 1.0; let by = textureSample(tGroundB, tGroundBS, q.xz + 0.3, $LAYER).xy * 2.0 - 1.0; let bz = textureSample(tGroundB, tGroundBS, q.xy + 0.6, $LAYER).xy * 2.0 - 1.0; s.normal = normalize(N + 0.8 * (vec3f(0, bx.yx) * w.x + vec3f(by.x, 0, by.y) * w.y + vec3f(bz, 0) * w.z));
     var c = a * a * m.rockTint * mix(0.55, 1.0, v.wear.g) * mix(0.84, 1.42, smoothstep(0.46, 0.95, v.wear.r + (noise - 0.5) * 0.2)) * (0.8 + 0.35 * v.wear.b); s.ao = v.wear.g * mix(1.0, 0.62, smoothstep(0.5, 0.0, v.over));
 #if !LOOSE
-    let cap = smoothstep(0.55, 0.86, s.normal.y * 0.5 + N.y * 0.5 + (noise - 0.5) * 0.5) * rock.x; let foot = smoothstep(0.42, 0.0, v.over + (noise - 0.5) * 0.45); c = mix(c, textureSample(tColor, tColorS, gridUv(at.xz)).rgb * (0.8 + 0.5 * noise), max(cap, foot * 0.8));
+    let cap = smoothstep(0.55, 0.86, s.normal.y * 0.5 + N.y * 0.5 + (noise - 0.5) * 0.5) * rock.x; let foot = smoothstep(0.42, 0.0, v.over + (noise - 0.5) * 0.45); c = mix(c, below(at.xz).rgb * (0.8 + 0.5 * noise), max(cap, foot * 0.8));
 #endif
 #if GLEAM
     s.glow += (c + 0.012) * shineAt(gridUv(at.xz + N.xz * 0.8)) * exp(-max(0.0, v.over) * 0.7);
@@ -459,9 +465,10 @@ fn around(t: texture_2d_array<f32>, smp: sampler, q: vec3f, w: vec3f) -> vec4f {
     s.albedo *= c;`,
 }
 /** Stone that belongs to its ground: painted like the cliffs, with moss, sand or snow from the ground on top. */
-export function rockMaterial(ground: { uniforms: Uniforms; loose?: boolean } | null, o: { color?: string; top?: number; tile?: number } = {}): Material {
+export function rockMaterial(ground: { uniforms: Uniforms; terrain?: { flags: Flags }; loose?: boolean } | null, o: { color?: string; top?: number; tile?: number } = {}): Material {
   const m = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }); m.name = 'stone'; if (!ground) { m.color.set(o.color ?? '#8b877d'); m.flatShading = true; return m }
-  m.vertexColors = true; return hook(m, { ...STONE, corners: 'tHeight', flags: { LOOSE: !!ground.loose, LAYER: ground.loose ? 0 : 2 }, uniforms: { ...ground.uniforms, rock: { value: new Vector2(o.top ?? 0.6, 1 / (o.tile ?? 3.4)) }, rockTint: { value: new Color(o.color ?? '#ffffff') } } })
+  // Pieces of a large land have no room for the glow of lava, and what stone would read that from is one picture too many for the card.
+  const uniforms: Uniforms = { ...ground.uniforms }; const wide = !!ground.terrain?.flags.WIDE; if (wide) delete uniforms.tMask; m.vertexColors = true; return hook(m, { ...STONE, corners: wide ? 'tHeight*' : 'tHeight', flags: { ...ground.terrain?.flags, LOOSE: !!ground.loose, LAYER: ground.loose ? 0 : 2 }, uniforms: { ...uniforms, rock: { value: new Vector2(o.top ?? 0.6, 1 / (o.tile ?? 3.4)) }, rockTint: { value: new Color(o.color ?? '#ffffff') } } })
 }
 /** Clear glowing stone. */
 export function crystalMaterial(colors: [string, string, string], power = 1): Material {
