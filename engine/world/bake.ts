@@ -45,6 +45,17 @@ function paint(g: Game, s: BakeSpec, layers: number, each?: (i: number, u: Unifo
   if (layers) each?.(0, u); if (s.mips) gpu.halvers(to.made); const asked = make(); g.render.soon([[asked, face(to)]], () => { asked.dispose(); if (to.card) to.again!() }); return to
 }
 
+/** The colours of a season on what is green, as strong as it is green: bark, petals and earth stay as they are. */
+part('season', /* wgsl */`
+#include maths, globals
+fn greenOf(c: vec3f) -> f32 { return smoothstep(0.02, 0.4, (c.g - max(c.r * 0.92, c.b)) / max(c.g, 1e-3)); }
+fn dyed(c: vec3f, to: vec3f, much: f32) -> vec3f { return mix(c, to * (0.35 + 1.1 * lum(c) / max(lum(to), 0.04) * 0.65), much); }
+/// Leaves: a tree with a number of its own, 0..1, turns to one colour or the other, some earlier than others.
+fn seasoned(c: vec3f, own: f32) -> vec3f { return dyed(c, mix(g.seasonA.rgb, g.seasonB.rgb, smoothstep(0.35, 0.75, own)), g.seasonA.w * greenOf(c) * (0.78 + 0.22 * fract(own * 7.3))); }
+/// Grass, and land seen from afar.
+fn seasonedLow(c: vec3f) -> vec3f { return dyed(c, g.seasonLow.rgb, g.seasonLow.w * greenOf(c)); }
+`)
+
 let shared: Sheet | undefined
 /** Four tiling noises in one picture: soft blotches, fine blotches, cells, grain. */
 export function worldNoise(g: Game): Sheet {
@@ -57,8 +68,15 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
 /** Weather on things that paint their own colours: snow settles on what faces up, rain darkens. */
 part('dusted', /* wgsl */`
 #include globals
+#if VEIL
+#include veilLight
+#endif
 fn dusted(c: vec3f, up: f32, grain: f32) -> vec3f {
-  if (g.cover.x + g.cover.y <= 0.0) { return c; } let s = smoothstep(0.0, 0.28, up * 1.5 - 1.32 + g.cover.x * 1.05 + (grain - 0.5) * 0.7) * smoothstep(0.0, 0.12, g.cover.x);
+  var white = g.cover.x;
+#if VEIL
+  white *= snowLeft;
+#endif
+  if (white + g.cover.y <= 0.0) { return c; } let s = smoothstep(0.0, 0.28, up * 1.5 - 1.32 + white * 1.05 + (grain - 0.5) * 0.7) * smoothstep(0.0, 0.12, white);
   return mix(c * mix(vec3f(1), mix(vec3f(0.8), sqrt(max(c, vec3f(0))), 0.25), g.cover.y), vec3f(0.84, 0.89, 0.96) * (0.82 + 0.25 * grain), s);
 }
 `)

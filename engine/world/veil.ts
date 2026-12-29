@@ -5,6 +5,7 @@ import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed } from '../core/errors'
 import { clamp, toColor, toVec, type Place, type Tint } from '../core/math'
+import { GLOBALS } from '../gpu/globals'
 import { BEAT, Cells, SIDE, type Stroke } from './veil/cells'
 import { LOOKS, type Look, type VeilLook } from './veil/looks'
 import { ROUND } from './veil/wgsl'
@@ -67,7 +68,7 @@ export interface VeilFillOptions {
 /** Something with walls around it, as a room of a level. */
 interface Roomy { min: { x: number; z: number }; max: { x: number; z: number } }
 
-/** Metres in a second by which an edge runs, if nobody says how long it takes. */ const PACE = 10
+/** Seconds until what was cleared is white again in a heavy fall of snow. */ const FILLS = 45, /** Metres in a second by which an edge runs, if nobody says how long it takes. */ PACE = 10
 const _v = new Vector3()
 /** An edge on its way: await it, or stop it where it is. Around somebody it goes along until it is stopped or they are gone. */
 export class VeilStroke implements PromiseLike<void> {
@@ -139,10 +140,12 @@ export class Veil {
 
   // ---- inside ----
   /** @internal */ _tick() {
-    const { g, speed, lasts, flood: f } = this; if (!this.made && !f && !this._strokes.length) return; const c = this._cells, { tick } = g.clock; c.now = tick
+    const { g, speed, lasts, flood: f } = this; if (!this.made && !f && !this._strokes.length && !(this.look === 'snow' && this.g.sky.now.white > 0)) return; const c = this._cells, { tick } = g.clock; c.now = tick
     if (f) { f.k = Math.min(1, f.k + 1 / f.ticks); c.flood(f.on, f.amount, f.k); if (f.k >= 1) { this.flood = undefined; if (this.going) { this.remove(); return } } }
-    if (lasts && tick % BEAT === 0) c.fade(BEAT / 60 / lasts); for (const s of [...this._strokes]) s._go(c); if (speed) c.grow(speed); if (tick % 120 === 0) c.cool(1440)
+    if (this.look === 'snow') this.weather(c); if (lasts && tick % BEAT === 0) c.fade(BEAT / 60 / lasts); for (const s of [...this._strokes]) s._go(c); if (speed) c.grow(speed); if (tick % 120 === 0) c.cool(1440)
   }
+  /** What the weather has laid on the land, as it is: a veil of snow stands for it, so that one can clear a yard. What falls fills up again what was cleared, and in the thaw all of it goes. */
+  private weather(c: Cells) { const { white, snow } = this.g.sky.now; if (white !== this.white) { if (white < this.white) c.flood(false, 1 - white, 1); else if (this.white < 0) c.flood(true, white, 1); this.white = white } if (white > 0 && this.g.clock.tick % BEAT === 0) c.rise(BEAT / 60 * (this.white < 1 ? 0.2 : Math.max(0.1, snow) * snow / FILLS), white) } private white = -1
   /** @internal Tells the card what has changed; i: which of all it is. */
   _show(i: number) { const { g } = this; this.shown ??= new Shown(g.render.gpu.book, this._cells); this.shown.write(i, this._o, this.between, !!g.land && this._o.kind === 'powder') }
   /** @internal */ _drop() { this.shown = undefined }
@@ -181,7 +184,7 @@ export const veilPlugin: Plugin = {
   },
   postTick(g) { for (const v of [...g._veils]) v._tick() },
   draw(g) {
-    const { gpu } = g.render, l = g._veils; if (!l.length) { gpu.wants.veil = false; return } const { book } = gpu; l.forEach((v, i) => v._show(i)); const F = book.floats /* asked now, for it may have grown */; F[0] = l.length; F[1] = ((g.clock.tick + g.alpha - 1) / 8) % ROUND + 1; book.changed(0, 2); book.send()
+    const { gpu } = g.render, l = g._veils; if (!l.length) { gpu.wants.veil = false; return } const { book } = gpu; l.forEach((v, i) => v._show(i)); const F = book.floats /* asked now, for it may have grown */; if (l.some((v) => v.look === 'snow')) GLOBALS.gCover.value.x = 0 /* that veil shows it */; F[0] = l.length; F[1] = ((g.clock.tick + g.alpha - 1) / 8) % ROUND + 1; book.changed(0, 2); book.send()
   },
   sceneEnd(g) { for (const v of g._veils) v._drop(); g._veils.length = 0; const { gpu } = g.render; if (gpu.wants.veil) { gpu.wants.veil = false; gpu.book.clear() } },
 }

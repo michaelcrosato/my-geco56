@@ -516,6 +516,9 @@ fn tinted(c: vec3f, t: vec3f) -> vec3f { return min(t * clamp(sqrt(lum(max(c, ve
 `)
 part('cover', /* wgsl */`
 #include globals, maths, open
+#if VEIL
+#include veilLight
+#endif
 /// What stands in the sea or beside it is wet as high as the waves reach: dark, and above the surface it shines. Far below, where the water hides it, nothing is: a cellar may lie there.
 fn soaked(surface: Surface, p: Spot, keep: f32) -> Surface {
   var s = surface; let high = p.at.y - g.tide.x; if (g.tide.y <= 0.0 || high > g.tide.y + 0.15 || high < -1.8) { return s; }
@@ -526,7 +529,11 @@ fn soaked(surface: Surface, p: Spot, keep: f32) -> Surface {
 fn covered(surface: Surface, p: Spot, keep: vec3f) -> Surface {
   var s = surface; if (g.cover.x + g.cover.y <= 0.0) { return s; }
   let up = p.flat.y; let open = openAt(p.at); var drift = 0.0; var pool = 0.0; let n = textureSample(cloudMap, softAll, p.at.xz * 0.037).gb;
-  if (g.cover.x > 0.0) { drift = smoothstep(0.0, 0.28, up * 1.5 - 1.32 - keep.z + g.cover.x * 1.05 + (n.x - 0.5) * 0.5 + (n.y - 0.5) * 0.25) * smoothstep(0.0, 0.12, g.cover.x) * open * keep.x; s.albedo = mix(s.albedo, vec3f(0.74, 0.795, 0.875), drift); }
+  var white = g.cover.x;
+#if VEIL
+  white *= snowLeft;
+#endif
+  if (white > 0.0) { drift = smoothstep(0.0, 0.28, up * 1.5 - 1.32 - keep.z + white * 1.05 + (n.x - 0.5) * 0.5 + (n.y - 0.5) * 0.25) * smoothstep(0.0, 0.12, white) * open * keep.x; s.albedo = mix(s.albedo, vec3f(0.74, 0.795, 0.875), drift); }
   let wet = g.cover.y * open * (1.0 - drift) * keep.y;
   if (s.matt < 0.5) { pool = smoothstep(0.66, 0.74, n.x * 0.72 + n.y * 0.28 + g.cover.y * 0.13) * smoothstep(0.965, 0.992, up) * smoothstep(0.35, 0.8, wet) * smoothstep(130.0, 35.0, p.depth); }
   s.albedo *= mix(vec3f(1), mix(vec3f(0.6), sqrt(max(s.albedo, vec3f(0))), 0.35), wet * saturate(up * 0.7 + 0.6)) * (1.0 - 0.35 * pool);

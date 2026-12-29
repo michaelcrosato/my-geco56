@@ -19,6 +19,7 @@ export const GLOBALS = {
   /** snow cover, wetness, cloud shadow strength, cloud scale */ gCover: v4(0, 0, 0, 0.004), gCloudShift: { value: new Vector2() },
   /** Height of the sea, or of the lakes and rivers that all lie as high, and how far above it things get wet (0: there is none). */ gTide: v4(),
   /** The square of the world that the roof map shows: middle x and z, one over its width, height of its zero. */ gRoofBox: v4(),
+  /** Two colours that a season gives to leaves, and how much; and the one that it gives to grass and ground from afar (world/season.ts). */ gSeasonA: v4(), gSeasonB: v4(), gSeasonLow: v4(),
   /** Is there a roof map (0 or 1), and how much a roof darkens. */ gShade: { value: new Vector2(0, 0.7) },
   /** How hard it rains right now, for ripples. */ gRain: { value: 0 },
   /** toon bands (0 = smooth), rim strength, rim power, how much stronger the rim of people is */ gStyle: v4(0, 0, 3, 1),

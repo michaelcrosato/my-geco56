@@ -27,7 +27,7 @@ export interface AutopilotOptions {
   /** goTo: creeps there past guards. It takes a dark way, crouches, and waits while somebody looks. */
   sneak?: boolean
 }
-export type BotKind = 'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower' | 'racer' | 'driver'
+export type BotKind = 'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower' | 'racer' | 'driver' | 'gardener'
 export interface BotOptions {
   /** 0 clumsy to 1 sharp. Default from the player's difficulty option, else 0.5. */
   skill?: number
@@ -280,7 +280,7 @@ export const teach = (kind: BotKind, think: Think) => { const was = BOTS[kind]; 
 declare module '../game' {
   interface Game { /** @internal where there is traffic, whoever drives by computer takes part in it */ _drives?(a: Autopilot, e: Entity, to?: Vector3): boolean | 'there' }
   interface Game {
-    /** Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer, driver (through the streets of a city); or your own function, which calls p.input.set({ … }). */
+    /** Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer, driver (through the streets of a city), gardener (works at a g.field); or your own function, which calls p.input.set({ … }). */
     bot(player: Player, how: BotKind | ((p: Player, pilot: Autopilot, dt: number) => void), o?: BotOptions): Autopilot
     /** Plays for a person, for tests: await g.autopilot().goTo(door); .attack(enemy); .use(chest). It presses the player's own buttons. */
     autopilot(player?: Player): Autopilot

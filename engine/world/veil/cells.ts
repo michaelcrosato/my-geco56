@@ -155,6 +155,11 @@ export class Cells {
   }
   /** What stops it has changed within a box: it is asked for anew. */
   heed(x0: number, z0: number, x1: number, z1: number) { const { n, side } = this; for (const t of this.tiles) if (t) { const X = this.x0 + (t.key % n) * side, Z = this.z0 + Math.floor(t.key / n) * side; if (X < x1 && X + side > x0 && Z < z1 && Z + side > z0) { t.may = undefined; this.wake(t.key) } } }
+  /** Everything gets so much more of it, up to a share: snow that falls. */
+  rise(by: number, most: number) {
+    if (this.rim < most) this.rim = Math.min(most, this.rim + by); const { even } = this
+    for (let k = 0; k < even.length; k++) { const t = this.tiles[k]; if (!t) { if (even[k] < most) { even[k] = Math.min(most, even[k] + by); this.turn++; this.fresh.add(k) } continue } let some = false; for (let q = 0; q < ALL; q++) { const b = t.a[q]; if (b < most) { t.a[q] = Math.min(most, b + by); some = true } } if (some) this.touched(t); else if (!t.hot && t.a.every((v) => v === most)) this.close(t, most) }
+  }
   /** Everything loses so much of itself: what is not renewed goes by itself. */
   fade(by: number) {
     if (this.rim > 0) this.rim = Math.max(0, this.rim - by); const { even, now } = this

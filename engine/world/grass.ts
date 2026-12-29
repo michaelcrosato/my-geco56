@@ -79,8 +79,8 @@ export class GrassField {
     this.uniforms = { uGrassFar: { value: new Vector4() }, ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(turns[0], turns[1], far, thick) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : 0, Math.max(0.02, o.cover ?? 1)) }, uHead: { value: new Vector4(...(BLOOM[o.kind] ?? [0, 0, 0, 0])) } }
     const flags = { ...source.flags, TINY: tiny, HEAD: HEADS.indexOf(o.kind === 'daisy' || o.kind === 'clover' ? 'flower' : o.kind) + 1, ONE_FACE: 1, THIN: 1, OWN_VEIL: 1 }, m = this.material = new MeshLambertMaterial({ side: DoubleSide }); m.name = 'grass ' + o.kind
     hook(m, {
-      name: 'grass', uniforms: native ? Object.fromEntries(Object.entries(this.uniforms).filter(([k]) => !/^t[A-Z]/.test(k))) /* only who sows it looks at pictures of the land */ : this.uniforms, flags, attrs: native ? 'own: f32, p0: vec4u, p1: vec4u, p2: vec2u' : 'own: f32, seed: vec4f, rank: f32, cell: vec3f', vary: 'ink: vec4f, up: f32\n#if HEAD\nhead: vec4f\n#endif', defs: GRASS,
-      vertex: `${native ? 'let plant = unpacked(in.p0, in.p1, in.p2);' : 'let root = rootOf(in.seed, in.cell); var plant = plantAt(in.seed, in.rank, in.cell.z, root, seenFrom(root), g.eye, trodden(root));\n#if GLEAM\nplant.shine = shineAt(gridUv(root.xz));\n#endif'}\nlet b = cornerOf(plant, vec4f(in.position, in.own)); p = b.p; n = b.n; v.ink = b.ink; v.up = in.position.y;\n#if HEAD\nv.head = b.head;\n#endif`,
+      name: 'grass', uniforms: native ? Object.fromEntries(Object.entries(this.uniforms).filter(([k]) => !/^t[A-Z]/.test(k))) /* only who sows it looks at pictures of the land */ : this.uniforms, flags, attrs: native ? 'own: f32, p0: vec4u, p1: vec4u, p2: vec2u' : 'own: f32, seed: vec4f, rank: f32, cell: vec3f', vary: 'ink: vec4f, up: f32\n#if HEAD\nhead: vec4f\n#endif\n#if VEIL\nwhite: f32\n#endif', defs: GRASS,
+      vertex: `${native ? 'let plant = unpacked(in.p0, in.p1, in.p2);' : 'let root = rootOf(in.seed, in.cell); var plant = plantAt(in.seed, in.rank, in.cell.z, root, seenFrom(root), g.eye, trodden(root));\n#if GLEAM\nplant.shine = shineAt(gridUv(root.xz));\n#endif'}\nlet b = cornerOf(plant, vec4f(in.position, in.own)); p = b.p; n = b.n; v.ink = b.ink; v.up = in.position.y;\n#if HEAD\nv.head = b.head;\n#endif\n#if VEIL\nv.white = plant.rime;\n#endif`,
       surface: GRASS_SURFACE, ready: 's.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));',
     })
     // Rings round the eye: where each begins, how detailed its plants are, and how many of them it needs. Only the nearest blades have joints.
@@ -184,7 +184,7 @@ part('plant', /* wgsl */`
 #if VEIL
 #include veil
 #endif
-/// All of a plant that is the same for its corners. tall 0: none grows here. wide: half a blade; bend: where the wind and what walks here lean its tip; side: across the blade; up: which way the ground faces; r1, r2, lot: numbers of its own; wave: how hard the gust blows; petal: which colour; soil: what the ground and the grass from afar look like; rime: how white its tip is; own: how much of its own colours it has left, where a region lies on it (veil.ts).
+/// All of a plant that is the same for its corners. tall 0: none grows here. wide: half a blade; bend: where the wind and what walks here lean its tip; side: across the blade; up: which way the ground faces; r1, r2, lot: numbers of its own; wave: how hard the gust blows; petal: which colour; soil: what the ground and the grass from afar look like; rime: how white it is of snow and frost, where a region lies on it (veil.ts); own: how much of its own colours it has left there.
 struct Plant { root: vec3f, tall: f32, wide: f32, bend: vec2f, side: vec2f, up: vec3f, r1: f32, r2: f32, lot: f32, wave: f32, soil: vec3f, petal: f32, shine: vec3f, rime: f32, own: f32 }
 /// Where a seed of a square (x, z of its corner, which way round it lies) stands.
 fn rootOf(seed: vec4f, cell: vec3f) -> vec3f { let way = i32(cell.z); var q = seed.xy - 0.5; if ((way & 1) == 1) { q.x = -q.x; } if ((way & 2) == 2) { q.y = -q.y; } if (way > 3) { q = q.yx; } let xz = cell.xy + (q + 0.5) * ${CELL.toFixed(1)}; return vec3f(xz.x, groundY(xz), xz.y); }
@@ -193,7 +193,7 @@ fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f,
   var P: Plant; P.root = root; P.own = 1.0; let xz = root.xz; let below = landColor(xz); let spots = textureSampleLevel(tNoise, tNoiseS, xz * 0.017 + m.uThin.w * vec2f(0.37, 0.71), 0); let k = seed.z; let r1 = fract(k * 7.31 + way * 0.37); let r2 = fract(seed.w * 5.7 + k * 3.1);
   var want = select(below.a, landMask(xz).b * 1.4 - 0.25, m.uLeaf.z > 0.5) * mix(1.0, smoothstep(0.5, 0.62, spots.g * 0.6 + spots.r * 0.4), m.uBlade.w);
 #if VEIL // each blade gives way at a moment of its own: so a meadow falls, and stands up again, one by one
-  var high = 1.0; var few1 = 1.0; var hue = vec4f(0); let own = fract(k * 3.77 + seed.w); for (var v = 0u; v < veils(); v++) {
+  P.rime = smoothstep(0.0, 0.6, g.cover.x); var high = 1.0; var few1 = 1.0; var hue = vec4f(0); let own = fract(k * 3.77 + seed.w); for (var v = 0u; v < veils(); v++) {
     let x = veilAt(v, xz).x; if (x <= 0.0) { continue; } let t = smoothstep(own * 0.65, own * 0.65 + 0.35, x); let r = veilRow(v, 9u); let c = veilRow(v, 8u); high *= mix(1.0, r.x, t); few1 *= mix(1.0, min(r.y, 1.0)
 #if !TINY
       * mix(0.3, 1.0, step(1.0, r.y)) // flowers go before the grass does
@@ -229,7 +229,7 @@ fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f,
 }
 `)
 const GRASS = /* wgsl */`
-#include plant
+#include plant, season
 #if GLEAM
 #include shine
 #endif
@@ -269,14 +269,20 @@ fn cornerOf(P: Plant, piece: vec4f) -> Blade {
   }
 #endif
   var green = P.soil * mix(0.42, 1.32, smoothstep(0.0, 0.95, t)) * (0.86 + 0.28 * P.r2); green = mix(green, m.uTip.rgb * (0.5 + dot(P.soil, vec3f(0.6))), m.uTip.a * t * t); green *= 1.0 + 0.22 * P.wave * t * g.wind.z; green = mix(green, P.soil, smoothstep(m.uRing.z * 0.35, m.uRing.z * 0.9, dist) * 0.75);
+#if SEASON
+  green = seasonedLow(green);
+#endif
   let own = step(0.5, piece.w); var petal = m.uPetal[i32(P.petal)].rgb * (0.82 + 0.3 * P.r2) * select(1.0, mix(0.42, 0.85, t), piece.w < 0.9);
 #if VEIL
   petal = mix(P.soil * (0.7 + 0.6 * t), petal, P.own); green = mix(P.soil * mix(0.5, 1.25, smoothstep(0.0, 0.95, t)) * (0.86 + 0.28 * P.r2), green, P.own);
 #endif
-  var ink = mix(green, petal, own); ink = mix(ink, ink * 1.05 + vec3f(0.05, 0.07, 0.07) * smoothstep(0.15, 1.0, t), g.cover.y); ink = mix(ink, vec3f(0.84, 0.89, 0.96), smoothstep(0.0, 0.6, g.cover.x) * max(smoothstep(0.1, 0.9, t + (P.r1 - 0.5) * 0.7) * 0.85, smoothstep(m.uRing.z * 0.25, m.uRing.z * 0.8, dist) * 0.9));
+  var ink = mix(green, petal, own); ink = mix(ink, ink * 1.05 + vec3f(0.05, 0.07, 0.07) * smoothstep(0.15, 1.0, t), g.cover.y); 
 #if VEIL
-  ink = mix(ink, vec3f(0.87, 0.93, 1.0), P.rime * smoothstep(0.15, 0.95, t + (P.r1 - 0.5) * 0.5) * 0.85);
+  let white = P.rime;
+#else
+  let white = smoothstep(0.0, 0.6, g.cover.x);
 #endif
+  ink = mix(ink, vec3f(0.84, 0.89, 0.96), white * max(smoothstep(0.1, 0.9, t + (P.r1 - 0.5) * 0.7) * 0.85, smoothstep(m.uRing.z * 0.25, m.uRing.z * 0.8, dist) * 0.9));
   var glow = own * (m.uLeaf.y + 0.1);
 #if VEIL
   glow *= P.own;
@@ -337,6 +343,9 @@ fn inSight(P: Plant) -> bool {
 }`
 const GRASS_SURFACE = /* wgsl */`
   s.albedo = v.ink.rgb;
+#if VEIL
+  snowLeft = v.white;
+#endif
 #if HEAD
   { let px = fwidth(length(v.head.xy)); if (v.head.w > 0.5) { let c = bloom(v.head.xy, v.head.z, s.albedo, px); if (c.a < 0.0) { discard; } s.albedo = c.rgb; } }
 #endif

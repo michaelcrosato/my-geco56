@@ -132,6 +132,9 @@ function heroic(o: Record<string, any>): Record<string, any> {
   const out: Record<string, any> = {}; for (const n in o) if (n !== 'hero') out[n] ??= o[n]; else if (o.hero) for (const a in HERO) out[a] = o[a] ?? true
   return out
 }
+/** One word for several actions that belong together: what a bag needs, whose slots a thumb taps, and what setting things down does, which must leave the button for using things to its hero. */
+const SETS: Record<string, Record<string, true | ActionOptions>> = { bag: { inventory: true, next: { touch: false }, prev: { touch: false }, item: true }, placing: { item: true, rotate: true, undo: true, cancel: { pad: 'down' } } }
+function several(o: Record<string, any>): Record<string, any> { const out: Record<string, any> = {}; for (const n in o) if (n in SETS && typeof o[n] === 'boolean') { if (o[n]) for (const a in SETS[n]) out[a] ??= o[a] ?? SETS[n][a] } else out[n] ??= o[n]; return out }
 // Other words for the same things: what they are like, and what is said of them.
 const SAME: Record<string, [string, string]> = { /* what a button does, also on a small round button of a phone, max 14 */
   dodge: ['roll', t`Dodge`], use: ['interact', t`Use`], act: ['interact', t`Act`], sneak: ['crouch', t`Sneak`], run: ['sprint', t`Run`], parry: ['block', t`Parry`], push: ['shove', t`Push`], bomb: ['grenade', t`Bomb`], pickup: ['grab', t`Pick up`], nitro: ['boost', t`Nitro`],
@@ -203,6 +206,7 @@ const wish = (said: string[], row = ''): Wish => { const [wanted, other = ''] = 
 /** Turns the controls option into a full list in which no two actions share a button, unless the game asked for that. */
 export function resolveActions(o: Record<string, any>, uses: { move: boolean; pointer: boolean; taps?: boolean; /** The game has menus of its own: Escape is free. */ free?: boolean }, mine: Bindings = {}): Action[] {
   const out: Action[] = [], pads = new Map<Action, Wish>(), keys = new Map<Action, Wish>(), hero = o.hero === true; if (o.hero !== undefined && !(o.hero && typeof o.hero === 'object') /* that is an action of the game's own */) o = heroic(o)
+  if (Object.keys(SETS).some((n) => typeof o[n] === 'boolean')) o = several(o)
   for (const n of Object.keys(o)) {
     const v = o[n], where = `controls.${n}`; if (n === 'move' || n === 'look' || n === 'pointer' || n === 'tapToWalk' || v === false || v === undefined) continue
     if (n === 'pause' || n === 'menu') { warn(`${where} is not needed.`, uses.free ? "With menu: false listen for it: g.on('pause', (player) => …) hears Escape, P and Start." : 'Every game has a pause menu already: Escape, Start or the pause button opens it.'); continue }

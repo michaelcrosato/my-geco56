@@ -72,20 +72,21 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | stealth | stealth levels ai |
 | horror, detective | levels horror guns ai |
 | shooter | levels combat guns ai |
-| platformer, mascots | heroes creatures fx |
+| platformer | heroes creatures fx |
 | party, versus | match arenas creatures |
 | racing | vehicles racing tracks |
 | races, no road | gates actors |
-| endless runner, skiing, rafts | runner |
+| endless runner, skis | runner |
 | music, dance | rhythm audio |
 | flying, space | flying sky models |
-| open world, exploring | open-world |
-| tower defence | defense strategy boards |
-| strategy, town, factory | strategy boards towns |
-| open city, cabs, police | cities missions |
+| open world | open-world |
+| tower defence, strategy | defense strategy boards |
+| town, factory, shop | towns strategy |
+| city, cabs, police | cities missions |
 | tactics, party battles | battles characters |
 | puzzle, board, cards | boards shapes controls |
-| farm, life, story | world houses characters story |
+| farm, crafting | gardens bags world |
+| life, story | world houses characters story |
 | your own rules | actors engine controls |
 
 More pages: **`finish`** all that goes round a game, instead of `challenges` `attract` `dev` `page` `words` `52in1` · `abilities` cooldowns · `rest` fires, shells, hooks · `missions` jobs · `menus` settings, screens · `html` title, menus, input · `heroes` own model · `looks` style, fog · `sky` · `water` `wakes` · `shapes` lamps · `assets` files · `nav` ways · `physics` · `audio` · `camera` `views` mirrors, portals · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins.
