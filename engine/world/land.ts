@@ -185,14 +185,17 @@ export class Land {
     const pts = smoothLine(raw), t = this.t, low = this.o.level, ys: number[] = [], road = t.wide && width >= 3.6; let run = 0; const at: number[] = [0]
     for (let i = 0; i < pts.length; i++) { ys.push(t.wide ? t.rough(pts[i].x, pts[i].z) : t.height(pts[i].x, pts[i].z)); if (i) { run += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); at.push(run) } }
     for (let p = 0; p < (road ? 90 : t.wide ? 16 : 6); p++) { const c = ys.slice(); for (let i = 1; i < ys.length - 1; i++) ys[i] = (c[i - 1] + c[i] * 2 + c[i + 1]) / 4 }
-    const gaps = this.rivers.length ? crossings(pts, ys, at, this.rivers, width) : []; this.bridges.push(...gaps); this.trails.push({ pts, width }); const reach = width * 0.5 + (road ? 16 : 6)
+    const gaps = this.rivers.length ? crossings(pts, ys, at, this.rivers, width) : []; this.bridges.push(...gaps); this.trails.push({ pts, width }); const reach = width * 0.5 + (road ? 16 : 6), near = road && gaps.length ? at.map((s) => Math.max(...gaps.map((o) => smooth(34, 8, Math.max(o.from - s, s - o.to))))) : undefined
     t.stamp(boxOf(pts, reach), (t) => {
       const { h, mask } = t, w = Math.max(width, t.step * 1.1) / 2, much = Math.min(1, width / t.step / 0.8) * mark /* from afar, where the points of the land lie wider apart than it is wide, it is a faint line */; let q = 0
       t.along(pts, Math.max(reach, t.lines ? width / 2 + WAY * t.step : w * 1.3), (k, d, s, x, z) => {
         for (const o of gaps) if (s > o.from + 0.4 && s < o.to - 0.4) return
         while (q > 0 && at[q] > s) q--; while (q < at.length - 2 && at[q + 1] < s) q++
-        const f = clamp((s - at[q]) / Math.max(1e-6, at[q + 1] - at[q])), y = ys[q] + (ys[Math.min(q + 1, ys.length - 1)] - ys[q]) * f, bed = t.sea[k] > h[k] // a road that comes to a river ends at the water, and goes on beyond it
-        if ((low === null || y > low + 0.15) && !(road && bed)) { const off = Math.abs(h[k] - y); h[k] += (y - 0.06 - h[k]) * (1 - smooth(w * 0.8, w + (road ? clamp(off * 2.2, 3, 15) : 5), d)) }
+        const f = clamp((s - at[q]) / Math.max(1e-6, at[q + 1] - at[q])), y = ys[q] + (ys[Math.min(q + 1, ys.length - 1)] - ys[q]) * f, bed = t.sea[k] > h[k] && (mask[k * 4 + 2] > 200 || low !== null && t.sea[k] < low + 0.03) // a road that comes to a river ends at the water, and goes on beyond it. Beside a steep brook the ground lies below the water a little way up, and is dry all the same
+        if ((low === null || y > low + 0.15) && !(road && bed)) {
+          // Its slopes are gentle, and steep beside a bridge, or they would cut away the banks of the stream it crosses. No bank sinks below its water.
+          const was = h[k], off = Math.abs(was - y), n = near ? near[q] + (near[Math.min(q + 1, near.length - 1)] - near[q]) * f : 0, v = was + (y - 0.06 - was) * (1 - smooth(w * 0.8, w + (road ? clamp(off * (2.2 - n * 1.3), 3 - n * 1.5, 15) : 5), d)); h[k] = road && d > w + 0.6 && t.sea[k] > (low ?? -1000) + 0.03 ? Math.max(v, Math.min(was, t.sea[k] + 0.15)) : v
+        }
         // How far its edge is, or in a small land how much of it is there.
         const m = t.lines ? clamp(0.5 + (Math.max(width, t.step * 0.6) * 0.5 - d) / (2 * WAY * t.step)) * mark : (1 - smooth(w * 0.45, w * 1.25, d + noise2(x / 3.1, z / 3.1, 4) * 0.5)) * much; if (m > mask[k * 4 + 1] / 255 && !(road && bed)) mask[k * 4 + 1] = Math.round(m * 255)
       })

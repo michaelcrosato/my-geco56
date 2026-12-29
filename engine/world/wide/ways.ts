@@ -15,7 +15,9 @@ export function crossings(pts: Spot[], ys: number[], at: number[], rivers: River
     const [d, k] = near(pts[i], r, 0, r.length, 8); if (d > 32) { i += Math.max(0, Math.floor((d - 32) / 12) * 6); continue } const wet = (q: number) => { const [e, n] = near(pts[q], r, k - 24, k + 25, 1); return n >= 0 && e < r[n].w / 2 + 1.6 }
     let a = -1; for (let q = Math.max(1, i - 5); q <= Math.min(pts.length - 2, i + 6); q++) if (wet(q)) { a = q; break } if (a < 0) continue; let b = a; while (a > 0 && wet(a)) a--; while (b < pts.length - 1 && wet(b)) b++
     const w = r[k].w, long = far(pts[b].x - pts[a].x, pts[b].z - pts[a].z); i = Math.max(i, b + 4); if (!a || b === pts.length - 1 || long > w * 2 + 16 || out.some((o) => at[a] < o.to + 4 && at[b] > o.from - 4)) continue // along the river, or into it: whoever comes wades
-    const water = r[Math.max(0, k - Math.ceil((width / 2 + 1.5) / 3))].y /* on a steep stream it stands higher above the bridge than below */, high = water + (width >= 3.6 ? 1.3 : 0.95), ya = Math.max(ys[a], high), yb = Math.max(ys[b], high); for (let q = a; q >= 0 && at[a] - at[q] < 40; q--) ys[q] = Math.max(ys[q], ya - (at[a] - at[q]) * 0.14); for (let q = b; q < pts.length && at[q] - at[b] < 40; q++) ys[q] = Math.max(ys[q], yb - (at[q] - at[b]) * 0.14)
+    const water = r[Math.max(0, k - Math.ceil((width / 2 + 1.5) / 3))].y /* on a steep stream it stands higher above the bridge than below */, high = water + (width >= 3.6 ? 1.3 : 0.95), ya = Math.max(ys[a], high), yb = Math.max(ys[b], high)
+    // Beside the bridge the way is lifted to it, less and less the farther off, on top of its own ups and downs: a ramp of one slope would end as a ledge where the land falls faster.
+    for (const [from, y, dir] of [[a, ya, -1], [b, yb, 1]]) { const up = y - ys[from], long = clamp(up * 11, 16, 70); for (let q = from; q >= 0 && q < ys.length && Math.abs(at[q] - at[from]) < long; q += dir) ys[q] += up * smooth(long, 0, Math.abs(at[q] - at[from])) }
     out.push({ a: { ...pts[a], y: ya }, b: { ...pts[b], y: yb }, from: at[a], to: at[b], width, water })
   } return out
 }
