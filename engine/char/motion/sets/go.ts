@@ -4,6 +4,7 @@ import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
 import type { Body } from '../body'
 import type { Cue } from '../cue'
+import { DRIVE } from '../drive'
 import { HELP } from '../law'
 import type { HeroMove, MoveSet } from '../move'
 import { rustle, scuff } from '../small'
@@ -63,7 +64,7 @@ export const go: MoveSet = {
       const { e, m, along: d, pad } = b, k = b.plane, w = e.wish; b.stand(); d.set(w.x, 0, w.z); if (k && (Math.abs(pad.y) > 0.4 && !m.grounded || pad.y > 0.4)) d.set(k === 'x' ? Math.sign(Math.abs(w.x) > 0.3 ? w.x : 0) : 0, Math.sign(pad.y), k === 'z' ? Math.sign(Math.abs(w.z) > 0.3 ? w.z : 0) : 0)
       if (d.lengthSq() < 0.05) { if (b.clung === 'wall' || b.clung === 'hang') d.copy(b.out); else d.set(Math.sin(e.yaw), 0, Math.cos(e.yaw)) } d.normalize(); if (!m.grounded) b.dashes--
       b.cool = b.n.rest; b.lock = 0; b.safe(0.2); if (!e.strafe && Math.abs(d.x) + Math.abs(d.z) > 0.1) e.yaw = yawOf(d.x, d.z)
-      const g = e.g as any; g.sfx?.('dash', { at: e, volume: 0.5 }); g.ghost?.(e, { count: 4, every: 0.045, seconds: 0.28, color: e.player?.color ?? '#9fd8ff' }); if (m.grounded) g.fx?.('dash', e.pos, { scale: e.height * 0.6, sfx: false }); m.free = 0.05
+      const g = e.g as any; g.sfx?.('dash', { at: e, volume: 0.5 }); dusts(b); m.free = 0.05
     },
     step: (b: Body) => {
       const { e, m, along: d } = b, v = e.vel, k = b.t / 0.17, speed = Math.max(15, e.speed * 2.7) * (k < 0.75 ? 1 : 0.8); v.copy(d).multiplyScalar(speed); if (v.y) v.y *= 0.85; m.free = 0.03; if (m.grounded && !d.y) { m.free = 0; v.y = 0 } b.shift(); if (!d.y && !m.grounded) v.y = 0
@@ -71,10 +72,12 @@ export const go: MoveSet = {
     },
     end: (b: Body) => { if (b.flows && b.t < 0.17) slows(b, b.speed) },
     // Ahead it is one long stride, chest first and arms behind him; who looks elsewhere leaps aside.
-    look: { clip: (c) => { const a = aslant(c); return Math.abs(a) < 0.9 ? 'jump_run' : Math.abs(a) > 2.3 ? 'dodge' : a > 0 === c.body.side > 0 /* else it is shown in the mirror */ ? 'dodge_left' : 'dodge_right' }, cut: [0.14, 0.34], hips: 'level', tilt: (c, o) => { if (Math.abs(aslant(c)) < 0.9) o.x = 0.42 }, side: 'foot', feet: 'free' } },
+    look: { clip: (c) => { const a = aslant(c); return Math.abs(a) < 0.9 ? 'jump_run' : Math.abs(a) > 2.3 ? 'dodge' : a > 0 === c.body.side > 0 /* else it is shown in the mirror */ ? 'dodge_left' : 'dodge_right' }, cut: [0.14, 0.34], hips: 'level', tilt: (c, o) => { if (Math.abs(aslant(c)) < 0.9) o.x = 0.42 }, side: 'foot', feet: 'free', join: 0.1, wind: ['handL', 'handR'] } },
 }
+/** What a dash leaves behind: pale copies, in the colours of the players only where there are several, and dust under the foot that pushed off. */
+function dusts(b: Body) { const { e } = b, g = e.g as any; g.ghost?.(e, { count: 4, every: 0.04, seconds: 0.24, power: 0.8, color: g.players.length > 1 && e.player?.color || '#d5e6ee' }); if (b.m.grounded) g.fx?.('step', b.pos, { amount: 2.4, sfx: false }) }
 /** What is left of a dash when it ends, or when a jump cuts it. */
-function slows(b: Body, speed: number) { const e = b.e, v = e.vel, d = b.along, s = Math.min(speed, e.speed * 1.35); v.x = d.x * s; v.z = d.z * s; if (d.y > 0) v.y = Math.min(v.y, b.m.rise(e.jumpHeight) * 0.62); b.lock = 0.08 }
+function slows(b: Body, speed: number) { const e = b.e, v = e.vel, d = b.along, s = Math.min(speed, Math.max(e.speed * 1.35, b.flows && b.pad.sprint > 0 && !d.y ? DRIVE.cap[0] * b.sprint : 0)); v.x = d.x * s; v.z = d.z * s; if (d.y > 0) v.y = Math.min(v.y, b.m.rise(e.jumpHeight) * 0.62); b.lock = 0.08 }
 /** Something carries him: a dash or a roll that somebody asks for from outside, and the roll of those who go by today's numbers. He goes on as he is. */
 const carried = (say: string, clip: string): HeroMove => ({ of: 'go', like: 'run', say, beats: { over: 0.55 }, cut: { world: 0 }, step: (b) => b.go(), look: { clip } })
 export const CARRIED = { roll: carried('hero.dash({ move: \'roll\' })', 'roll'), dash: carried('hero.dash()', 'dodge') }

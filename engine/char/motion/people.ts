@@ -11,7 +11,7 @@ import type { Body, Ways } from './body'
 import { carry, DRIVE } from './drive'
 import type { Dash } from './halves'
 import { HELP } from './law'
-import { heard, scuff, underfoot } from './small'
+import { chimes, heard, scuff, underfoot } from './small'
 
 const _v = new Vector3()
 
@@ -81,6 +81,7 @@ export const PEOPLE: Ways = {
   crisp, bound: (b) => b.slip > 0 || !!b.e.burst || !!b.e.swimming || wet(b), afloat: (b) => !!b.e.swimming, swim: [0.52, 0.75], dives: true, douses: (b) => wet(b) && carried(b), streams: (b) => streams(b, 0.8 * smooth(0.2, 0.6, b.sunk / b.h)), landed, trod, jolt: (b, kind, power, x, y, z) => (b.e as Character).cues.jolt(kind, power, x, y, z),
   bumps: (b, speed) => { if (!b.flows) return; const { e } = b; b.jolt('bump', clamp(speed / 7, 0.4, 1)); e.g.sfx?.('punch', { at: e, volume: 0.35 * clamp(speed / 7), pitch: 1.5 }) },
   roll: (b) => { const c = b.e as Character; c.dash({ move: 'roll', seconds: 0.55, speed: Math.max(7.5, c.speed * 1.45), safe: 0.4, drag: 1.1 }) },
+  links: chimes,
   brakes: (b, s) => { scuff(b, 0.8 * s / b.sprint); if ((b.e as Character).player) (b.e as Character).g.fx?.('step', b.pos, { amount: 0.9 * b.leggy / b.h }) },
   rolls: (b) => { sound(b, 'tumble', 0.45); (b.e as Character).g.fx?.('step', b.pos, { amount: 1.4 }) },
   slam: (b) => { const c = b.e as Character; c.cues.jolt('pound', 1.3, 0, 30); if (!b.flows) c.play('pound_land', { fade: 0.03 }) /* else his landing shows it */ },

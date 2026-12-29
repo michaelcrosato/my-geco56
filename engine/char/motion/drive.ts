@@ -17,6 +17,7 @@ export const DRIVE = {
   /** Radians a second: standing, at a run, at a sprint; and how much less speed a tight turn asks for, from how many radians left. */ turn: [22, 8, 5.5], tight: [0.3, 1.2],
   /** Stick more than so many radians off his course, above this speed: brakes at m/s², then the first step the new way. */ skid: [2.09, 0.55, 26],
   /** Over his top he loses m/s²; no move makes him faster than this share of a sprint, so skilled hands win no more than that; on hills it is the other. */ bleed: 6, cap: [1.15, 1.7],
+  /** On the ground another move just as one ends keeps what he has: seconds between the two, seconds it lasts, share that is left of what he loses meanwhile, and shares of a sprint that each of them gives. */ links: [0.1, 1.3, 0.2, 0.04],
   /** Share of speed that a grade of 1 takes uphill, and gives downhill. */ grade: [0.35, 0.1],
   /** In the air: m/s² of the stick, m/s² lost without it, radians a second he comes round, share of the rise left by a tap. */ air: 16, drift: 3.6, round: 6, tap: 0.62,
 }
@@ -117,7 +118,7 @@ function ground(b: Body, share: number) {
   }
   // A tight turn asks for less. The first step is taken at once, the rest gathers; what is over his top bleeds away.
   const goal = want * (1 - H.tight[0] * clamp(Math.abs(left) / H.tight[1])), first = Math.min(goal, H.first * run); if (s < first) s = first
-  if (s < goal) s = Math.min(goal, s + H.gather * k * (1.15 - 0.75 * s / goal) * dt); else s = Math.max(goal, s - (s > want && b.pad.push > 0.9 ? H.bleed : H.ease) * k * dt)
+  if (s < goal) s = Math.min(goal, s + H.gather * k * (1.15 - 0.75 * s / goal) * dt); else s = Math.max(goal, s - (s > want && b.pad.push > 0.9 ? H.bleed * (b.linked > 0 ? H.links[2] : 1) : H.ease) * k * dt)
   v.x = Math.sin(way) * s - w.x * touch; v.z = Math.cos(way) * s - w.z * touch; turnTo(b, face ?? way, (face !== undefined && b.work?.onWall ? 11 : H.turn[0]) * dt)
 }
 const _d = new Vector3()

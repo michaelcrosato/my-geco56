@@ -115,3 +115,14 @@ test('a beam that she does not fit under: both hands on it, bent, and eyes below
   const { frames } = await film(s, 'sprint 2'), end = frames.at(-1); assert.ok(hands(end), 'hands on it'); assert.ok(end.joints[3][1] > 0.9 && end.joints[3][1] < 1.3 && Math.abs(end.joints[3][2] - 7.87) < 0.16, `${end.joints[3]}`); assert.ok(h._look.springs.eyes.y < 0.8 && end.joints[2][1] < 1.45)
   await put(s, 20); await s.run(0.4); const { frames: under } = await film(s, 'run 2'); assert.ok(!under.some(hands)); assert.ok(h.pos.z > 9, 'under the other one she goes on'); await clean(s)
 })
+
+test('one thing leads to another: a slide as a dash ends, a leap out of the slide; in time, and never the same twice, it keeps the speed for a second, rings higher each time, and is never faster than 1.15 of a sprint', async () => {
+  const s = await lawn(), { h } = s; let rings = []; h.on('perfect', (n) => rings.push(n)); const SPRINT = 8.25, does = async (keys) => { await put(s); await run(s, 'sprint 1.2'); rings = []; return run(s, `sprint 0.02, ${keys}`) }, still = (rows, v) => rows.filter((r) => r.v > v && r.move !== 'dash').length / 60
+  const one = await does('dash 0.1, sprint 0.07, crouch 0.3, sprint 1.6'); assert.deepEqual(rings, [1]); assert.ok(still(one, 1.05 * SPRINT) > 0.6 && Math.abs(one.at(-1).v - SPRINT) < 0.01, `${still(one, 1.05 * SPRINT).toFixed(2)} s above 1.05 sprints`)
+  const late = await does('dash 0.1, sprint 0.4, crouch 0.3, sprint 1.2'); assert.deepEqual(rings, [], 'too late'); assert.ok(still(late, 1.05 * SPRINT) < 0.35, `${still(late, 1.05 * SPRINT)}`)
+  await does('crouch 0.3, sprint 0.05, crouch 0.3, sprint 0.05, crouch 0.3, sprint 0.05'); assert.deepEqual(rings, [], 'the same again is no chain')
+  const long = await does(Array(3).fill('dash 0.1, sprint 0.07, crouch 0.25, jump 0.1, until land, sprint 0.03').join(', ')); assert.deepEqual(rings.slice(0, 5), [1, 2, 3, 4, 5]); assert.ok(least(long.map((r) => r.v)) > 0.99 * SPRINT && most(long.filter((r) => r.move !== 'dash').map((r) => r.v)) < 1.1501 * SPRINT, `${least(long.map((r) => r.v))}`)
+  // Without the sprint button nobody asked for speed; whoever is steered by today's numbers has none of it.
+  await put(s); await run(s, 'run 1.2'); rings = []; await run(s, 'run 0.02, dash 0.1, run 0.07, crouch 0.3, run 0.3'); assert.deepEqual(rings, [], 'without sprint'); await clean(s)
+  const c = await lawn('', { hero: "skills: true, handling: 'crisp'" }), all = []; c.h.on('perfect', (n) => all.push(n)); await run(c, 'sprint 1, dash 0.1, sprint 0.07, crouch 0.3, sprint 0.3'); assert.deepEqual(all, []); await clean(c)
+})

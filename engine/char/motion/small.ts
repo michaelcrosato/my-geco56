@@ -19,5 +19,10 @@ export const heard = (b: Body) => { const { e } = b, me = e.g.player?.entity; re
 const play = (b: Body, what: RecipeOptions, volume: number) => { if (heard(b)) b.e.g.sfx?.(what, { at: b.e, volume, pitch: clamp(1.33 / Math.sqrt(b.h), 0.8, 1.4) }) }
 /** A sole slides over the ground, or all of him does. much: 0..1. */
 export const scuff = (b: Body, much: number, long = false) => play(b, (long ? LONG : SHORT)[UNDER[underfoot(b)] ?? 2], 0.08 + 0.4 * clamp(much))
+/** One move has led to the next in time: a spark at his feet, and a note that climbs with each in one go. */
+export function chimes(b: Body, n: number) {
+  b.e.g.fx?.('pickup', b.pos, { scale: 0.42 * b.h / 1.78, sfx: false }); b.e.g.sfx?.(NOTE, { at: b.e, volume: 0.55, pitch: 2 ** (NOTES[Math.min(n, NOTES.length) - 1] / 12) }); b.tell('perfect', n)
+}
+const NOTE: RecipeOptions = { body: 'glock', freq: 'E6', seconds: 0.8, hit: 0.0008, ring: 0.5, volume: 0.6 }, NOTES = [0, 2, 4, 7, 9, 12, 14, 16]
 /** He goes down or gets up. */
 export const rustle = (b: Body, much = 0.5) => play(b, CLOTH, 0.15 + 0.3 * clamp(much))

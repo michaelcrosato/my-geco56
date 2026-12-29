@@ -14,7 +14,7 @@ export const low: MoveSet = {
     when: (b: Body) => b.speed <= b.e.speed * 0.7 ? 'too slow for it' : b.plane && b.m.ground?.data.through !== undefined && !b.e.g.inputs.index.has('crouch') ? 'down means through here' : undefined,
     begin: (b: Body) => { const e = b.e, s = b.speed, k = Math.max(s, Math.min(s * 1.45, e.sprintSpeed * (b.flows ? DRIVE.cap[0] : 1.25))) / s; e.vel.x *= k; e.vel.z *= k; scuff(b, 0.8, true) },
     step: (b: Body) => {
-      const { e, m } = b, v = e.vel; b.duck(0.52); const roof = b.around.low(), s = b.speed, hill = (m.normal.x * v.x + m.normal.z * v.z) / Math.max(s, 0.1), k = clamp(s + (hill * 24 - b.n.grip) * STEP, 0, e.sprintSpeed * 1.7); if (s > 0.01) { v.x *= k / s; v.z *= k / s }
+      const { e, m } = b, v = e.vel; b.duck(0.52); const roof = b.around.low(), s = b.speed, hill = (m.normal.x * v.x + m.normal.z * v.z) / Math.max(s, 0.1), k = clamp(s + (hill * 24 - b.n.grip * (b.linked > 0 ? DRIVE.links[2] : 1)) * STEP, 0, e.sprintSpeed * 1.7); if (s > 0.01) { v.x *= k / s; v.z *= k / s }
       if (roof && s < 3 && (s > 0.1 || e.wish.lengthSq() > 0.1)) { const x = s > 0.1 ? v.x / s : Math.sin(e.yaw), z = s > 0.1 ? v.z / s : Math.cos(e.yaw); v.x = x * 3; v.z = z * 3 }
       if (!m.grounded) m.fall(STEP); b.shift(); if (e.g.clock.tick % 5 === 0 && m.grounded) e.g.fx?.('step', e.pos, { amount: 0.7 })
       if (!roof && (k < e.walkSpeed * 1.1 || b.t > 0.75 && hill < 0.1 || !b.pad.down('crouch') && b.t > 0.18 || m.air > 0.12)) { if (!b.flows) b.stand(); return '' }
