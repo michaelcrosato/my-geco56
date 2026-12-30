@@ -1,4 +1,4 @@
-# Three kinds of games that agents are asked for and Geco has no kit for (lead, 26 December)
+# Three kinds of games that agents are asked for and geco56 has no kit for (lead, 26 December)
 
 Measured: `./geco docs "endless runner"`, `"farm crops watering"`, `"fishing"`, `"belt brawler"` find building blocks and nothing that ties them together. Three of the twenty reviewed games were of these kinds; each of their agents wrote 60 to 120 KB of rules for it by hand. What follows says what has to be there and how it should feel. Names and options may change where the code says better. Rules that hold for all three:
 - One call gives a game that is fun without any option. Every option replaces one thing that happens by itself. A page of docs begins with a table: what happens by itself, and its switch.

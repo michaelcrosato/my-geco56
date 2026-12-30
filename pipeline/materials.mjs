@@ -48,7 +48,7 @@ function catalog() {
     polyhaven: { name: 'Poly Haven', author: 'Poly Haven contributors', licence: 'CC0-1.0', url: 'https://polyhaven.com' },
     ambientcg: { name: 'ambientCG', author: 'Lennart Demes', licence: 'CC0-1.0', url: 'https://ambientcg.com' },
     unity_flipbooks: { name: 'VFX Image Sequences & Flipbooks', author: 'Unity Labs Paris', licence: 'CC0-1.0', url: 'https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks' },
-    geco_surfaces: { name: 'Geco surfaces', author: 'Made by this engine’s pipeline', licence: 'CC0-1.0', url: '' },
+    geco_surfaces: { name: 'geco56 surfaces', author: 'Made by this engine’s pipeline', licence: 'CC0-1.0', url: '' },
   }
   const used = new Set(Object.values(assets).map((m) => m.src)); for (const k of Object.keys(sources)) if (!used.has(k)) delete sources[k]
   fs.mkdirSync(`${A}/catalog`, { recursive: true })

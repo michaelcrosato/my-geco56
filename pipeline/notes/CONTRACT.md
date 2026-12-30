@@ -1,6 +1,6 @@
 # How the engine is put together (for people and agents who work on the engine itself)
 
-Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A game is one TypeScript file (or a few), built into ONE self-contained HTML file. Agents judge an engine by: how good the game looks, sounds and feels for how few tokens; how fast they learn it; and whether every mistake tells them how to fix it.
+geco56 is a 3D game engine whose users are AI agents, almost always Claude Opus. A game is one TypeScript file (or a few), built into ONE self-contained HTML file. Agents judge an engine by: how good the game looks, sounds and feels for how few tokens; how fast they learn it; and whether every mistake tells them how to fix it.
 
 ## Principles
 1. **Great by default.** `g.world({ biome: 'meadow' })` or `g.character('knight', { control: true })` must look and feel finished with no options. Options change it; they never rescue it.

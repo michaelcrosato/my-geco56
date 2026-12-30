@@ -1,4 +1,4 @@
-# Geco: 3D games in one HTML file
+# geco56: 3D games in one HTML file
 
 You write `games/<name>/main.ts`. The engine brings pictures, physics, animated people and creatures, landscapes, levels, effects, sound, music, menus, saving, phones and computers with touch, keyboard and mouse or controllers, split screen and online play.
 

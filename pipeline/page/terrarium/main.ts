@@ -1,6 +1,6 @@
 import { game, THREE, type Game } from 'geco'
 
-/** Five worlds under glass, and the one who made them on top. The picture on Geco's page. */
+/** Five worlds under glass, and the one who made them on top. The picture on geco56's page. */
 const W = 2.7, D = 2.2, H = 2.35, STEP = 3.06, arc = (k: number) => k * k * 0.17
 type V = [number, number, number]
 
