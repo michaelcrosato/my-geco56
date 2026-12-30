@@ -1,0 +1,9 @@
+# `m-docs`: the moves: docs, tools, words
+
+## Build it
+
+The flagship's moves are all there and critics have smoothed them; now an agent who knows only GUIDE.md and ./geco docs must be able to use them. Read plans/motion.md sections 9, 11 and 16 (package 12) and flows/motion-feel.js, "Docs and tools". A page docs/moves.md under 900 words, and under it a register that is generated and measured by a test (name, word of skills, the button, height, length, seconds, what it needs), so that nobody has to guess whether somebody gets over a wall of 1.2 m. ./geco look <who> --do "sprint .5, long, dive": a strip, side and front, with bars where feet and hands hold. In scripts await t.do('vault'), await t.keys('sprint 1, jump, dive'), t.why('vault'); hero.why, hero.did, hero.do, hero.motion as they are (look what exists, name it once, let errors lead there). ./geco docs hero.do says today that Character has no "do": mend such answers. What a level needs is measured too: a table of gaps, steps, walls and drops that each gait and jump makes, and a call or a check that tells an agent when a place cannot be reached. The row in GUIDE.md (its limit is 11,000 characters: find the room). Then sit down as an agent that knows only the guide and the docs: give a new game this character with three of its words, a move of your own (a cartwheel), a door, a lever, a pole and a set; write down every moment at which you had to guess, and mend it.
+
+## Use it, knowing only the docs
+
+Make a small platform course with the flagship from the docs alone: heights and gaps chosen from the measured table, a wall to kick up, a ledge, a rope, a door with a lever, a move of your own that belongs to your hero, a secret that needs three moves in a chain, and a test script that plays it through with t.do and t.keys. Then the same for a side view with a toy, and a stealth yard in which one sneaks, hides and climbs. Count every guess.

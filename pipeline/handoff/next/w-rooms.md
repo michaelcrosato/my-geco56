@@ -1,0 +1,9 @@
+# `w-rooms`: light and walls of hand-built places
+
+## Build it
+
+Read the text of this lane in flows/wide-views.js (the second package), package D and the rules at the top of plans/wide.md, and in the private notes OPPORTUNITIES.md item 22. Agents build cutaway houses, stacked storeys, ships and trains from boxes, and fight for days with light that leaks through walls and with walls that hide the hero. g.rooms gives such places the light that g.level gives its own, in one call; lamps, torches, effects and sound find their room by themselves. Opening what stands between a tilted camera and the hero, a boss or a marked attack works for everything solid (boxes, props, level walls, houses with an outside: engine/render/veil.ts, engine/world/level/outside/) and stays calm: nothing flickers, nothing opens that is needed to understand the place; foes near the hero shine through as the hero does; people and bosses stay readable in the dark from above. const stage = g.stage(() => { … }): all that is made in it goes with one stage.remove(). ./geco soak <game> --each levels opens everything several times and names what grows. Try it all on a cutaway house of three storeys, a ship, a train of four carriages and a village street from above, by day, at night, with a torch, in split screen, on low. Prove it with tests, a page or part of one, and one example that shows a place nobody could light before.
+
+## Use it, knowing only the docs
+
+Build a place from boxes with it, as you would without a level plan: a doll's house of three storeys seen from the side, or a night train one walks through, with a lamp in every room, a torch, somebody who hides, and a camera from above that never loses the hero. Judge light at every wall and door, what opens and when, how calm it is while one runs. Then try what an agent would try next: a submarine, a theatre stage whose scenery changes three times, a tower block of thirty flats.

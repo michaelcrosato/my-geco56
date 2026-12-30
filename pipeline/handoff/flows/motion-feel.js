@@ -50,7 +50,7 @@ What moved in the engine since the plan was written, and concerns you:
 - g.prepare(() => …) takes no numbers from what comes later. What may show up in the middle of play belongs in it.
 - The marks of attacks (g.telegraph) say where, when and how hard.`
 
-// The six packages of moves are built. What their builders say is in pipeline/handoff/reports; the lanes come out of pipeline/handoff/lanes.bundle (see the README there).
+// The six packages of moves are built. What their builders say is in pipeline/handoff/reports.
 const from = 'wt/all', moves = ['motion-air', 'motion-walls', 'motion-hands', 'motion-world', 'motion-habits', 'motion-camera'].map((n) => `Its report: read pipeline/handoff/reports/${n}.md, all of it.`)
 
 const DEFECTS = { type: 'object', properties: { good: { type: 'array', items: { type: 'string' } }, defects: { type: 'array', items: { type: 'object', properties: { what: { type: 'string' }, where: { type: 'string', description: 'move, speed, moment, picture file' }, weight: { type: 'string', enum: ['spoils it', 'notable', 'small'] }, idea: { type: 'string' } }, required: ['what', 'where', 'weight', 'idea'] } } }, required: ['good', 'defects'] }
