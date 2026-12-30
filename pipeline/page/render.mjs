@@ -1,4 +1,4 @@
-// The picture on Geco's page at 52in1.com/lab: five worlds under glass and a gecko, drawn by the engine.
+// The picture on geco56's page at 52in1.com/lab: five worlds under glass and a gecko, drawn by the engine.
 //   node pipeline/page/render.mjs <out folder> [wide,card,near]     prints where the five boxes are, in percent of the wide picture
 import fs from 'node:fs'
 import path from 'node:path'
