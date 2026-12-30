@@ -40,6 +40,7 @@ test('where a page may store nothing, or the store never answers, everything is 
   for (const init of ['Object.defineProperty(window, "indexedDB", { get() { throw new Error("not here") } })', 'IDBFactory.prototype.open = () => ({})', 'IDBObjectStore.prototype.put = () => { throw new Error("full") }']) { const s = await somebody(init), o = { things: [['land', 1]] }; const ask = `async (o) => { const { ready } = V; return Promise.race([(${scene})(o).catch((e) => String(e)), new Promise((r) => setTimeout(r, 4500, ['land 1']))]) }`; assert.deepEqual(await s.visit(ask, o), ['land 1'], init); assert.deepEqual(await s.visit(ask, o), ['land 1'], init); await s.close() }
 })
 
+const KINDS = ['land', 'plant', 'ground', 'horizon', 'vehicle', 'model', 'light']
 /** A sum over everything that is drawn and everything one can stand on. */
 const SUMS = `async () => {
   const { g } = __geco, sum = (l, h = 7) => { for (const a of l) { const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619) } return h }, out = {}
@@ -54,7 +55,7 @@ test('a game that comes back stands there bit by bit as on its first visit: land
   const file = pathToFileURL((await buildGame({ dir, entry: main, name: 'back' })).file).href, ctx = await (await browser()).newContext(), seen = []; await ctx.addInitScript(() => { window.__GECO_TOOL = { mute: true, live: true, seed: 5, quality: 'medium', scene: 'play' } })
   for (let i = 0; i < 2; i++) {
     const p = await ctx.newPage(), bad = []; p.on('pageerror', (e) => bad.push(e.message)); await p.goto(file); await p.waitForFunction(() => window.__geco?.ready, null, { timeout: 60000 }); const r = await p.evaluate(`(${SUMS})()`), reports = await p.evaluate(() => __geco.reports.map((x) => x.text)); assert.deepEqual([bad, reports], [[], []])
-    let shelf; for (let k = 0; k < 150 && !(shelf?.visit === i + 1 && Object.keys(shelf.things).some((x) => x.startsWith('model'))); k++) { await p.waitForTimeout(100); shelf = await p.evaluate(() => new Promise((r) => { const q = indexedDB.open('geco visits', 1); q.onsuccess = () => { const a = q.result.transaction('shelves').objectStore('shelves').getAll(); a.onsuccess = () => r(a.result[0]) } })) } seen.push({ r, shelf }); await p.close()
+    let shelf; for (let k = 0; k < 150 && !(shelf?.visit === i + 1 && KINDS.every((k) => Object.keys(shelf.things).some((x) => x.startsWith(k + ' ')))); k++) { await p.waitForTimeout(100); shelf = await p.evaluate(() => new Promise((r) => { const q = indexedDB.open('geco visits', 1); q.onsuccess = () => { const a = q.result.transaction('shelves').objectStore('shelves').getAll(); a.onsuccess = () => r(a.result[0]) } })) } seen.push({ r, shelf }); await p.close()
   }
-  const [a, b] = seen, kinds = [...new Set(Object.keys(a.shelf.things).map((k) => k.split(' ')[0]))]; for (const k of ['land', 'plant', 'ground', 'horizon', 'vehicle', 'model', 'light']) assert.ok(kinds.includes(k), `${k} is not kept: ${kinds}`); assert.equal(b.shelf.visit, 2); assert.deepEqual(b.r, a.r); await ctx.close()
+  const [a, b] = seen, kinds = [...new Set(Object.keys(a.shelf.things).map((k) => k.split(' ')[0]))]; for (const k of KINDS) assert.ok(kinds.includes(k), `${k} is not kept: ${kinds}`); assert.equal(b.shelf.visit, 2); assert.deepEqual(b.r, a.r); await ctx.close()
 })

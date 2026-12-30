@@ -18,7 +18,7 @@ export class Letters {
     // Cells in rows, all equally high.
     let px = 0, py = 0; font(186); const cells = words.map((w) => { const wide = Math.ceil(w.wide ? w.wide / w.tall * PX : c.measureText(w.text).width + 24); if (px + wide > WIDE) { px = 0; py += PX } px += wide; return { x: px - wide, y: py, wide } })
     // As sharp as somebody who stands before a board can see on this screen: the whole picture is seven pages long.
-    const high = py + PX, k = /high|ultra/.test(g.render.quality.name) ? 1 : 0.6; cv.width = WIDE * k; cv.height = high * k; c.scale(k, k)
+    const high = py + PX, k = /high|ultra/.test(g.render.quality.name) ? 1 : 0.6; cv.width = Math.round(WIDE * k); cv.height = Math.round(high * k); c.scale(cv.width / WIDE, cv.height / high)
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; const pos: number[] = [], uv: number[] = [], idx: number[] = [], v = new THREE.Vector3()
     words.forEach((w, i) => {
       const { x, y, wide } = cells[i], half = w.tall * wide / PX / 2; let size = 186; c.fillStyle = '#f6f3ea'

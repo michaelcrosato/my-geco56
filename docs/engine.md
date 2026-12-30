@@ -49,7 +49,7 @@ game({ title: 'Kites', plugins: [wind], controls: { look: true, fire: true }, pl
 ## Rounds and rules
 - **What ends a round**: only `g.win()` and `g.lose()`, or `g.go`. How scenes begin, change and pause, and what stays: docs scenes.
 - **Without entities**: keep your state in plain arrays, step it in `g.update`, draw it in `g.frame` (`THREE.InstancedMesh` in `g.scene`), blend steps with `g.alpha`.
-- **Repeatable**: `g.range`, `g.pick`, `g.rng.next()` and `Math.random` in rules come from the seed. No `Date`, `performance.now` or `setTimeout`.
+- **Repeatable**: `g.range`, `g.pick`, `g.rng.next()` and `Math.random` in rules come from the seed. No `Date`, `performance.now` or `setTimeout`. A land, dungeon or model that comes out the same at every visit (`seed: 7`) also opens sooner from the second one on: the browser keeps it.
 - **Own events**: `g.emit('wave', 3)`, `g.on('wave', (n) => …)`.
 - **Physics**: `g.physics.world` (Rapier). **Sound**: `g.audio`.
 
