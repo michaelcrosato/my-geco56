@@ -108,7 +108,7 @@ export class Runner implements Rules, Maker {
       if (b.steered) this.ways.acts?.(b, !free || began || S.state !== '')
     }
     if (!c.alive) c.wish.set(0, 0, 0); if (c.rooted > 0 && this.ways === PEOPLE) c.rooted -= STEP
-    const { late } = this; if (late && (now > late.until || !late.at.alive || b.load || late.at.place.distanceToSquared(c.pos) > 9 || this.reaches(late.x, late.at, late.o))) this.late = undefined
+    const { late } = this; if (late) { const gone = !late.at.alive || !!b.load || late.at.place.distanceToSquared(c.pos) > 9, over = now > late.until; if (gone || over || this.reaches(late.x, late.at, late.o)) this.late = undefined; if (over && !gone) late.o.run!() /* his hands find no way to do it, helping up somebody who stands: what the game wants happens all the same */ }
     const over = b.body.tick(STEP); this.settle(now); this.live(over); this.hands(); this.clocks(); this.feet(); copy(this.at, c.pos); const turn = angleTo(yaw, c.yaw); if (b.flows && Math.abs(turn) > AT_ONCE) this.spun += turn
   }
   private wishes() {
