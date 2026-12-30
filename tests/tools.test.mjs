@@ -190,7 +190,7 @@ test('wrong scenes, levels, options and flags are named', async () => {
   const dir = make(LEVELS, DATA), s = await open(dir), stop = async (src, o) => (await s.pilot(await compile(src, 'x.js'), o)).error
   assert.match((await stop("await t.start('shpo')")).message, /no scene called "shpo"[\s\S]*Did you mean "shop"/); assert.match((await stop('t.who = 1; t.hero')).message, /only one person plays/)
   await run(s, "await t.start('play', { level: 'three', pace: 'Medium' })"); const said = (await s.problems()).map((p) => p.text).join('\n'); assert.match(said, /no level "three"[\s\S]*one, two/); assert.match(said, /option pace cannot be "Medium"[\s\S]*Slow, Fast/)
-  const slow = await stop('await t.wait(0.1)\nawait t.until(() => false, 1e7)', { limit: 1 }); assert.match(slow.message, /still running after \d+ sec/); assert.match(slow.script, /^x\.js:2/); await s.close()
+  const slow = await stop('const never = () => false\nawait t.until(never, 1e7)', { limit: 1 }); assert.match(slow.message, /still running after \d+ sec/); assert.match(slow.script, /^x\.js:2/); await s.close()
   assert.match((await geco('play', dir, 't.log(1)', '--devices', 'phone')).out, /no --devices[\s\S]*Did you mean --device\?/); assert.match((await geco('play', dir, 't.log(1)', '--limit', 'long')).out, /--limit long is not a number/); assert.match((await geco('tour', dir, '--device')).out, /--device needs a value/)
 })
 test('a command that is told to end does, and its browser with it: agents give their commands a time limit', { skip: process.platform === 'win32' }, async () => {
