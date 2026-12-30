@@ -284,7 +284,7 @@ test('./geco net passes a sound game, and names the variable that outlived a rou
 })
 test('./geco net waits for a host that stood still and was replaced, and says that it was', async () => {
   const [good, text] = await netTool(`import { game } from 'geco'\nlet stood = 0\ngame({ title: 'Tool stands', controls: ['jump'], players: { max: 4, online: true, bots: true }, play(g) {\n${ARENA}\n  g.frame(() => { if (g.net.name === 'Ann' && g.net.host && g.time > 2.6 && !stood++) { const t = performance.now(); while (performance.now() - t < 4500); } })\n} })\n`, { seconds: 16 })
-  assert.equal(good, true, text); assert.match(text, /new host +Ann's machine stood still for seconds, so Bob's led on/); assert.match(text, /no difference\n[^]*OK: test plays the same/)
+  assert.equal(good, true, text); assert.match(text, /new host +Ann's machine stood still for seconds, so (Bob|Cy)'s led on/) /* whoever of the two came in first */; assert.doesNotMatch(text, /new host +(Bob|Cy)'s/, 'one who left did not stand still'); assert.match(text, /no difference\n[^]*OK: test plays the same/)
 })
 test('./geco net gives each machine a view, a device and answers of its own, and horror comes out the same: first person, still figures, papers, a question, bottles', async () => {
   const [good, text] = await netTool(`import { game } from 'geco'

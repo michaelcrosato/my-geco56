@@ -91,7 +91,7 @@ export async function net(name, flags = {}) {
     let led = 'Ann'; const together = async () => {
       const t = Date.now(), most = await patience(40000); for (;;) {
         const l = await Promise.all(alive().map((x) => x.status())), i = l.findIndex((s) => s.host), out = alive().filter((_, k) => l[k].term !== l[i]?.term || l[k].back || l[k].status === 'lost')
-        if (i >= 0 && !out.length && l.filter((s) => s.host).length === 1) { const now = alive()[i].name; if (now !== led) line('new host', `${led}'s machine stood still for seconds, so ${now}'s led on, and ${led}'s has played the scene again to get back in`); led = now; return true }
+        if (i >= 0 && !out.length && l.filter((s) => s.host).length === 1) { const now = alive()[i].name; if (now !== led && alive().some((x) => x.name === led) /* and has not simply left */) line('new host', `${led}'s machine stood still for seconds, so ${now}'s led on, and ${led}'s has played the scene again to get back in`); led = now; return true }
         if (Date.now() - t > most) { line('apart', `${out.map((x) => x.name).join(' and ') || 'somebody'} did not find back to the others in ${sec(most)}`); return false } await wait(100)
       }
     }
