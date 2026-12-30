@@ -18,7 +18,7 @@ const flat = (t: Bend, f: Bend): Fingers => [t, f, f, f, f].map((x) => [...x] as
 export const POSE = {
   open: [[0.05, 0.05, 0.05, 0], [0.12, 0.18, 0.12, 0.06], [0.1, 0.16, 0.1, 0.01], [0.13, 0.2, 0.12, -0.03], [0.2, 0.24, 0.14, -0.1]] as Fingers,
   rest: [[0.2, 0.2, 0.2, 0], [0.35, 0.5, 0.25, 0.03], [0.45, 0.6, 0.3, 0], [0.55, 0.7, 0.35, -0.02], [0.6, 0.75, 0.4, -0.06]] as Fingers,
-  fist: flat([0.55, 0.6, 0.7, 0], [1.35, 1.6, 0.9, 0]), pinch: [[0.35, 0.25, 0.3, 0], [0.75, 0.75, 0.35, 0], [0.8, 0.8, 0.4, 0], [0.95, 0.9, 0.5, 0], [1.05, 1, 0.5, 0]] as Fingers,
+  fist: flat([0.55, 0.6, 0.7, 0], [1.35, 1.6, 0.9, 0]), /** One finger stays straight. */ point: [[0.6, 0.6, 0.6, 0], [0.04, 0.06, 0.04, 0], [1.35, 1.6, 0.9, 0], [1.35, 1.6, 0.9, 0], [1.35, 1.6, 0.9, 0]] as Fingers, /** Round a handle, or another hand. */ clasp: flat([0.45, 0.35, 0.3, 0], [0.75, 0.95, 0.5, 0]), pinch: [[0.35, 0.25, 0.3, 0], [0.75, 0.75, 0.35, 0], [0.8, 0.8, 0.4, 0], [0.95, 0.9, 0.5, 0], [1.05, 1, 0.5, 0]] as Fingers,
 }
 const FINGERS = ['thumb', 'index', 'middle', 'ring', 'little'], THICK = [0.0095, 0.0078, 0.0078, 0.0074, 0.0066], MOST = [[0.75, 0.8, 0.95], [1.45, 1.75, 1.1], [1.5, 1.75, 1.1], [1.5, 1.75, 1.1], [1.5, 1.75, 1.1]]
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), _m = new Matrix4(), _n = new Matrix4(), ONE = new Vector3(1, 1, 1), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0)
@@ -57,6 +57,14 @@ export class Arm {
     _n.makeBasis(up, _d.crossVectors(dir, up), dir); arm.quaternion.setFromRotationMatrix(_n); arm.position.copy(wrist).addScaledVector(dir, -this.long.arm)
     // The hand turns against the forearm by whatever is left.
     hand.quaternion.copy(arm.quaternion).invert().multiply(_r.setFromRotationMatrix(_m))
+  }
+  /** A place on the forearm, 0 at its end and 1 at the wrist, and the way it goes there. Both as seen from the parent. */
+  along(k: number, at: Vector3, way: Vector3) { const { arm } = this.bones, s = this.left ? -1 : 1; way.set(0, 0, 1).applyQuaternion(arm.quaternion); at.copy(arm.position).addScaledVector(way, this.long.arm * k); at.x *= s; way.x *= s }
+  /** Puts something round the forearm that stays there: made for a ring of radius 1 about its z. */
+  wrap(o: Object3D, k: number) {
+    const { arm } = this.bones, skins: SkinnedMesh[] = [], to = new Matrix4(), z = this.long.arm * k, p = new Vector3(); this.root.updateMatrixWorld(true); to.copy(arm.matrixWorld).invert(); this.root.traverse((n) => { if ((n as SkinnedMesh).isSkinnedMesh) skins.push(n as SkinnedMesh) }); const x = [9, -9], y = [9, -9]
+    for (const m of skins) { const { position } = m.geometry.attributes; for (let i = 0; i < position.count; i++) { m.applyBoneTransform(i, p.fromBufferAttribute(position, i)).applyMatrix4(m.matrixWorld).applyMatrix4(to); if (Math.abs(p.z - z) > 0.03) continue; x[0] = Math.min(x[0], p.x); x[1] = Math.max(x[1], p.x); y[0] = Math.min(y[0], p.y); y[1] = Math.max(y[1], p.y) } }
+    if (x[1] < x[0]) return; o.position.set((x[0] + x[1]) / 2, (y[0] + y[1]) / 2, z); o.scale.set((x[1] - x[0]) / 2 + 0.003, (y[1] - y[0]) / 2 + 0.003, 1); arm.add(o)
   }
   bend(f: Fingers) { for (let i = 0; i < 5; i++) for (let k = 0; k < 3; k++) { const n = FINGERS[i] + (k + 1), b = this.bones[n]; b.quaternion.copy(this.rest[n]).multiply(_q.setFromAxisAngle(X, f[i][k])); if (!k && f[i][3]) b.quaternion.multiply(_r.setFromAxisAngle(Y, -f[i][3])) } }
   aim(f: Fingers) { for (let i = 0; i < 5; i++) for (let k = 0; k < 4; k++) this.want[i][k] = f[i][k] }

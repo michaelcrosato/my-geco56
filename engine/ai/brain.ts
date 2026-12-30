@@ -295,6 +295,7 @@ export class Brain {
   /** @internal */ tick(dt: number) {
     const e = this.e; if (!this.on || !e.alive || e.parent) return
     if (this.asleep > 0) { this.asleep -= dt; if (this.asleep <= 0) { this.asleep = 1e-3; this.wake() } return } if (this.alarm) this.senses.wary = this.alarm.wary
+    if (e._ill?.size && e._ill.has('fear')) { e.flee(e._ill.get('fear')!.from ?? this.target ?? this.last, { far: 16 }); return }
     const led = this.led; this.senses.shut = led && !this.ai.pace.awake(this) || this.g.time < this.ai.truce; this.senses.tick(dt); if (this.dazed > 0) this.dazed -= dt; this.t += dt; if ((this.g.clock.tick + e.id) % 40 === 0) this.look = wear(e, this.level, !!this.def.peaceful, this.look)
     if ((e as any).gun) this.arms = level(e, this.level === 'alert' && !this.def.peaceful || !!this.act, this.arms)
     if (this.act) { const a = this.act; if (!a.done && this.g.time >= a.hit) { a.done = true; guard(`${e.label} attack`, a.run) } if (this.g.time >= a.until) this.act = null }

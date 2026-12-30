@@ -18,6 +18,11 @@ const MADE: Record<string, Def> = {
     L: [b.wide * 0.7, b.sh + b.arm * 0.66 + 0.012 * wave(u, 3), b.wall * 0.94, 1], R: [-b.wide * 1.3, b.sh - b.arm * 0.12 + 0.012 * wave(u, 3, 0.4), b.wall * 0.94, 1], eL: [1, -0.3, -0.4], eR: [-1, -0.6, -0.3],
     l: [b.wide * 0.55, b.hip * 0.42, b.wall * 0.5], r: [-b.wide * 0.6, b.hip * 0.08, b.wall * 0.42], fl: [-0.95, 0, 0], fr: [-0.8, 0, 0], kl: [0.7, 0.3, 1], kr: [-0.5, 0, 1],
   }) },
+  // One arm held before the belly, and the other hand goes round it with a strip of cloth; then it is pulled tight.
+  bind: { dur: 1.9, face: 'effort', at: (b, u) => {
+    const k = Math.min(1, u / 0.17, (1 - u) / 0.16), a = Math.min(1, Math.max(0, (u - 0.17) / 0.6)) * 4 * TAU, pull = u > 0.77 ? Math.sin(Math.min(1, (u - 0.77) / 0.1) * Math.PI) : 0, mix = (x: number, y: number) => x + (y - x) * k * k * (3 - 2 * k)
+    return { chest: [mix(0, 0.1), 0, 0], head: [mix(0, 0.45), mix(0, 0.12), 0], L: [mix(0.12, -0.12), mix(-0.95, -0.5), mix(0.12, 0.62)], eL: [1, -0.5, -0.2], R: [mix(-0.12, 0.22 - 0.35 * pull), mix(-0.95, -0.46 + 0.15 * Math.cos(a)), mix(0.12, 0.6 + 0.15 * Math.sin(a))], eR: [-1, -0.5, -0.1], l: [0.6 * b.wide, 0, 0], r: [-0.6 * b.wide, 0, 0] }
+  } },
   rail_stand: { dur: 1.6, loop: true, at: (b, u) => ({
     hips: [0.05 * b.hip * wave(u), (-0.2 + 0.02 * wave(u, 2)) * b.hip, 0], body: [0.12, 1.05, 0.05 * wave(u)], chest: [0.2, 0.75, 0.1 * wave(u, 1, 0.1)], head: [0.05, 0.1, 0],
     R: [-0.35, 0.12 + 0.16 * wave(u, 1, 0.1), 0.86], L: [0.4, 0.3 - 0.16 * wave(u, 1, 0.1), -0.8], eL: [0, -1, -0.2], eR: [0, -1, 0.2],

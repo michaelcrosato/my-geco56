@@ -7,7 +7,7 @@ import { clamp } from '../core/math'
 import type { Game } from '../game'
 import type { Gun } from './shooter'
 
-/** Where hands are, in metres from the eye: to the left, up and ahead, as in view.ts, but no straighter than an arm is. ahead: from there to where the other one takes hold of what needs two. */
+/** Where hands are, in metres from the eye: to the left, up and ahead, as in view.ts, but no straighter than an arm is. other: from there to where the second one takes hold of what needs two. */
 const HANDS: Record<'gun' | 'long' | 'one' | 'torch', { at: [number, number, number]; other?: [number, number, number] }> = { gun: { at: [-0.13, -0.2, 0.46], other: [0.035, -0.02, 0.01] }, long: { at: [-0.13, -0.23, 0.26], other: [0.05, 0, 0.27] }, one: { at: [-0.24, -0.26, 0.4] }, torch: { at: [0.2, -0.24, 0.44] } }
 const _s = new Vector3(), _e = new Vector3(), _h = new Vector3(), _t = new Vector3(), _d = new Vector3(), _p = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), _m = new Matrix4(), UP = new Vector3(0, 1, 0)
 

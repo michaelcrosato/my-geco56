@@ -174,7 +174,7 @@ export function furnishKind(d: Dresser, k: Kind, sets = true) {
 export function decay(d: Dresser, wear: number, blood: number) {
   const area = d.w * d.d, l = d.level, n = wear * area / 24; if (l.style.era === 'toy') return
   if (/ceiling_office/.test(l.skin.ceil?.map ?? '')) for (let i = 0; i < n * 1.4; i++) { const c = d.rng.pick(d.room.cells); l.place('ceiling_gap', c.pos.x, d.y + d.tall, c.pos.z, d.rng.int(0, 1) * Math.PI / 2, { room: d.room.id, top: true, far: 60 }); d.put('tile_fallen', c.pos.x + d.rng.range(-0.4, 0.4), c.pos.z + d.rng.range(-0.4, 0.4), d.rng.range(0, 6), { free: true, solid: false, far: 40 }) }
-  if (!KINDS[d.room.theme] && l.style.era !== 'old') { d.strew(['papers', 'debris', 'papers', 'bag_rubbish'], Math.round(n * 1.6), { edge: true }); if (wear > 0.4) d.corner(['bag_rubbish', 'real_cardboard_box', 'debris'], 2) } else if (wear > 0.4) d.strew(['debris'], Math.round(n * 0.5), { edge: true })
+  if (!KINDS[d.room.theme] && l.style.era !== 'old') { d.strew(l.style.litter ?? ['papers', 'debris', 'papers', 'bag_rubbish'], Math.round(n * 1.6), { edge: true }); if (wear > 0.4) d.corner(l.style.litter ?? ['bag_rubbish', 'real_cardboard_box', 'debris'], 2) } else if (wear > 0.4) d.strew(['debris'], Math.round(n * 0.5), { edge: true })
   if (blood > 0) { const m = Math.max(d.rng.chance(blood) ? 1 : 0, Math.round(blood * area / 22)); for (let i = 0; i < m; i++) { const c = d.rng.pick(d.room.cells); if (c.kind === 'floor') spill(d, c.pos.x + d.rng.range(-0.5, 0.5), c.pos.z + d.rng.range(-0.5, 0.5), d.rng.range(0.25, 0.6)) } }
 }
 const BLOOD: Surf = { tint: '#3a0403', rough: 0.16 }

@@ -9,7 +9,7 @@ import { closest } from './words.mjs'
 const OURS = {
   Game: {
     'endlesscorridor infinitecorridor infinitehallway endlesshallway loopingcorridor loopinghallway': 'endless',
-    'endlessrunner infiniterunner autorunner autorun lanerunner runnergame temple subway lanes downhill ski skiing descent rafting treadmill': 'runner',
+    'endlessrunner infiniterunner autorunner autorun lanerunner runnergame temple lanes downhill ski skiing descent rafting treadmill': 'runner',
     'sphere addsphere createsphere': 'ball', 'cube addbox addcube createbox cuboid': 'box', 'ground createfloor createground': 'plane', 'createentity addentity addobject': 'add', 'createcharacter human person npc': 'character', 'car kart plane3 addvehicle': 'vehicle', 'tree trees rocks foliage': 'scatter', 'terrain landscape heightmap': 'world',
     'reflector planarreflection reflectionplane lookingglass': 'mirror', 'rendertexture rendertotexture cctv securitycamera surveillance camerafeed pictureinpicture pip secondcamera subviewport viewporttexture': 'view', 'teleporter wormhole stargate gateway warp': 'portal',
     'thumbnail snapshot screenshotof rendertoimage rendericon iconof previewof modelicon': 'picture', 'playsound playsfx sound playaudio audioclip': 'sfx', 'playmusic setmusic bgm': 'music', 'settimeout delay timeout schedule later invoke': 'after', 'setinterval interval repeat loop': 'every', 'sleep': 'wait', 'onupdate tick everyframe': 'update', 'onframe onrender lateupdate': 'frame',

@@ -154,7 +154,7 @@ fn lvAge(s: ptr<function, Surface>, p: vec3f, n: vec3f, f: f32, tall: f32, a: f3
   else {
     let r = lvNoise(q * 4.6 + n.xz * 5.0) * 0.5 + lvNoise(q * 14.0) * 0.32 + lvNoise(q * 41.0) * 0.18; dirt = smoothstep(0.35, 0.8, r) * 0.6 + (1.0 - smoothstep(0.0, 0.35, h)) * 0.4;
     if ((*s).metal > 0.12) { let rust = 0.8 * smoothstep(1.0 - w * 0.34, 1.12 - w * 0.28, r + 0.16 * (1.0 - smoothstep(0.0, 0.5, h))); c = mix(c, mix(vec3f(0.2, 0.075, 0.028), vec3f(0.09, 0.04, 0.022), fine), rust); rough = mix(rough, 0.92, rust); (*s).metal *= 1.0 - rust; }
-    else if (n.y > 0.7) { let k = w * 0.4 * (0.5 + 0.5 * mid); c = mix(c, vec3f(0.2, 0.185, 0.16), k); rough = mix(rough, 0.95, k); }
+    else if (n.y > 0.5) { let k = w * 0.4 * (0.5 + 0.5 * mid) * smoothstep(0.5, 0.92, n.y); c = mix(c, vec3f(0.2, 0.185, 0.16), k); rough = mix(rough, 0.95, k); }
   }
   var k = mix(vec3f(1), tone, saturate(dirt * w * (0.65 + 0.7 * fine) * 1.25));
   if (years.y > 0.0) { let m = smoothstep(0.62, 0.8, mid * 0.45 + big * 0.35 + (1.0 - a) * 0.55 + (fine - 0.5) * 0.35) * years.y; k *= mix(vec3f(1), vec3f(0.14, 0.17, 0.1), m * 0.9); rough = mix(rough, 1.0, m); }

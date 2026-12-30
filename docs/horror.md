@@ -1,7 +1,7 @@
 # Horror: realistic people, frightening creatures
 > `g.character('real_gaunt', { pos: [0, 14], brain: 'melee', hp: 80, team: 'foe', tag: 'enemy' })` breathes, comes, strikes and falls in its own way.
 
-Hands, torch, hiding: docs guns. Mirrors: docs views. A metro: `./geco new x --from bend`.
+Hands, torch, hiding: docs guns. Mirrors: docs views. Metros, sewers, crypts, one place at two times: docs under. Flares, bandages: docs supplies.
 
 ## Creatures
 | | tall | |
@@ -32,7 +32,7 @@ g.device('generator', { at: l.at(9, 8), needs: () => !s.fuse && 'A *fuse* is mis
 g.paper({ on: l.thing('desk', { room: 'A' }), title: 'Ward 6', text: 'The year on *pump two*.' })   // or at; wall: true: a notice
 g.paper({ at: l.at(3, 2), model: 'real_bottle_wine_1', title: 'Two glasses', text: 'He drank alone.', then: () => s.clues++ })
 g.pickup({ shape: 'battery', pos: l.at(3, 3) })   // 'medkit' 'ammo'
-g.supply('flare', { count: 3 }).drop(l.at(7, 4)) // docs abilities
+g.supply('flare', { count: 3 }).drop(l.at(7, 4)) // docs supplies
 ```
 `safe` `keypad` (`code`: digits or a word) `lever` `valve` `fusebox` `generator`; `hold` seconds, `again`, `when`, `label`. Yours: `g.use(x | [4, 1.2, 2], { label, hold, needs, run })`, `await g.code({ title, answer: 'RAVEN' })`.
 **Detective**: clues, `g.ask` with what was found, a name as the last code.
@@ -41,7 +41,7 @@ g.supply('flare', { count: 3 }).drop(l.at(7, 4)) // docs abilities
 Also your own creatures, if they strike with `hero.hurt(20, { from: it })`:
 - In first person one strikes at a time, from behind 0.7 s after a growl and a mark; none takes over a third of the health, on easy a quarter (`hero.die({ amount: 0, from: it })` kills); then a second of safety, two if it came unseen. `game({ fair: false })`: not.
 - The world waits for questions, codes, papers (`{ live: true }`: not); death closes them.
-- **Checkpoints** come at each new `g.hud.goal` and room while nothing hunts. "Try again" goes on in the same world, after three deaths softer. `checkpoints: false`. `g.checkpoint('Ward 6')` gives *Continue* on the title. Devices, doors, papers, `g.state` are kept; set the rest right in `g.on('resume', …)`.
+- **Checkpoints** come at each new `g.hud.goal` and room while nothing hunts. "Try again" goes on in the same world, after three deaths softer. `checkpoints: false`. `g.checkpoint('Ward 6')` gives *Continue* on the title. Devices, doors, papers, supplies, `g.state` are kept; set the rest right in `g.on('resume', …)`.
 
 ## People
 `g.character('real_nurse_f', { pos: [2, 3], voice: 'nova', name: 'Ada' })`. After `real_`: doctor_f doctor_m nurse_f scientist_f patient_m · engineer_m guard_m soldier_m detective_m · casual_f casual_m elegant_f elegant_m old_m · survivor_f survivor_m.

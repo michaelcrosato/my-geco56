@@ -34,11 +34,42 @@
    "sit_idle",
    "stand_up"
   ],
+  "asleep": [
+   "get_up"
+  ],
+  "cheer": [
+   "fist_pump",
+   "win"
+  ],
+  "dance": [
+   "dance2",
+   "dance_charleston",
+   "dance_hips"
+  ],
   "dash": [
    "dodge"
   ],
+  "downed": [
+   "get_up"
+  ],
+  "fish": [
+   "fish_cast",
+   "fish_idle",
+   "fish_reel",
+   "fish_catch"
+  ],
   "pour": [
    "water"
+  ],
+  "rage": [
+   "angry",
+   "insult"
+  ],
+  "tremble": [
+   "scared"
+  ],
+  "weep": [
+   "cry"
   ]
  },
  "voices": {

@@ -59,7 +59,7 @@ declare module '../game' {
     endless(at: Place): [Portal, Portal]
   }
 }
-const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _n = new Matrix4(), UP = new Vector3(0, 1, 0)
+const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _n = new Matrix4()
 
 /** How far its frame reaches out round an opening. */
 const RIMS = { ring: 0.05, frame: 0.14, none: 0 }
