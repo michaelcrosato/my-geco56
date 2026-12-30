@@ -4134,7 +4134,7 @@
     {
      "name": "can",
      "sig": "can(move: string): boolean",
-     "doc": "Has it this move, be it for play() or for do()? Whether it is the moment for it, do() tells."
+     "doc": "Has it this move, for play() or do()?"
     },
     {
      "name": "center",
@@ -4384,7 +4384,7 @@
     {
      "name": "stop",
      "sig": "stop(move?: string | number, fade?: number)",
-     "doc": "Ends what play() shows and what do() has begun without an end of its own, a dance say, or only that move."
+     "doc": "Ends what play() shows and a dance of do(), or only that move."
     },
     {
      "name": "strafe",
@@ -5026,7 +5026,7 @@
     {
      "name": "can",
      "sig": "can(move: string): boolean",
-     "doc": "Has it this move, be it for play() or for do()?"
+     "doc": "Has it this move, for play() or do()?"
     },
     {
      "name": "center",
@@ -6475,7 +6475,7 @@
     {
      "name": "afflict",
      "sig": "afflict(what: StatusName, o?: AfflictOptions): boolean",
-     "doc": "Leaves something behind on it, with look, sound and damage. False when it is immune; 'burn' and 'poison' need somebody with health (hp). Fire and ice undo each other; bosses shake off freeze and stun soon."
+     "doc": "Leaves something on it, with look, sound and damage. False when it is immune, or has no health for 'burn' and 'poison'. Fire and ice undo each other; bosses shake off freeze and stun soon."
     },
     {
      "name": "afflicted",

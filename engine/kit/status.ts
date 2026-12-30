@@ -82,7 +82,7 @@ interface Ill { until: number; next: number; damage: number; doses: number; pace
 
 declare module '../core/entity' {
   interface Entity {
-    /** Leaves something behind on it, with look, sound and damage. False when it is immune; 'burn' and 'poison' need somebody with health (hp). Fire and ice undo each other; bosses shake off freeze and stun soon. */
+    /** Leaves something on it, with look, sound and damage. False when it is immune, or has no health for 'burn' and 'poison'. Fire and ice undo each other; bosses shake off freeze and stun soon. */
     afflict(what: StatusName, o?: AfflictOptions): boolean
     /** Does it suffer from this, or from anything? */ afflicted(what?: StatusName): boolean
     /** Takes one of them away, or all. */ cure(what?: StatusName): void

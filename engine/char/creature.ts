@@ -300,7 +300,7 @@ export class Creature extends Entity {
   private known(name: string) { let n = moveName(name, this.own); if (n === 'attack' && !this.own?.attack) n = this.made.attack; if ((n === 'swipe' || n === 'snap') && !this.plant.rig.arms.length && this.made.look.plan !== 'quadruped' && !this.own?.[n]) n = this.made.attack === n ? 'butt' : this.made.attack; return n }
   private find(name: string) { const n = this.known(name); return n ? findMove(n, this.made.look.plan === 'quadruped', this.own) : undefined }
   /** @internal Is there something that play() shows by this name? */ _plays(move: string) { return !!this.known(move) }
-  /** Has it this move, be it for play() or for do()? */
+  /** Has it this move, for play() or do()? */
   can(move: string) { return !!this.known(move) || !RECORDED.has(move) && !!this.skills.by?.knows(move) }
   /** Seconds a move takes, and the moment it strikes. */
   timing(move = 'attack') { const m = this.find(move); return m ? { seconds: m.dur, hit: m.hit >= 0 ? m.hit * m.dur : m.dur * 0.4 } : { seconds: 0.5, hit: 0.2 } }

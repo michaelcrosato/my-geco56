@@ -207,7 +207,7 @@ export class Character extends Entity {
   /** Has the library a recording of that name for his skeleton? */
   private known(move: string) { const fam = this.rig.id; return !!(this.g.assets.manifest[`data:rig/${fam}`] as any)?.moves?.[move] || !!this.g.tool.catalog?.clip?.includes(`${fam}/${move}`) }
   /** @internal Is there something that play() shows by this name? */ _plays(move: string) { return !!this.clip(move) }
-  /** Has it this move, be it for play() or for do()? Whether it is the moment for it, do() tells. */
+  /** Has it this move, for play() or do()? */
   can(move: string) { return !!this.clip(move) || !RECORDED.has(move) && !!this._rules.knows?.(move) }
   /** Seconds a move takes, and the moment it strikes. */
   timing(move: string) { const c = this.clip(move); return c ? { seconds: c.dur, hit: c.hit ?? c.dur * 0.4 } : { seconds: 0.5, hit: 0.2 } }
@@ -227,7 +227,7 @@ export class Character extends Entity {
   }
   /** What play() shows now, or that move if it still plays. */
   playing(move?: string): string | undefined { const l = this.anim.actions; for (let i = l.length - 1; i >= 0; i--) { const a = l[i]; if (!a.ending && a.name && (!move || a.name === move)) return a.name } return undefined }
-  /** Ends what play() shows and what do() has begun without an end of its own, a dance say, or only that move. */
+  /** Ends what play() shows and a dance of do(), or only that move. */
   stop(move?: string | number, fade = 0.15) {
     if (typeof move === 'number') { fade = move; move = undefined } if (!(fade >= 0) || move !== undefined && typeof move !== 'string') fail(`${this.modelName}.stop() was given ${String(move ?? fade)}.`, "hero.stop() ends every move, hero.stop('dance') that one, hero.stop('dance', 0.4) in 0.4 seconds.")
     this.skills.by?.quits(move); if (move === undefined) this.anim.stop(undefined, fade); else for (const a of [...this.anim.actions]) if (a.name === move) this.anim.stop(a, fade)

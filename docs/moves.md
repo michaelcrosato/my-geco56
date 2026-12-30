@@ -24,7 +24,7 @@ Both do their half by one clock, hands on each other, however tall the two are. 
 | `tackle` `throw` | Tackle, Throw | he lies on his back; what `run` does falls with the blow |
 | `catch` | | a thing that flies to him. He does it by himself when a friend throws |
 
-By the button: `g.carry(friend, { hold: 'back' | 'arms' | 'shoulder', throw: 6 })`. `car.board(hero)` drags out a character who sits at the wheel.
+To carry another player by the button: `g.carry(friend, { hold: 'back' | 'arms' | 'shoulder', throw: 6 })`. `car.board(hero)` drags out a character who sits at the wheel.
 
 `g.buddies(hero, friend)` does all of this for two: the button says what the other one needs, and helps. Whom nobody plays comes along at your side (`near`), gives a leg up at a wall that is too high, helps you up, catches and throws back, dances with you. `run(what, who, friend)` hears of each deed once. For two players as well.
 
@@ -36,7 +36,7 @@ By the button: `g.carry(friend, { hold: 'back' | 'arms' | 'shoulder', throw: 6 }
 
 ## Toys
 `g.toy(kind, { pos, color, label, model })` lies there until somebody uses it; then `[use]` says Get off, Put away, Reel in.
-- **`board` `skates` `sledge`**: the stick pushes off and steers in arcs, back brakes, a hill pulls, `[crouch]` goes low, `[jump]` jumps with it; rails and ramps work. By code `do('ride', board)`, `do('gets_off')`. Straight into a wall it stops, and he does not. `board.on('enter' | 'exit', who)`.
+- **`board`** (a skateboard) **`skates` `sledge`**: the stick pushes off and steers in arcs, back brakes, a hill pulls, `[crouch]` goes low, `[jump]` jumps with it; rails and ramps work. By code `do('ride', board)`, `do('gets_off')`. Straight into a wall it stops, and he does not. `board.on('enter' | 'exit', who)`.
 - **`guitar` `drum`**: `do('guitar', it)` `do('drums', it)`; `tune: ['C4', 'E4', '']` are notes on every half beat. 
 - **`rod`**: `do('fish', rod)` casts onto the water he looks at (`do('fish', pond)` at a thing). At a bite (`hero.on('bite')`) the button says Pull! for a second; `hero.on('fish')` when it is out. Whom nobody plays never misses.
 
