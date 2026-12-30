@@ -140,7 +140,7 @@ export function struck(c: Character, info: Hurt, weight: number, thrown: boolean
   jars(c, info, weight)
   const d = info.dir, k = d && d.lengthSq() < 1.01 ? 4 : 1 /* a blow that pushes has its speed in it */; const w = info.way, by = clamp(Math.max(weight, info.amount / Math.max(1, c.maxHp)))
   // Whoever is struck goes with the blade: to the side that it went to, and into his knees under one from above, however much he can take.
-  if (w) c.cues.jolt('hit', Math.max(by, clamp((info.push ?? 5) / 20, 0, 0.5)) * (info.blocked ? 0.35 : 1), 0.7 * (d?.x ?? 0) * k + 5 * w.x, 4 * Math.max(0, -w.y), 0.7 * (d?.z ?? 0) * k + 5 * w.z); else c.cues.jolt('hit', by, d ? d.x * k : 0, 0, d ? d.z * k : 0)
+  if (w) c.cues.jolt('hit', Math.max(by, clamp((info.push ?? 5) / 14, 0, 0.5)) * (info.blocked ? 0.25 : 1), 0.7 * (d?.x ?? 0) * k + 7 * w.x, 4 * Math.max(0, -w.y), 0.7 * (d?.z ?? 0) * k + 7 * w.z); else c.cues.jolt('hit', by, d ? d.x * k : 0, 0, d ? d.z * k : 0)
   if (thrown || info.blocked /* his guard shows it */ || hangs /* no clip knows of that: it is seen by his springs, and by the hand that slips */ || c.busy && info.amount < c.maxHp * 0.25) return
   if (c.can('hit')) c.play(info.amount > c.maxHp * 0.3 && c.can('hit_big') ? 'hit_big' : 'hit', { upper: c.pacing > 1 && !(w && c.wish.lengthSq() < 0.05) /* he goes where he wants to, and is not only thrown */ ? 0.8 : 0, speed: 1.25, fade: 0.05 })
 }

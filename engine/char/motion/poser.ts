@@ -289,7 +289,7 @@ export class Poser implements Look {
       const up = Math.max(0, (p.at[13] - this.fall.floor) / Math.hypot(p.at[4], p.at[5], p.at[6]))
       p.hip.y -= Math.min(up, 0.16 * p.size.hip) * (1 - smooth(0.014, 0.105, q.body.t))
     }
-    const { struck, steel } = this; const strides = struck >= 0 && this.whole; this.behind = strides ? steel!.lag(q, struck) : this.behind < 1e-3 ? 0 : this.behind * Math.exp(-18 * dt);
+    const { struck, steel } = this; const strides = struck >= 0 && this.whole; this.behind = strides ? steel!.lag(q, struck) : Math.abs(this.behind) < 1e-3 ? 0 : this.behind * Math.exp(-18 * dt);
     p.stand(); if (this.behind || strides) limbs.shift(p.P, _v.set(0, strides ? steel!.lifts(p.hip.y, struck) : 0, -this.behind / (Math.hypot(p.at[4], p.at[5], p.at[6]) || 1)))
     if (this.rising) {
       // From a low seat, give the knees room to fold before the boots come underneath.
@@ -329,7 +329,7 @@ export class Poser implements Look {
     }
     limbs.footing = strides && q.body.move.look.feet !== 'free' ? steel!.footing : this.reeling ? this.reels.footing : undefined; for (const l of limbs.leads) l.set(0, 0, 0)
     if (this.strikes && now.job && now.hit && !care || struck >= 0 && care < 2) {
-      const lead = struck >= 0 ? steel!.leads(limbs.leads[steel!.limb], struck) : this.blow!.leads(limbs.leads[0], now.job!, now.hit!, p), { P } = p, low = Math.max(0, -lead.y - 0.1 * body.size.hip)
+      const lead = struck >= 0 ? steel!.leads(limbs.leads[steel!.limb], q, struck, p) : this.blow!.leads(limbs.leads[0], now.job!, now.hit!, p), { P } = p, low = Math.max(0, -lead.y - 0.1 * body.size.hip)
       // For something low he goes down with his knees as well.
       if (low) { lead.y += low; for (let i = 0; i <= B.thighL; i++) P[i * 3 + 1] -= low; P[B.thighR * 3 + 1] -= low } if (struck < 0) limbs.leads[1].copy(lead)
     }

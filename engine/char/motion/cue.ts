@@ -55,7 +55,7 @@ export interface Cue {
   /** Where the head of his tool meets what he works on. */ hit?: V3
   /** The blow that he strikes. */ blow?: Stroke
   /** His guard is up: with what, radians to his left to whoever it is meant for, seconds since it took a blow and from which side that came, -1 from his left, and since it beat one aside. */ guard?: { how: 'shield' | 'blade' | 'two' | 'fists'; to: number; hit: number; side: number; beat: number }
-  /** How far down he is behind what hides him, 0..1, and whether his hands are free there. */ hid?: number; bare?: boolean
+  /** How far down he is behind what hides him: 0 stands, 1 is hidden by what is up to his chest, more by what is lower; and whether his hands are free there. */ hid?: number; bare?: boolean
   /** What he holds is on something: how it is held, how far it is up, 0..1, radians to his left and up to where it points, seconds since it was let off and how hard that throws it up. */ aim?: { how: 'pistol' | 'rifle' | 'bow' | 'staff' | 'throw'; up: number; yaw: number; pitch: number; kick: number; power: number }
   /** Of a move that takes two: how tall the other one is, in his own heights, how far off, and how much higher he stands. */ mate?: Mate
   /** What he carries: it is drawn where his chest takes it (char/carry.ts). */ load?: Burden; /** How somebody carries him. */ rider?: Rider; /** What ails him. */ ail?: Ail; /** What he stands or sits on to get along: it is drawn under him (char/toys.ts). */ toy?: Toy

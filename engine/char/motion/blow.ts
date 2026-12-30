@@ -44,7 +44,7 @@ export class Blow {
   }
   /** All corners of the tool that are far from the hand. */
   private weighs(tool: Object3D) {
-    const { who, ends } = this, bone = who.anim.bones[who.rig.bones.handR]; ends.length = 0; if (!bone) return; bone.updateWorldMatrix(true, true); const k = who.pivot.getWorldScale(_s).x; bone.getWorldQuaternion(_q).invert(); bone.getWorldPosition(_w); let far = 0
+    const { who, ends } = this, bone = this.body.bones[B.handR]; ends.length = 0; if (!bone) return; bone.updateWorldMatrix(true, true); const k = who.pivot.getWorldScale(_s).x; bone.getWorldQuaternion(_q).invert(); bone.getWorldPosition(_w); let far = 0
     tool.traverse((o) => { const P = (o as Mesh).geometry?.attributes.position; if (P) for (let i = 0; i < P.count; i++) { const v = new Vector3().fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).sub(_w).applyQuaternion(_q).divideScalar(k); far = Math.max(far, v.length()); ends.push(v) } })
     let n = 0; for (const v of ends) if (v.length() > 0.8 * far) ends[n++] = v; ends.length = n
   }

@@ -112,7 +112,7 @@ export class Runner implements Rules, Maker {
     }
     if (!c.alive) c.wish.set(0, 0, 0); if (c.rooted > 0 && this.ways === PEOPLE) c.rooted -= STEP
     const { late } = this; if (late && (now > late.until || !late.at.alive || b.load || late.at.place.distanceToSquared(c.pos) > 9 || this.reaches(late.x, late.at, late.o))) this.late = undefined
-    const over = b.body.tick(STEP); this.settle(now); this.live(over); this.hands(); this.clocks(); this.feet(); copy(this.at, c.pos); const turn = angleTo(yaw, c.yaw); if (b.flows && Math.abs(turn) > AT_ONCE) this.spun += turn
+    const over = b.body.tick(STEP); this.settle(now); this.live(over); this.hands(); this.clocks(); this.feet(); this.fronts(); copy(this.at, c.pos); const turn = angleTo(yaw, c.yaw); if (b.flows && Math.abs(turn) > AT_ONCE) this.spun += turn
   }
   private wishes() {
     const { b, c } = this, p = b.pad, w = b.flows && b.steered && b.m.grounded ? b.around.water() : null; b.sunk = w ? w.top - c.pos.y : b.flows && b.m.grounded && b.m.grip > 1.2 ? 0.07 * c.height : 0; if (b.sunk > 0.2 * b.h) this.ways.streams?.(b); b.ail = ailOf(b); if (!b.steered) { b.sprints = !!c.sprinting; p.read(); this.strays(); ask(b); return }
@@ -365,6 +365,12 @@ export class Runner implements Rules, Maker {
     } else q.water = undefined
     q.wet = on ? b.sunk : 0; const w = m.gust; q.wind.x = on ? w.x : 0; q.wind.z = on ? w.z : 0; if (on && (w.x || w.z)) { q.vel.x += w.x; q.vel.z += w.z; q.asked = Math.min(q.asked, Math.hypot(q.vel.x, q.vel.z) + 0.5) }
   }
+  /** Whoever holds something on a place or on somebody that is further aside than his chest turns comes round to it on his feet, if he does not go somewhere. */
+  private fronts() {
+    const { b, c } = this, C = c as unknown as Character, at = C._aims, hides = b.body.name === 'covers'; if (at === undefined || at === true || c.strafe || b.on !== 'ground' || b.speed > 0.5 && !hides || !hides && !RESTS.has(b.body.name)) { this.rounds = false; return }
+    const p = toVec(at, _to), to = angleTo(c.yaw, Math.atan2(p.x - c.pos.x, p.z - c.pos.z)); this.rounds = Math.abs(to) > (this.rounds ? 0.25 : 0.6); if (this.rounds) c.yaw += clamp(to, -9 * STEP, 9 * STEP)
+  }
+  private rounds = false
   private guard = 0
   /** Is his guard up, or has it just beaten something aside? Writes what the look has to know of it. */
   private guards(q: Note): boolean {
@@ -474,7 +480,7 @@ export class Runner implements Rules, Maker {
   why(move: string): string {
     this.sort(); const { b } = this, x = this.find(move); if (!x) return this.unknown(move); const m = x.m, l = b.body; if (l.x === x || b.job.x === x) return 'he is doing it'
     if (!this.c.skills.tells(move, m.of, b.flows)) return `it is switched off: skills: ['${m.of}'] brings it`
-    const S = Object.entries(m.starts ?? {}).filter(([, on]) => [on].flat().includes(b.on as never)); if (!m.starts) return 'other moves lead to it'; if (!S.length) return `it begins ${[...new Set(Object.values(m.starts).flat())].map((s) => WHERE[s!]).join(' or ')}, and he is ${WHERE[b.on]}`
+    const S = Object.entries(m.starts ?? {}).filter(([, on]) => [on].flat().includes(b.on as never)); if (!m.starts) return m.when ? m.when(b) ?? '' : 'other moves lead to it'; if (!S.length) return `it begins ${[...new Set(Object.values(m.starts).flat())].map((s) => WHERE[s!]).join(' or ')}, and he is ${WHERE[b.on]}`
     if (b.locked && !this.c.skills.state) return l.name === 'roll' || l.name === 'dash' ? `${l.name} is not over yet` : 'something holds him'; if (!S.some(([act]) => this.open(l, act as Act))) return `${l.name} is not over yet`; const no = this.against(x); return no === AFTER ? `only right after ${Object.keys(m.after!).join(' or ')}` : no ?? ''
   }
 }

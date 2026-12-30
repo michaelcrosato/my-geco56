@@ -5480,7 +5480,7 @@
     {
      "name": "hid",
      "sig": "hid: number",
-     "doc": "How far down he is behind what hides him, 0..1, and whether his hands are free there."
+     "doc": "How far down he is behind what hides him: 0 stands, 1 is hidden by what is up to his chest, more by what is lower; and whether his hands are free there."
     },
     {
      "name": "hit",

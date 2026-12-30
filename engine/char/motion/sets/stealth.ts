@@ -19,5 +19,5 @@ export const stealth: MoveSet = {
     if (b.at('up')) leaves(P)
   }),
   /** Still, his head turned, a hand behind his ear; at a wall that hand is on it. */
-  listen: { of: 'go', like: 'stand', say: text`By name, hero.do('listen'): stands still and listens until you move.`, beats: { turns: 0.35, on: Infinity }, open: 'on', cut: { stick: 0, hit: 0 }, then: { left: 'fall' }, begin: (b: Body) => { b.tell('listen', b.e as Character) }, step: (b) => b.glide(40), look: { stance: 'listens', side: 'wall', palm: 'flat', join: 0.25 } },
+  listen: { of: 'go', like: 'stand', say: text`By name, hero.do('listen'): stands still and listens until you move.`, beats: { turns: 0.35, on: Infinity }, open: 'on', cut: { stick: 0, hit: 0 }, then: { left: 'fall' }, when: (b: Body) => b.e.blocking ? 'his guard is up' : undefined, begin: (b: Body) => { b.tell('listen', b.e as Character) }, step: (b) => b.glide(40), look: { stance: 'listens', side: 'wall', palm: 'flat', join: 0.25 } },
 }
