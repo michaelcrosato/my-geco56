@@ -3,6 +3,7 @@
 // z ahead), whatever way the bones of a file point: so a clip fits everybody, its mirror is a change of signs, and a hand at rest points
 // to the side with its palm down in every model.
 import { Matrix4, Quaternion, Vector3, Vector4, type BufferGeometry, type Object3D, type SkinnedMesh } from 'three'
+import { Kept, nameOf } from '../../core/kept'
 import type { Rig } from '../anim'
 import type { Table } from './clips'
 import type { LimbName, V3 } from './move'
@@ -120,9 +121,6 @@ const LIMBS: Record<number, number> = { [B.armL]: 0.055, [B.armR]: 0.055, [B.for
  * fingers with the hand. A point on the back or a shoulder can move with several joints.
  * Loose cloth gives way and doesn't carry the body's weight. */
 function shapeOf(skin: Object3D | undefined, bone: (name: string) => Object3D | undefined, bones: readonly (Object3D | undefined)[], at: readonly Vector3[], within: (o: Object3D) => Matrix4): Shape {
-  let head: Float32Array | undefined
-  const egg = new Float32Array(N * 6), radius = new Float32Array(N), shell: number[] = [], patches: number[] = [], extremes: Float32Array[] = []
-  const spots = Array.from({ length: N }, (): Spots => [[], [], []]), links = Array.from({ length: N }, (): number[][] => [])
   const owner = (b?: Object3D) => {
     for (let o: Object3D | null | undefined = b; o; o = o.parent) {
       const i = bones.indexOf(o)
@@ -130,13 +128,26 @@ function shapeOf(skin: Object3D | undefined, bone: (name: string) => Object3D | 
     }
     return -1
   }
-  const arm = at[B.armL].distanceTo(at[B.forearmL])
-  skin?.traverse((o) => {
+  const parts: Part[] = []; skin?.traverse((o) => {
     const m = o as SkinnedMesh; if (!m.isSkinnedMesh || /_lod[1-9]|cape|cloak|skirt|robe|coat|scarf/i.test(`${m.parent?.name} ${m.name}`)) return
-    const { position: p, skinIndex: of, skinWeight: by } = m.geometry.attributes, { boneInverses } = m.skeleton, own = m.skeleton.bones.map((b) => bone(b.name)), to = own.map(owner)
+    const { boneInverses } = m.skeleton, own = m.skeleton.bones.map((b) => bone(b.name)), to = own.map(owner)
     const joint = own.map((b) => b ? bones.indexOf(b) : -1)
     const turn = own.map((b, i) => to[i] < 0 && joint[i] !== B.thighL && joint[i] !== B.thighR ? _m : within(b!).clone().multiply(boneInverses[i]).multiply(m.bindMatrix))
-    const loose = looseCloth.get(m.geometry)
+    parts.push({ g: m.geometry, to, joint, turn, loose: looseCloth.get(m.geometry) })
+  })
+  // All that it follows from: so a model is measured once, and for the next visit as well.
+  return measured.get(nameOf(at.flatMap((v) => v.toArray()), ...parts.flatMap(({ g: { attributes: a }, to, joint, turn, loose }) => [a.position, a.skinIndex, a.skinWeight].flatMap((x: any) => [[x.count, x.itemSize, x.offset ?? 0, +x.normalized], x.array as ArrayLike<number>]).concat([to, joint, turn.flatMap((x) => x.elements), [...loose ?? []]]))), () => measure(parts, at))
+}
+/** A mesh of the body: which measured joint and which joint each of its bones belongs to, the way from there into the axes of the resting body, and corners of loose cloth. */
+interface Part { g: BufferGeometry; to: number[]; joint: number[]; turn: Matrix4[]; loose?: ReadonlySet<number> }
+const measured = new Kept<Shape>(200, 'build')
+function measure(parts: readonly Part[], at: readonly Vector3[]): Shape {
+  let head: Float32Array | undefined
+  const egg = new Float32Array(N * 6), radius = new Float32Array(N), shell: number[] = [], patches: number[] = [], extremes: Float32Array[] = []
+  const spots = Array.from({ length: N }, (): Spots => [[], [], []]), links = Array.from({ length: N }, (): number[][] => [])
+  const arm = at[B.armL].distanceTo(at[B.forearmL])
+  for (const { g, to, joint, turn, loose } of parts) {
+    const { position: p, skinIndex: of, skinWeight: by } = g.attributes
     for (let i = 0; i < p.count; i++) {
       if (loose?.has(i)) continue
       let most = 0, b = 0
@@ -168,7 +179,7 @@ function shapeOf(skin: Object3D | undefined, bone: (name: string) => Object3D | 
       }
       links[a].push(weights)
     }
-  })
+  }
   for (const i of MEASURE) {
     const o = i * 6, [x, y, z] = spots[i], few = x.length < 20
     // A rounded support under the spine, and a fallback for a joint without enough points of its own.

@@ -1,8 +1,11 @@
 import { BufferAttribute, BufferGeometry, Uint16BufferAttribute, Color, DoubleSide, type ColorRepresentation, Material, Matrix4, Mesh, MeshBasicMaterial, Object3D, SkinnedMesh, Vector3, Vector4 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { flat, full } from '../core/flat'
+import { Kept } from '../core/kept'
 import { Shader } from '../gpu/shader'
 import { GLASS } from '../render/pipeline'
 import { part } from '../gpu/wgsl'
+/** Joined bodies, by the name of the model and of what is shown of it. */ const joined = new Kept<BufferGeometry | null>(400, 'skin', (g) => g && flat(g), (x) => x && full(x))
 const cache = new Map<string, BufferGeometry>(), _v = new Vector3(), _c = new Color()
 /** Share the original attributes between outfits. Only the influences
  * which move onto additional bones need their own index buffer. */
@@ -31,8 +34,7 @@ export function mergeSkinned(root: Object3D, key: string): boolean {
   if (groups.size === all.length) { for (const m of all) if (m !== first && m.skeleton.boneInverses.every((b, i) => b.elements.every((v, k) => Math.abs(v - first.skeleton.boneInverses[i].elements[k]) < 1e-6))) m.bind(first.skeleton, m.bindMatrix); return false }
   const base = new Matrix4().copy(first.skeleton.boneInverses[0]).invert(), made: SkinnedMesh[] = []; let n = 0
   for (const [mat, list] of groups) {
-    const id = `${key}#${n++}`; let geo = cache.get(id)
-    if (!geo) {
+    const geo = joined.get(`${key}#${n++}`, () => {
       const colored = list.some((m) => m.geometry.attributes.color), regions = list.some((m) => m.geometry.attributes._region), parts = list.map((m) => {
         // Compressed models carry their scale in the bind matrices: undo it so that all parts agree with the first.
         const T = new Matrix4().multiplyMatrices(base, m.skeleton.boneInverses[0]).multiply(m.bindMatrix), g = new BufferGeometry(), s = m.geometry, count = s.attributes.position.count
@@ -43,8 +45,8 @@ export function mergeSkinned(root: Object3D, key: string): boolean {
         if (regions) { const r = new Uint8Array(count), a = s.attributes._region; if (a) for (let i = 0; i < count; i++) r[i] = a.getX(i); g.setAttribute('_region', new BufferAttribute(r, 1)) }
         g.setIndex(s.index ? Array.from(s.index.array) : Array.from({ length: count }, (_, i) => i)); return g
       })
-      geo = mergeGeometries(parts, false) ?? undefined; if (!geo) return false; geo.userData = { ...list.find((m) => m.geometry.userData.regions)?.geometry.userData }; cache.set(id, geo)
-    }
+      const geo = mergeGeometries(parts, false) ?? null; if (geo) geo.userData = { ...list.find((m) => m.geometry.userData.regions)?.geometry.userData }; return geo
+    }); if (!geo) return false
     const m = new SkinnedMesh(geo, mat); m.name = 'body'; m.bind(first.skeleton, new Matrix4()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; made.push(m)
   }
   // Shared world transform: the bones move it, so where it hangs does not matter as long as it is under the root.
@@ -70,8 +72,7 @@ const unseen = new MeshBasicMaterial(); unseen.name = 'shadow'
 export function shadowBody(box: Object3D, key: string): SkinnedMesh | null {
   const all: SkinnedMesh[] = []; box.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) all.push(o as SkinnedMesh) })
   if (!all.length || all.some((m) => m.skeleton !== all[0].skeleton || m.morphTargetInfluences?.length)) return null
-  const id = key + '|shadow'; let geo = all.length === 1 && all[0].geometry.userData.whole ? all[0].geometry : cache.get(id) /* one that is a whole body already casts its own shadow, also when it is filled in later */
-  if (!geo) {
+  const geo = all.length === 1 && all[0].geometry.userData.whole ? all[0].geometry /* one that is a whole body already casts its own shadow, also when it is filled in later */ : joined.get(`${key}|shadow`, () => {
     let n = 0, k = 0; for (const m of all) { n += m.geometry.attributes.position.count; k += m.geometry.index?.count ?? m.geometry.attributes.position.count }
     const pos = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), index = new Uint32Array(k); let v = 0, i = 0
     for (const m of all) {
@@ -79,8 +80,8 @@ export function shadowBody(box: Object3D, key: string): SkinnedMesh | null {
       for (let j = 0; j < c; j++) { _v.fromBufferAttribute(a.position as any, j).applyMatrix4(m.bindMatrix).toArray(pos, (v + j) * 3); for (let q = 0; q < 4; q++) { si[(v + j) * 4 + q] = a.skinIndex.getComponent(j, q); sw[(v + j) * 4 + q] = a.skinWeight.getComponent(j, q) } }
       for (let j = 0; j < (ix?.count ?? c); j++) index[i++] = v + (ix ? ix.getX(j) : j); v += c
     }
-    geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(pos, 3)); geo.setAttribute('skinIndex', new BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new BufferAttribute(sw, 4)); geo.setIndex(new BufferAttribute(index, 1)); cache.set(id, geo)
-  }
+    const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(pos, 3)); geo.setAttribute('skinIndex', new BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new BufferAttribute(sw, 4)); geo.setIndex(new BufferAttribute(index, 1)); return geo
+  })!
   const m = new SkinnedMesh(geo, unseen); m.name = 'shade'; m.bind(all[0].skeleton, new Matrix4()); m.layers.set(1); m.castShadow = true; m.frustumCulled = false; m.userData.noRoof = m.userData.noCollide = true
   for (const x of all) x.castShadow = false
   return m

@@ -42,7 +42,7 @@ test('where a page may store nothing, or the store never answers, everything is 
   for (const init of ['Object.defineProperty(window, "indexedDB", { get() { throw new Error("not here") } })', 'IDBFactory.prototype.open = () => ({})', 'IDBObjectStore.prototype.put = () => { throw new Error("full") }']) { const s = await somebody(init), o = { things: [['land', 1]] }; const ask = `async (o) => { const { ready } = V; return Promise.race([(${scene})(o).catch((e) => String(e)), new Promise((r) => setTimeout(r, 4500, ['land 1']))]) }`; assert.deepEqual(await s.visit(ask, o), ['land 1'], init); assert.deepEqual(await s.visit(ask, o), ['land 1'], init); await s.close() }
 })
 
-const KINDS = ['land', 'plant', 'ground', 'horizon', 'vehicle', 'model', 'light']
+const KINDS = ['land', 'plant', 'ground', 'horizon', 'vehicle', 'model', 'light', 'skin', 'build']
 /** A sum over everything that is drawn and everything one can stand on. */
 const SUMS = `async () => {
   const { g } = __geco, sum = (l, h = 7) => { for (const a of l) { const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619) } return h }, out = {}
@@ -53,7 +53,7 @@ const SUMS = `async () => {
 test('a game that comes back stands there bit by bit as on its first visit: land, plants, horizon, vehicles, models, the light of a level, hands on a weapon', async () => {
   const main = path.join(dir, 'main.ts'); fs.writeFileSync(main, `import { game } from 'geco'\ngame({ title: 'Back again', look: 'candy', seed: 5, play(g) {
     g.world({ biome: 'meadow', size: 160, seed: 3 }); const tower = g.model((m) => { m.paint('stone'); m.box(2, 3, 2).at(0, 1.5); m.paint('wood'); m.cylinder(1.3, 0.4).at(0, 3.2); m.ball(0.5).at(0, 3.8); m.part('lid', [0, 4, 0], () => m.box(1, 0.2, 1)) }); for (let i = 0; i < 3; i++) tower.put({ pos: [i * 4 - 4, -8] })
-    g.vehicle('kart', { pos: [9, 6], number: 12, color: '#e33' }); g.vehicle('kart', { pos: [13, 6], number: 47 }); g.level(['#######', '#.....#', '#..*..#', '###+###'], { at: [-30, 0, -30] }); g.camera.look([0, 8, 24], [0, 1, 0]) } })\n`)
+    g.vehicle('kart', { pos: [9, 6], number: 12, color: '#e33' }); g.vehicle('kart', { pos: [13, 6], number: 47 }); g.level(['#######', '#.....#', '#..*..#', '###+###'], { at: [-30, 0, -30] }); for (const [i, m] of ['toy_knight', 'ranger_f', 'real_soldier_m'].entries()) g.character(m, { pos: [i * 2 - 2, 12], name: m }); g.camera.look([0, 8, 24], [0, 1, 0]) } })\n`)
   const file = pathToFileURL((await buildGame({ dir, entry: main, name: 'back' })).file).href, ctx = await (await browser()).newContext(), seen = []; await ctx.addInitScript(() => { window.__GECO_TOOL = { mute: true, live: true, seed: 5, quality: 'medium', scene: 'play' } })
   for (let i = 0; i < 2; i++) {
     const p = await ctx.newPage(), bad = []; p.on('pageerror', (e) => bad.push(e.message)); await p.goto(file); await p.waitForFunction(() => window.__geco?.ready, null, { timeout: 60000 }); const r = await p.evaluate(`(${SUMS})()`), reports = await p.evaluate(() => __geco.reports.map((x) => x.text)); assert.deepEqual([bad, reports], [[], []])
