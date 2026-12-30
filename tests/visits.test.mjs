@@ -8,6 +8,7 @@ import { after } from 'node:test'
 import { esbuild } from '../tools/bundle.mjs'
 import { buildGame, ROOT } from '../tools/build.mjs'
 import { browser, closeBrowser } from '../tools/browser.mjs'
+import { play } from './harness.mjs'
 
 const dir = path.join(ROOT, '.cache', 'tests', `visits-${process.pid}`); fs.mkdirSync(dir, { recursive: true }); after(async () => { await closeBrowser(); fs.rmSync(dir, { recursive: true, force: true }) })
 const V = (await esbuild({ stdin: { contents: "export * from './visits'; export { Kept } from './kept'", resolveDir: path.join(ROOT, 'engine/core'), loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'V', logLevel: 'error' })).outputFiles[0].text, blank = path.join(dir, 'blank.html'); fs.writeFileSync(blank, '<!doctype html><title>x</title>')
@@ -58,4 +59,10 @@ test('a game that comes back stands there bit by bit as on its first visit: land
     let shelf; for (let k = 0; k < 150 && !(shelf?.visit === i + 1 && KINDS.every((k) => Object.keys(shelf.things).some((x) => x.startsWith(k + ' ')))); k++) { await p.waitForTimeout(100); shelf = await p.evaluate(() => new Promise((r) => { const q = indexedDB.open('geco visits', 1); q.onsuccess = () => { const a = q.result.transaction('shelves').objectStore('shelves').getAll(); a.onsuccess = () => r(a.result[0]) } })) } seen.push({ r, shelf }); await p.close()
   }
   const [a, b] = seen, kinds = [...new Set(Object.keys(a.shelf.things).map((k) => k.split(' ')[0]))]; for (const k of KINDS) assert.ok(kinds.includes(k), `${k} is not kept: ${kinds}`); assert.equal(b.shelf.visit, 2); assert.deepEqual(b.r, a.r); await ctx.close()
+})
+test('a land that is wanted once more is the same land, with its lakes, ways and sights, also after a game has laid another way in it', async () => {
+  const s = await play(`const { biome = 'meadow', o = {} } = p; const w = g.world({ biome, size: 140, seed: 4, ...o }); g.state.was = JSON.stringify(w.land.trails); w.path([[0, 0], [20, 14], [44, 9]], { width: 3 })`.replace('const {', 'const p: any = g.sceneParams ?? {}; const {'), { tool: { quality: 'low' } })
+  const told = (biome, o) => s.eval(async (g, [biome, o]) => { g.go('play', { biome, o }, 0); await __geco.run(0.1); const { land, terrain: t } = g.land, sum = (a) => { const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let h = 7; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619); return h }; return { h: sum(t.h), mask: sum(t.mask), sea: sum(t.sea), was: g.state.was, trails: land.trails.length, rest: JSON.stringify([land.lakes, land.sights, land.river, land.rng.state]) } }, [biome, o ?? {}])
+  for (const [biome, o] of [['meadow'], ['forest'], ['pinewood'], ['tundra'], ['beach'], ['meadow', { paths: [[[0, 0], [30, 10], [60, 0]]], flat: [{ at: [20, 20], r: 8 }], hills: 1.4 }]]) { const a = await told(biome, o), b = await told(biome, o), c = await told(biome, o); assert.deepEqual(b, a, biome); assert.deepEqual(c, a, biome); assert.ok(a.trails > 0) }
+  const [a, b] = [await told('meadow'), await told('meadow', { hills: 1.4 })]; assert.notEqual(a.h, b.h, 'another land is another one'); assert.deepEqual(await s.errors(), []); await s.close()
 })

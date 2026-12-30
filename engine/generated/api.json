@@ -11357,7 +11357,7 @@
     {
      "name": "sculpt",
      "sig": "sculpt()",
-     "doc": "Works out every height and mask."
+     "doc": "Works out every height and mask, or takes them from the last time that the same land was wanted."
     },
     {
      "name": "sights",
