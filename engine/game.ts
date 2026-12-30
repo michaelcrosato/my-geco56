@@ -7,6 +7,7 @@ import { open as openThreads } from './core/aside'
 import { Assets } from './core/assets'
 import { makeSave } from './core/save'
 import { loading, mark, type SceneChangeOptions } from './core/loading'
+import * as visits from './core/visits'
 import { giveBack } from './render/spent'
 import { openCard } from './gpu/card'
 import type { BodyOptions } from './physics/physics'
@@ -228,7 +229,7 @@ export class Game {
     const { fade = 0.35, card } = typeof o === 'number' ? { fade: o } as SceneChangeOptions : check(o, 'SceneChangeOptions', 'g.go') ?? {}
     this.sceneNamed(name, `g.go('${name}'): there`)
     this.next = { name, params, at: this.clock.time + (this.sceneName ? fade : 0), due: performance.now() + fade * 1000 + 250 }
-    if (this._opening) { this._opening = false; loading.under(false); return } // there is no picture yet that could fade
+    if (!this.tool.hold) visits.expect(buildKey(name, params)); if (this._opening) { this._opening = false; loading.under(false); return } // there is no picture yet that could fade
     if (this.sceneName && fade > 0) { this.shut = performance.now() + fade * 1000; this.emit('fade', 'out', fade, card); if (!this.tool.hold) loading.expect(this.save.$build?.[buildKey(name, params)], fade) }
   }
   /** @internal The title's menu is there before its picture: see early(). */ _opening = false; /** @internal Only the menu moves just now, nothing else has taken its place: nobody leads the camera round what stands behind it. */ _bare = false
@@ -259,7 +260,7 @@ export class Game {
     this.seed = params?.seed ?? this.config.seed ?? this.tool.seed ?? Math.floor(realRandom() * 1e9)
     this.rng.seed(`${this.seed}/${name}`)
     this.inTick = true; const hold = this.tool.hold, round = this.round = {}; loading.begin(name, first)
-    this._plugins('sceneStart')
+    this._plugins('sceneStart'); if (visits.awaited()) await visits.ready() /* not before the dice are set: a session lends its own for just as long as this takes to begin */
     try { await this.build(make(this, params ?? {}), round, `scene "${name}"`) } catch (e) { report(e, `scene "${name}"`) }
     this._plugins('sceneReady')
     this.inTick = false; if (!hold) for (const p of this.byOrder!) if (p.sceneBuilt) await Promise.resolve(p.sceneBuilt(this)).catch((e) => report(e, `${p.name} sceneBuilt`)); if (this.round !== round) return; if (!first) giveBack(this.scene)
@@ -269,7 +270,7 @@ export class Game {
     this.save.$build = { ...typeof this.save.$build === 'object' ? this.save.$build : {}, [first ? '+' : buildKey(name, params)]: loading.built() }
     let on = first; if (first) void this.early(() => on); await this.render?.warm(first); on = this._opening = false; if (first) return // the loading screen has its own way out
     const shut = async () => { const ms = this.shut - performance.now(); if (ms > 0) await new Promise((r) => setTimeout(r, ms)) }; if (!loading.covered) await shut() /* one sees through the curtain until then */
-    this._frame(1 / 60, 1); await this._calm(); if (this.round !== round) return; await shut(); await loading.done(); this.emit('fade', 'in', 0.45)
+    this._frame(1 / 60, 1); await this._calm(); if (this.round !== round) return; await shut(); await loading.done(); this.emit('fade', 'in', 0.45); visits.tend()
   }
   /**
    * A card that has never seen a game works on the shaders of its first picture for seconds. The menu of the title needs none of them: if it takes longer than a moment, the menu comes before its picture,
@@ -436,7 +437,7 @@ async function start(g: Game) {
   for (const p of defaults) { g.plugins.push(over.get(p.name) ?? p); over.delete(p.name) }
   g.plugins.push(...over.values())
   if (g.tool.hold) await g.assets.all() // scripts begin with everything there; players need not wait for the sounds
-  void openThreads(g); for (const p of g.plugins) p.early?.(g); const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl'); mark('card')
+  if (!g.tool.hold) visits.begin(g.assets.manifest['data:build']?.inline as any, g.tool.scene ?? (g.sceneTable().title ? 'title' : 'play'), loading.lean); void openThreads(g); for (const p of g.plugins) p.early?.(g); const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl'); mark('card')
   if (loading.lean && !g.tool.quality) { card.name = 'low'; if (g.save.$quality !== 'low') delete g.save.$quality } // better a plain picture than the same end again
   await g.assets.load(); mark('unpacked'); if (!g.tool.hold) await loading.open(g.save.$build?.['+'])
   g.installing = true; for (const p of g.plugins) await p.install?.(g); g.installing = false; mark('installed')
@@ -465,7 +466,7 @@ async function start(g: Game) {
   await g._enter(first, g.tool.scene ? (g as any).ui?.shell?.chosen?.(first, params) ?? params : params)
   if (g._leaving && !g.tool.hold) { const n = g._next!; loading.again(g.save.$build?.[buildKey(n.name, n.params)]); await g._follow() } // somebody has pressed Play before the picture of the title was there
   else { g._frame(1 / 60, 1); if (!g.tool.hold) await g._calm(); mark('calm'); loading.shaded(1); void loading.done() }
-  api.ready = true
+  api.ready = true; visits.tend()
   g.root.dispatchEvent(new CustomEvent('geco-ready'))
   if (g.tool.hold) return
   /** So many milliseconds the steps of one picture may take. A device that is too slow for all of them had better play a little more slowly for a moment than stand still between two pictures; where a film is wound on, its end counts for more. */

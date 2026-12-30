@@ -242,8 +242,10 @@ export async function buildGame(game, { minify = true, write = true, tests, quic
   // Who made what is in the file, for the credits screen.
   manifest['data:credits'] = { inline: { ...Object.fromEntries([...new Set([...chosen.values()].flatMap((m) => m.src ?? []))].filter((s) => catalog.sources[s]).map((s) => [s, catalog.sources[s]])), ...voice?.credits } }
   // The program goes first and unpacks the rest as it comes; the letters of the title next, so that the loading screen can wear them.
-  for (const p of parts) { const data = await p.data; p.data = undefined; p.bytes = data.length; p.tags = packs(p.kind, data.toString('base64')) }
-  const packed = await code, title = `font:${page.L.font}`, lead = [`<script type="application/json" id="geco-manifest">${block(manifest)}</script>`, ...packs('id="geco-code"', packed), ...(apart ? [`<script type="geco/own" id="geco-own">${js.replace(/<\/script/gi, '<\\/script')}</script>`] : []), `<script>${await starter()}</script>`]
+  for (const p of parts) { const data = await p.data; p.data = undefined; p.bytes = data.length; p.sum = zlib.crc32?.(data) ?? createHash('md5').update(data).digest('hex'); p.tags = packs(p.kind, data.toString('base64')) }
+  // What the browser keeps between visits (engine/core/visits.ts) is good for exactly this file.
+  const packed = await code, title = `font:${page.L.font}`, mark = createHash('sha1').update(packed).update(apart ? js : '').update(JSON.stringify(manifest)); for (const p of parts) mark.update(`${p.key} ${p.sum}\n`); manifest['data:build'] = { inline: mark.digest('hex').slice(0, 16) }
+  const lead = [`<script type="application/json" id="geco-manifest">${block(manifest)}</script>`, ...packs('id="geco-code"', packed), ...(apart ? [`<script type="geco/own" id="geco-own">${js.replace(/<\/script/gi, '<\\/script')}</script>`] : []), `<script>${await starter()}</script>`]
   const soon = [...lead, ...parts.filter((p) => !p.later).sort((a, b) => (b.key === title) - (a.key === title)).flatMap((p) => p.tags)], later = parts.filter((p) => p.later).flatMap((p) => p.tags), bytes = long(soon)
   const html = `<!doctype html>
 <html lang="${page.lang}"><head>${page.head}</head>

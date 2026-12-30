@@ -45,7 +45,7 @@ export interface LightPlan {
 }
 /** Soft light, worked out: all of it, the same for the card, which room each of its points lies in, and how much of the light of a room comes from its own lamps, 0 to 1. */
 interface Baked { grid: Float32Array; soft: Uint16Array<ArrayBuffer>; of: Int16Array; own: Float32Array }
-/** The soft light of the last level, with its power on and off. */ const known = new Kept<Baked>(2)
+/** The soft light of the last level, with its power on and off. */ const known = new Kept<Baked>(2, 'light')
 const dice = (a: number, b: number) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1
 /** Everything the shaders need to light one level. */
 export class Lighting {

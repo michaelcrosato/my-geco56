@@ -4,6 +4,7 @@ import { fail } from '../core/errors'
 import { Rng, clamp, noise2, smooth } from '../core/math'
 import { along, digPool, digValley, Shore } from './basin'
 import type { Edge, Horizon, ShapeFn, Tools } from './shape'
+import { SHAPES } from './shapes'
 import type { Terrain } from './terrain'
 import type { Box, Wide } from './wide'
 import type { Cone } from './wide/relief'
@@ -31,21 +32,21 @@ export interface LandSpec {
 
 
 /** Heights before anybody built or dug: to work them out takes a tenth of a second. */
-const wild = new Kept<Float32Array>(2), names = new Map<ShapeFn, number>()
+const wild = new Kept<Float32Array>(2, 'land'), names = new Map<ShapeFn, number>()
 export class Land {
   readonly tools: Tools; readonly rng: Rng
   river?: XZ[]; readonly lakes: { x: number; z: number; r: number; /** The line of the ice, in frozen worlds. */ shore?: Shore }[] = []; readonly trails: { pts: XZ[]; width: number; /** How high its middle lies at each of them: over a river as high as its bridge. */ ys: number[] }[] = []
   /** Good places for something worth finding, far apart, at the ends of the trails. */ readonly sights: (XZ & { /** The last place of the way there, before it. */ from?: XZ })[] = []
   /** @internal Of a land of kilometres: how much of a place woods hide, from which level on they are seen as a colour. */ woods?: { cover(x: number, z: number, y: number, slope: number): number; from: number }
-  /** @internal Of a land of kilometres: its rough plan, and its rivers. */ plan?: Plan; readonly rivers: River[] = []; /** Where ways go over them. */ readonly bridges: Crossing[] = []; /** What there was before anybody built or dug. */ readonly nature: Nature; readonly out: Nature['out']; readonly full: Nature['full']; /** What full() follows from. */ readonly key: string
+  /** @internal Of a land of kilometres: its rough plan, and its rivers. */ plan?: Plan; readonly rivers: River[] = []; /** Where ways go over them. */ readonly bridges: Crossing[] = []; /** What there was before anybody built or dug. */ readonly nature: Nature; readonly out: Nature['out']; readonly full: Nature['full']; /** What full() follows from. */ readonly key: string; /** @internal That says so on the next visit too: its shape is one of the engine's own. */ readonly known: boolean
   constructor(readonly t: Terrain | Wide, readonly o: LandSpec) {
     this.rng = new Rng(`land/${o.seed}`); this.nature = new Nature(o.shape, o, t.half, t.wide, this.rng); this.tools = this.nature.tools; this.out = this.nature.out; this.full = this.nature.full
-    let shape = names.get(o.shape); if (shape === undefined) names.set(o.shape, shape = names.size); this.key = [shape, t.size, o.edge, o.horizon, o.far, o.level, o.hills, o.seed].join()
+    const own = Object.keys(SHAPES).find((k) => SHAPES[k as keyof typeof SHAPES] === o.shape); let shape = own ? undefined : names.get(o.shape); if (!own && shape === undefined) names.set(o.shape, shape = names.size); this.known = !!own; this.key = [own ?? shape, t.size, o.edge, o.horizon, o.far, o.level, o.hills, o.seed, !!o.cone, !!o.ocean].join()
   }
   /** Works out every height and mask. */
   sculpt() {
     const { t, o } = this, low = o.level; if (t.wide) return this.vast(t); const { N, xs, h, mask } = t
-    h.set(wild.get(`${this.key}|${o.erode}`, () => { for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) h[k] = this.full(xs[i], xs[j]); if (o.erode) this.erode(o.erode); return h.slice() }))
+    h.set(wild.get(`${this.key}|${o.erode}`, () => { for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) h[k] = this.full(xs[i], xs[j]); if (o.erode) this.erode(o.erode); return h.slice() }, this.known))
     if (o.height) for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const x = clamp(xs[i], -t.half, t.half), z = clamp(xs[j], -t.half, t.half), v = o.height(x, z, h[k]); if (typeof v === 'number' && v === v) h[k] = v }
     if (low !== null) { if (o.river) this.carveRiver(o.river, low); if (o.lakes) this.carveLakes(o.lakes, low) }
     if (!o.height) this.level(0, 0, 9, 24, Math.max(this.mean(0, 0, 10), (low ?? -1e9) + 1.1))

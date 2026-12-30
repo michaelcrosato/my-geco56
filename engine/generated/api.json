@@ -11371,7 +11371,7 @@
     },
     {
      "name": "trails",
-     "sig": "trails: { pts: { x: number; z: number }[]; width: number }[]",
+     "sig": "trails: { pts: { x: number; z: number }[]; width: number; /** How high its middle lies at each of them: over a river as high as its bridge. */ ys: number[] }[]",
      "doc": ""
     },
     {

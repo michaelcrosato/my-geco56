@@ -1,12 +1,19 @@
-// What takes long to work out and always comes out the same is kept for the next scene: the title shows the place that Play opens, and whoever tries again wants that place once more.
+// What takes long to work out and always comes out the same is kept for the next scene: the title shows the place that Play opens, and whoever tries again wants that place once more. What has a name here is there on the next visit too: see visits.ts.
+import { dropped, keep, needs, take } from './visits'
 
 /** The last few results of one kind of work, each by what it was made from. Whoever gets one must not change it. */
 export class Kept<T> {
   private readonly all = new Map<string, T>()
-  constructor(/** How many. */ private readonly most: number) {}
-  get(key: string, make: () => T): T {
-    let v = this.all.get(key); if (v === undefined) v = make(); else this.all.delete(key)
-    this.all.set(key, v); if (this.all.size > this.most) this.all.delete(this.all.keys().next().value!); return v
+  /** name: what it is called between visits. Without one it is only for this visit. to and from: makes plain numbers and lists of it, and back, if it is not made of them. */
+  constructor(/** How many. */ private readonly most: number, private readonly name = '', private readonly to: (v: T) => unknown = (v) => v, private readonly from: (v: any) => T = (v) => v) {}
+  /** The key says all that it was made of. later: it does so on the next visit as well, for nothing in it counts from the beginning of this one, and no function of the game has a hand in it. */
+  get(key: string, make: () => T, later = true): T {
+    let v = this.all.get(key); if (v === undefined) v = this.name && later ? this.found(`${this.name} ${key}`, make) : make(); else { this.all.delete(key); if (this.name && later) needs(`${this.name} ${key}`) }
+    this.all.set(key, v); if (this.all.size > this.most) { const k = this.all.keys().next().value!; this.all.delete(k); if (this.name) dropped(`${this.name} ${k}`) } return v
+  }
+  private found(name: string, make: () => T): T {
+    const old = take(name); if (old !== undefined) try { return this.from(old) } catch { /* then anew */ }
+    const t = performance.now(), v = make(); keep(name, () => this.to(v), performance.now() - t); return v
   }
 }
 const _f = new Float64Array(1), _u = new Uint32Array(_f.buffer)

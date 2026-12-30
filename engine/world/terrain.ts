@@ -28,7 +28,7 @@ export function masks(d: Uint8Array, N: number) { const t = new DataArrayTexture
 /** Heights are rounded, so every machine agrees on them to the last bit. */
 export const snap = (h: number) => Math.round(h * 1024) / 1024
 
-/** What follows from the heights of the last landscapes. */ const known = new Kept<{ normals: Uint16Array; spans: Float32Array[] }>(2)
+/** What follows from the heights of the last landscapes. */ const known = new Kept<{ normals: Uint16Array; spans: Float32Array[] }>(2, 'ground')
 
 export class Terrain implements Grid {
   readonly wide = false; readonly flags = {}
