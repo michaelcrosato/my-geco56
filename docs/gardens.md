@@ -44,7 +44,7 @@ Seeds are called `mint_seeds`; tools: `spade can broad_spade long_can`.
 
 ## From your code
 - `bed.do('sow', square, { crop: 'mint' })`, also `dig water weed clear` and `reap`, the harvest. `bed.at([x, z])`, `bed.squares`: `{ dug, wet, crop, age, ripe, dead }`.
-- `bed.count('ripe')`, `'water'` (how many are thirsty), `'mint'`. `bed.water(place, 3)` for a sprinkler.
+- `bed.count('ripe')`, `'water'` (the thirsty ones), `'mint'`. `bed.water(place, 3)` for a sprinkler.
 - `bed.help(friend, ['water', 'reap'])`: a friend works there. `g.bot(player, 'gardener')`: the computer plays.
 - Without a bag the harvest is in `bed.store`, and seeds are for nothing: `bed.choose('tomato')`.
 - Events: `'dug' 'sown' 'watered' 'ripe' 'reaped' 'withered' 'eaten' 'scared'`: `g.on('reaped', (crop, n, who) => …)`.
@@ -53,11 +53,11 @@ Seeds are called `mint_seeds`; tools: `spade can broad_spade long_can`.
 
 | By itself | Switch |
 |---|---|
-| A clock from six until two in the night; it waits while somebody alone reads. All of it in a corner | `from: 6`, `to: 26`, `hud: false`; `days.stands = true` stops it |
+| A clock from six until two in the night, in a corner with date and weather; it waits while somebody alone reads | `from: 6`, `to: 26`, `hud: false`; `days.stands = true` stops it |
 | Whoever uses the bed sleeps, by day only if he holds the button. From the report he can get up again; everything grows overnight. All players must go to bed; in the end they fall asleep | `bed`, a list for several, or `home.put('bed')`; `report: false` |
 | Four seasons of seven days: leaves, grass, snow, early dusk, music, what grows | `seasons: ['summer', 'winter']` or `false`, `length`, `land: false`, `music: false` |
 | Weather, announced the evening before | `weather: { summer: { clear: 4, storm: 1 } }`, `(day) => 'rain'`, `false`; `frost: true` kills tender plants |
-| Harvest, sales and purchases are counted for the report | `days.count('fish', 1, { icon: 'fish', label: 'Fish' })` |
+| Harvest, sales, purchases are counted for the report | `days.count('fish', 1, { icon: 'fish', label: 'Fish' })` |
 | Letters are read on waking, then a feast shows its title | `letterbox: thing` |
 | All is kept: day, place, `g.state`, bags, fields, furniture. The title offers to go on, Restart leads back to this morning | `keep: false` |
 

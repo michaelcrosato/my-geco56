@@ -81,7 +81,7 @@ export class Placing {
   private readonly kinds = new Map<string, Kind>(); private readonly hands = new Map<Player, Hand>(); private readonly steps: Step[] = []; private readonly site: Site; private readonly rafts: Rafts
   constructor(readonly g: Game, readonly o: PlacingOptions) {
     Frame.ahead(g); const { things } = this, kind = (x: PlacedThing) => this.kinds.get(x.kind)!; this.rafts = new Rafts(g, things, kind); this.site = { g, things, kind, rafts: this.rafts, reach: o.reach ?? 3.2, area: o.area, count: (k) => this.count(k) }
-    const said: [string, PlaceKindOptions][] = !o.kinds ? READY_NAMES.filter((n) => n !== 'deck' || g.water.all.length).map((n) => [n, {}]) : Array.isArray(o.kinds) ? o.kinds.map((n) => [n, {}]) : Object.entries(o.kinds).map(([k, v]) => [k, v === true ? {} : v]); for (const [id, k] of said) this.kinds.set(id, this.read(id, k))
+    const said: [string, PlaceKindOptions][] = !o.kinds ? READY_NAMES.map((n) => [n, {}]) : Array.isArray(o.kinds) ? o.kinds.map((n) => [n, {}]) : Object.entries(o.kinds).map(([k, v]) => [k, v === true ? {} : v]); for (const [id, k] of said) this.kinds.set(id, this.read(id, k))
     learn(g, Object.fromEntries([...this.kinds.values()].map((k) => [k.id, { label: k.label, text: k.text, price: k.cost, stands: o.bag !== false, ...(k.icon ? { icon: k.icon } : {}), model: () => this.look(k) }])))
     g.on('controls', () => { for (const h of this.hands.values()) h.told = undefined /* new buttons do not know yet what they are for */ })
     keepsOf(g).put('placed', { get: () => things.map((x) => [x.kind, ...x.pos.toArray().map(round), round(x.yaw), x.bag?.save() ?? 0]), set: (v?: [string, number, number, number, number, BagNote | 0][]) => {
@@ -113,7 +113,7 @@ export class Placing {
   /** Opens a catalogue: what is chosen is in the hand. */
   async choose(who?: Entity): Promise<string | null> {
     const { g } = this, p = this.player(who), money = this.purse(p.entity), alone = g.players.filter((q) => !q.bot).length < 2; const id = await g.menu({
-      title: t`Set up` /* over a catalogue of furniture */, player: alone ? undefined : p, ...(money === undefined ? {} : { money }), items: [...this.kinds.values()].map((k) => ({ id: k.id, label: k.label, text: k.text, model: () => this.look(k), ...(money === undefined ? {} : { cost: k.cost }) })),
+      title: t`Set up` /* over a catalogue of furniture */, player: alone ? undefined : p, ...(money === undefined ? {} : { money }), items: [...this.kinds.values()].filter((k) => g.water.all.length || k.where.some((w) => w !== 'water') /* no raft where there is no water */).map((k) => ({ id: k.id, label: k.label, text: k.text, model: () => this.look(k), ...(money === undefined ? {} : { cost: k.cost }) })),
     }); if (id) this.hold(id, p.entity); return id
   }
   /** Lets somebody take up and move what stands there, or ends that. */

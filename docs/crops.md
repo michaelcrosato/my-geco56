@@ -42,7 +42,8 @@
 - **`days`** from the seed to the harvest, if it is watered; **`again`**: after so many more it bears once more, and so on. In seasons shorter than seven days (`g.days({ length: 4 })`) ready plants are quicker by as much, so that what is sown on the first days still bears in time. A number of your own stays as you wrote it, and `check` says if it is too long for its season.
 - **Out of season** nobody can sow it, and what stands there sleeps: it wants no water and goes on when its season comes. On a field with `roofed: true` or `warm: true`, and with `seasons: false`, every season is right.
 - **`thirst`** 1 wants water every day, 0.5 every other day. After three days without it dies (`withers`).
-- **`gives`** pieces; a quarter more if it never ran dry, five times as many if it is a giant. One piece sells for **`price`**, the seeds for one square cost **`seeds`**. `carrot_seeds` is the name of the seeds.
+- **`gives`** pieces; a quarter more if it never ran dry, five times as many if it is a giant. One piece sells for **`price`**, the seeds for one square cost **`seeds`**; they are called `carrot_seeds`.
+- **The last column** is what one square brings in each season, the seeds paid and sown anew after every harvest. *later*: a tree pays from its second year on, and stays.
 - `frost: true` in `g.days` kills tomato, bean, cucumber, pepper, eggplant, melon, zucchini, maize, sunflower, poppy, strawberry, pumpkin and tulip in their first cold night. The moonbell grows by night.
 - **Looks**: roots `radish carrot onion potato beet turnip leek` · leaves `lettuce cabbage kale mint` · on sticks `pea tomato bean cucumber grape` · bushes and runners `strawberry blueberry pepper eggplant zucchini melon pumpkin` · tall `wheat maize sunflower` · flowers `tulip rose lavender poppy` · trees `cherry orange apple` · `mushroom` · `moonbell`, which shines.
 
