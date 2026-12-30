@@ -583,7 +583,7 @@ export class Shell {
     const packs = [...used].sort().map((id) => { const s = table[id]; return `<p><b>${esc(s?.name ?? nice(id))}</b>${s?.author ? ` · ${esc(s.author)}` : ''}${s?.licence ? ` · ${esc(s.licence)}` : ''}</p>` })
     const by = iconAuthors(g).filter((a) => a !== 'geco'), drawn = by.filter((a) => a !== 'phosphor').map(nice)
     if (drawn.length) packs.push(`<p><b>${esc(this.word('icons'))}</b> · ${esc(drawn.join(', '))} · game-icons.net · CC BY 3.0</p>`); if (by.includes('phosphor')) packs.push('<p><b>Phosphor Icons</b> · MIT</p>')
-    return this.sheet(this.word('credits'), `<div class="ui-credits"><p><b>${esc(g.config.title)}</b></p>${own.map((t) => `<p>${ui.rich(t)}</p>`).join('')}${packs.length ? `<h3>${esc(this.word('packs'))}</h3>${packs.join('')}` : ''}<h3>${esc(this.word('made'))}</h3><p>Geco · three.js · MIT</p><p>Rapier · Apache 2.0</p></div>`)
+    return this.sheet(this.word('credits'), `<div class="ui-credits"><p><b>${esc(g.config.title)}</b></p>${own.map((t) => `<p>${ui.rich(t)}</p>`).join('')}${packs.length ? `<h3>${esc(this.word('packs'))}</h3>${packs.join('')}` : ''}<h3>${esc(this.word('made'))}</h3><p>geco56 · three.js · MIT</p><p>Rapier · Apache 2.0</p></div>`)
   }
 
   // ---- pause ----

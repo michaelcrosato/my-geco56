@@ -17,7 +17,7 @@ export async function startRelay({ port = 8787, host = '0.0.0.0', file, cert, ke
   const page = () => fs.readFileSync(file, 'utf8').replace(/<head>/i, "<head><script>window.__GECO_RELAY=location.origin.replace(/^http/,'ws')</script>")
   const answer = (req, res) => {
     if (req.method === 'GET' && file && /^\/(index\.html)?(\?.*)?$/.test(req.url)) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); res.end(page()) }
-    else if (req.url === '/') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('This is a Geco relay. Games connect to it by themselves.\n') }
+    else if (req.url === '/') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('This is a geco56 relay. Games connect to it by themselves.\n') }
     else { res.writeHead(404); res.end() }
   }
   const server = cert ? https.createServer({ cert: fs.readFileSync(cert), key: fs.readFileSync(key) }, answer) : http.createServer(answer)

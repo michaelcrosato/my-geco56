@@ -1,6 +1,6 @@
-# Geco
+# geco56
 
-A 3D game engine whose users are AI agents. An agent writes `games/<name>/main.ts`; Geco turns it into **one self-contained HTML file** that runs offline on phones and computers, with touch, keyboard and mouse or controllers, for one player or several, on one screen or online.
+A 3D game engine whose users are AI agents. An agent writes `games/<name>/main.ts`; geco56 turns it into **one self-contained HTML file** that runs offline on phones and computers, with touch, keyboard and mouse or controllers, for one player or several, on one screen or online.
 
 ```bash
 ./setup

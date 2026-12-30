@@ -1,5 +1,5 @@
 {
-"sources": {"makehuman":{"name":"MakeHuman base mesh, targets, skins, clothes and hair (CC0 packs)","author":"Data Collection AB, Joel Palmius, Jonas Hauquier and the MakeHuman community (Margaret Toigo, Cortu, Elvaerwyn, Mindfront, culturalibre, Donitz, namuhekam, MrGreaterThan, kwnet_at, Spamrakuen)","licence":"CC0-1.0","url":"https://static.makehumancommunity.org/assets/assetpacks.html"},"geco":{"name":"Geco faces and gear","author":"Geco","licence":"CC0-1.0","url":""}},
+"sources": {"makehuman":{"name":"MakeHuman base mesh, targets, skins, clothes and hair (CC0 packs)","author":"Data Collection AB, Joel Palmius, Jonas Hauquier and the MakeHuman community (Margaret Toigo, Cortu, Elvaerwyn, Mindfront, culturalibre, Donitz, namuhekam, MrGreaterThan, kwnet_at, Spamrakuen)","licence":"CC0-1.0","url":"https://static.makehumancommunity.org/assets/assetpacks.html"},"geco":{"name":"geco56 faces and gear","author":"geco56","licence":"CC0-1.0","url":""}},
 "rigs": {},
 "assets": {
 "clip:universal/doll_idle": {"f":"clips/universal/doll_idle.glb","t":"glb","b":10844,"dur":2,"loop":true,"face":"dead","tags":"dread creature mannequin still freeze statue","src":"geco"},

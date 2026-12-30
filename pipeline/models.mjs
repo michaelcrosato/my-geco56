@@ -229,11 +229,11 @@ function mergeCatalogs() {
   console.log(`${n} models, ${(total / 1048576).toFixed(1)} MB`)
 }
 const OURS = {
-  woods: ['Realistic trees, painted from scanned leaves and bark of ambientCG and Poly Haven', 'Geco; scans by Lennart Demes and Poly Haven', 'CC0-1.0', 'https://ambientcg.com'], motors: ['Geco vehicles', 'Made by this engine’s pipeline', 'CC0-1.0', ''], ambientcg: ['ambientCG', 'Lennart Demes', 'CC0-1.0', 'https://ambientcg.com'] }
+  woods: ['Realistic trees, painted from scanned leaves and bark of ambientCG and Poly Haven', 'geco56; scans by Lennart Demes and Poly Haven', 'CC0-1.0', 'https://ambientcg.com'], motors: ['geco56 vehicles', 'Made by this engine’s pipeline', 'CC0-1.0', ''], ambientcg: ['ambientCG', 'Lennart Demes', 'CC0-1.0', 'https://ambientcg.com'] }
 const MAKERS = { quaternius: ['Quaternius', 'https://quaternius.com'], kaykit: ['Kay Lousberg', 'https://kaylousberg.com'], kenney: ['Kenney', 'https://kenney.nl'] }
 function credit(id, manifests) {
   if (OURS[id]) { const [name, author, licence, url] = OURS[id]; return { name, author, licence, url } }
-  const m = Object.values(manifests).find((p) => p.id === id); if (!m) return id.startsWith('polyhaven') ? { name: 'Poly Haven models', author: 'Poly Haven', licence: 'CC0-1.0', url: 'https://polyhaven.com/models' } : id === 'mesh2motion' ? { name: 'Mesh2Motion props', author: 'Mesh2Motion', licence: 'CC0-1.0', url: 'https://github.com/scottpetrovic/mesh2motion-app' } : { name: id, author: 'Geco', licence: 'MIT', url: '' }
+  const m = Object.values(manifests).find((p) => p.id === id); if (!m) return id.startsWith('polyhaven') ? { name: 'Poly Haven models', author: 'Poly Haven', licence: 'CC0-1.0', url: 'https://polyhaven.com/models' } : id === 'mesh2motion' ? { name: 'Mesh2Motion props', author: 'Mesh2Motion', licence: 'CC0-1.0', url: 'https://github.com/scottpetrovic/mesh2motion-app' } : { name: id, author: 'geco56', licence: 'MIT', url: '' }
   return { name: m.name.replace(/\s*\[Standard\]|\(Superseded\)\s*|\(Legacy\)\s*/g, '').trim(), author: MAKERS[m.maker][0], licence: m.licence, url: m.page }
 }
 export const packs = () => fs.readdirSync(path.join(import.meta.dirname, 'packs')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4)).sort()
