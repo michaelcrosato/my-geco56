@@ -48,7 +48,7 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   if (m.uAir.y > 0.0) { let e = normalize(vec3f(d.x, max(d.y, 0.045), d.z)); let c = cloudsAt(e, 5.0) * m.uAir.y; col = col * (1.0 - c.a) + paintClouds(c, e, col); } // the haze takes the colour of the clouds behind it
   return vec4f(col, 1);
 }`, some(sky, 'uZen uMidA uMidS uHorA uHorS uGlow uLit uLitA uHi uLo uSun uKey uAir tCloudA tCloudB uDriftA uDriftB uFade uMode tPicture uPicture'))
-    const cube = (label: string, mips: number) => P.sheet(label, size.env, size.env, HDR, { layers: 6, dim: 'cube', mips }); this.levels = Math.log2(size.env) - 2; this.src = cube('surroundings', smaller(size.env)); this.env = [0, 1].map(() => cube('light of the sky', this.levels))
+    const cube = (label: string, mips: number, storage = false) => P.sheet(label, size.env, size.env, HDR, { layers: 6, dim: 'cube', mips, storage }); this.levels = Math.log2(size.env) - 2; this.src = cube('surroundings', smaller(size.env), true); this.env = [0, 1].map(() => cube('light of the sky', this.levels))
     this.srcFx = [0, 1, 2, 3, 4, 5].map((side) => effect('surroundings', /* wgsl */`#include clouds, cube
 fn paint(uv: vec2f, px: vec2f) -> vec4f {
   let d = cubeAt(i32(m.uSide), uv); var air = skyAir(d) + skyGlow(d, 0.0); if (m.uMode.y > 0.0) { air = mix(air, skyPicture(d, 0.0), m.uMode.y); } if (m.uAir.y > 0.0) { let c = cloudsAt(d, 2.0) * smoothstep(-0.02, 0.02, d.y) * m.uAir.y; air = air * (1.0 - c.a) + paintClouds(c, d, air); }

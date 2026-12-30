@@ -78,7 +78,7 @@ export class Effects {
   readonly particles: Particles; readonly bits: Bits; readonly swarm: Swarm; decals!: Decals; bends!: Bends; ribbons!: Ribbons; /** Who is seen through all of it. */ sight!: Clear
   /** Effects the game defined, until their length was checked. */ private mine = new Set<string>(); private ready = new Map<string, { layers: Layer[]; color: Color }>(); private slots: boolean[] = []; private shapes = new WeakMap<object, Shape>(); private last = 0; private owe = 0; private edition = 0; readonly books = new Map<string, BookInfo>()
   constructor(readonly g: Game, shared: FxUniforms, cap: number) {
-    this.particles = new Particles(cap, shared)
+    this.particles = new Particles(cap, shared, !!g.tool.hold)
     this.bits = new Bits(g, (...a) => this.scatter(...a)); this.swarm = new Swarm(g.render.gpu, shared, this.particles.tab, () => g.render.quality.swarm, (e) => this.shapeOf(e).box)
   }
   /** Multiplies how many particles there are. */

@@ -178,7 +178,7 @@ export class Ui {
     if (c.secondInk) set('second-ink', c.secondInk); else s.removeProperty('--g-second-ink')
     if (own.accent) set('lit-ink', c.accentInk); else s.removeProperty('--g-lit-ink')
     s.setProperty('--spring', c.spring)
-    for (const [k, f] of [['tex', c.texture], ['worn', c.worn]] as const) { if (!f) { set(k, 'none'); continue } const el = document.createElement('canvas'); el.width = el.height = 256; f(el.getContext('2d', { willReadFrequently: true })! /* painted by the processor: it is read back at once */, 256); set(k, `url(${el.toDataURL()})`) }
+    for (const [k, f] of [['tex', c.texture], ['worn', c.worn]] as const) { if (!f) { set(k, 'none'); continue } const el = document.createElement('canvas'); el.width = el.height = 256; f(el.getContext('2d', { willReadFrequently: true })! /* painted by the processor: it is read back at once */, 256); if (this.g.tool.hold) set(k, `url(${el.toDataURL()})`); else { set(k, 'none'); el.toBlob((b) => { if (b && this.current === c) set(k, `url(${URL.createObjectURL(b)})`) }, 'image/webp', 1) } /* packed beside the page, and a short name in place of a hundred thousand letters in every style */ }
     this.el.dataset.theme = base; this.g.root.classList.toggle('ui-grave', this.grave = GRAVE.has(base)); this.paint(); this.studio?.forget(true); this.measure(); this.shell.repaint()
   }
   /** Writes the styles for the theme and the language. */

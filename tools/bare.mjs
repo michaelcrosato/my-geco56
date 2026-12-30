@@ -85,8 +85,8 @@ async function built(main, files) {
     fs.mkdirSync(keep, { recursive: true }); fs.writeFileSync(`${file}.${process.pid}`, html); fs.renameSync(`${file}.${process.pid}`, file); const age = (f) => { try { return fs.statSync(f).mtimeMs } catch { return 0 } }; for (const f of fs.readdirSync(keep).map((f) => path.join(keep, f)).sort((a, b) => age(b) - age(a)).slice(16)) fs.rmSync(f, { force: true })
   }
   // What is long lies in the file in pieces, one behind the other. The engine, which all games of a test share, is packed; the game's own lines stand behind it as they are.
-  const parts = []; for (const [, kind, rest, text] of html.matchAll(/<script type="geco\/(asset|code|more)"([^>]*)>([^<]*)<\/script>/g)) if (kind === 'more') parts.at(-1).text += text; else parts.push({ kind, name: /data-asset="([^"]+)"/.exec(rest)?.[1], packed: / data-z/.test(rest), text })
-  return { manifest: JSON.parse(/ id="geco-manifest">([^]*?)<\/script>/.exec(html)[1]), assets: parts.filter((p) => p.kind === 'asset').map((p) => [p.name, p.text, p.packed]), code: parts.find((p) => p.kind === 'code').text, own: /<script type="geco\/own"[^>]*>([^]*?)<\/script>/.exec(html)?.[1] }
+  const parts = []; for (const [, about, text] of html.matchAll(/<template ([^>]*)>([^<]*)<\/template>/g)) if (about === 'data-piece') parts.at(-1).text += text; else parts.push({ name: /data-asset="([^"]+)"/.exec(about)?.[1], packed: / data-z/.test(about), code: about.includes('id="geco-code"'), text })
+  return { manifest: JSON.parse(/ id="geco-manifest">([^]*?)<\/script>/.exec(html)[1]), assets: parts.filter((p) => p.name).map((p) => [p.name, p.text, p.packed]), code: parts.find((p) => p.code).text, own: /<script type="geco\/own"[^>]*>([^]*?)<\/script>/.exec(html)?.[1] }
 }
 /** The engine, read and translated once for all games of a test: that takes longer than most scenes. */
 let engine = { text: '' }; const program = (text) => { if (engine.text !== text) engine = { text, script: new vm.Script(zlib.gunzipSync(Buffer.from(text, 'base64')).toString(), { filename: 'game.js' }) }; return engine.script }

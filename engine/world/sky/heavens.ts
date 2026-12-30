@@ -117,10 +117,10 @@ struct Vary { d: vec3f }
 }` }))
     this.dome.name = 'sky'; this.dome.frustumCulled = false; this.dome.renderOrder = 900
     // Stars: many faint, few bright, crowding along the galaxy.
-    const r = new Rng('stars'), pos: number[] = [], look: number[] = [], c = new Color(), v = new Vector3(), pole = new Vector3(0.45, 0.6, 0.66).normalize()
+    const r = new Rng('stars'), pos: number[] = [], look: number[] = [], tones = ['#ffd2a6', '#fff1de', '#e4ecff', '#b4ccff'].map((x) => new Color(x)), v = new Vector3(), pole = new Vector3(0.45, 0.6, 0.66).normalize()
     while (pos.length < stars * 3) {
       v.set(r.bell(), r.bell(), r.bell()); if (v.lengthSq() < 0.02) continue; v.normalize(); const band = Math.exp(-((v.dot(pole) * 3.2) ** 2)); if (r.next() > 0.3 + band) continue
-      const b = 0.1 + 0.9 * r.next() ** 8, k = r.next(); c.set(k < 0.2 ? '#ffd2a6' : k < 0.45 ? '#fff1de' : k < 0.8 ? '#e4ecff' : '#b4ccff'); pos.push(v.x, v.y, v.z); look.push(c.r, c.g, c.b, b)
+      const b = 0.1 + 0.9 * r.next() ** 8, k = r.next(), c = tones[k < 0.2 ? 0 : k < 0.45 ? 1 : k < 0.8 ? 2 : 3]; pos.push(v.x, v.y, v.z); look.push(c.r, c.g, c.b, b)
     }
     this.stars = new Mesh(dotted(this.quad, pos, look), new Shader({ name: 'stars', transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { ...sky, ...this.own, uSize: u(1), uMany: u(1) }, code: /* wgsl */`
 #include clouds, far, air

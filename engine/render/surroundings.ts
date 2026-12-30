@@ -44,7 +44,7 @@ export class Surroundings {
   take(source: Scene | Texture, at = new Vector3(), shines: Shine[] = [], loose = false): Sheet {
     this.whole = true
     const { gpu } = this, Q = this.pipeline.quality, soft = gpu.card.software, fine = Q.name === 'high' || Q.name === 'ultra', n = soft ? 64 : fine ? 256 : 128, taps = soft ? 12 : fine ? 40 : 24, P = gpu.pictures, mips = Math.floor(Math.log2(n)) + 1, steps = Math.log2(n) - 3 /* the last, for matt surfaces, has 16 pixels a side */
-    if (this.raw?.w !== n) { this.raw?.dispose(); this.raw = P.sheet('sky', n, n, 'rgba16float', { mips, layers: 6, dim: 'cube' }) }
+    if (this.raw?.w !== n) { this.raw?.dispose(); this.raw = P.sheet('sky', n, n, 'rgba16float', { mips, layers: 6, dim: 'cube', storage: true }) }
     const raw = this.raw!, env = P.sheet('mirrored sky', n, n, 'rgba16float', { mips: steps, layers: 6, dim: 'cube' }), on = (s: Sheet, side: number, mip = 0) => ({ w: Math.max(1, s.w >> mip), h: Math.max(1, s.h >> mip), colors: [s.faces[mip * 6 + side]], fine: [], formats: [s.made], samples: 1 })
     PICTURES.envMap.value = null // while it is taken nothing mirrors the old one
     if ((source as Scene).isScene) { // on a canvas like that of the picture itself: then its shaders are there already
