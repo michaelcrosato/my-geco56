@@ -51,6 +51,8 @@ const card = await g.net.choose(player, (done) => { draw(done); return () => rem
 ## People come and go
 Someone who joins a running game runs through what they missed in a second or two, then takes a computer player's place. Without computer players: `g.on('join', (p) => spawn(p))`, or they watch until the next scene. When someone leaves, `p.bot` becomes true and `p.think` takes over; `g.on('leave', (p) => …)` tells you. If the host goes, the next player leads on.
 
+Whoever loses the network, or whose phone sleeps, comes back by themselves: into the running round, in their old place, or into the lobby if it has ended. A host who is silent for three seconds is replaced and comes back as a guest; while a scene is being built there is more time. So a step or picture that takes seconds costs the host the lead: `./geco net` then says `new host`.
+
 `players:` also takes `leave: 'remove'` (their character disappears), `late: false` (nobody joins a running game), `relay`, `ice`.
 
 Scene parameters, `g.session`, `g.save` and `player.data` travel along: keep plain values in them. Online everybody reads the host's `g.save`, and only the host keeps what is written to it.

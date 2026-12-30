@@ -33,6 +33,8 @@ async function room(n, body, { config = '', sim = { ping: 40, jitter: 10, loss: 
       const got = await s.all((g) => ({ differed: g.net.session.differed, prints: [...g.net.session.prints] })), first = new Map(got[0].prints); let n = 0
       for (const x of got) { assert.equal(x.differed, 0); for (const [k, v] of x.prints) if (first.has(k)) { n++; assert.equal(v, first.get(k), `step ${k}`) } } assert.ok(n > 1, 'nothing was compared')
     },
+    /** Everybody is in the same round again, under this host, and nobody still waits to be told of it. */
+    async together(host) { const t = Date.now(), ms = await patience(25000); for (let n = 0; n < 4; await new Promise((k) => setTimeout(k, 60))) { const l = await s.all((g) => { const s = g.net.session, r = s?.h.room; return s?.on && !s.stale && !s.starting && !s.catching && g.net.status === 'playing' && s.log.last - s.step < 20 && [`${g.net.people.find((p) => p.host)?.name} ${r.term} ${s.scene.at}`, s.step] }), far = l.map((x) => x[1]); n = l.every((x) => x && x[0] === l[0][0]) && l[0][0].startsWith(host + ' ') && Math.max(...far) - Math.min(...far) < 40 ? n + 1 : 0; if (Date.now() - t > ms) throw new Error(`not together under ${host} after ${ms} ms: ${JSON.stringify(l)}`) } },
     /** Problems reported in the pages. */ problems: () => s.all(() => window.__geco.reports.map((r) => r.text)), close: () => ctx.close(),
   }
   const host = await add('Ann'); s.code = await host.eval((g) => g.net.create())
@@ -45,6 +47,14 @@ const ARENA = `
   for (const p of g.players) { const e = p.entity = g.ball({ pos: [p.index * 3 - 4, 1, -5], r: 0.6, body: 'dynamic', tag: 'hero' }); e.update = () => { e.vel.x += p.input.dir.x * 0.5; e.vel.z += p.input.dir.z * 0.5; if (p.input.pressed('jump')) { e.vel.y = 6; p.score++ } }; p.think = () => p.input.set({ dir: { x: Math.sin(g.time + p.index), z: Math.cos(g.time) } }) }
   for (const p of g.players) p.camera.follow(p.entity)
   g.every(0.5, () => { g.pick(g.all('crate')).vel.y += g.range(2, 5) })`
+/** Takes away its network, or gives it back: it hears nothing, and nobody hears it. */
+const cut = (x, on) => x.eval((g, on) => {
+  const { room } = g.net, line = Object.getPrototypeOf([...room.lines.values()][0]), whole = window.whole ??= { take: line.take, go: line.go }, no = () => {}
+  Object.assign(line, on ? { take: no, go: no } : whole); if (on) room.note = room.shout = no; else { delete room.note; delete room.shout }
+}, on)
+/** From its next picture on it stands still for so long, like a phone that sleeps: nothing runs, and what comes in waits. */
+const sleep = (x, ms) => x.eval((g, ms) => { const s = g.net.session, flush = s.flush.bind(s); s.flush = (t) => { s.flush = flush; const from = performance.now(); while (performance.now() - from < ms); flush(t) } }, ms)
+const nap = (ms) => new Promise((k) => setTimeout(k, ms)), leads = async (x) => { for (let t = Date.now(); !(await x.eval((g) => g.net.host)); await nap(50)) if (Date.now() - t > 30000) throw new Error(`${x.name} never leads`) }
 const move = (g) => { let t = 0; setInterval(() => { t++; g.player.input.set({ move: [Math.sin(t * 1.3), Math.cos(t)], press: t % 3 ? [] : ['jump'] }) }, 200) }
 
 test('sin, pow and the others give the exact bits they gave when this was written', async () => {
@@ -119,6 +129,33 @@ test('a new host that had received less than others gets the rest from them', as
   s.pages.shift(); await ann.p.close(); await s.until((g) => g.net.people.find((p) => p.host)?.name === 'Bob' && g.net.status === 'playing' && g.net.session.log.last - g.net.session.step < 20, null, 12000)
   await s.play(120); await s.same(); assert.deepEqual(await s.all((g) => g.net.session.mended), [0, 0]); await s.close()
 })
+test('a host whose machine works for seconds on a new round stays the host, and the others wait; one that stands still in the middle of it, with steps nobody has heard of, is replaced and comes back', async () => {
+  const s = await room(3, ARENA, { config: 'bots: true' }), [ann, bob] = s.pages; await s.all(move); const at = await ann.eval((g) => g.net.session.scene.at)
+  await ann.eval((g, at) => { const s = g.net.session, flush = s.flush.bind(s); s.flush = (t) => { if (s.scene.at > at && s.step >= s.scene.at) { s.flush = flush; const from = performance.now(); while (performance.now() - from < 6000); } flush(t) }; g.restart(0) }, at)
+  await s.until((g, at) => g.net.session.scene.at > at && g.net.session.step > g.net.session.scene.at + 60, at); await s.together('Ann'); assert.deepEqual(await s.all((g) => g.net.session.h.room.term), [0, 0, 0], 'nobody else has led')
+  await s.play(150); await sleep(ann, 4500); await leads(bob); await s.together('Bob'); await s.play(132); await s.same(); assert.deepEqual(await s.all((g) => g.net.session.mended), [0, 0, 0]); await s.close()
+})
+test('a host that slept until the others had given up its line, and heard nothing of it, finds them and plays on with them', async () => {
+  const s = await room(3, ARENA, { config: 'bots: true', sim: { ping: 40, jitter: 10, loss: 3, forget: 1500 } }), [ann, bob] = s.pages; await s.all(move); await s.play(150)
+  await cut(ann, true); await sleep(ann, 8000); await leads(bob); const at = await bob.eval((g) => g.net.session.step); await cut(ann, false) // it only hears this when it is awake again
+  await s.together('Bob'); await s.play(132); await s.same(); assert.ok(await ann.eval((g) => g.net.session.step) > at + 200); assert.equal(await ann.eval((g) => g.player.name + g.player.bot), 'Annfalse'); await s.close()
+})
+test('whoever was cut off for so long that they led on alone comes back into the round of the others, and throws nobody back; also where nobody new is let in', async () => {
+  await Promise.all([3, 2].map(async (n) => {
+    const s = await room(n, ARENA, { config: 'bots: true, late: false' }), ann = s.pages[0], last = s.pages[n - 1]; await s.all(move); await s.play(150)
+    await cut(last, true); await leads(last); await nap(1500); const at = await ann.eval((g) => g.net.session.step), alone = await last.eval((g) => g.net.session.step); assert.ok(at > alone + 60, `${at}, ${alone}`); await cut(last, false)
+    await s.together('Ann'); { const l = await s.all((g) => g.net.session.step); assert.ok(l.every((x) => x >= at), `the round of the others went on: ${l}, before that ${at}, alone ${alone}`) } await s.play(132); await s.same(); assert.equal(await last.eval((g) => g.player.name + g.player.bot), `${last.name}false`); await s.close()
+  }))
+})
+test('who sleeps through the end of the round is in the lobby with the others and plays the next one; and through the leaving of the one who led meanwhile', async () => {
+  await Promise.all([async () => {
+    const s = await room(3, `g.on('fin', () => g.go('title'))\n${ARENA}`, { config: 'bots: true' }), [ann, bob] = s.pages; await s.play(150); await sleep(ann, 5500); await leads(bob); await bob.eval((g) => g.net.send('fin'))
+    await s.until((g) => g.net.status === 'lobby' && g.sceneName === 'title' && g.net.people.find((p) => p.host).name === 'Bob' && g.net.people.every((p) => !p.away)); await bob.eval((g) => g.net.start()); await s.together('Bob'); await s.play(132); await s.same(); await s.close()
+  }, async () => {
+    const s = await room(3, ARENA, { config: 'bots: true' }), [ann, bob] = s.pages; await s.all(move); await s.play(150); await sleep(ann, 5500); await leads(bob); await bob.eval((g) => g.net.leave()); s.pages.splice(1, 1)
+    await s.until((g) => g.players[1].bot && g.net.people.length === 2); const host = await s.pages[1].eval((g) => g.net.host) ? 'Cy' : 'Ann'; await s.together(host).catch(() => s.together(host === 'Cy' ? 'Ann' : 'Cy')); await s.play(132); await s.same(); await s.close()
+  }].map((f) => f()))
+})
 test('what the old host could not finish is not lost: a newcomer gets a place, an answer arrives', async () => {
   const s = await room(3, `for (const p of g.players) p.entity = g.ball({ pos: [p.index * 2, 1, 0] }); g.on('ask', async () => { g.state.asked = true; g.state.answer = await g.net.choose(g.players[1], (done) => { g.state.done = done }) })`, { config: 'bots: true', sim: { ping: 30 } }), [ann, bob] = s.pages
   await ann.eval((g) => g.net.send('ask')); await s.until((g) => g.state.asked); await ann.eval((g) => { const s = g.net.session; s.order = () => {}; s.seatOrders = () => [3] }) // from now on this host forgets everything it is told
@@ -171,8 +208,8 @@ test('lessons, banners, results and the shop go on for everybody on the same ste
   const [a, b] = await s.all((g) => [g.state.log, g.state.end]); assert.deepEqual(a, b); assert.deepEqual(a[0].map((x) => x[0]), ['hint', 'banner', 'report', 'change gold', 'gold']); assert.deepEqual(a[1], ['gold', 40, { coat: ['gold'] }]); await s.play(90); await s.same(); assert.deepEqual((await s.problems()).flat(), []); await s.close()
 })
 test('a lost connection comes back where it was', async () => {
-  const s = await room(2, ARENA, { config: 'bots: true' }); await s.all(move); const cut = (on) => s.pages[1].p.evaluate((on) => { const P = BroadcastChannel.prototype; if (on) { window.keep = P.postMessage; P.postMessage = () => {}; window.deaf = 1; const d = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data'); window.data = d; Object.defineProperty(MessageEvent.prototype, 'data', { ...d, get() { return window.deaf ? new Uint8Array(3) : d.get.call(this) } }) } else { P.postMessage = window.keep; window.deaf = 0 } }, on)
-  await cut(true); await s.pages[1].p.waitForFunction(() => window.__geco.g.net.status === 'lost', null, { timeout: await patience(20000) }); const at = await s.pages[1].eval((g) => g.net.session.step); await cut(false)
+  const s = await room(2, ARENA, { config: 'bots: true' }), bob = s.pages[1]; await s.all(move); await s.play(150) // whoever has only just built the scene is given more time
+  await cut(bob, true); await bob.p.waitForFunction(() => window.__geco.g.net.status === 'lost', null, { timeout: await patience(20000) }); const at = await bob.eval((g) => g.net.session.step); await cut(bob, false)
   await s.until((g, at) => g.net.status === 'playing' && g.net.session.step > at + 100 && g.net.session.log.last - g.net.session.step < 20, at); await s.play(78); await s.same(); assert.equal(await s.pages[1].eval((g) => g.net.session.mended), 0); await s.close()
 })
 test('through a relay of your own: a direct line forms, and when it dies without a word the relay carries on until there is a new one', async () => {
@@ -244,6 +281,10 @@ test('./geco net passes a sound game, and names the variable that outlived a rou
   const make = (before, body) => `import { game } from 'geco'\n${before}\ngame({ title: 'Tool test', controls: ['jump'], players: { max: 4, online: true, bots: true }, play(g) {\n${body}\n} })\n`
   const [good, text] = await run(make('', ARENA)); assert.equal(good, true, text); assert.match(text, /restart +everyone.*\n +leaver +the computer took over.*\n +late joiner +ran through.*\n +host left +someone else led on/); assert.match(text, /no difference\n[^]*OK: test plays the same/)
   const [bad, why] = await run(make('let wave = 0, best = 0', ARENA + `\n  g.every(1, () => { wave++; g.box({ pos: [wave, 8, 0], body: 'dynamic' }) }); void best`)); assert.equal(bad, false); assert.match(why, /let wave, at .*main\.ts:2\n    Fix: set it at the top of play/); assert.doesNotMatch(why, /let best/)
+})
+test('./geco net waits for a host that stood still and was replaced, and says that it was', async () => {
+  const [good, text] = await netTool(`import { game } from 'geco'\nlet stood = 0\ngame({ title: 'Tool stands', controls: ['jump'], players: { max: 4, online: true, bots: true }, play(g) {\n${ARENA}\n  g.frame(() => { if (g.net.name === 'Ann' && g.net.host && g.time > 2.6 && !stood++) { const t = performance.now(); while (performance.now() - t < 4500); } })\n} })\n`, { seconds: 16 })
+  assert.equal(good, true, text); assert.match(text, /new host +Ann's machine stood still for seconds, so Bob's led on/); assert.match(text, /no difference\n[^]*OK: test plays the same/)
 })
 test('./geco net gives each machine a view, a device and answers of its own, and horror comes out the same: first person, still figures, papers, a question, bottles', async () => {
   const [good, text] = await netTool(`import { game } from 'geco'

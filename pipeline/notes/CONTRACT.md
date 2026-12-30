@@ -297,6 +297,14 @@ Every class name of the engine begins with `ui-` or `geco-`, also small ones suc
 ### Which buttons a phone shows (engine/input/touch.ts, `idleOf`)
 - What nobody can use just now is not there: buttons of the wheel on foot, of the feet at the wheel, a gun's without a gun. What the game itself asks for always is (`input._asked`). So a kit that reads a button in its own tick sets `input._own` meanwhile, or calls `input._does(name)`, and `input._any()` for "any button goes on"; the `_move` of an entity runs with it already, and `g.actor` hands it back for the game's own `step`.
 
+### Falling out of a room and coming back (engine/net/room.ts, session.ts, link.ts)
+- **The newest word of a guest counts, also when it is less than before.** Packets of input are numbered (`nr`); what the host believes a guest to hold (`Guest.have`) follows the last one, up and down. Whoever starts the scene again, or drops steps of an old host that never counted, has fewer than before: a number that only grows leaves them waiting for ever.
+- **Whoever changes hosts says and takes nothing (`stale`) until the scene has been sent to them.** Their own steps count nowhere.
+- **Each life of a line has a name and a lock of its own** (`Line.tag`): what both sides number begins at one with it, and nothing late from the last one can be read. A knock says which lines one has (`tags`, `none`), and where they differ both begin anew. Lines between guests are named after how often both have come (`Member.came`), so both renew them when somebody is back.
+- **Two may lead** after a sleep or a cut line. A host that woke, is alone, or misses somebody asks (`wonder`); whoever is asked decides for both (`settle`): awake and not alone, then more people, then longer without a break. The loser knocks there like a guest (`turn`) and takes its people along.
+- **Being busy ends when it is said** (`busy(ms)`: 30 s while a scene is built, 8 s once it stands, 0 two seconds later), never by a packet that happens to come.
+- A computer player is moved by the rules alone: online, `input.set()` from outside of a step does nothing to one (`_inTick`). Whoever runs through what they missed is one meanwhile.
+
 ### Rounds in 52in1 (engine/net/hub.ts, net/hub/, tools/hub.mjs, tools/held.js, tools/hub/)
 - **The page asks for its round before anything is unpacked** (`window.__gecoHub`, written into the head from `headFor`). `hubPlugin` (order -50) waits for the answer, for it says which game this is going to be; `hubRoundPlugin`, the last of all, puts the round in place of the title as a challenge (`round: true`). So whatever holds for a challenge holds for it: an opening is left out, the save is lent. Where the page was opened by itself nothing speaks to the hub; `g.hub.mode` is undefined.
 - `net/hub/table.ts` knows neither page nor picture: the build reads `hub: { … }` with it and writes the tags. What it warns of goes into `notes`, never into a finished page.

@@ -163,8 +163,8 @@ export class Net {
     if (!this.enabled) fail('This game is not set up for online play.', 'Add it: game({ players: { max: 4, online: true } }).')
     this.leave(); this.why = ''; const picks = (this.g.config as any).menu?.picks; if (picks && !this.brings[0]) this.brings[0] = Object.fromEntries(Object.entries(this.own.$picks ?? {}).filter(([k]) => k in picks))
     const room: Room = this.room = new Room(sourceOf(this.g.config.title), { id, name: this.name, seats: this.seats, data: this.brings }, this.setup, {
-      change: () => this.tell('change'), hello: () => session.greeting(), data: (from, d) => session.data(from, d),
-      closed: () => session.on && !this.late,
+      change: () => this.tell('change'), hello: () => session.greeting(), lost: () => session.lost, data: (from, d) => session.data(from, d),
+      closed: (m) => session.on && !this.late && !session.seats.some((s) => s.peer === m.id) /* whoever has a place in it may come back */,
       joined: (m, hello) => { session.joined(m, hello); this.tell('in', this.person(m)) },
       left: (m) => { const who = this.person(m); session.left(m); this.tell('out', who) },
       led: (old) => { session.led(old); this.tell('host', this.people.find((p) => p.host)) },
@@ -271,7 +271,7 @@ export const netPlugin: Plugin = {
     g.plugins.push({ name: 'net seats', order: 999, sceneStart() { const s = n.session; if (s) s.partsListen = s.listening; n.lendBots(); if (s?.on && (g.players.length !== s.seats.length || g.players.some((p, i) => p.bot !== s.seats[i].bot || p.name !== s.seats[i].name))) { warn('Something changed g.players while an online scene was starting.', 'Online, the lobby decides who plays. Leave g.players and g.inputs.setPlayers alone while g.net.status is not "off".'); s.sit() } } })
   },
   sceneStart(g) { resetIds(); g.net.session?.sceneStart() },
-  sceneReady(g) { if (!isPad()) g.net.lobby.sceneReady(); g.net.pads?.seat() },
+  sceneReady(g) { g.net.session?.sceneReady(); if (!isPad()) g.net.lobby.sceneReady(); g.net.pads?.seat() },
   tick(g) { g.net._tick() },
   frame(g, dt) { g.net.lobby.frame(dt); g.net.pads?.frame(dt) },
 }

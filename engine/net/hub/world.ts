@@ -28,7 +28,7 @@ export class World implements Company {
   get here() { return this.members }
   member(id: string) { return this.members.find((m) => m.id === id) }
   send(to: string, d: Uint8Array, sure: boolean) { this.c.send(base64(d), { to: +to, reliable: sure }) }
-  busy() { /* the hub itself sees who has gone */ }
+  busy(_ms: number) { /* the hub itself sees who has gone */ }
 
   // ---- the round ----
   /** The scene is made on every machine from what all of them know, before anything has come from anybody. */
