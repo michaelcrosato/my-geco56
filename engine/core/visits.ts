@@ -6,7 +6,7 @@
 /** Bytes for one game, and for all games that share an address. What is worth its room: so many milliseconds of work, and so many for each megabyte, which also has to be read. */
 const ROOM = 32e6, HOUSE = 160e6, WORTH = 0.4, RATE = 4
 interface Thing { n: number; ms: number; /** The last visit that needed it, and the scenes that do. */ visit: number; for: string[] }
-interface Shelf { build: string; /** When somebody last played. */ at: number; visit: number; things: Record<string, Thing>; /** The scene that came after the title. */ next?: string; /** How many visits a scene made something else of this kind than the time before. */ turns: Record<string, number> }
+interface Shelf { build: string; /** When somebody last played. */ at: number; visit: number; things: Record<string, Thing>; /** The scene it began with, and the one that came after the title. */ first?: string; next?: string; /** How many visits a scene made something else of this kind than the time before. */ turns: Record<string, number> }
 let on = false, place = '', shelf: Shelf | undefined, coming: Promise<unknown> | undefined, stale = false, busy = false, news = false, scene = '', timer: ReturnType<typeof setTimeout> | undefined
 /** What has been read and not been put aside again; and what is new, with the milliseconds it took. */ const had = new Map<string, unknown>(), fresh = new Map<string, { pack: () => unknown; ms: number; for: string }>(); /** The game has these already. */ const given = new Set<string>(), turned = new Set<string>()
 
@@ -22,17 +22,17 @@ async function read(things: IDBObjectStore, of: string) {
   if (want.length > 8 && want.length > many * 0.7) { const [names, what] = await Promise.all([asks(things.getAllKeys(all(place))), asks(things.getAll(all(place)))]); names.forEach((k, i) => { had.set((k as string[])[1], what[i]) }) } else await Promise.all(want.map(async (k) => { const v = await asks(things.get([place, k])); if (v !== undefined) had.set(k, v) }))
 }
 /** Goes to look what is on the shelf. build: which one this is; none, and nothing is kept. broken: the last opening did not come to its end. */
-export function begin(build: string | undefined, first: string, broken = false): void {
+export function begin(build: string | undefined, broken = false): void {
   const { protocol, pathname } = globalThis.location ?? {}; if (!build || !protocol || protocol === 'blob:' /* another address every time */) return
-  on = true; scene = first; place = protocol === 'about:' ? build : pathname; reading(async () => {
+  on = true; place = protocol === 'about:' ? build : pathname; reading(async () => {
     const d = await open(); if (!d) return off(); const t = d.transaction(['shelves', 'things']), s = await asks<Shelf | undefined>(t.objectStore('shelves').get(place))
-    if (!s || s.build !== build || broken) { shelf = { build, at: 0, visit: 1, things: {}, turns: {} }; stale = !!s } else { shelf = { ...s, visit: s.visit + 1 }; await read(t.objectStore('things'), first) }
+    if (!s || s.build !== build || broken) { shelf = { build, at: 0, visit: 1, things: {}, turns: {} }; stale = !!s } else { shelf = { ...s, visit: s.visit + 1 }; await read(t.objectStore('things'), s.first ?? '') }
   })
 }
 /** Another scene is coming, by the name that says what is built for it. ahead: perhaps, for this one goes on. */
 export function expect(next: string, ahead = false): void {
-  if (!on) return; if (!ahead) { if (scene === 'title' && next !== 'title' && shelf) shelf.next = next; scene = next; clearTimeout(timer) }
-  const was = coming; reading(async () => { await was; const d = await open(); if (d && shelf) await read(d.transaction('things').objectStore('things'), next) })
+  if (!on) return; const before = scene; if (!ahead) { scene = next; clearTimeout(timer) }
+  const was = coming; reading(async () => { await was; if (shelf && !ahead) { if (!before && shelf.first !== next) { shelf.first = next; news = true } if (before === 'title' && next !== 'title' && shelf.next !== next) { shelf.next = next; news = true } } const d = await open(); if (d && shelf) await read(d.transaction('things').objectStore('things'), next) })
 }
 /** Is something still being read? */ let reads = 0
 export const awaited = (): boolean => on && reads > 0

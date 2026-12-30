@@ -255,7 +255,7 @@ export class Game {
   private byOrder?: Plugin[]
   /** @internal */ _plugins(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
   /** @internal */ async _enter(name: string, params: any) {
-    const make = this.sceneNamed(name), first = !this.sceneName; if (!first) this._leave()
+    const make = this.sceneNamed(name), first = !this.sceneName; if (!first) this._leave(); else if (!this.tool.hold) visits.expect(buildKey(name, params))
     this.sceneName = name; this.sceneParams = params; this.over = this.won = false; this.speed = 1; this.state = {}
     this.seed = params?.seed ?? this.config.seed ?? this.tool.seed ?? Math.floor(realRandom() * 1e9)
     this.rng.seed(`${this.seed}/${name}`)
@@ -437,7 +437,7 @@ async function start(g: Game) {
   for (const p of defaults) { g.plugins.push(over.get(p.name) ?? p); over.delete(p.name) }
   g.plugins.push(...over.values())
   if (g.tool.hold) await g.assets.all() // scripts begin with everything there; players need not wait for the sounds
-  if (!g.tool.hold) visits.begin(g.assets.manifest['data:build']?.inline as any, g.tool.scene ?? (g.sceneTable().title ? 'title' : 'play'), loading.lean); void openThreads(g); for (const p of g.plugins) p.early?.(g); const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl'); mark('card')
+  if (!g.tool.hold) visits.begin(g.assets.manifest['data:build']?.inline as any, loading.lean); void openThreads(g); for (const p of g.plugins) p.early?.(g); const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl'); mark('card')
   if (loading.lean && !g.tool.quality) { card.name = 'low'; if (g.save.$quality !== 'low') delete g.save.$quality } // better a plain picture than the same end again
   await g.assets.load(); mark('unpacked'); if (!g.tool.hold) await loading.open(g.save.$build?.['+'])
   g.installing = true; for (const p of g.plugins) await p.install?.(g); g.installing = false; mark('installed')
