@@ -50,7 +50,7 @@ export class Room {
   private knocked = new Map<Board, number>(); private seeking = 0; private greeted = ''; private lostAt = 0; private calm = 0
   private agreed = new Set<string>(); private denied = 0; private skipped = new Set<string>()
   /** The highest term ever heard of, when we last said hello, and what stands for "no line" in a knock: another number each time that one is given up. */ private top = 0; private helloAt = -1e9; private none = dice()
-  /** Leading: since when without a break, who has shown since then that they follow this device, when it last asked who else leads, and whether it has heard of one. */ private reign = 0; private with = new Set<string>(); private wondered = 0; private torn = false
+  /** Leading: since when without a break, who has shown since then that they follow this device, when it last asked who else leads, and whether it has heard of one. */ private reign = 0; private with = new Set<string>(); private wondered = 0; private asks = new Set<number>(); private torn = false
   private wires: Wires
 
   constructor(readonly game: string, me: { id: string; name: string; seats: number; pad?: boolean; data?: Record<string, any>[] }, readonly o: RoomSetup, readonly on: RoomEvents) {
@@ -91,9 +91,9 @@ export class Room {
       const m = JSON.parse(toText(b.subarray(1)))
       if (m.k === 'hail') this.shout({ k: 'back', t: m.t }, from, board)
       else if (m.k === 'back') { const l = this.lines.get(from), ms = performance.now() - m.t, was = l?.trips.get(board); if (l && ms >= 0 && ms < 30000) l.trips.set(board, was === undefined ? ms : was + (ms - was) * 0.4) }
-      else if (m.k === 'who') { if (!this.leads) { if (m.claim && from === this.host && !this.seeking) this.shout({ k: 'yours', to: m.id }, from) } else if (performance.now() - this.born > 300) this.settle(from, m.claim) }
-      else if (m.k === 'yours') { if (this.leads && m.to === this.wondered && this.member(from)) this.with.add(from) } // what was said before this device slept proves nothing any more
-      else if (m.k === 'here') { if (this.leads && this.members.length === 1 && performance.now() - this.born < 6000) { this.meeting?.close(); this.meeting = undefined; this.create() } /* the code is taken */ else if (this.leads && this.member(from)) this.turn(from) }
+      else if (m.k === 'who') { if (!this.leads) { if (m.claim && from === this.host && !this.seeking) this.shout({ k: 'yours', to: m.id }, from) } else if (performance.now() - this.born > 300) this.settle(from, m) }
+      else if (m.k === 'yours') { if (this.leads && this.asks.has(m.to) && this.member(from)) this.with.add(from) } // what was said before this device slept proves nothing any more
+      else if (m.k === 'here') { if (this.leads && this.members.length === 1 && performance.now() - this.born < 6000) { this.meeting?.close(); this.meeting = undefined; this.create() } /* the code is taken */ else if (this.leads && this.asks.has(m.to) && this.member(from)) this.turn(from) }
       else if (m.k === 'join' && this.leads) {
         // Somebody who slept has a line that was given up here, or none where there is one: then both begin a new one. The same knock comes over several boards.
         const has = m.tags?.[this.me.id] ?? m.none; let l = this.lines.get(from); if (!l || l.pub !== m.pub || l.tag !== has && l.asked !== has) { l = this.connect(from, m.pub); l.asked = has } else if (m.lost && l.direct?.up && performance.now() - l.direct.since > 3000) l.drop() // they do not hear us any more
@@ -168,7 +168,7 @@ export class Room {
 
   // ---- losing people ----
   /** Did this device sleep? Then the others were not silent, and one of them may lead by now. What came meanwhile is read only after this. */
-  private rouse(now: number) { const gap = now - this.last; this.last = now; if (gap > 1500) for (const l of this.lines.values()) l.heard += gap - 100; if (gap > HOST_CALM && this.leads) { this.with.clear(); this.wondered = -1e9; this.reign = now; this.torn = true } }
+  private rouse(now: number) { const gap = now - this.last; this.last = now; if (gap > 1500) for (const l of this.lines.values()) l.heard += gap - 100; if (gap > HOST_CALM && this.leads) { this.with.clear(); this.asks.clear(); this.reign = now; this.torn = true } }
   private tick() {
     const now = performance.now(); this.rouse(now)
     for (const l of this.lines.values()) {
@@ -215,14 +215,15 @@ export class Room {
   private wonder(now: number) {
     const others = this.members.filter((m) => m.id !== this.me.id && !m.pad), claim = this.claim(now); if (!others.length) return
     if (now - this.wondered < (this.torn ? 300 : !claim.n ? 3000 : others.some((m) => m.away) ? 10000 : Infinity)) return
-    this.wondered = now; this.torn = false; this.shout({ k: 'who', id: now, claim })
+    this.wondered = now; this.torn = false; this.asks.add(now); if (this.asks.size > 20) this.asks.delete(this.asks.values().next().value!); this.shout({ k: 'who', id: now, claim })
   }
   /** What speaks for this device: how many follow it, and how long it has led without a break. Only those count who have said so since it last slept: whoever slept believes that everybody is still there. */
   private claim(now = performance.now()) { return { n: this.here.filter((m) => m.id !== this.me.id && !m.pad && this.with.has(m.id)).length, reign: Math.round(now - this.reign) } }
   /** Another one leads this room too. Whoever is asked decides for both, so that they never disagree. */
-  private settle(from: string, other?: ReturnType<Room['claim']>) {
+  private settle(from: string, { id, claim: other }: { id?: number; claim?: ReturnType<Room['claim']> }) {
     const c = this.claim(), wins = !other || !this.member(from) ? 1 : c.n - other.n || (Math.abs(c.reign - other.reign) > 1000 ? c.reign - other.reign : this.me.id > from ? 1 : -1)
-    if (wins > 0) this.shout({ k: 'here' }, from); else this.turn(from)
+    // What lay in the mail while this device slept was asked long ago, and speaks for less than there is by now: whoever has only just woken gives way, or asks back, and never wins by it.
+    if (wins <= 0) this.turn(from); else if (other && !c.n && c.reign < 3000) this.torn = true; else this.shout({ k: 'here', to: id }, from)
   }
   /** Somebody else of this room leads on: this device takes those along who were with it, knocks there like whoever comes back, and hears what has been since. */
   private turn(to: string) {
