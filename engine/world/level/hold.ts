@@ -4,7 +4,7 @@ import { guard, report } from '../../core/errors'
 import { Door } from './doors'
 import type { Level, LevelHoldOptions } from './level'
 import { DIRS, type LevelCell, type LevelRoom } from './map'
-import { surfacesOf } from './level'
+import { surfacesOf } from './surface'
 
 export class LevelHold {
   /** 'open' before the fight, 'shut' during it, 'clear' when it is won. */ state: 'open' | 'shut' | 'clear' = 'open'

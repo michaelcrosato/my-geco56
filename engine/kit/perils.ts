@@ -351,7 +351,7 @@ declare module '../game' {
     hazard(kind: PerilKind, o?: PerilOptions): Peril
   }
 }
-export const perilPlugin: Plugin = {
+export const perilsPlugin: Plugin = {
   name: 'perils', order: -6,
   install(g) {
     const traps = g.hazard; g.hazard = ((kind: PerilKind, o: any = {}) => {

@@ -1,7 +1,7 @@
 // The surfaces buildings are made of: library textures laid in metres over whole walls and floors, with dirt, damp and change of tone.
 import { Color, MeshStandardMaterial, Vector2, Vector3, Vector4 } from 'three'
 import type { Game } from '../../game'
-import { toColor, type Tint } from '../../core/math'
+import { clamp, toColor, type Tint } from '../../core/math'
 import { hook, type Hook } from '../../gpu/shader'
 import type { Uniforms } from '../../gpu/wgsl'
 import { LOOSE, RELIEF, RELIEF_AGE, RELIEF_DEFS, RELIEF_LAY, RELIEF_NORMAL, RELIEF_SHINE } from './relief'
@@ -266,3 +266,8 @@ export function spaceView(): MeshStandardMaterial {
 }
 /** Average colours of the kits' own textures. */
 const KIT: Record<string, string> = { 'village/brick': '#857868', 'village/cobble': '#7d7159', 'village/plaster': '#a89a78', 'village/brick_red': '#a9683c', 'village/roof_tiles': '#b04f30', 'city/concrete': '#6d6a66', 'city/brick': '#6b4a40', 'city/limestone': '#b9b190', 'city/marble': '#cbb592', 'city/slate': '#4a4c50', 'scifi/smooth': '#dedcd6' }
+let surfaces: Surfaces | undefined
+/** Those of a game. */
+export const surfacesOf = (g: Game) => surfaces?.g === g ? surfaces : surfaces = new Surfaces(g)
+/** How dark the sky is, 0 by day to 1 at night. */
+export const darkness = (g: Game): number => { const now = (g as any).sky?.now?.dark; if (typeof now === 'number') return now; const s = g.render.sun.position; return clamp(1.4 - s.y / Math.max(1e-3, s.length()) * 5) }

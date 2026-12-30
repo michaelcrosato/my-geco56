@@ -1,4 +1,5 @@
 // Collects geometry room by room and draws all of it in a handful of calls: one batched mesh per surface.
+import type { HoleTop } from './lattice'
 import { BatchedMesh, Box3, BufferAttribute, BufferGeometry, Color, Euler, Material, Matrix4, Object3D, Quaternion, Sphere, Vector3 } from 'three'
 import { listOf, orderOf } from '../../core/corners'
 import type { Game } from '../../game'
@@ -136,3 +137,12 @@ export function plain(g: BufferGeometry, local?: Matrix4): BufferGeometry {
   out.setIndex(new BufferAttribute(idx, 1)); if (local) out.applyMatrix4(local); if (!out.attributes.normal) out.computeVertexNormals(); return out
 }
 void _m; void _b
+const _mid = (a: number, b: number) => (a + b) / 2
+/** The upper edge of an opening from left to right. */
+export function curve(h: { s0: number; s1: number; y0: number; y1: number; top: HoleTop; line?: [number, number][] }): [number, number][] {
+  if (h.line) return h.line; const w = h.s1 - h.s0, c = _mid(h.s0, h.s1), out: [number, number][] = []
+  if (h.top === 'flat') return [[h.s0, h.y1], [h.s1, h.y1]]
+  if (h.top === 'cut') { const k = Math.min(w * 0.2, 0.45); return [[h.s0, h.y1 - k], [h.s0 + k, h.y1], [h.s1 - k, h.y1], [h.s1, h.y1 - k]] }
+  if (h.top === 'arch') { const rise = Math.min(w / 2, (h.y1 - h.y0) * 0.45); for (let i = 0; i <= 14; i++) { const a = Math.PI * (1 - i / 14); out.push([c + Math.cos(a) * w / 2, h.y1 - rise + Math.sin(a) * rise]) } return out }
+  const rise = Math.min(w * 0.8, (h.y1 - h.y0) * 0.5), R = (rise * rise + w * w / 4) / w; for (let i = 0; i <= 8; i++) { const x = i / 8 * w / 2; out.push([h.s0 + x, h.y1 - rise + Math.sqrt(Math.max(0, R * R - (R - x) ** 2))]) } for (let i = 7; i >= 0; i--) out.push([2 * c - out[i][0], out[i][1]]); return out
+}

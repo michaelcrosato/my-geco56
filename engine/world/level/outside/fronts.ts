@@ -1,7 +1,7 @@
 // What gives a wall its face: frames, sills and shutters round the windows, posts and boards, corners of stone, pillars and seams, the way in with its step, its roof and its lamp.
 import { clamp } from '../../../core/math'
 import type { Hole, Run } from '../lattice'
-import { curve } from '../shell'
+import { curve } from '../mesh'
 import type { Surf } from '../surface'
 import type { Outside } from './house'
 import { steel } from './looks'

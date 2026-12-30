@@ -7,12 +7,16 @@ import path from 'node:path'
  * puts: what a kit puts on g. lists: those of them that are lists, which others look into: they are there, and empty. plugins: their names and orders, as engine/index.ts takes them. from: its file, if that is not kit/<name>.
  * also: words that bring it as well. A name that games often use for something else has a pattern of its own in named.
  */
+/** Words that games use for other things as well count only where they are called, or taken from g. */
+const called = (...names) => Object.fromEntries(names.map((n) => [n, new RegExp(`\\.\\s*${n}\\s*(?:\\?\\.)?\\s*\\(|\\b[gG]\\s*\\??\\.\\s*${n}\\b|\\{[^{}]*\\b${n}\\b[^{}]*\\}\\s*=\\s*[\\w.]*\\b(?:g|G|game)\\b`)]))
 export const KITS = {
   runner: { plugins: { runner: 7 }, puts: ['runner'] },
   town: { plugins: { town: 5 }, puts: ['town'], lists: ['towns'] },
   battle: { plugins: { battle: 4 }, puts: ['battle', 'campaign', 'encounter', 'turns', 'battleRules', 'trialOnce'], lists: ['battles', 'campaigns', 'encounters'] },
   rhythm: { plugins: { pulse: -60, rhythm: -40 }, puts: ['rhythm', 'song', 'dance', 'onBeat'], also: ['beat'] },
   field: { plugins: { field: 6 }, puts: ['field'], also: ['gardener', 'days'] /* its clock goes with the field */ },
+  level: { plugins: { level: 0 }, puts: ['level', 'dungeon', 'city', 'village', 'building', 'arena'], from: ['world/level'], named: called('level', 'dungeon', 'city', 'village', 'building', 'arena') } /* whoever looks for rooms asks g._levels?.() */,
+  course: { plugins: { course: 0, perils: -6 }, puts: ['door', 'fence', 'stairs', 'bridge', 'platform', 'island', 'spring', 'hazard'], from: ['world/course', 'kit/perils'], named: called('door', 'fence', 'stairs', 'bridge', 'platform', 'island', 'spring', 'hazard') },
   flesh: { plugins: { flesh: 4 }, puts: ['body'], also: ['bodies'], from: ['char/flesh', 'char/flesh/maker'], named: { body: /(?<!\.\s*body\s*)\bbody\b(?!\s*(?:[:.!]|\?\.))/ } /* body: 'none' is an option, and e.body.kind the physics of a thing */ },
 }
 const fileOf = (k) => KITS[k].from ?? [`kit/${k}`]
@@ -31,9 +35,9 @@ export function unnamed(root, files) {
 /** For esbuild: takes these kits out of engine/index.ts. In their place stands what says so to whoever asks for one all the same, as a script of a tool may. */
 export const without = (root, kits) => ({
   name: 'kits', setup(b) {
-    if (!kits.length) return; const dir = path.join(root, 'engine'), of = new Map(kits.flatMap((k) => fileOf(k).map((f, i) => ['./' + f, i ? '' : k])))
-    b.onResolve({ filter: /^\.\/(kit|char)\// }, (a) => of.has(a.path) && path.resolve(a.importer) === path.join(dir, 'index.ts') ? { path: of.get(a.path) || 'nothing', namespace: 'left-out' } : undefined)
-    b.onLoad({ filter: /.*/, namespace: 'left-out' }, ({ path: k }) => { const K = KITS[k]; return { resolveDir: dir, loader: 'js', contents: !K ? 'export {}' : `import { fail } from './core/errors'
+    if (!kits.length) return; const dir = path.join(root, 'engine'), of = new Map(kits.flatMap((k) => fileOf(k).map((f) => ['./' + f, k])))
+    b.onResolve({ filter: /^\.\/(kit|char|world)\// }, (a) => of.has(a.path) && path.resolve(a.importer) === path.join(dir, 'index.ts') ? { path: of.get(a.path), namespace: 'left-out' } : undefined)
+    b.onLoad({ filter: /.*/, namespace: 'left-out' }, ({ path: k }) => { const K = KITS[k]; return { resolveDir: dir, loader: 'js', contents: `import { fail } from './core/errors'
 ${Object.entries(K.plugins).map(([name, order], i) => `export const ${name}Plugin = { name: '${name}', order: ${order}${i ? '' : `, install(g) { ${(K.lists ?? []).map((n) => `g.${n} = [];`).join(' ')} for (const n of ${JSON.stringify(K.puts)}) g[n] = () => fail(\`g.\${n}() is not in this page: no file of the game names it, so it was left out.\`, \`Call g.\${n}(…) in the game's own code, or write its name there in a comment.\`) }`} }`).join('\n')}` } })
   },
 })
