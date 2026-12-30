@@ -107,7 +107,9 @@ export class Assets {
   /** Reads an asset out of the page. */
   private async take(kind: AssetKind, name: string, once: boolean): Promise<Uint8Array> {
     const [text, z] = await this.text(kind, name, once); this.open++
-    try { const got = z && text.length > 6000 /* less is done sooner than sent */ && await new Promise<Uint8Array | undefined>((r) => { if (!aside('bytes', text, r)) r(undefined) }); if (got) return got; const b = unbase64(text); return z ? await inflate(b) : b } finally { this.open-- }
+    try {
+      if (z && text.length > 2e5 && name !== 'thread' && helped('bytes') === 'soon') await Promise.race([here, new Promise((r) => setTimeout(r, 150))]) // the threads are about to come, and the page has the rest of the file to read meanwhile
+      const got = z && text.length > 6000 /* less is done sooner than sent */ && await new Promise<Uint8Array | undefined>((r) => { if (!aside('bytes', text, r)) r(undefined) }); if (got) return got; const b = unbase64(text); return z ? await inflate(b) : b } finally { this.open-- }
   }
   async json(kind: AssetKind, name: string) { return JSON.parse(te.decode(await this.bytes(kind, name))) }
   /** Stops with a message that says which names exist. */
