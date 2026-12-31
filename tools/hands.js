@@ -24,7 +24,7 @@
   /** One controller in a script: t.pad(0). It is there from the first time somebody asks for it. */
   class Pad {
     constructor(t, i, kind) { this.t = t; this.i = i; plug(i, kind) }
-    /** @internal Who plays alone and takes the controller steers with it from then on. */ takes(on) { if (on && window.__geco?.g.players.length === 1) this.t.lets?.() }
+    /** @internal Who plays alone and takes the controller steers with it from then on. */ takes(on) { if (on && window.__geco?.g.players.length === 1) this.t?.hands('t.pad()') /* ./geco build has a controller and no script */ }
     /** @internal */ set(button, v) {
       this.takes(v > 0)
       const name = String(button).toLowerCase(), k = BUTTONS.indexOf(ALSO[name] ?? name), p = pads[this.i]; if (!p) bad(`t.pad(${this.i}) is not plugged in any more.`, `t.pad(${this.i}) plugs it in again.`)

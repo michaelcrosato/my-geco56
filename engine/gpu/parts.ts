@@ -76,9 +76,8 @@ fn thing(i: u32) -> Obj { return Obj(objRow(i, 0u), objRow(i, 1u), objRow(i, 2u)
 fn tintOf(i: u32) -> vec4f { return objRow(i, 4u); }
 fn flashOf(i: u32) -> vec4f { return objRow(i, 5u); }
 fn moreOf(i: u32) -> vec4f { return objRow(i, 6u); }
-fn whereIs(i: u32) -> vec3f { return vec3f(objRow(i, 0u).w, objRow(i, 1u).w, objRow(i, 2u).w); }
 /// Where it stands.
-fn standsAt(i: u32) -> vec3f { return vec3f(objRow(i, 0u).w, objRow(i, 1u).w, objRow(i, 2u).w); }
+fn whereIs(i: u32) -> vec3f { return vec3f(objRow(i, 0u).w, objRow(i, 1u).w, objRow(i, 2u).w); }
 #else
 @group(0) @binding(1) var<storage, read> objs: array<Obj>;
 @group(0) @binding(2) var<storage, read> bones: array<vec4f>;
@@ -95,7 +94,6 @@ fn whereIs(i: u32) -> vec3f { return vec3f(objs[i].a.w, objs[i].b.w, objs[i].c.w
 fn cutOff(there: f32, at: vec3f) -> f32 { let k = u32(max(there, 0.0) * 0.5); if (k == 0u) { return 1.0; } let c = g.cut[k - 1u]; return dot(c.xyz, at) + c.w; }
 /// Of what bends that is pressed flat against the opening, for then it has no open end.
 fn pressed(there: f32, at: vec3f) -> vec3f { let k = u32(max(there, 0.0) * 0.5); if (k == 0u) { return at; } let c = g.cut[k - 1u]; return at - c.xyz * min(dot(c.xyz, at) + c.w + 0.004, 0.0); }
-fn standsAt(i: u32) -> vec3f { return vec3f(objs[i].a.w, objs[i].b.w, objs[i].c.w); }
 #endif
 /// From the thing's own metres to the world.
 fn place(o: Obj, p: vec3f) -> vec3f { let q = vec4f(p, 1); return vec3f(dot(o.a, q), dot(o.b, q), dot(o.c, q)); }

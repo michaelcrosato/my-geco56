@@ -49,7 +49,7 @@ part('leaving', /* wgsl */`
 #include veil, object
 #endif
 fn leavesLeft(id: u32, at: vec3f) -> vec4f {
-  let root = standsAt(id); var left = 1.0; var glow = vec3f(0); for (var v = 0u; v < veils(); v++) {
+  let root = whereIs(id); var left = 1.0; var glow = vec3f(0); for (var v = 0u; v < veils(); v++) {
     let few = veilRow(v, 9u).w; let melts = veilRow(v, 11u).w * step(1e-3, g.cover.x); if (few > 0.99 && melts <= 0.0) { continue; } let x = veilHere(v, root); if (x.x <= 0.0) { continue; } snowLeft *= 1.0 - melts * x.x; if (few > 0.99) { continue; }
     let n = veilPatches(at.xz * 0.13 + root.xz * 0.37, 0.0) + veilPatches(vec2f(at.x * 0.7 - at.z * 0.7, at.y) * 0.17 + root.zx * 0.31, 0.0); let gone = veilMask(x.x * (1.0 - few), clamp((n.x * 0.35 + n.y * 0.65 - 1.0) * 1.7 + 0.5, 0.02, 0.98), 0.05); left *= 1.0 - gone; glow += veilRow(v, 6u).rgb * (gone * (1.0 - gone) * 4.0 * smoothstep(0.05, 0.5, x.y) * (1.0 - few));
   } return vec4f(glow, left);
@@ -61,7 +61,7 @@ part('veiled', /* wgsl */`
 fn veiled(surface: Surface, p: Spot, id: u32) -> Surface {
   var s = surface; let up = p.flat.y; let wall = smoothstep(0.62, 0.42, abs(up));
 #if THIN
-  let q = standsAt(id).xz;
+  let q = whereIs(id).xz;
 #else
   let q = p.at.xz + p.flat.xz * (0.3 * wall);
 #endif
