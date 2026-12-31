@@ -5,6 +5,7 @@
 import { Matrix4, Vector3 } from 'three'
 import type { Entity } from '../../core/entity'
 import type { Game } from '../../game'
+import type { Gate } from '../../physics/gates'
 import { clamp, wrapAngle, yawOf } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { Nimble } from '../skills'
@@ -37,6 +38,7 @@ export class Meet implements Knob {
   private asks?: (() => void)[]
   /** Does this as soon as it is known where it is. The half of the mate may begin before that of who leads, and a hand laid on a place of which nobody has said anything looks for its way round in the middle of the world: an arm that then bends far never finds the right one again. */
   once(f: () => void) { if (this.tick >= 0) f(); else (this.asks ??= []).push(f) }
+  /** Whoever has hold of it there has gone through an opening, and so has this. */ through(x: Gate) { x.place(this.now); x.place(this.was); x.way(this.out); x.way(this.rod) }
   matrix(_drawn: boolean): ArrayLike<number> { return this.at(this.now) }
   at(p: Vector3) { return axes(p, this.out, this.rod, this.m) }
 }
@@ -52,12 +54,15 @@ export const able = (b: Body) => (b.e as { nerves?: { human: boolean } }).nerves
 export interface Mate { h: number; low: number; off: number; up: number; /** The share of a usual bow to him that leaves their heads apart. */ bows: number }
 export class Pair {
   /** From who leads to his mate, over the ground. */ readonly way = new Vector3(0, 0, 1); /** Between their middles, where they have met. */ readonly mid = new Vector3(); readonly meet: Meet
+  /** Only one of them has gone through an opening: the end of it that is on the side of the mate. */ gate?: Gate; /** Where the mate has the place between their hands, if they go on hand in hand: an opening may be between them. */ yonder?: Meet
   /** What it does, once they have hold of each other; and whether it has come to that. */ does?: () => void; done = false; /** What each of them does in it. */ moves = ['', '']
   constructor(readonly lead: Body, readonly mate: Body) { this.meet = new Meet(lead.e); this.looks() }
   /** Takes the way from one to the other as it is now. */ looks() { const { lead: a, mate: b, way, mid } = this; way.set(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z); if (way.lengthSq() < 1e-4) way.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); way.normalize(); mid.copy(a.pos as Vector3).add(b.pos as Vector3).multiplyScalar(0.5) }
   other(b: Body) { return b === this.lead ? this.mate : this.lead }
+  /** A place on the side of the other one, as b sees it from his: through the opening between them. */
+  across(b: Body, p: Vector3): Vector3 { const { gate: x } = this; return x ? (b === this.lead ? x : x.other).place(p) : p }
   /** What the look of one of them may know of the other. */
-  tells(b: Body, to: Mate): Mate { const o = this.other(b); to.h = o.grown / b.grown; to.low = level(o) / level(b); to.off = Math.hypot(o.pos.x - b.pos.x, o.pos.z - b.pos.z); to.up = o.pos.y - b.pos.y; to.bows = clamp((to.off - room(b, o)) / (0.4 * (b.crown - b.waist))); return to }
+  tells(b: Body, to: Mate): Mate { const o = this.other(b); to.h = o.grown / b.grown; to.low = level(o) / level(b); const at = this.across(b, _s.copy(o.pos as Vector3)); to.off = Math.hypot(at.x - b.pos.x, at.z - b.pos.z); to.up = at.y - b.pos.y; to.bows = clamp((to.off - room(b, o)) / (0.4 * (b.crown - b.waist))); return to }
 }
 const pairs = new WeakMap<Game, Pair[]>()
 const pairsOf = (g: Game) => { let l = pairs.get(g); if (!l) pairs.set(g, l = []); return l }
@@ -67,6 +72,11 @@ export function joins(b: Body, m: Body, lead: string, mate: string, does?: () =>
 }
 /** It is over for one of them, and so for the other: he goes on with that move, or stands on his own feet again. What is only the end of his own half he finishes. */
 export function parts(b: Body, next = '') { const P = b.pair; if (!P) return; b.pair = undefined; const o = P.other(b), l = pairsOf(b.e.g), i = l.indexOf(P); if (i >= 0) l.splice(i, 1); if (!P.done) b.undone = o.undone = true; if (o.pair !== P) return; o.pair = undefined; const { open } = o.body.x.m; if (o.e.alive && (next || !open || !o.body.past(open))) o.becomes(next) }
+/** One of them goes through an opening. Until the other one has done so too, each sees the other one through it. */
+export function crosses(b: Body, x: Gate) {
+  const P = b.pair; if (!P) return; const first = b === P.lead, { lead: L } = P.mate; P.gate = P.gate ? undefined : first ? x : x.other; (first ? P.meet : P.yonder)?.through(x)
+  if (L?.along) if (first) L.along = { vel: x.other.way(new Vector3().copy(b.vel as Vector3)) }; else P.mate.lead = undefined
+}
 /** They let go of each other, and each of them finishes his half by himself. */
 export function leaves(P: Pair) { const l = pairsOf(P.lead.e.g), i = l.indexOf(P); if (i >= 0) l.splice(i, 1); P.lead.pair = P.mate.pair = undefined }
 /** When everybody has moved: both go by the clock of who leads, and nobody stays behind with somebody who is gone. */
@@ -98,5 +108,5 @@ export function room(a: Body, b: Body, down = true, aside = 0, snouts = 1) {
   const p = down ? sinks(a, b) : 0, q = down ? sinks(b, a) : 0, y = a.crown - p, z = b.crown - q, heads = cap(a.skull + b.skull, Math.hypot(y - z, 2 * aside)); return Math.max(a.fore + b.fore, heads && heads + a.pokes + b.pokes + snouts * (a.snout + b.snout), over(a, y, b, b.shoulder - q, snouts), over(b, z, a, a.shoulder - p, snouts))
 }
 /** Hands of both of them on the place where they meet: he from one side, the other one from the other. */
-export function clasps(b: Body, limb: LimbName, palm: Palm, seconds: number) { const P = b.pair; if (P) P.meet.once(() => { if (b.pair === P) b.hold(limb, on(P.meet, palm, b !== P.lead), seconds) }) }
+export function clasps(b: Body, limb: LimbName, palm: Palm, seconds: number) { const P = b.pair; if (P) P.meet.once(() => { if (b.pair === P) b.hold(limb, on(b === P.lead ? P.meet : P.yonder ?? P.meet, palm, b !== P.lead), seconds) }) }
 export const UPWARDS = Y

@@ -107,11 +107,12 @@ export class Behind {
     const place = (p: Vector3) => gate.place(p), way = (v: Vector3) => gate.way(v), up = gate.other.at.y - gate.at.y; for (const p of [this.pivot, this.seat, this.chest, this.soon, this.later, this.mid, this.next, this.previous, this.stood]) place(p); for (const v of [this.lead, this.past, this.apart, this.sight]) way(v); this.eyes.turn(way); this.looks.turn(way)
     this.y += up; this.feet.x += up; this.level += up; this.was += up; this.lowest += up; if (this.end) this.end.y += up; this.goal += turn; this.looked += turn; this.otherWay += turn
   }
-  /** He falls out of an opening that lies otherwise than the one he fell into. The view looks on from where it has room now and in a moment, as near behind him as that is: right behind him is the wall out of which he comes, so it is mostly at his side. */
+  /** He falls out of an opening that lies otherwise than the one he fell into. The view looks on from where it has room when it begins, a tenth of a second later, and in the moment after that, as near behind him as that is: whoever flies fast has the wall far enough at his back by then, else it is at his side. */
   emerges(T: Walks, out: Vector3) {
-    const { rig } = this, v = T.vel, fast = Math.hypot(v.x, v.z), way = fast > 1 ? Math.atan2(v.x, v.z) : Math.hypot(out.x, out.z) > 0.5 ? Math.atan2(out.x, out.z) : rig.yaw, from = _a.copy(T.pos).addScaledVector(out, 0.3), then = _b.copy(T.pos).addScaledVector(v, 0.2); from.y += (T.height ?? 1.8) * 0.6; then.y += (T.height ?? 1.8) * 0.6
-    this.who = T; this.dist = rig.distance; let best = -9; for (const off of [0, 0.5, -0.5, 1, -1, 1.4, -1.4, 1.8, -1.8, 2.4, -2.4, Math.PI]) { const q = 0.6 * this.clear(from, way + off, this.usual) / this.dist + 0.4 * this.clear(then, way + off, this.usual) / this.dist - 0.2 * Math.abs(off); if (q > best + 1e-6) { best = q; rig.yaw = wrapAngle(way + off) } } rig.pitch = this.usual
+    const { rig } = this, v = T.vel, fast = Math.hypot(v.x, v.z), way = fast > 1 ? Math.atan2(v.x, v.z) : Math.hypot(out.x, out.z) > 0.5 ? Math.atan2(out.x, out.z) : rig.yaw, from = _a.copy(T.pos).addScaledVector(out, 0.3).addScaledVector(v, 0.1), then = _b.copy(T.pos).addScaledVector(v, 0.3); from.y += (T.height ?? 1.8) * 0.6; then.y += (T.height ?? 1.8) * 0.6
+    this.who = T; this.dist = rig.distance; let best = -9; for (const off of [0, 0.5, -0.5, 1, -1, 1.4, -1.4, 1.8, -1.8, 2.4, -2.4, Math.PI]) { const q = 0.6 * this.clear(from, way + off, this.usual) / this.dist + 0.4 * this.clear(then, way + off, this.usual) / this.dist - 0.4 * Math.abs(off); if (q > best + 1e-6) { best = q; rig.yaw = wrapAngle(way + off) } } rig.pitch = this.usual; this.chosen = rig.g.time + 0.3
   }
+  /** Until then it has a way to look that was chosen with care, and looks for no other. */ private chosen = 0
   /** A new line of sight can put the eye several metres away in a single picture.
    * Catch up along the face of an obstacle. A cut takes effect at once, and it is
    * no leap to go along with him, however fast he rides, or round him with a turn. True if it had to cut to him. */
@@ -416,7 +417,7 @@ export class Behind {
     if (dips) { this.up = dips; this.worth = 1; this.clears = true }
     if (tight) { if (first || !this.turnOf) this.look(S, own, way, base, this.now); if (first || this.turnOf) this.look(moves ? later : S, next, way, base, this.then); this.turnOf ^= 1; this.higher(moves ? later : S, way, base) }
     if (fresh) {
-      this.poor = this.wait = this.pull = 0; this.goal = NaN; if (!tight) this.up = 0; else if (turns && o.yaw === undefined && this.worth < 0.45) { this.j = 0; while (!this.rounder(S, way, base, T, 0)); if (this.goal === this.goal) { rig.yaw = wrapAngle(rig.yaw + angleTo(way, this.goal)); way = this.goal; this.goal = NaN; this.look(S, own, way, base, this.now); this.then.set(this.now); this.higher(S, way, base) } }
+      this.poor = this.wait = this.pull = 0; this.goal = NaN; if (!tight) this.up = 0; else if (turns && o.yaw === undefined && this.worth < 0.45 && !(rig.g.time < this.chosen)) { this.j = 0; while (!this.rounder(S, way, base, T, 0)); if (this.goal === this.goal) { rig.yaw = wrapAngle(rig.yaw + angleTo(way, this.goal)); way = this.goal; this.goal = NaN; this.look(S, own, way, base, this.now); this.then.set(this.now); this.higher(S, way, base) } }
       over.set(this.up); up = Math.min(STEEP, base + over.x); return (this.share = Math.max(0.12, this.sees(S, own, way, up) - 0.05) / dist) * dist
     }
     // Back to where it was, if nothing stands in that way: the roof of a tunnel that he has just left.

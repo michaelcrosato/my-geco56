@@ -20,9 +20,12 @@ struct Vary { at: vec3f, uv: vec2f }
 fn seen(at: vec3f) -> vec3f { let q = m.look * vec4f(at + normalize(at - g.eye) * m.deep, 1); return textureSampleLevel(picture, pictureS, vec2f(q.x, -q.y) / q.w * 0.5 + 0.5, 0).rgb; }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
   let far = min(v.uv, 1.0 - v.uv) * m.size.xy; let edge = min(far.x, far.y); let to = normalize(g.eye - v.at); var c = vec3f(0); // metres to the rim
+#if !SCREEN
+  let px = min(fwidth(v.uv) * m.grain, vec2f(0.5)); let within = (clamp(v.uv, px, 1.0 - px) - v.uv) * m.size.xy; let there = v.at + m.right * within.x + m.up * within.y; // a pixel at the rim would be mixed with one of what lies beside the opening
+#endif
 #if GLASS
   // Old silver comes off in spots, from the rim inwards; the rim itself is cut at a slant.
-  let slant = smoothstep(0.022, 0.0, edge) * m.size.z; var at = v.at + (m.right * (v.uv.x - 0.5) + m.up * (v.uv.y - 0.5)) * slant * 0.12;
+  let slant = smoothstep(0.022, 0.0, edge) * m.size.z; let at = there + (m.right * (v.uv.x - 0.5) + m.up * (v.uv.y - 0.5)) * slant * 0.12;
   let bare = 0.92 - m.age * (0.26 + 0.5 * smoothstep(0.1 + 0.4 * m.age, 0.0, edge)); let spots = smoothstep(bare, bare + 0.14, fbm2(v.uv * m.size.xy * 9.0 + 3.7, 4)) * step(0.001, m.age); let veil = m.age * (0.25 + 0.75 * fbm2(v.uv * m.size.xy * 2.3 + 11.0, 3));
   if (m.on > 0.5) { c = seen(at); } else { c = mirror(reflect(-to, m.front), 0.02); }
   c *= m.tint * (1.0 - 0.75 * slant * 0.4); c = mix(c, vec3f(dot(c, vec3f(0.3, 0.59, 0.11))) * vec3f(1.0, 0.94, 0.8) * 0.75, veil * 0.6); c *= 1.0 - 0.9 * spots; c += ambient(m.front) * vec3f(0.5, 0.45, 0.36) * (veil * 0.05 + spots * 0.05);
@@ -31,9 +34,9 @@ fn seen(at: vec3f) -> vec3f { let q = m.look * vec4f(at + normalize(at - g.eye) 
   let rest = fract(line) - 0.5; c *= 1.0 - m.plain.y * (0.22 + 0.2 * step(0.0, rest)); c += m.plain.z * (hash21(floor(vec2f(v.uv.x * m.lines * m.size.x / m.size.y, line)) + fract(g.time * 7.3) * 91.0) - 0.4) * (0.05 + c * 0.5); // lines and noise of a cheap camera
   let q = v.uv * 2.0 - 1.0; c = max(c, vec3f(0)) * (1.0 - 0.28 * dot(q * q, q * q)); c += mirror(reflect(-to, m.front), 0.12) * 0.035;
 #else
-  if (m.on > 0.5) { c = seen(v.at); } else { let q = (v.uv - 0.5) * m.size.xy; let r = length(q); let a = atan2(q.y, q.x) + 1.6 / (r + 0.4) - g.time * 0.5; c = m.tint * (0.05 + 0.5 * pow2(fbm2(vec2f(cos(a), sin(a)) * 1.4 + r * 2.0 - g.time * 0.2, 4))); }
+  if (m.on > 0.5) { c = seen(there); } else { let q = (v.uv - 0.5) * m.size.xy; let r = length(q); let a = atan2(q.y, q.x) + 1.6 / (r + 0.4) - g.time * 0.5; c = m.tint * (0.05 + 0.5 * pow2(fbm2(vec2f(cos(a), sin(a)) * 1.4 + r * 2.0 - g.time * 0.2, 4))); }
 #endif
-  return vec4f(through(c, v.at), 1);
+  return vec4f(through(c, v.at), $SOLID); // 0: a hole, which keeps no light away from what stands beside it (seen.ts)
 }`
 
 /** What a pane is: silver shows what stands before it, a screen what a camera sees, a door what lies behind its other end. */
@@ -77,8 +80,8 @@ export class Pane {
   /** Left and right turned round. */ flip = false; readonly glimpses = new Map<Eye | undefined, Glimpse>()
   /** What a screen shows, for materials: as colours, not as light. */ private skin?: { sheet: Sheet; paint: Shader }; /** The last picture in which one of them was drawn. */ worn = -9
   constructor(readonly g: Game, readonly kind: PaneKind, shape: BufferGeometry, private readonly place: Matrix4, w: number, h: number, o: PaneLook = {}) {
-    this.round = !!o.round; this.size.set(w, h); this.mesh = new Mesh(shape, new Shader({ name: `pane, ${kind}`, code: FACE, flags: { GLASS: kind === 'glass', SCREEN: kind === 'screen' }, uniforms: {
-      picture: { value: null }, look: { value: new Matrix4() }, deep: { value: 0 }, on: { value: 0 }, size: { value: new Vector3(w, h, o.slant ? 1 : 0) }, front: { value: this.front }, right: { value: this.right }, up: { value: this.up }, tint: { value: o.tint?.clone() ?? new Color(1, 1, 1) },
+    this.round = !!o.round; this.size.set(w, h); this.mesh = new Mesh(shape, new Shader({ name: `pane, ${kind}`, code: FACE, flags: { GLASS: kind === 'glass', SCREEN: kind === 'screen', SOLID: kind === 'screen' ? '1.0' : '0.0' }, uniforms: {
+      picture: { value: null }, look: { value: new Matrix4() }, deep: { value: 0 }, /** Pixels of the display that one of the picture covers. */ grain: { value: 1 }, on: { value: 0 }, size: { value: new Vector3(w, h, o.slant ? 1 : 0) }, front: { value: this.front }, right: { value: this.right }, up: { value: this.up }, tint: { value: o.tint?.clone() ?? new Color(1, 1, 1) },
       age: { value: o.age ?? 0 }, gain: { value: 1 }, lines: { value: o.lines ?? 240 }, /** How grey, how strong its lines, how much noise. */ plain: { value: new Vector3() },
     } })); this.mesh.name = 'pane'; this.mesh.castShadow = false; this.mesh.userData.noCollide = true
   }
@@ -101,7 +104,7 @@ export class Pane {
   /** It has a new picture. */
   taken(s: Glimpse) { const { skin: k } = this; if (!k || !s.sheet) return; const U = k.paint.uniforms; U.tMap.value = s.sheet; U.gain.value = this.mesh.material.uniforms.gain.value; U.flip.value = this.flip ? 1 : 0; this.g.render.pipeline.paint(k.paint, k.sheet) }
   /** Shows a glimpse, or what it is when there is none. A screen shows its whole picture from rim to rim, wherever it is carried. lent: the picture was taken for somebody else. */
-  show(s?: Glimpse, lent = false) { const U = this.mesh.material.uniforms, on = this.on && !this.blank && (this.kind !== 'door' || !!this.exit) && !!s?.sheet && s.at >= 0; U.on.value = on ? 1 : this.blank ? -1 : 0; U.picture.value = on ? s!.sheet : null; if (!on) return; if (this.camera) U.look.value.makeScale((this.flip ? -2 : 2) / this.wide, 2 / this.tall, 1).multiply(_n.copy(this.frame).invert()); else U.look.value.copy(s!.look); U.deep.value = this.camera || lent ? 0 : s!.deep }
+  show(s?: Glimpse, lent = false) { const U = this.mesh.material.uniforms, on = this.on && !this.blank && (this.kind !== 'door' || !!this.exit) && !!s?.sheet && s.at >= 0; U.on.value = on ? 1 : this.blank ? -1 : 0; U.picture.value = on ? s!.sheet : null; if (!on) return; if (this.camera) U.look.value.makeScale((this.flip ? -2 : 2) / this.wide, 2 / this.tall, 1).multiply(_n.copy(this.frame).invert()); else U.look.value.copy(s!.look); U.deep.value = this.camera || lent ? 0 : s!.deep; U.grain.value = s!.eye.coarse / (s!.by?.coarse ?? 1) }
   dispose() { this.skin?.sheet.dispose(); this.skin?.paint.dispose(); for (const s of this.glimpses.values()) s.end(); this.glimpses.clear(); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose() }
 }
 
@@ -201,7 +204,7 @@ export class Panes {
   }
   private take(s: Glimpse) {
     const { g } = this, R = g.render, { pipeline: P, gpu } = R, { pane: p, eye } = s, c = eye.three, { width: w, height: h } = c.view!, out = p.exit ?? p, self = (!!p.exit || !!p.camera) && this.inside(p, s) === s && (!!p.camera && !p.mesh.parent || !!this.part(p, eye)), sheet = s.canvas(g, w, h, self)
-    const G = GLOBALS, fog = G.gFog.value, start = fog.w, held = [G.gGap, G.gHole, G.gEyeLight, G.gEyeLightAt].map((u) => [u.value, u.value.clone()] as const), was = out.mesh.visible; g.emit('view', eye, eye); if (!p.camera) out.mesh.visible = false; const rim = p.exit?.rim, had = rim?.visible; if (rim) rim.visible = false; for (const q of this.all) { const x = this.inside(q, s); q.show(x === s && !self ? undefined /* nobody paints on what he looks at */ : x, x?.of !== s) } this.cast(p)
+    const G = GLOBALS, fog = G.gFog.value, start = fog.w, held = [G.gGap, G.gHole, G.gEyeLight, G.gEyeLightAt].map((u) => [u.value, u.value.clone()] as const), was = out.mesh.visible; g.emit('view', eye, eye); if (!p.camera) out.mesh.visible = false; const rim = p.exit?.rim, had = rim?.visible; if (rim) rim.visible = false; for (const q of this.all) { const x = this.inside(q, s); q.show(x === s && !self ? undefined /* nobody paints on what he looks at */ : x, x?.of !== s) } this.cast(p); if (p.exit && eye.root?.rig?.apart) this.sight(eye.root.rig.target as Entity, false) /* through the hole into which he falls he does not see himself standing there: nobody goes before his own eyes */
     G.gGap.value.w = G.gHole.value.w = 0; if (p.camera) { const { lamp = 0 } = p.camera; G.gEyeLight.value.set(8, 8, 8, lamp); G.gEyeLightAt.value.copy(eye.at) } else { if (eye.root) R.eyeLight(eye.root); else G.gEyeLight.value.set(0, 0, 0, 0); if (p.exit) G.gEyeLightAt.value.applyMatrix4(p.way(_m)); fog.w = Math.max(fog.w, eye.at.distanceTo(out.at)) } // the air before the glass counts where the glass is seen
     P.glimpse(g.scene, c, sheet, eye.cut, !p.camera && s.share > AIRY); R.spent(gpu.shown); s.calls = gpu.shown.calls; this.drawn += s.calls; out.mesh.visible = was; if (rim) rim.visible = had!; fog.w = start; for (const [v, old] of held) v.copy(old as any)
     s.turn(sheet); p.blank = false; if (!p.camera) s.deep = this.depth(s); s.at = this.time; p.now = false; this.painted++; if (p.camera) p.taken(s); else s.look.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).multiply(p.way(_m))

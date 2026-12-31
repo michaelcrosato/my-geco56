@@ -68,7 +68,7 @@ async function finished() {
   // A driver that crashed is asked for again by the game itself. A picture of the notice about it helps nobody.
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), first = (p, ms) => Promise.race([p.catch(() => {}), wait(ms)]), R = window.__geco?.g?.render
   for (let tries = 0; tries < 4; tries++) {
-    if (R?.gone) { for (let i = 0; R.gone && i < 1500; i++) await wait(100); if (!R.gone) window.__geco.draw() }
+    for (let i = 0; R?.gone && i < 1500; i++) await wait(100) // the game draws on the new card by itself, also when nobody has seen that the old one was gone
     await window.__geco?.g?.ui?.studio?.stills.done(); if (window.__flat) return window.__flat(); const device = R?.gpu?.device, queue = device?.queue; if (!queue?.onSubmittedWorkDone) return
     // The very first picture on a machine that has never seen the engine's shaders can take half a minute. A card may be lost over it, and that is told a moment later: only one that still hands something out has drawn it.
     await first(queue.onSubmittedWorkDone(), 120000); const slip = device.createBuffer({ size: 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), here = await slip.mapAsync(GPUMapMode.READ).then(() => true, () => false); slip.destroy()

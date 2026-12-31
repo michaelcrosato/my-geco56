@@ -29,6 +29,11 @@ export class Gate {
   place(p: Vector3): Vector3 { const x = this.across(p), y = this.above(p), z = this.before(p), o = this.other; return p.copy(o.at).addScaledVector(o.right, -x).addScaledVector(o.up, y).addScaledVector(o.front, -z) }
   way(v: Vector3): Vector3 { const x = v.dot(this.right), y = v.dot(this.up), z = v.dot(this.front), o = this.other; return v.set(0, 0, 0).addScaledVector(o.right, -x).addScaledVector(o.up, y).addScaledVector(o.front, -z) }
   turn(q: Quaternion): Quaternion { return q.premultiply(_q.copy(this.quat).invert()).premultiply(TURN).premultiply(this.other.quat).normalize() }
+  /** Where eyes look that come through and looked so before (down above 0): the same way, but upright, for nobody walks on his head. If that is steeply down or up, his crown says which way he faces: so nothing turns before his eyes. Out of a wall he looks where he flies. */
+  look(yaw: number, pitch: number): [yaw: number, pitch: number] {
+    const c = Math.cos(pitch), s = Math.sin(pitch), x = Math.sin(yaw), z = Math.cos(yaw), v = this.way(_a.set(x * c, -s, z * c)), up = clamp(v.y, -1, 1); if (Math.hypot(v.x, v.z) < 0.5) { if (this.other.flat) this.way(v.set(x * s, c, z * s)).multiplyScalar(up < 0 ? 1 : -1); else v.copy(this.other.front) }
+    return [yawOf(v.x, v.z), clamp(-Math.asin(up), -1.35, 1.35)]
+  }
 }
 /** All openings of a scene. */
 export class Gates {
@@ -54,6 +59,8 @@ export class Gates {
     const u = x.before(a), v = x.before(b); if (!(u > 0.02 && v < -0.02)) return; to.lerpVectors(a, b, u / (u - v)); const p = x.across(to), q = x.above(to), k = x.round ? 0.7 : 1, w = Math.max(0.05, x.half[0] - 0.2) * k, h = Math.max(0.05, x.half[1] - 0.2) * k, dp = clamp(p, -w, w) - p, dq = clamp(q, -h, h) - q
     return Math.hypot(dp, dq) > most ? undefined : to.addScaledVector(x.right, dp).addScaledVector(x.up, dq)
   }
+  /** Is there an opening in the ground at a place? Nobody lands there, and nothing throws a shadow on it. */
+  lies(x: number, y: number, z: number): boolean { for (const o of this.all) if (o.open && o.front.y > 0.5 && Math.abs(o.at.y - y) < 0.3 && o.holds(_c.set(x, o.at.y, z))) return true; return false }
   /** The upright opening just behind which a place is, where whoever stands in it has a foot or a hand: that place is before the other one. */
   within(p: Vector3, deep = 1.2): Gate | undefined { for (const x of this.all) if (x.open && x.walk && !x.flat && !x.other.flat) { const d = x.before(p); if (d < 0 && d > -deep && x.holds(p)) return x } }
   /** Does all of something solid lie behind an opening? Then it is the wall in which that hangs, or what comes after it. */
@@ -68,13 +75,13 @@ export class Gates {
   round(e: Walker, r: number, h: number, step: Vector3): Gate | undefined {
     for (const x of this.all) if (x.open && x.walk) {
       const c = middle(e, e.pos, _b), flat = x.flat, deep = flat ? h / 2 : r, d = x.before(c), into = Math.max(0, -step.dot(x.front)); if (d > deep + 0.15 + into || d < -deep - 0.15) continue
-      const a = Math.abs(x.across(c)), b = x.above(c), k = flat ? 0.1 /* whose middle is over a hole slips in */ : r * 0.6; if (a < Math.max(0.05, x.half[0] - k) && (flat ? Math.abs(b) < Math.max(0.05, x.half[1] - k) : b - h / 2 > -x.half[1] - 0.5 && b + h / 2 < x.half[1] + 0.25)) return x
+      const a = Math.abs(x.across(c)), b = x.above(c), k = flat ? 0.1 /* whose middle is over a hole slips in */ : 0 /* and whoever walks against a doorpost slips past it */; if (a < Math.max(0.05, x.half[0] - k) && (flat ? Math.abs(b) < Math.max(0.05, x.half[1] - k) : b - h / 2 > -x.half[1] - 0.5 && b + h / 2 < x.half[1] + 0.25)) return x
     }
   }
   /** Its rim keeps whoever stands in it where the hole is. */
   hold(x: Gate, e: Walker, r: number, h: number) {
     const c = middle(e, e.pos, _b), flat = x.flat, d = x.before(c); if (Math.abs(d) > (flat ? h / 2 : r)) return; const a = x.across(c), b = x.above(c), wide = Math.max(0, x.half[0] - r), tall = Math.max(0, x.half[1] - r)
-    const most = flat ? 0.1 : 9 /* metres a step: over the edge of a hole one slips, a doorpost stands */, by = (v: number, to: number) => clamp(clamp(v, -to, to) - v, -most, most); e.pos.addScaledVector(x.right, by(a, wide)); if (flat) e.pos.addScaledVector(x.up, by(b, tall)); else if (b - h / 2 < -x.half[1]) { e.pos.y += -x.half[1] - b + h / 2; if (e.vel.y < 0) e.vel.y = 0 }
+    const most = 0.1 /* metres a step */, by = (v: number, to: number) => clamp(clamp(v, -to, to) - v, -most, most); e.pos.addScaledVector(x.right, by(a, wide)); if (flat) e.pos.addScaledVector(x.up, by(b, tall)); else if (b - h / 2 < -x.half[1]) { e.pos.y += -x.half[1] - b + h / 2; if (e.vel.y < 0) e.vel.y = 0 }
   }
   /** Where somebody is seen a second time who stands in an opening, or so near before one that some of him may be through: his middle at the other end. Only for what is drawn. */
   second(mid: Vector3, reach: number, to: Vector3): Vector3 | undefined { for (const x of this.all) if (x.open && x.walk && Math.abs(x.before(mid)) < reach && x.holds(mid, 0.1)) return x.place(to.copy(mid)) }
@@ -105,7 +112,7 @@ export class Gates {
     const half = upright(e) ? (e.height ?? 1.8) / 2 : 0, o = x.other, over = (p: Vector3) => { p.y += half; x.place(p); p.y -= half }; over(e.pos); over(e._p0); const past = o.before(middle(e, e.pos, _a)); if (past < 1e-3) e.pos.addScaledVector(o.front, 1e-3 - past); x.way(e.vel); x.way(e._v0)
     if (!upright(e)) { x.turn(e.quat); x.turn(e._q0); if (e.body?.kind === 'dynamic') x.way(e.body.spin) } else {
       // Nobody walks on his head: he looks where he looked, as far as that is along the ground.
-      const f = x.way(_c.copy(e.forward)); if (Math.hypot(f.x, f.z) < 0.35) f.copy(o.flat ? _c.copy(e.vel) : o.front); if (Math.hypot(f.x, f.z) > 1e-3) e.yaw = yawOf(f.x, f.z); e._q0.copy(e.quat); const m = e.mover!; x.way(m.carry); m.ground = undefined; if (o.flat || x.flat) { m.grounded = false; m.free = 0.1 }
+      const f = x.way(_c.copy(e.forward)); if (Math.hypot(f.x, f.z) < 0.35) { if (o.flat) x.way(f.set(0, f.y < 0 ? 1 : -1, 0)); else f.copy(o.front) } if (Math.hypot(f.x, f.z) > 1e-3) e.yaw = yawOf(f.x, f.z); e._q0.copy(e.quat); const m = e.mover!; x.way(m.carry); m.ground = undefined; if (o.flat || x.flat) { m.grounded = false; m.free = 0.1 }
     }
   }
 }

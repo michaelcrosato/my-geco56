@@ -58,8 +58,10 @@ for (const webgl of [false, true]) test(`the picture comes back when the graphic
     const t = g.render.paint('stripes', 64, 'fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(step(0.5, fract(uv.x * 4.0)), 0.6, 0.2, 1); }'); g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ map: t })), { pos: [1.6, 0.5, 0] })`, { ...SMALL, tool: { webgl } })
   await s.run(0.2); const was = await looks(s); await s.eval(async (g) => { await g.render.lose(); await g.assets.settled() }); await s.run(0.1); const now = await looks(s)
   assert.ok(was.mean > 40 && apart(was, now) < 2, `mean ${was.mean} before, ${now.mean} after, apart ${apart(was, now)}`); assert.deepEqual(await s.errors(), []); assert.equal(await s.eval(() => document.querySelectorAll('.geco-lost').length), 0)
-  // Whoever takes a picture in that very moment gets the game, not the notice that the picture stopped.
-  const seen = async () => (await sharp(await s.page.screenshot()).stats()).channels.slice(0, 3).map((c) => c.mean), before = await seen(); await s.eval((g) => { void g.render.lose() }); const after = await seen(); assert.ok(before.every((v, i) => v > 20 && Math.abs(v - after[i]) < 2), `${before} before, ${after} after`); await s.close()
+  // Whoever takes a picture in that very moment gets the game, not the notice that the picture stopped. Whoever comes when there is another card already gets it too: while the tools hold time nothing else would have drawn on that one.
+  const seen = async () => (await sharp(await s.page.screenshot()).stats()).channels.slice(0, 3).map((c) => c.mean), before = await seen()
+  for (const [when, lose] of [['in the middle of it', (g) => { void g.render.lose() }], ['with the next card', (g) => g.render.lose()]]) { await s.eval(lose); const after = await seen(); assert.ok(before.every((v, i) => v > 20 && Math.abs(v - after[i]) < 2), `${before} before, ${after} ${when}`) }
+  assert.equal(await s.eval((g) => { const b = g.render.gpu.device.createBuffer({ size: 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }); void g.render.lose(); return b.mapAsync(GPUMapMode.READ).then(() => 'a picture', () => 'nothing') }), 'nothing', 'whoever asks a card that is lost for what it has drawn gets no black picture'); await s.close()
 })
 test('pictures packed on the card take a quarter of the room and look the same', async () => {
   const code = `${STILL}; g.render.pipeline.post.auto = 0; g.sky({ time: 'noon', clouds: 0, wind: 0 }); g.plane({ size: 30, mat: 'brick_old' })`, out = []; for (const pack of [false, true]) { const s = await play(code, { ...SMALL, tool: { pack } }); await s.run(0.1); out.push({ ...await looks(s), at: await s.eval((g) => { const P = g.render.gpu.pictures, t = g.assets.texture('brick_old/color'), p = P.use(t).tex; return { format: p.format, bytes: P.bytes, side: p.width } }) }); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close() }
@@ -243,7 +245,8 @@ struct In { position: vec3f, slot: u32 }
 struct Vary { q: f32 }
 @vertex fn corner(in: In) -> Vary { let o = thing(in.slot); var v: Vary; v.q = 1.0; v.clip = g.viewProj * vec4f(place(o, in.position), 1); return v; }
 @fragment fn paint(v: Vary) -> @location(0) vec4f { return vec4f(v.q, nothing, 0, 1); }\` })), { pos: [0.9, 1, 1] }); g.render.over('wrong too', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(textureSampleLevel(tMap, tMapS, uv).rgb, 1); }') }`, { ...SMALL, imports: 'Shader' })
-  await s.run(0.2); const before = await looks(s); await s.eval((g) => g.state.wrong()); for (let i = 0; i < 3; i++) { await s.run(0.1); await new Promise((r) => setTimeout(r, 200)) } const after = await looks(s), said = (await s.errors(true)).join('\n')
+  await s.run(0.2); const before = await looks(s); await s.eval((g) => g.state.wrong()); await s.run(0.1); let said = ''
+  for (let i = 0; i < 100 && !(/of "wrong" has/.test(said) && /wrong too/.test(said)); i++) { await s.page.waitForTimeout(100); said = (await s.errors(true)).join('\n') } await s.run(0.2); const after = await looks(s) // a real card tells about shaders when it has got to them; the game stands still meanwhile, or its clouds would move on
   assert.ok(before.mean > 40 && apart(before, after) < 1.5, `the picture stays: mean ${before.mean} and ${after.mean}, apart ${apart(before, after)}`); assert.match(said, /shader of "wrong" has a mistake[\s\S]*nothing/); assert.match(said, /wrong too/); await s.close()
 })
 

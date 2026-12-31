@@ -453,6 +453,8 @@ export class Poser implements Look {
     const side = seat.turn > 0, s = this.posture.begin(side), k = this.c.height / 1.78
     const x = side ? -p.hip.x : p.hip.x, small = p.size.hip < 0.55 * p.size.shoulder
     if (small) s.handL(x + 0.22 * k, seat.up + 0.45 * k, -seat.lies + 0.057 * k).elbowL(-0.42, 0.23, 1)
+    // Stretched out it would hang in the air beside a bed for one: there it lies on the belly, under the blanket if there is one.
+    else if (seat.edge !== undefined && seat.lies - seat.edge < 0.62 * k) s.handL(x + 0.14 * k, seat.up + 0.15 * k, -seat.lies - 0.02 * k).elbowL(-0.3, -0.6, 1).palmL(0, -1, 0).fingersL(-0.5, 0, -1)
     const floor = seat.floor ?? seat.up - 0.09 * k
     s.handR(x + 0.115 * k, floor + this.body.palm + (small ? 0.047 : 0.001) * k, -seat.lies - 0.27 * k)
       .elbowR(0.35, 0.2, -1).palmR(0, -1, 0).fingersR(-1, 0, 0.08)

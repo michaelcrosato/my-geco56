@@ -33,6 +33,8 @@ declare module '../game' {
   }
 }
 let live: Level[] = []
+/** Did more than one eye look when all was worked out for this picture? Then each is told its own before its picture, also when a mirror has gone out of sight since. */
+let several = false
 export const levelPlugin: Plugin = {
   name: 'level', order: 0,
   install(g: Game) {
@@ -41,10 +43,10 @@ export const levelPlugin: Plugin = {
     g.building = ((o: BuildingOptions = {}) => makeBuilding(g, make, check(o, 'BuildingOptions', 'g.building'))) as Game['building']; g.village = (o = {}) => makeVillage(g, (b) => makeBuilding(g, make, b) as Building, check(o, 'VillageOptions', 'g.village'))
     g.arena = (o = {}) => makeArena(g, check(o, 'ArenaOptions', 'g.arena'))
   },
-  sceneStart(g) { const several = () => g.render.eyes.list.length > 1; g.on('view', (_rig: unknown, eye: Eye) => { if (several()) for (const l of live) if (!l.gone) l.viewed(eye) }); g.on('viewed', () => { if (several()) for (const l of live) if (!l.gone && l.mine.length) return l.rested() }) },
+  sceneStart(g) { g.on('view', (_rig: unknown, eye: Eye) => { if (several) for (const l of live) if (!l.gone) l.viewed(eye) }); g.on('viewed', () => { if (several) for (const l of live) if (!l.gone && l.mine.length) return l.rested() }) },
   tick(_g, dt) { if (live.some((l) => l.gone)) live = live.filter((l) => !l.gone); for (const l of live) l.tick(dt) },
   frame(g, dt) {
-    const { list } = g.render.eyes, { common } = g.render.gpu; for (const l of live) l.mine.length = 0; if (common) { const { asks } = common; asks.LV_CUT = asks.LV_SUN = asks.LV_AGE = asks.LV_YEARS = false }
+    const { list } = g.render.eyes, { common } = g.render.gpu; several = list.length > 1; for (const l of live) l.mine.length = 0; if (common) { const { asks } = common; asks.LV_CUT = asks.LV_SUN = asks.LV_AGE = asks.LV_YEARS = false }
     for (const e of list) { let near: Level | undefined, d = Infinity; for (const l of live) { const q = l.gone ? Infinity : l.distanceTo(e.from); if (q < d) { d = q; near = l } } near?.mine.push(e) }
     const first = live.find((l) => l.mine[0] === list[0]); for (const l of live) if (!l.gone && l !== first) l.frame(dt); first?.frame(dt) /* last, for that of the first eye has the last word about the light */
   },

@@ -4,7 +4,7 @@
 //           Its smaller copies are squares of 4, 8, 16 … 128 pixels a side. Above, their light: the sky does not count, a says how much of a square is something else, and rgb is multiplied by it. Below,
 //           for rays that look for what a mirror shows (metAlong() in gpu/parts.ts), what lies in rooms four times as high as wide, for what the floor mirrors stands upright: by how much the nearest thing
 //           is nearer than the ground there, and how near the farthest and the nearest are. All as one over the metres, which changes evenly along a line on the screen; 0 is the sky.
-//  depth    the same metres to the millimetre, and which way each of these places faces (see facing()): for compute shaders.
+//  depth    the same metres to the millimetre, and which way each of these places faces (see facing()): for compute shaders. -1 is the sky. Doors and mirrors, which show light but keep none away, say -2 less that.
 //  deep     the nearest and the farthest metres in every square of 2 by 2 pixels of the whole picture, and in its smaller copies of 4 by 4, 8 by 8 … What is farther than the farthest was hidden there.
 // Nothing of it exists before somebody asks: count pipeline.keeps.picture up (depth comes along) or pipeline.keeps.deep, and down again when done with it.
 // Whatever is drawn solid, and compute shaders in the stage 'lit', read the last picture with #include before: beforeAt(at), colorBefore(uv), depthBefore(uv), nearAt(at, loose). For what is drawn late the
@@ -57,8 +57,8 @@ var<workgroup> light: array<vec4f, 64>; var<workgroup> lies: array<vec3f, 64>;
     let l = far(p - vec2i(1, 0)); let r = far(p + vec2i(1, 0)); let t = far(p - vec2i(0, 1)); let b = far(p + vec2i(0, 1)); let uv = (vec2f(p) + 0.5) * g.texel; let at = eyeAt(uv, z); let e = g.texel;
     let x = select(eyeAt(uv + vec2f(e.x, 0), r) - at, at - eyeAt(uv - vec2f(e.x, 0), l), abs(l - z) < abs(r - z)); let y = select(eyeAt(uv - vec2f(0, e.y), t) - at, at - eyeAt(uv + vec2f(0, e.y), b), abs(b - z) < abs(t - z)); way = wayOf(normalize(cross(x, y)));
   }
-  let c = max(sound(textureSampleLevel(scene, sceneS, (vec2f(id.xy) * 2.0 + 1.0) * g.texel, 0)).rgb, vec3f(0)); if (there) { textureStore(depth, id.xy, vec4f(z, way, 0, 0)); textureStore(picture, id.xy, vec4f(c, z)); }
-  light[one] = vec4f(c, 1) * select(0.0, 1.0, way >= 0.0); lies[one] = select(EMPTY, vec3f(select(0.0, 1.0 / z, way >= 0.0)) - vec3f(groundThere(vec2f(id.xy) + 0.5), 0, 0), there); workgroupBarrier();
+  let seen = sound(textureSampleLevel(scene, sceneS, (vec2f(id.xy) * 2.0 + 1.0) * g.texel, 0)); let c = max(seen.rgb, vec3f(0)); if (way >= 0.0 && seen.a < 0.5) { way = -2.0 - way; } /* a hole: see panes.ts */ let some = way != -1.0; if (there) { textureStore(depth, id.xy, vec4f(z, way, 0, 0)); textureStore(picture, id.xy, vec4f(c, z)); }
+  light[one] = vec4f(c, 1) * select(0.0, 1.0, some); lies[one] = select(EMPTY, vec3f(select(0.0, 1.0 / z, some)) - vec3f(groundThere(vec2f(id.xy) + 0.5), 0, 0), there); workgroupBarrier();
   for (var k = 0u; k < 2u; k++) { // squares of 2 by 2 of these pixels and rooms of 1 by 4, then 4 by 4 and 2 by 8
     let n = 2u << k; let row = 8u / n; if (one >= row * row) { continue; } let q = vec2u(one % row, one / row); let r = roomOf(q); var sum = vec4f(0); var d = EMPTY;
     for (var i = 0u; i < n * n; i++) { sum += light[(q.y * n + i / n) * 8u + q.x * n + i % n]; d = joined(d, lies[(((r.y * 4u) << k) + (i >> k)) * 8u + (r.x << k) + (i & k)]); } sum /= f32(n * n); let to = w.xy * row + q;

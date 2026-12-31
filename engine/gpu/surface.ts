@@ -63,9 +63,6 @@ struct In {
   w += pushAt(w, in.gSway);
 #endif
 #endif
-#if GATES
-  w = pressed(o.more.w, w);
-#endif
   return g.viewProj * vec4f(w, 1);
 }
 `
@@ -174,9 +171,6 @@ struct Vary {
 #endif
 #endif
   //!world
-#if GATES && (PEOPLE || SKIN || SHADOW)
-  w = pressed(o.more.w, w);
-#endif
 #if UVMAT
   uv = (m.uvMat * vec3f(uv, 1)).xy;
 #endif
@@ -194,9 +188,13 @@ struct Vary {
   return v;
 }
 
-#if SHADOW && (CUT || A2C || CUTS)
-/// While shadows are drawn only holes matter.
+#if SHADOW && (CUT || A2C || CUTS || GATES && HALF)
+/// While shadows are drawn only holes matter, and where somebody is cut off.
 @fragment fn paint(v: Vary, @builtin(front_facing) front: bool) {
+#if GATES && HALF
+  if (cutOff(moreOf(v.id).w, v.at) < 0.0) { discard; }
+#endif
+#if CUT || A2C || CUTS
   var uv = v.uv; let px = floor(v.clip.xy); let o = v.id; var s: Surface; s.alpha = v.color.a * m.opacity; s.albedo = vec3f(1); s.normal = v.face; s.ao = 1.0;
 #if MAP
   s.alpha *= textureSample(map, mapS, uv).a;
@@ -209,6 +207,7 @@ struct Vary {
   if (s.alpha < m.cut) { discard; }
 #elif A2C
   if (s.alpha < select(0.5, m.cut, m.cut > 0.0)) { discard; }
+#endif
 #endif
 }
 #endif
@@ -274,7 +273,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #endif
   var more = moreOf(v.id);
 #if GATES
-  if (cutOff(more.w, v.at) < -0.006) { discard; } more.w = more.w % 2.0;
+  if (cutOff(more.w, v.at) < 0.0) { discard; } let cutBy = i32(max(more.w, 0.0) * 0.5) - 1; more.w = more.w % 2.0;
 #endif
 #if PEOPLE || PARTLY
   if (more.w < 0.996 && more.w <= dots(px)) { discard; }
@@ -349,6 +348,9 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #endif
     color = mix(color, flash.rgb * max(g.white * form, 1.8 * l), flash.a);
   }
+#if GATES && LINED
+  if (!front && cutBy >= 0) { color = g.cutEnd[cutBy].rgb; } // the inside of whoever stands in an opening is all one
+#endif
 #if !NO_AIR
 #if ADD
   color *= airLeft(v.at);

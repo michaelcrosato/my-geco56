@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
+import type { Gate } from '../physics/gates'
 import type { CameraRig } from '../render/camera'
 import { check, fail, suggest, warn } from '../core/errors'
 import { clamp, toVec, wrapAngle, type Place } from '../core/math'
@@ -77,7 +78,7 @@ declare module '../game' {
  *   4 four analog actions (u8)            the top three bits are the device + 1, or 0 for no change         24 where it meets the world (3 × f32)
  *   8 move x, y (i8 / 127)             15 zoom (i8 / 40)                                                    36 two fingers turning (i8 / 100)
  *  10 yaw (u16 for a whole turn)       16 pointer x, y (u16)                                                37 flags: 1 second click, 2 first person, 4 third person,
- *  12 pitch (i16 / 10000)              20 drag x, y (i8 / 500)                                                 8 the pointer sets a mark, 16 go, 32 never mind
+ *  12 pitch (i16 / 10000)              20 drag x, y (i8 / 500)                                                 8 the pointer sets a mark, 16 go, 32 never mind, 64 and 128 see turns
  *                                                                                                          38 look x, y (i8 / 200)
  */
 export const FRAME_BYTES = 40
@@ -187,8 +188,14 @@ export class Input {
   _thumb(action: string, on: boolean) { const f: Forced = this.forced ??= { hold: new Set(), press: new Set(), down: false, tap: 0 }; if (on) { this.bit(action, 'set'); f.hold.add(action) } else f.hold.delete(action) }
   /** Gives control back to the person. */
   free() { this.forced = null }
-  /** @internal Whoever it moves has been turned by so many radians, as in a portal: ahead is still ahead. */
-  _turned(by: number) { this.yaw = wrapAngle(this.yaw + by); const f = this.forced; if (f?.yaw !== undefined) f.yaw += by; if (f?.dir) f.dir.applyAxisAngle(_up, by) }
+  /** @internal How often a portal has turned whoever it moves, up to 3 and from 0 again, and the last times. What this device says goes with that number: online it is still on its way when he goes through, and whatever was said before means the way as it was then. */ turns = 0; private readonly lately: { by: number; x?: Gate }[] = []
+  /** @internal Whoever it moves has been turned by so many radians, as in a portal: ahead is still ahead. x: one of its ends lies, so eyes look steeply up or down now, or no longer. */
+  _turned(by: number, x?: Gate) {
+    const f = this.forced, l = this.lately; this.turns = this.turns + 1 & 3; l.push({ by, x }); if (l.length > 3) l.shift(); if (f?.dir) f.dir.applyAxisAngle(_up, by)
+    if (f?.yaw !== undefined) { const at = this.beyond(f.yaw, f.pitch ?? this.pitch, l[l.length - 1]); f.yaw = at[0]; if (f.pitch !== undefined) f.pitch = at[1] } [this.yaw, this.pitch] = this.beyond(this.yaw, this.pitch, l[l.length - 1])
+  }
+  /** The way somebody looks when he has been turned like that. */
+  private beyond(yaw: number, pitch: number, { by, x }: { by: number; x?: Gate }): [number, number] { return x && this.view === 'first' ? x.look(yaw, pitch) : [wrapAngle(yaw + by), pitch] }
   get isForced() { return !!this.forced }
   /** A menu or a conversation has this player's buttons. */ private get inMenu() { return this.player.local && !this.player.bot && this.g.inputs.devices.menus.holds(this.player) }
   /** @internal Did a script press something while a menu was open? That is meant for the menu, as with real buttons. */
@@ -198,7 +205,7 @@ export class Input {
     const f = this.forced, { index } = this.g.inputs; if (!f || this.inMenu) return
     let bits = 0; for (const n of f.hold) bits |= 1 << index.get(n)!; for (const n of f.press) bits |= 1 << index.get(n)!
     f.press.clear(); v.setUint32(0, bits >>> 0, true)
-    const rig = this.player.camera, yaw = f.yaw ?? (rig.mode === 'side' ? rig.yaw : this.yaw), s = Math.sin(yaw), c = Math.cos(yaw), move = f.dir ? [-f.dir.x * c + f.dir.z * s, f.dir.x * s + f.dir.z * c] : f.move
+    const { player } = this, rig = player.bot && this.g.net?.session?.on ? player.unseen : player.camera, yaw = f.yaw ?? (rig.mode === 'side' ? rig.yaw : this.yaw), s = Math.sin(yaw), c = Math.cos(yaw), move = f.dir ? [-f.dir.x * c + f.dir.z * s, f.dir.x * s + f.dir.z * c] : f.move
     v.setUint16(10, Math.round((wrapAngle(yaw) / Math.PI * 0.5 + 0.5) * 65535), true); v.setInt16(12, Math.round((f.pitch ?? this.pitch) * 10000), true)
     if (move) for (const i of [0, 1]) v.setInt8(8 + i, Math.round(clamp(move[i], -1, 1) * 127))
     if (!f.point && !f.tap && !f.down) return
@@ -215,7 +222,7 @@ export class Input {
     const { move, dir, look, pointer: p } = this, now = this.g.time, flags = v.getUint8(14), more = v.getUint8(37), alt = (more & 1) === 1, once = more & ~this.told; this.view = VIEWS[more >> 1 & 3]; this._marks = (more & 8) > 0; this._go = (once & 16) > 0; this._off = (once & 32) > 0; this.told = more
     this._was = this._now; this._now = v.getUint32(0, true); for (let i = 0; i < 4; i++) this._values[i] = v.getUint8(4 + i) / 255
     const fresh = this._now & ~this._was; for (let i = 0; i < 32; i++) if (fresh >>> i & 1) this._since[i] = this._last[i] = now
-    const mx = move.x = v.getInt8(8) / 127, my = move.y = v.getInt8(9) / 127; this.yaw = (v.getUint16(10, true) / 65535 - 0.5) * 2 * Math.PI; this.pitch = v.getInt16(12, true) / 10000
+    const mx = move.x = v.getInt8(8) / 127, my = move.y = v.getInt8(9) / 127; this.yaw = (v.getUint16(10, true) / 65535 - 0.5) * 2 * Math.PI; this.pitch = v.getInt16(12, true) / 10000; for (let i = this.lately.length - (this.turns - (more >> 6) & 3); i < this.lately.length; i++) if (i >= 0) [this.yaw, this.pitch] = this.beyond(this.yaw, this.pitch, this.lately[i])
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw); dir.set(-c * mx + s * my, 0, s * mx + c * my).clampLength(0, 1); look.x = v.getInt8(38) / 200; look.y = v.getInt8(39) / 200
     if (flags >> 5) this.player.device = KINDS[(flags >> 5) - 1]
     p.active = (flags & 1) > 0; p.down = (flags & 2) > 0; p.pressed = (flags & 4) > 0; p.released = (flags & 8) > 0; p.tap = (flags & 16) > 0; p.alt = alt && !this._alt; this._alt = alt
@@ -223,7 +230,7 @@ export class Input {
     p.ground.set(v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true)); p.over = this.g.inputs.byRef(v.getUint16(22, true), p.over); if (!p.down && !p.released) p.taken = false
   }
   /** @internal */ _clear() {
-    this._now = this._was = 0; this._since = []; this._last = []; this._alt = this._marks = this._go = this._off = false; this.told = 0; this.view = ''; this.forced = null; this.yaw = this.pitch = 0; this.move.x = this.move.y = this.look.x = this.look.y = 0; this.dir.set(0, 0, 0)
+    this._now = this._was = 0; this._since = []; this._last = []; this._alt = this._marks = this._go = this._off = false; this.told = 0; this.view = ''; this.forced = null; this.yaw = this.pitch = this.turns = this.lately.length = 0; this.move.x = this.move.y = this.look.x = this.look.y = 0; this.dir.set(0, 0, 0)
     Object.assign(this.pointer, { over: undefined, active: false, taken: false, down: false, pressed: false, released: false, tap: false, alt: false, dragX: 0, dragY: 0, zoom: 0, turn: 0 })
   }
 }
@@ -244,12 +251,17 @@ export class Player {
   think?: (p: Player, dt: number) => void
   /** @internal which screen shows them */ view = 0
   constructor(readonly g: Game, readonly index: number) { this.name = `Player ${index + 1}`; this.color = COLORS[index % COLORS.length]; this.input = new Input(g, this); this.pad = new PadExtras(g, this) }
-  private blind?: { of: CameraRig; rig: CameraRig }
+  private blind?: { of: CameraRig; rig: CameraRig; both?: CameraRig }
   /** Their camera. Whoever has no view on this screen, such as a computer player or somebody online, gets one that nobody looks through. */
   get camera(): CameraRig {
-    const { rigs } = this.g.render, here = (p: Player) => p.local && !p.bot
-    if (here(this) || this === this.g.player && !this.g.players.some(here)) return rigs[Math.min(this.view, rigs.length - 1)]
-    if (this.blind?.of !== rigs[0]) this.blind = { of: rigs[0], rig: new (rigs[0].constructor as new (g: Game) => CameraRig)(this.g) }
+    const { rigs } = this.g.render, here = (p: Player) => p.local && !p.bot, own = rigs[Math.min(this.view, rigs.length - 1)]; if (here(this)) return own
+    const lent = this === this.g.player && !this.g.players.some(here); if (lent && !this.g.net?.session?.on) return own; const rig = this.unseen; if (!lent) return rig
+    // Whoever comes late builds the scene for a character that the computer still steers. What the rules tell its camera goes to their view, and to the one that nobody looks through, as on all other machines.
+    return this.blind!.both ??= new Proxy(own, { get: (_, k: keyof CameraRig) => { const v = own[k] as any; return typeof v === 'function' ? (...a: any[]) => { (rig[k] as any)(...a); return v.apply(own, a) } : v }, set: (_, k, v) => { Object.assign(own, { [k]: v }); Object.assign(rig, { [k]: v }); return true } })
+  }
+  /** @internal The view that nobody looks through. Online the computer steers by this one: what somebody sees, only their own machine knows. */
+  get unseen(): CameraRig {
+    const { rigs } = this.g.render; if (this.blind?.of !== rigs[0]) this.blind = { of: rigs[0], rig: new (rigs[0].constructor as new (g: Game) => CameraRig)(this.g) }
     const { rig } = this.blind!; if (!rig.target) rig.mode = rigs[0].mode
     return rig
   }
@@ -369,7 +381,7 @@ export class Inputs {
   sample(p: Player, into: Uint8Array = new Uint8Array(FRAME_BYTES)): Uint8Array {
     const v = new DataView(into.buffer, into.byteOffset); into.fill(0)
     if (p.bot) v.setUint8(14, KINDS.indexOf('bot') + 1 << 5); else if (p.local) this.g._apart(() => { this.devices.sample(p, v); this.fine?.(p, v) })
-    p.input._force(v); const at = p.bot ? 0 : VIEWS.indexOf(p.camera.plays ?? p.camera.mode); v.setUint8(37, v.getUint8(37) & 57 | Math.max(0, at) << 1); return into
+    p.input._force(v); const at = p.bot ? 0 : VIEWS.indexOf(p.camera.plays ?? p.camera.mode); v.setUint8(37, v.getUint8(37) & 57 | Math.max(0, at) << 1 | p.input.turns << 6); return into
   }
   /** Plays a player's bytes for this step. */
   apply(p: Player, bytes: Uint8Array) { p.input._apply(new DataView(bytes.buffer, bytes.byteOffset)) }

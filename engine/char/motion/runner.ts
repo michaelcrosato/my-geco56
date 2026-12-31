@@ -6,6 +6,7 @@ import type { Entity, Hurt } from '../../core/entity'
 import { fail, suggest, warn } from '../../core/errors'
 import { angleTo, clamp } from '../../core/math'
 import { STEP } from '../../core/time'
+import type { Gate } from '../../physics/gates'
 import type { Character } from '../character'
 import { PRESSED, type Doing, type HandlingOptions, type Maker, type Nimble } from '../skills'
 import { prompt } from './airs'
@@ -17,7 +18,7 @@ import { ailOf, astray } from './ills'
 import { seenOf } from './knobs'
 import { ASKED, HELP, LAW, NAMES } from './law'
 import { allMoves, moveNamed, movesToCome, stanceOf, type Act, type End, type HeroMove, type LimbName, type Side, type Stance, type V3 } from './move'
-import { able, bodyOf, joins, sinks } from './pairs'
+import { able, bodyOf, crosses, joins, sinks } from './pairs'
 import { dashed, PEOPLE, struck, thrown } from './people'
 import './sets'
 import { barAhead } from './sets/climb'
@@ -428,7 +429,7 @@ export class Runner implements Rules, Maker {
   }
   private readonly looked = new Set<HeroMove>()
   makes(at: Entity, lead: string, mate: string, does?: () => void) { const { b } = this, m = bodyOf(at); if (!m || b.pair || m.pair) return false; this.arrives(); ((at as Nimble).skills.by as Runner).arrives(); joins(b, m, lead, mate, does); return true }
-  /** Went through an opening, not put somewhere by hand. */ private gone = false; through() { this.gone = true }
+  /** Went through an opening, not put somewhere by hand. */ private gone = false; through(x: Gate) { this.gone = true; crosses(this.b, x) }
   /** Somebody else has moved him until now: from here on he goes by himself. */ private arrives() { copy(this.at, this.c.pos); this.b.m.grounded = true; this.b.m.air = 0; this.sort() }
   get made() { return !!this.b.pair }
   get taken() { return !!this.b.pair || !!this.b.rider }

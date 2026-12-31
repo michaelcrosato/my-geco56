@@ -102,6 +102,8 @@ const _box = new Box3(), _at = new Vector3(), _first = new Vector3(), _d = new V
 
 /** So far from where it was held a stick means what one sees, and nothing else. */
 const RIM = Math.PI / 2
+/** Radians up or down at which eyes that right themselves are content. */
+const LEVEL = 0.2
 /** Bones of heads. */
 /** Lies in his arms or over his shoulder: there he is seen. Whoever sits on his back is behind his eyes. */
 const held = (o: any, e: Entity) => { const r = o.skills?.by?.b?.rider; return r?.b.e === e && r.hold !== 'back' }
@@ -134,17 +136,18 @@ export class CameraRig {
   private film?: { start: number; dur: number; a: Vector3; b: Vector3; la: Place; lb: Place; /** Metres above the feet it looks at, and degrees. */ up?: number; fov?: number; /** Goes along with somebody, from where they stood. */ on?: Entity; x?: number; z?: number }
   /**
    * @internal Whom it follows has gone through an opening, and the view goes along. A view from afar stays as the game has set it: it glides on, or cuts to where he is now. If one of the two ends lies on the floor all would turn over:
-   * eyes do so and right themselves in half a second, a view from behind looks on from where there is room.
+   * eyes do so and right themselves in half a second, a view from behind looks on from where there is room. turned: radians by which that has turned him.
    */
-  through(gate: Gate) {
+  through(gate: Gate, turned = 0) {
     this.unbend(); const { three: cam, target: T } = this, a = gate.front, b = gate.other.front, flat = gate.flat || gate.other.flat; if (!this.goesAlong) { if (gate.at.distanceTo(gate.other.at) > 2 * this.distance) this.fresh = true; return }
     for (const v of [this.aim, this.seat]) gate.place(v); gate.way(this.lead); const high = gate.at.dot(this.cu); gate.way(this.cu); gate.way(this.cf); this.rise += gate.other.at.dot(this.cu) - high; if (this.mode === 'chase') { gate.place(cam.position); gate.turn(cam.quaternion); return }
     if (!flat) { const turn = wrapAngle(yawOf(-b.x, -b.z) - yawOf(a.x, a.z)); this.yaw = wrapAngle(this.yaw + turn); if (this.kept) { this.kept.yaw = wrapAngle(this.kept.yaw + turn); this.kept.to += turn /* the way he meant leads on on the other side */ } this.behind.through(gate, turn); gate.place(cam.position); gate.turn(cam.quaternion); if (this.from) { gate.place(this.from.p); gate.place(this.from.at); gate.turn(this.from.q) } this.level += gate.other.at.y - gate.at.y; return }
-    this.kept = undefined; this.fresh = true; if (this.mode === 'third' && T instanceof Entity) { this.from = undefined; this.behind.emerges(T, b); return }
-    const p = gate.place(cam.position.clone()), q = gate.turn(cam.quaternion.clone()), look = gate.way(_c.set(0, 0, -1).applyQuaternion(cam.quaternion)); if (Math.hypot(look.x, look.z) > 0.5) this.yaw = yawOf(look.x, look.z); else if (T instanceof Entity) this.yaw = T.yaw; this.pitch = clamp(-Math.asin(clamp(look.y, -1, 1)), -1.35, 1.35); this.from = { p, q, t: 0, s: 0.55, at: this.aim.clone(), fov: cam.fov }
+    this.kept = undefined; this.fresh = true; if (this.mode === 'third' && T instanceof Entity) { const ahead = wrapAngle(this.yaw + turned); this.from = undefined; this.behind.emerges(T, b); this.keeps(); this.kept!.yaw = ahead /* where the stick was held ahead it still means that */; return }
+    const p = gate.place(cam.position).clone(), q = gate.turn(cam.quaternion).clone(); [this.yaw, this.pitch] = gate.look(this.yaw, this.pitch); this.rights = 1.2; this.from = { p, q, t: 0, s: 0.55, at: this.aim.clone(), fov: cam.fov }
   }
+  /** Seconds for which eyes that have come out steeply go on turning ahead by themselves. Whoever looks about himself has them back at once. */ private rights = 0
   /** @internal Does it go wherever its hero goes, and turn with him? */ get goesAlong() { return this.mode === 'third' || this.mode === 'first' || this.mode === 'chase' }
-  /** @internal Where the eye is while its picture is drawn, if there is an opening between it and its hero: it looks at him through that. */ private bent?: { p: Vector3; q: Quaternion; near: number }; /** @internal Takes places round its hero to where it sees them. */ readonly image = new Matrix4(); /** @internal Metres from there to the next opening right before it: hands must not reach into that. */ free = Infinity
+  /** @internal Where the eye is while its picture is drawn, if there is an opening between it and its hero: it looks at him through that. */ private bent?: { p: Vector3; q: Quaternion; near: number }; /** @internal Takes places round its hero to where it sees them. */ readonly image = new Matrix4(); /** @internal Metres from there to the next opening right before it: hands must not reach into that. */ free = Infinity; /** @internal His eyes are still before the opening through which the rest of him has gone. */ apart = false
   bend(p: Vector3, q: Quaternion, near: number) { const { three: c } = this; this.bent ??= { p: c.position.clone(), q: c.quaternion.clone(), near: c.near }; c.position.copy(p); c.quaternion.copy(q); if (c.near !== near) { c.near = near; c.updateProjectionMatrix() } c.updateMatrixWorld() }
   /** @internal */ unbend() { const { bent: b, three: c } = this; if (!b) return; this.bent = undefined; this.image.identity(); this.free = Infinity; c.position.copy(b.p); c.quaternion.copy(b.q); c.near = b.near; c.updateProjectionMatrix(); c.updateMatrixWorld() }
   /** @internal Films from outside instead of the game's own view, as the clips of attract mode do: places the camera and what it looks at on every frame, and gives its degrees. */ director?: (cam: PerspectiveCamera, aim: Vector3, dt: number) => number
@@ -235,7 +238,7 @@ export class CameraRig {
     if (this.t < this.wake) return // the mouse is still on its way from the button that began the game
     if (this.o.turn ?? DEFAULTS[this.mode].turn) {
       this.yaw = wrapAngle(this.yaw - dx); if (this.kept && dx) { this.kept.yaw -= dx; this.kept.back = false } const lim = this.o.pitchLimits ?? (this.mode === 'first' ? [-1.45, 1.45] : [-0.55, 1.3])
-      this.pitch = clamp(this.pitch + dy, lim[0], lim[1]); if (dx || dy) this.idle = 0
+      this.pitch = clamp(this.pitch + dy, lim[0], lim[1]); if (dx || dy) this.idle = this.rights = 0
     }
   }
   /** Puts the view behind whom it follows, looking the way they go or look. In third person players do it with a click of the right stick, X, the middle mouse button or two quick taps where they look, as far as the game has nothing else for those. */
@@ -361,6 +364,7 @@ export class CameraRig {
 
     if (this.mode === 'first') {
       const e = T as Entity; cam.position.copy(this.aim); this.focus = 12
+      if (this.rights > 0) { this.rights -= dt; if (!(T as { player?: { input: { isForced: boolean } } }).player?.input.isForced) this.pitch = damp(this.pitch, clamp(this.pitch, -LEVEL, LEVEL), 5, dt) }
       if (e instanceof Entity) { if (cam.near === 0.1) cam.near = 0.05; const ground = (e as any).grounded ? 1 : 0; this.bob += dt * (4 + speed * 1.55) * ground; const a = Math.min(1, speed / 5) * ground; cam.position.y += Math.sin(this.bob * 2) * 0.028 * a; cam.position.x += Math.cos(this.bob) * 0.02 * a * Math.cos(this.yaw); cam.position.z -= Math.cos(this.bob) * 0.02 * a * Math.sin(this.yaw); this.clear(e, dt) }
       cam.quaternion.setFromEuler(_e.set(-(this.pitch - this.kickP), this.yaw + Math.PI, 0, 'YXZ')); this.finish(dt, fov); this.fresh = false; return
     }
