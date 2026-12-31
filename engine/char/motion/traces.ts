@@ -24,7 +24,8 @@ const SOILED: Omit<Hook, 'uniforms'> = {
   name: 'soiled', vary: 'tall: f32', vertex: 'v.tall = dot(m.uTall, vec4f(in.position, 1.0));', defs: '#include noise', worn: `
   if (m.uSoil.y + m.uSoil.w > 0.0) {
     let rag = noise2(vec2f(v.tall * 7.0 + v.uv.x * 19.0, v.uv.y * 27.0)); let fine = noise2(vec2f(v.tall * 31.0 - v.uv.y * 53.0, v.uv.x * 71.0));
-    let wet = m.uSoil.y * smoothstep(m.uSoil.x + 0.03, m.uSoil.x - 0.1, v.tall + 0.12 * (rag - 0.5)); let cloth = mix(1.0, 0.4, smoothstep(m.uNeck - 0.03, m.uNeck + 0.03, v.tall));
+    var wet = m.uSoil.y * smoothstep(m.uSoil.x + 0.03, m.uSoil.x - 0.1, v.tall + 0.12 * (rag - 0.5)); let cloth = mix(1.0, 0.4, smoothstep(m.uNeck - 0.03, m.uNeck + 0.03, v.tall));
+    wet *= smoothstep(m.uSea - 0.02, m.uSea + 0.08, spot.at.y); // cloth is dark and shines where air lies on the water in it: under the surface it has its own colours
     s.albedo *= mix(vec3f(1.0), mix(vec3f(0.36), sqrt(max(s.albedo, vec3f(0.0))), 0.35), wet * cloth); s.rough = mix(s.rough, min(s.rough, 0.27), 0.85 * wet); s.sheen *= 1.0 - wet;
     let much = m.uSoil.w * smoothstep(m.uSoil.z + 0.04, m.uSoil.z - 0.16, v.tall + 0.22 * (rag - 0.5)) * mix(1.0, 0.52, smoothstep(0.35, 0.75, v.tall)) * mix(0.8, 1.0, cloth); let mud = smoothstep(1.04 - much, 1.22 - much, 0.62 * rag + 0.38 * fine + 0.24 * much);
     s.albedo = mix(s.albedo, m.uMud * (0.75 + 0.5 * fine), mud); s.rough = mix(s.rough, mix(0.78, 0.4, wet), mud); s.metal *= 1.0 - mud;
@@ -35,10 +36,10 @@ export class Traces {
   /** So wet he is, up to so many metres over his soles; and the same of mud. Metres of his own size. */ private wet = 0; private line = 0; private mud = 0; private high = 0
   /** What is on his soles, and how much; and seconds that they smoke. */ private on?: Sole; private much = 0; private burns = 0; private puffs = 0
   /** Seconds since he came out of the water, and until the next drop. */ private out = 9; private drop = 0
-  private readonly soil = { value: new Vector4() }; private readonly dirt = { value: new Color('#5d4029') }; private readonly own: Hook; private readonly known = new WeakSet<Material>(); private wears = 0
+  private readonly soil = { value: new Vector4() }; private readonly dirt = { value: new Color('#5d4029') }; private readonly sea = { value: -1e4 }; private readonly own: Hook; private readonly known = new WeakSet<Material>(); private wears = 0
   /** Which foot was down on the last picture. */ private readonly down = [true, true]
   constructor(private readonly c: Character, private readonly body: Build, private readonly limbs: Limbs) {
-    this.own = { ...SOILED, uniforms: { uSoil: this.soil, uTall: { value: body.tall }, uMud: this.dirt, uNeck: { value: 0.98 * body.size.shoulder + 0.02 } } }
+    this.own = { ...SOILED, uniforms: { uSoil: this.soil, uTall: { value: body.tall }, uMud: this.dirt, /** How high the water stands that he is in. */ uSea: this.sea, uNeck: { value: 0.98 * body.size.shoulder + 0.02 } } }
   }
   /** On every picture near the camera, when he has been drawn. */
   frame(p: BodyPose, q: Cue, dt: number) {
@@ -58,7 +59,7 @@ export class Traces {
       else if (lies && lies.kind === 'oil') this.put('oil', 1); else if (lies && lies.kind === 'water') { this.put('wet', 1); this.wet = Math.max(this.wet, 0.8); this.line = Math.max(this.line, low ? 1 : 0.12) }
       else if (q.floor.host && 'is' in q.floor.host && (q.floor.host as Entity).is('hot')) { this.burns = SMOKES; this.put('soot', 1) }
     }
-    const { soil } = this, { value: s } = soil; s.set(this.line, smooth(0, 0.35, this.wet), this.high, this.mud); if (s.y + s.w > 0) this.paint()
+    this.sea.value = water && q.water ? q.water.bed + q.water.depth : -1e4; const { soil } = this, { value: s } = soil; s.set(this.line, smooth(0, 0.35, this.wet), this.high, this.mud); if (s.y + s.w > 0) this.paint()
     if (g.render?.quality.name !== 'low') this.prints(q); this.drips(p, dt); this.smokes(p, dt)
   }
   private put(what: Sole, much: number) { this.on = what; this.much = much }
