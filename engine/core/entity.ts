@@ -280,8 +280,9 @@ export class Entity {
   /** @internal A batch shows it there in the next picture, and where it is again in the one after that. */ _lend(_to: Matrix4) {}
   /** @internal draws between the last two steps */
   _place(alpha: number) {
-    const ob = this._ob; this._moved = !(ob.position.equals(this.pos) && ob.quaternion.equals(this.quat) && ob.scale.equals(this.scale) && (this._jump || this._p0.equals(this.pos) && this._q0.equals(this.quat))); if (!this._moved) return
-    if (this._jump || this._p0.distanceToSquared(this.pos) > 25) ob.position.copy(this.pos), ob.quaternion.copy(this.quat)
+    const ob = this._ob, rests = this._jump || this._p0.equals(this.pos) && this._q0.equals(this.quat); this._moved = !(rests && ob.position.equals(this.pos) && ob.quaternion.equals(this.quat) && ob.scale.equals(this.scale)); if (!this._moved) return
+    // What has come to rest gets the very numbers of the rules: half way between two that are the same they are rounded, and it would count as moved for ever.
+    if (rests || this._p0.distanceToSquared(this.pos) > 25) ob.position.copy(this.pos), ob.quaternion.copy(this.quat)
     else ob.position.lerpVectors(this._p0, this.pos, alpha), ob.quaternion.slerpQuaternions(this._q0, this.quat, alpha)
     ob.scale.copy(this.scale)
   }
