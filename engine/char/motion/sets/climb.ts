@@ -85,16 +85,16 @@ const MID = 0.56, BEFORE = 0.21
 function onRope(b: Body, c: Climbable, feet: boolean) { const g = (b.grip as Rungs) ?? (b.grip = { host: c.line, kind: 'line', palm: 'bar', at: xyz(), out: xyz(0, 0, -1), along: xyz(0, 1), aside: 0.01, ends: [-c.h, -0.05] } as Rungs); b.hold('handL', g, 0.1); b.hold('handR', g, 0.1); if (feet) { b.hold('footL', g, 0.16); b.hold('footR', g, 0.16) } }
 /** Whoever keeps the stick where he wants to go swings further every time: he pushes only as long as it goes there, and hardly any more when it is high up. */
 const pumps = (at: number, v: number, w: number) => w * v < -0.1 ? w * 0.15 : at * w > 0 ? w * clamp((1.05 - Math.abs(at)) / 0.35) : w
-/** Hangs before it, turned with it, and pushes with the swing. Whoever stays calm and holds the stick up or down climbs; with [sprint] he does so at once, and down he slides. */
+/** Hangs before it, turned with it, and pushes with the swing. Whoever stays calm and holds the stick up or down climbs; with [sprint], or looked at from the side, where the swing goes left and right, he does so at once, and with [sprint] he slides down. */
 function swings(b: Body): string | void {
   const { e, m, pad, pos: p, grasp: G } = b, S = e.skills, v = e.vel, c = b.climbs!, w = c.swing!, wish = e.wish; if (!c.e.alive) return ''; const fast = Math.hypot(w.vx, w.vz) * b.mark, my = pad.y; G.s = fast < 1.1 && Math.abs(my) > 0.5 ? G.s + STEP : fast > 1.6 || Math.abs(my) < 0.3 ? 0 : G.s
-  if (pad.sprint > 0.3 && Math.abs(my) > 0.5) G.s = Math.max(G.s, 0.4) + STEP
+  const beside = !!e.player && Math.abs(my) > Math.max(0.5, Math.abs(pad.x)) && Math.abs(Math.cos(e.player.input.yaw - b.yaw)) < 0.6; if ((pad.sprint > 0.3 || beside) && Math.abs(my) > 0.5) G.s = Math.max(G.s, 0.4) + STEP
   const climbs = G.s > 0.35, slides = climbs && my < -0.5 && pad.sprint > 0.3; S.rate = climbs ? Math.sign(my) * (my > 0 ? 2.2 : slides ? 6.4 : 3.2) * Math.min(1, (G.s - 0.35) * 6) : 0;
   // It runs through his hands, and that is hot.
   if (slides && b.mark < c.h - 0.2 && e.g.clock.tick % 5 === 0) { const h = p.y + armsOf(b, 0.7); e.g.fx?.('smoke', [p.x, h, p.z], { amount: 0.35, scale: 0.22, sfx: false }); if (e.g.clock.tick % 20 === 0) e.g.sfx?.('skid', { at: e, volume: 0.3, pitch: 1.5 }) }
   b.mark = clamp(b.mark - S.rate * STEP, 0.55, c.h - 0.15); w.held = b.mark; w.pushX = climbs ? 0 : pumps(w.x, w.vx, wish.x); w.pushZ = climbs ? 0 : pumps(w.z, w.vz, wish.z)
   // He keeps his face to the one end of the swing: he swings back backwards.
-  if (pad.push > 0.4) { const y = yawOf(pad.way.x, pad.way.z), d = wrapAngle(y - b.yaw), to = Math.abs(d) > 1.9 ? wrapAngle(d + Math.PI) : d; b.yaw += clamp(to, -3 * STEP, 3 * STEP) } const feet = climbs && b.mark < c.h - 0.5 * b.h /* below that there is no rope for them */; if (feet === !b.holds.footL) { if (feet) onRope(b, c, true); else { b.drop('footL'); b.drop('footR') } }
+  if (pad.push > 0.4 && !beside) { const y = yawOf(pad.way.x, pad.way.z), d = wrapAngle(y - b.yaw), to = Math.abs(d) > 1.9 ? wrapAngle(d + Math.PI) : d; b.yaw += clamp(to, -3 * STEP, 3 * STEP) } const feet = climbs && b.mark < c.h - 0.5 * b.h /* below that there is no rope for them */; if (feet === !b.holds.footL) { if (feet) onRope(b, c, true); else { b.drop('footL'); b.drop('footR') } }
   const x = p.x, y = p.y, z = p.z; p.copy(comes(b, placeBefore(b, c))); v.set(p.x - x, p.y - y, p.z - z).divideScalar(STEP); S.tilt = clamp(w.x, -1, 1); b.clings(); m.lift *= Math.exp(-14 * STEP); if (w.x * w.vx + w.z * w.vz > 0) ripens(b, RIPE.rope, Math.hypot(w.x, w.z), fast)
 }
 /** His place before it: his middle is as far from it wherever it hangs, and he leans with it. */
