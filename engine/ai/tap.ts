@@ -26,7 +26,7 @@ class Walk {
   constructor(readonly ai: Ai, readonly p: Player) {}
   get g(): Game { return this.ai.g }
   private action(names: string[]) { return names.find((n) => this.g.inputs.index.has(n)) }
-  private usable(e: Entity, who: Entity) { return ((this.g as any)._usable as { e: Entity; o: any; done: boolean }[] | undefined)?.find((u) => u.e === e && !u.done && (!u.o.when || u.o.when(who))) }
+  private usable(e: Entity, who: Entity) { const l = ((this.g as any)._usable as { e: Entity; o: any; done: boolean }[] | undefined)?.filter((u) => u.e === e && !u.done && (!u.o.when || u.o.when(who))); return l?.find((u) => !u.o.action || u.o.action === 'interact') ?? l?.[0] }
 
   /** Before the legs: hears taps, and gives up when the player does something else. */
   before() {

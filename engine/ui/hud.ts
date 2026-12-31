@@ -603,14 +603,20 @@ export class Hud {
     if (!text || this.g.attract?.now) { this.remove('prompt'); return }
     // Under a thumb the button itself lights up and says what it does.
     const d = this.g.inputs.devices, p = this.player ?? this.g.player; if (action && d.kind(p) === 'touch' && d.touchOf(p)?.offer({ action, label: text })) { this.put('prompt', { el: div('ui-hide'), key, gone: () => d.touchOf(p)?.offer(null) } as any); return }
+    this.word('prompt', key, text, action, hold)
+  }
+  /** Shows a button and what it does. */
+  private word(id: string, key: string, text: string, action?: string, hold?: () => number) {
     const face = action ? this.ui.glyph(action, this.player ?? undefined) : '', el = div(`ui-it ui-prompt ${hold ? 'ui-holds' : ''}`, `${hold ? `<span class="ui-hw">${esc(this.ui.shell.word('holdit'))}</span><span class="ui-ring">${face}</span>` : face}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); let was = ''
-    this.put('prompt', { el, want: 'bottom', passes: true, key, update: hold ? () => { const k = clamp(hold()).toFixed(2); if (k !== was) el.style.setProperty('--k', was = k) } : undefined } as any)
+    this.put(id, { el, want: 'bottom', passes: true, key, update: hold ? () => { const k = clamp(hold()).toFixed(2); if (k !== was) el.style.setProperty('--k', was = k) } : undefined } as any)
   }
   /** @internal A second prompt beside the first, for what the thing in his hand does meanwhile: Set down, while the first one says Chest. A thumb has a button for each. */
-  also(text: string | null, action = ''): void {
-    const old = this.items.get('also') as any, key = `${text}|${action}`; if (text ? old?.key === key : !old) return; const p = this.player ?? this.g.player; if (!text || this.g.inputs.devices.kind(p) === 'touch') { this.remove('also'); return }
-    this.put('also', { el: div('ui-it ui-prompt', `${this.ui.glyph(action, this.player ?? undefined)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`), want: 'bottom', passes: true, key } as any)
+  also(text: string | null, action = '', hold?: () => number, id = 'also'): void {
+    const old = this.items.get(id) as any, key = `${text}|${action}|${!!hold}`; if (text ? old?.key === key : !old) return; const p = this.player ?? this.g.player; if (!text || this.g.inputs.devices.kind(p) === 'touch') { this.remove(id); return }
+    this.word(id, key, text, action, hold)
   }
+  /** @internal What buttons of the game's own do with what is near, one prompt for each. */
+  others(l: readonly { action: string; label: string; got?: () => number }[]) { for (const id of [...this.items.keys()]) if (id.startsWith('$use:') && !l.some((o) => id === `$use:${o.action}`)) this.remove(id); for (const o of l) this.also(o.label, o.action, o.got, `$use:${o.action}`) }
   /** The mark in the middle that shows where shots go. 'none' takes it away. */
   crosshair(kind: Crosshair = 'dot', o: HudCrosshairOptions = {}): void {
     const kinds: Crosshair[] = ['dot', 'cross', 'circle', 'brackets', 'none']; if (!kinds.includes(kind)) fail(`g.hud.crosshair('${kind}'): there is no such crosshair.`, suggest(kind, kinds)); check(o, 'HudCrosshairOptions', 'g.hud.crosshair')

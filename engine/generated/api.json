@@ -4258,6 +4258,11 @@
      "doc": "Middle of the body."
     },
     {
+     "name": "climbs",
+     "sig": "climbs(friend?: Entity): number",
+     "doc": "Metres: how high the edge of a wall may be that it gets over by one leap, hero.climbs(), and with a leg up by a friend: hero.climbs(bear). A wall between the two takes both of them."
+    },
+    {
      "name": "cling",
      "sig": "cling(on?: boolean): this",
      "doc": "Hunts under the ceiling until cling(false): crawler, pall, stilt."
@@ -9395,7 +9400,7 @@
     {
      "name": "use",
      "sig": "use(e: Entity | LevelThing | Place, o: UseOptions): { /** What is used: at a place without a thing an entity that stands for it. */ thing: Entity; remove(): void }",
-     "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). What it gives back has remove(), which takes the offer away again, and thing: at a place without one that is an entity of its own, for tests: t.use(offer.thing).",
+     "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). What it gives back has remove(), which takes the offer away again, and thing: at a place without one that is an entity of its own, for tests: t.use(offer.thing). Nobody is offered himself: what is said of somebody who is played is for the others.",
      "file": "engine/kit/combat.ts"
     },
     {
@@ -12985,7 +12990,7 @@
   },
   "Mate": {
    "file": "engine/char/motion/pairs.ts",
-   "doc": "How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, and how high the shoulders of the other one are, in those of his own; how far away, and how much higher he stands, in metres.",
+   "doc": "How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, and how high the shoulders of the other one are, in those of his own; how far away, and how much higher he stands, in metres; and how far his feet are over the shoulders of the one who asks, in lengths of that one's arms.",
    "members": [
     {
      "name": "bows",
@@ -13005,6 +13010,11 @@
     {
      "name": "off",
      "sig": "off: number",
+     "doc": ""
+    },
+    {
+     "name": "over",
+     "sig": "over: number",
      "doc": ""
     },
     {
@@ -46009,7 +46019,7 @@
     "action": {
      "type": "string",
      "optional": true,
-     "doc": "Which action uses it. Default 'interact'."
+     "doc": "Which action uses it. Default 'interact'. Two things in reach on two buttons are both offered; only on the same one the nearer wins, see prefer."
     },
     "hold": {
      "type": "number",
@@ -46024,7 +46034,7 @@
     "prefer": {
      "type": "number",
      "optional": true,
-     "doc": "Metres by which it wins over other things in reach. By itself people win by 1: a talk comes before the jar beside them."
+     "doc": "Metres by which it wins over other things in reach on the same button. By itself people win by 1: a talk comes before the jar beside them."
     },
     "riding": {
      "type": "boolean",
