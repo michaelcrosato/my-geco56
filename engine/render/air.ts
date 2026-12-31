@@ -4,7 +4,7 @@
 // throw on of it towards the eye, and how thick a bank of fog is there (LIGHT). The third keeps most of what the cell's place had in the last picture and adds up along every column, front to
 // back (SUM). With one look into that sum every shader finds what the air adds up to a place and how much it lets through: airLit() in gpu/parts.ts.
 // The haze itself stays what it was, a colour by direction and distance. The grid takes away what the sun would have to give it where there is shade.
-import { Data3DTexture, LinearFilter, RedFormat, RepeatWrapping, UnsignedByteType, Vector2, Vector3, Vector4, type Camera } from 'three'
+import { Data3DTexture, LinearFilter, RedFormat, RepeatWrapping, UnsignedByteType, Matrix4, Vector2, Vector3, Vector4, type Camera, type Plane } from 'three'
 import { filled } from '../fx/swirls'
 import { GLOBALS, type EyeValues } from '../gpu/globals'
 import type { Gpu } from '../gpu/gpu'
@@ -29,6 +29,7 @@ const GROWS = 6.5
 export const DUST = 0.006
 /** No water anywhere. */
 const DRY = new Vector4(0, 0, 0, -1e9)
+const _m = new Matrix4()
 /** How many pictures are made at once where there is no last one. */
 const ROUNDS = 6
 
@@ -90,7 +91,7 @@ fn beamIn(l: Lamp, at: vec3f, dir: vec3f, share: f32, deep: f32, wide: f32) -> v
   for (var i = 0; i < n; i++) {
     let p = at + dir * (deep * (fract(share + f32(i) / f32(n)) - share)); let v = l.at - p; let d2 = dot(v, v); let d = sqrt(d2) + 1e-4; let to = v / d; let c = dot(to, l.dir); let a = 0.5 * wide / d; let outer = l.outer - a * (steep + a * 0.5); if (c <= outer) { continue; }
     var w: f32; if (hand) { w = torch(to, l.dir, c, l.inner) * 1.5 * mix(1.0, 0.2, smoothstep(0.5, 0.94, -dot(dir, l.dir))); } else { w = smoothstep(outer, l.inner, c); } if (w > 0.002) { w *= lampTap(l, p); } if (w <= 0.0) { continue; }
-    let far = sqrt(d2 + soft); let light = l.color * (w * fall(select(far, far + 1.2, hand), l.range, l.decay)); sum += beamOf(light) * thrownOn(dot(v, dir) / sqrt(d2 + soft * 2.0)) / (1.0 + select(0.0, 0.03, hand) * max3(light)); // whoever holds a torch looks along its beam: what lit up all the way there would lie as a white cloud over what it shines on
+    let far = sqrt(d2 + soft); let light = l.color * (w * fall(select(far, far + 1.2, hand), l.range, l.decay)); let thrown = thrownOn(dot(v, dir) / sqrt(d2 + soft * 2.0)); sum += beamOf(light) * select(thrown, min(thrown, 0.8), l.m1 > 1.5 /* one's own beam comes back out of a mirror: without its glare one still sees who is in there */) / (1.0 + select(0.0, 0.03, hand) * max3(light)); // whoever holds a torch looks along its beam: what lit up all the way there would lie as a white cloud over what it shines on
   }
   return sum / f32(n);
 }
@@ -98,7 +99,7 @@ fn beamIn(l: Lamp, at: vec3f, dir: vec3f, share: f32, deep: f32, wide: f32) -> v
 fn shaft(to: f32) -> f32 { return (0.36 + 0.36 * to * to + 0.8 * pow(to, 9.0)) * 0.13; }
 @compute @workgroup_size(4, 4, 4) fn light(@builtin(global_invocation_id) call: vec3u) {
   let id = vec3u(call.xy, call.z * u32(m.each.x) + u32(m.each.y)); if (id.z >= textureDimensions(now).z) { return; }
-  let n = vec3f(textureDimensions(now)); let p = vec3f(id); let k = m.turn + bout(); let start = cellDots(p); let q = pointIn(p, start, k) / n; let at = cellAt(q); let way = at - g.eye; let far = length(way); let dir = way / far; let ahead = dot(way, g.look); let grain = fract(start.x + start.y + k * 0.6180340);
+  let n = vec3f(textureDimensions(now)); let p = vec3f(id); let k = m.turn + bout(); let start = cellDots(p); let q = pointIn(p, start, k) / n; let at = cellAt(q); if (dot(m.cut.xyz, at) + m.cut.w < 0.0) { textureStore(now, id, vec4f(0)); return; } let way = at - g.eye; let far = length(way); let dir = way / far; let ahead = dot(way, g.look); let grain = fract(start.x + start.y + k * 0.6180340);
   let haze = hazeAt(at, g.eye); let sees = 1.0 - haze.a; let up = at.y - g.fog.z; let wisps = 0.35 + 1.3 * swirl(at * 0.21 + m.flow);
   // haze is what covers as well; dust only shows light
   let thin = (g.fog.x * exp(clamp(-up * g.fog.y, -10.0, 1.0)) + g.fogMix.z * exp(clamp(-up * g.fogMix.w, -10.0, 1.0))) * step(g.fog.w, far); let dust = m.dust * wisps;
@@ -165,7 +166,7 @@ const SUM = /* wgsl */`#include cells, maths
 
 /** What one view has: the light of this picture, that of the last ones, and the sum along every column. */
 class Grid {
-  /** How much of the sun reaches a cell, and how much of that shines into shade. */ sunny: [Sheet, Sheet]; now: Sheet; kept: [Sheet, Sheet]; upto: Sheet; turn = 0; used = 0; /** The turn in which the sun was last asked. */ shone = -9; /** Where its layers lay in the last picture. */ readonly old = new Vector4()
+  /** How much of the sun reaches a cell, and how much of that shines into shade. */ sunny: [Sheet, Sheet]; now: Sheet; kept: [Sheet, Sheet]; upto: Sheet; turn = 0; used = 0; /** The turn in which the sun was last asked. */ shone = -9; /** Where its layers lay in the last picture. */ readonly old = new Vector4(); /** Of an eye whose last picture nobody else remembers: how that saw the world, and when. */ readonly from = new Matrix4(); time = -9
   constructor(gpu: Gpu, readonly w: number, readonly h: number, readonly d: number) { const block = (name: string) => gpu.pictures.sheet(name, w, h, 'rgba16float', { storage: true, dim: '3d', layers: d }); this.sunny = [block('sun in the air'), block('sun in the air, the other')]; this.now = block('light in the air'); this.kept = [block('light before'), block('light before, the other')]; this.upto = block('light up to a place') }
   dispose() { for (const s of [...this.sunny, this.now, ...this.kept, this.upto]) s.dispose() }
 }
@@ -185,7 +186,7 @@ export class Air {
   private work() {
     const { gpu } = this.p, level = !!gpu.common, key = level ? 'level' : ''; let w = this.works.get(key); if (w) return w; const some = { value: [...this.grids.values()][0]?.now ?? null as any, as: 'block' as const }, onto = { sheet: this.blank() }
     const old = { value: new Vector4() }, turn = { value: 0 }, sun = new Work(gpu, { name: 'sun in the air', code: SUN, onto: { sunny: { ...onto } }, uniforms: { was: { ...some }, old, turn, fresh: { value: 0.06 }, wide: { value: 8 } } })
-    const light = new Work(gpu, { name: `light in the air${level ? ' of rooms' : ''}`, code: LIGHT, common: level, flags: { LEVEL: level, CONES: 1 }, onto: { now: { ...onto } }, uniforms: { sunny: { ...some }, turn, each: { value: new Vector2(1, 0) }, dust: { value: new Vector2() }, wide: { value: 0 }, many: { value: 0 }, power: { value: new Vector3() }, murk: { value: this.murk }, flow: { value: this.flow }, sea: { value: DRY }, bank: { value: this.bank }, swirls: { value: this.noise ??= this.swirls(), as: 'block' } } })
+    const light = new Work(gpu, { name: `light in the air${level ? ' of rooms' : ''}`, code: LIGHT, common: level, flags: { LEVEL: level, CONES: 1 }, onto: { now: { ...onto } }, uniforms: { sunny: { ...some }, turn, each: { value: new Vector2(1, 0) }, dust: { value: new Vector2() }, wide: { value: 0 }, many: { value: 0 }, power: { value: new Vector3() }, murk: { value: this.murk }, flow: { value: this.flow }, sea: { value: DRY }, cut: { value: new Vector4(0, 0, 0, 1) }, bank: { value: this.bank }, swirls: { value: this.noise ??= this.swirls(), as: 'block' } } })
     const sum = new Work(gpu, { name: 'light up to a place', code: SUM, onto: { kept: { ...onto }, upto: { ...onto } }, uniforms: { now: { ...some }, was: { ...some }, old, fresh: { value: 0.1 }, each: light.uniforms.each } })
     this.works.set(key, w = { sun, light, sum }); return w
   }
@@ -214,10 +215,12 @@ export class Air {
     const from = Math.max(0, haze.w * 0.9 - 2 * size), sun = E.sunParts.value.y, far = from + (sun > 0 ? Math.min(220, Math.max(30, sun * 1.05)) : 80 * size), first = (2 ** GROWS - 1) / (far - from)
     at.set(from, first, 1 / GROWS, 1); return true
   }
-  /** Fills it, and gives back what shaders are to look into. */
-  fill(cam: Camera): GPUTextureView {
+  /** What the eye of a mirror or a portal saw last, if that was a moment ago: a matrix from the world to its screen. */
+  last(cam: Camera, now: Matrix4, time: number): Matrix4 | undefined { const q = this.grids.get(cam)!, ok = time >= q.time && time - q.time < 0.5 && q.turn > 0; q.time = time; _m.copy(q.from); q.from.copy(now); return ok ? _m : undefined }
+  /** Fills it, and gives back what shaders are to look into. cut: there is no air on the far side of that. */
+  fill(cam: Camera, cut?: Plane): GPUTextureView {
     const { p } = this, q = this.grids.get(cam)!, { sun, light, sum } = this.work(), E = p.eyes, L = light.uniforms, S = sum.uniforms, P = p.post, c = GLOBALS.gSunColor.value, shines = c.x + c.y + c.z > 0
-    L.dust.value.set(Math.max(0, p.dust), p.dust > 0 ? this.dust : 0); L.wide.value = 2 / (E.proj.value.elements[5] * q.h); sun.uniforms.wide.value = 8 * Math.max(0.05, p.size); sun.uniforms.fresh.value = q.shone === q.turn ? 0.06 : 1 /* it has been away */; L.power.value.set(this.power.x * P.rays, this.power.y * Math.min(1, P.rays * 2), this.power.z * Math.min(1, P.rays * 2)); L.many.value = this.pick(E.eye.value); L.sea.value = this.sea ?? DRY; L.turn.value = q.turn % 4096; light.onto.now.sheet = q.now; S.now.value = q.now; sum.onto.upto.sheet = q.upto; S.old.value.copy(q.old)
+    L.dust.value.set(Math.max(0, p.dust), p.dust > 0 ? this.dust : 0); L.wide.value = 2 / (E.proj.value.elements[5] * q.h); sun.uniforms.wide.value = 8 * Math.max(0.05, p.size); sun.uniforms.fresh.value = q.shone === q.turn ? 0.06 : 1 /* it has been away */; L.power.value.set(this.power.x * P.rays, this.power.y * Math.min(1, P.rays * 2), this.power.z * Math.min(1, P.rays * 2)); L.many.value = this.pick(E.eye.value); L.sea.value = this.sea ?? DRY; if (cut) L.cut.value.set(cut.normal.x, cut.normal.y, cut.normal.z, cut.constant); else L.cut.value.set(0, 0, 0, 1); L.turn.value = q.turn % 4096; light.onto.now.sheet = q.now; S.now.value = q.now; sum.onto.upto.sheet = q.upto; S.old.value.copy(q.old)
     const rounds = p.anew ? ROUNDS : 1, each = p.anew ? 1 : 2; L.each.value.set(each, q.turn % each); for (let i = 0; i < rounds; i++) {
       const last = q.turn & 1, next = ++q.turn & 1; L.sunny.value = q.sunny[next]; if (shines) { sun.uniforms.was.value = q.sunny[last]; sun.onto.sunny.sheet = q.sunny[next]; q.shone = q.turn; p.work(sun, [q.w / 4, q.h / 4, Math.ceil(q.d / 4)], i) }
       S.was.value = q.kept[last]; sum.onto.kept.sheet = q.kept[next]; p.work(light, [q.w / 4, q.h / 4, Math.ceil(q.d / 4 / each)], i); p.work(sum, [Math.ceil(q.w / 8), Math.ceil(q.h / 8)], i)

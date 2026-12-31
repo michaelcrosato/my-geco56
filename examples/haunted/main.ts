@@ -27,21 +27,20 @@ game({
   menu: { howto: 'Edith puts out the lamps of the house, room by room. You see her only in *mirrors* and on the *monitors*. Look where she stands, turn round and photograph her: [fire]. Three pictures, and she is at peace.' },
   play(g) {
     const house = g.level(HOUSE, { style: 'manor', rooms: NAMES, legend: { 1: 'mark', 2: 'mark', 3: 'mark', 4: 'mark', d: 'mark' } }), lodge = g.level(LODGE, { style: 'bunker', at: [70, 0], rooms: { L: 'radio' }, legend: { d: 'mark', h: 'mark', s: 'mark', w: 'mark' }, dress: 0.4 }), inside = lodge.rooms[0].center, spot = (key: string) => house.find(key)[0]
-    const edith = g.character('real_waif', { pos: spot('D'), name: 'Edith', speed: 3.4, tag: 'edith' })
+    const edith = g.character('real_waif', { pos: spot('D'), name: 'Edith', speed: 3.4, tag: 'edith' }); edith.weight = 0 // whoever walks through her feels nothing; a photograph finds her all the same: solid
 
     // Each room has a mirror in its corner and a camera over the door, whose picture is on one of the televisions in the lodge.
     const rooms = Object.keys(NAMES).map((key, i) => {
       const it = house.roomAt(spot(key))!, c = it.center, m = spot(`${i + 1}`), tv = g.prop('real_television', { pos: [inside.x - 1.35 + (i % 2) * 0.9, i < 2 ? 1.72 : 1.05, lodge.rooms[0].min.z + 0.4], scale: 1.35, body: 'none' })
-      return { it, tv, lit: true, mirror: g.mirror({ at: [m.x, m.z], yaw: Math.atan2(c.x - m.x, c.z - m.z), size: [1.1, 2.1], frame: 'gold', age: 0.12, shows: edith }), view: g.view({ from: [2 * c.x - m.x, 2.9, 2 * c.z - m.z], at: [c.x, 0.7, c.z], on: tv, look: 'night', fov: 75, shows: edith }) }
+      return { it, tv, lit: true, mirror: g.mirror({ at: [m.x, m.z], yaw: Math.atan2(c.x - m.x, c.z - m.z), size: [1.1, 2.1], frame: 'gold', age: 0.12, shows: edith, solid: true }), view: g.view({ from: [2 * c.x - m.x, 2.9, 2 * c.z - m.z], at: [c.x, 0.7, c.z], on: tv, look: 'night', fov: 75, shows: edith, solid: true }) }
     }), glass = rooms.flatMap((r) => [r.mirror, r.view]), lit = () => rooms.filter((r) => r.lit)
     for (const y of [1.02, 1.69]) g.box({ size: [2, 0.05, 0.55], pos: [inside.x - 0.9, y, lodge.rooms[0].min.z + 0.4], mat: 'wood_dark' })
     // Three empty frames beside them, for the photographs: each is a camera that takes one picture.
     const album = [0, 1, 2].map((i) => { const at = [inside.x + 0.65 + i * 0.72, 1.55, lodge.rooms[0].min.z + 0.14] as const; g.box({ size: [0.62, 0.8, 0.03], pos: [at[0], at[1], at[2] - 0.02], mat: '#2a1c12', body: 'none' }); return g.view({ on: g.box({ size: [0.5, 0.68, 0.02], pos: [...at], mat: '#0b0a09', body: 'none' }), look: 'clean', size: 400, every: Infinity }) })
-    for (const x of album) x.on = false; lodge.thing('clock')?.take()
+    lodge.thing('clock')?.take()
 
     // The ways between the two places.
-    const [door, back] = g.portal(null, null, { look: 'frame', size: [1.2, 2.2], color: '#3b2a1c' }), wall = (l: typeof house, side: number) => { const [d] = l.find('d'); return g.ray([d.x, 1.12, d.z], [side, 0, 0], { max: 3 }) }
-    door.put(wall(lodge, 1)); back.put(wall(house, -1))
+    g.portal({ wall: lodge.find('d')[0] }, { wall: house.find('d')[0] }, { look: 'frame', size: [1.2, 2.2], color: '#3b2a1c' })
     const hall = rooms[1].it.center, [hatch] = lodge.find('h'), [, above] = g.portal({ at: [hatch.x, hatch.z], pitch: -Math.PI / 2 }, null, { look: 'frame', size: [1.3, 1.3], color: '#3b2a1c' }); above.put(g.ray([hall.x + 2.3, 1.5, hall.z + 1.2], [0, 1, 0]))
 
     // She walks from room to room, sings where she stands, and when her patience ends the lamps of that room go out.
@@ -53,7 +52,7 @@ game({
     })
     // Whoever photographs her sees her, for a moment. She runs, a room gets its light back, and the picture hangs in the lodge.
     let taken = 0; const caught = (by: Character) => {
-      const face = edith.pos.clone().setY(0.85); const photo = album[taken].hides(by); photo.camera.look(by.eyes, face, 34); photo.take(); edith.safe = 3; edith.rooted = 0.6; edith.face(by); say('child_laugh'); for (const x of glass) x.forgets(edith)
+      const face = edith.pos.clone().setY(0.85); const photo = album[taken]; photo.camera.look(by.eyes, face, 34); photo.take(); edith.safe = 3; edith.rooted = 0.6; edith.face(by); say('child_laugh'); for (const x of glass) x.forgets(edith)
       if (++taken === album.length) { edith.rooted = 9; g.after(1.6, () => g.win({ mood: 'calm', text: 'She only wanted somebody to look at her.' })); return }
       g.after(1.3, () => { for (const x of glass) x.shows(edith) }); const dark = rooms.find((r) => !r.lit); if (dark) light(dark, true); next(true)
     }

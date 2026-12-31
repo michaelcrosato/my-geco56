@@ -101,8 +101,13 @@ export class Behind {
 
   /** He has gone through an opening that stands upright, like the one he came out of: all that it knows of places, ways and heights goes with him, so nobody sees that he is elsewhere. turn: radians he was turned by. */
   through(gate: Gate, turn: number) {
-    const place = (p: Vector3) => gate.place(p), way = (v: Vector3) => gate.way(v), up = gate.other.at.y - gate.at.y; for (const p of [this.pivot, this.seat, this.chest, this.soon, this.later, this.mid, this.next, this.previous, this.stood, this.sight]) place(p); for (const v of [this.lead, this.past, this.apart]) way(v); this.eyes.turn(way); this.looks.turn(way)
+    const place = (p: Vector3) => gate.place(p), way = (v: Vector3) => gate.way(v), up = gate.other.at.y - gate.at.y; for (const p of [this.pivot, this.seat, this.chest, this.soon, this.later, this.mid, this.next, this.previous, this.stood]) place(p); for (const v of [this.lead, this.past, this.apart, this.sight]) way(v); this.eyes.turn(way); this.looks.turn(way)
     this.y += up; this.feet.x += up; this.level += up; this.was += up; this.lowest += up; if (this.end) this.end.y += up; this.goal += turn; this.looked += turn; this.otherWay += turn
+  }
+  /** He falls out of an opening that lies otherwise than the one he fell into. The view looks on from where it has room now and in a moment, as near behind him as that is: right behind him is the wall out of which he comes, so it is mostly at his side. */
+  emerges(T: Walks, out: Vector3) {
+    const { rig } = this, v = T.vel, fast = Math.hypot(v.x, v.z), way = fast > 1 ? Math.atan2(v.x, v.z) : Math.hypot(out.x, out.z) > 0.5 ? Math.atan2(out.x, out.z) : rig.yaw, from = _a.copy(T.pos).addScaledVector(out, 0.3), then = _b.copy(T.pos).addScaledVector(v, 0.2); from.y += (T.height ?? 1.8) * 0.6; then.y += (T.height ?? 1.8) * 0.6
+    this.who = T; this.dist = rig.distance; let best = -9; for (const off of [0, 0.5, -0.5, 1, -1, 1.4, -1.4, 1.8, -1.8, 2.4, -2.4, Math.PI]) { const q = 0.6 * this.clear(from, way + off, this.usual) / this.dist + 0.4 * this.clear(then, way + off, this.usual) / this.dist - 0.2 * Math.abs(off); if (q > best + 1e-6) { best = q; rig.yaw = wrapAngle(way + off) } } rig.pitch = this.usual
   }
   /** A new line of sight can put the eye several metres away in a single picture.
    * Catch up along the face of an obstacle. A cut takes effect at once, and it is

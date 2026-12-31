@@ -194,7 +194,7 @@ const about = (g: Game, by: string): any[] => g.all(by).filter((w) => !w.rider?.
 const preys = new WeakMap<Game, { tick: number; n: number; last?: Entity; list: Entity[] }>()
 function preyOf(g: Game) {
   const E = g.entities, last = E[E.length - 1]; let p = preys.get(g); if (!p) preys.set(g, p = { tick: -1, n: 0, list: [] })
-  if (p.tick !== g.clock.tick || p.n !== E.length || p.last !== last) { p.tick = g.clock.tick; p.n = E.length; p.last = last; p.list.length = 0; for (const e of E) if (e.maxHp > 0 && e.alive && !seated(e)) p.list.push(e) } return p.list
+  if (p.tick !== g.clock.tick || p.n !== E.length || p.last !== last) { p.tick = g.clock.tick; p.n = E.length; p.last = last; p.list.length = 0; for (const e of E) if (e.maxHp > 0 && e.alive && !e.bodiless && !seated(e)) p.list.push(e) } return p.list
 }
 const RAY: { max: number; ignore: Entity[] } = { max: 0, ignore: [] }
 /** What a shot meets on so many metres. gate: after so many there is an opening, and the wall round that is nothing to it. */
@@ -343,7 +343,7 @@ function lob(to: Vector3, speed: number, pull: number): number {
 export const nameOf = (l: Leaves | undefined) => typeof l === 'object' ? l[0] : l
 const bleeds = (e: any) => { const n = String(e?.modelName ?? ''); return /^real_/.test(n) ? woundOf(n, !!e.nerves?.beast) : undefined }
 /** Is a hittable b? */
-const foe = (a: Entity, b: Entity, tag?: string) => b.alive && b !== a && b.maxHp > 0 && !seated(b) && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
+const foe = (a: Entity, b: Entity, tag?: string) => b.alive && b !== a && b.maxHp > 0 && !b.bodiless && !seated(b) && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
 
 const streaks = new WeakMap<Game, Streaks>()
 export const combatPlugin: Plugin = {

@@ -79,7 +79,7 @@ const FLAME = /* wgsl */`
 struct In { position: vec3f, normal: vec3f, aGlow: vec2f, slot: u32 }
 struct Vary { glow: vec2f, along: f32, there: f32, far: f32, face: vec3f, eye: vec3f }
 @vertex fn corner(in: In) -> Vary {
-  let o = thing(in.slot); var v: Vary; v.glow = in.aGlow; v.there = o.more.w;
+  let o = thing(in.slot); var v: Vary; v.glow = in.aGlow; v.there = min(o.more.w, 1.0);
   if (in.aGlow.x != 0.0) { let e = g.view * vec4f(place(o, vec3f(0, 0, -0.06)), 1); v.along = 2.0; v.far = -e.z; v.clip = g.proj * (e + vec4f(in.aGlow * 0.36 * length(vec3f(o.a.z, o.b.z, o.c.z)) * (1.0 + 0.12 * sin(g.time * 71.0)), 0.04, 0)); return v; }
   let x = -in.position.z / 0.95; let flicker = sin(x * 9.0 - g.time * 60.0) * 0.12 + sin(x * 17.0 - g.time * 83.0 + in.position.x * 30.0) * 0.1; let w = place(o, vec3f(in.position.xy * (1.0 + 0.9 * sin(min(x * 2.6, 3.14))) * (1.0 + flicker * x), in.position.z));
   v.along = x; v.face = face(o, in.normal); v.eye = g.eye - w; v.clip = g.viewProj * vec4f(w, 1); return v;

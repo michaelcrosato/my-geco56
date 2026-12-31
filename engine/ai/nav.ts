@@ -109,7 +109,7 @@ let runs = 0
 /** A search over the rectangles that can stop and go on later. */
 class Finder {
   private heap = new Heap(); private run = 0
-  L!: Layer; can!: Can; goals = new Map<Rect, Vector3>(); gx = 0; gz = 0; best: Rect | null = null; private bestH = Infinity; visited = 0; deaths = 0; reverse = false; root: Rect | null = null
+  L!: Layer; can!: Can; goals = new Map<Rect, Vector3>(); gx = 0; gz = 0; best: Rect | null = null; private bestH = Infinity; visited = 0; deaths = 0; reverse = false; root: Rect | null = null; /** Portals, and how far it is from their other ends to the goal: without them a way through one, which leads away from it at first, would never be found where one can walk straight on. */ doors: { x: number; z: number; left: number }[] = []
   constructor(readonly nav: Nav, readonly slot: number) {}
   node(r: Rect) { return r.nodes[this.slot] ??= new Node() }
   has(r: Rect) { const n = r.nodes[this.slot]; return !!n && n.run === this.run && n.closed }
@@ -149,10 +149,11 @@ class Finder {
     }
     return 'none'
   }
+  /** Metres that are left at least. */ private rest(x: number, z: number) { let d = Math.hypot(x - this.gx, z - this.gz); for (const q of this.doors) d = Math.min(d, Math.hypot(x - q.x, z - q.z) + q.left); return d }
   private reach(to: Rect, g: number, x: number, z: number, from: Rect, edge: Edge | null, hop: Hop | null) {
     const m = this.node(to); if (m.run === this.run && (m.closed || m.g <= g + 1e-4)) return
     m.run = this.run; m.closed = false; m.g = g; m.x = x; m.z = z; m.from = from; m.edge = edge; m.hop = hop
-    this.heap.push(to, this.reverse ? g : g + Math.hypot(x - this.gx, z - this.gz))
+    this.heap.push(to, this.reverse ? g : g + this.rest(x, z))
   }
 }
 
@@ -477,6 +478,8 @@ export class Nav {
   /** @internal makes sure a rectangle knows the hops that start here (and, for searches from the goal, those that end here) */
   hopsNear(L: Layer, r: Rect, back: boolean) {
     const p = r.p; this.hopsOf(L, p); if (back) for (let z = -1; z <= 1; z++) for (let x = -1; x <= 1; x++) if (x || z) this.hopsOf(L, this.patch(L, p.cx + x, p.cz + z))
+    // A link may come from far away, as a portal does.
+    if (back) { const w = N * L.s, of = (v: Vector3) => [Math.floor(v.x / w), Math.floor(v.z / w)] as const; for (const l of this.links) for (const [a, b] of l.o.both === false ? [[l.a, l.b]] : [[l.a, l.b], [l.b, l.a]]) { const [x, z] = of(b), [i, j] = of(a); if (x === p.cx && z === p.cz && (Math.abs(i - x) > 1 || Math.abs(j - z) > 1)) this.hopsOf(L, this.patch(L, i, j)) } }
   }
   private hopsOf(L: Layer, p: Patch) {
     if (p.hopsSeen === L.deaths) return
@@ -592,7 +595,7 @@ export class Nav {
   /** Most ways are a straight line. */
   private easy(L: Layer, can: Can, a: Spot, goals: Map<Rect, Vector3>): Route | null {
     if (goals.size > 1) return null
-    for (const b of goals.values()) if (this.line(L, a, b.x, b.z, can) && Math.abs(_s.y - b.y) < 0.7 && this.dear <= 1) return { pts: [new Vector3(a.x, a.y, a.z), b.clone()], hops: [null], partial: false, at: this.version }
+    for (const b of goals.values()) if (!this.shorter(a, b) && this.line(L, a, b.x, b.z, can) && Math.abs(_s.y - b.y) < 0.7 && this.dear <= 1) return { pts: [new Vector3(a.x, a.y, a.z), b.clone()], hops: [null], partial: false, at: this.version }
     return null
   }
   /** Looks around the goals first: when the ground there ends without meeting the walker, no way leads to them. */
@@ -600,7 +603,7 @@ export class Nav {
     for (const [r, b] of goals) { if (r === a.rect) return false; const f = this.probe; f.begin(L, can, r, b.x, b.z, true); if (f.go(60) !== 'none' || f.has(a.rect)) return false }
     return true
   }
-  private aim(f: Finder, L: Layer, can: Can, a: Spot, goals: Map<Rect, Vector3>) { let x = 0, z = 0; for (const p of goals.values()) { x += p.x / goals.size; z += p.z / goals.size } f.goals = goals; f.gx = x; f.gz = z; f.begin(L, can, a.rect, a.x, a.z) }
+  private aim(f: Finder, L: Layer, can: Can, a: Spot, goals: Map<Rect, Vector3>) { let x = 0, z = 0; for (const p of goals.values()) { x += p.x / goals.size; z += p.z / goals.size } f.goals = goals; f.gx = x; f.gz = z; f.doors = this.g.physics.gates?.all.length ? this.g.physics.gates.left(_goal.set(x, [...goals.values()][0]?.y ?? a.y, z)).map((q) => ({ x: q.x.at.x, z: q.x.at.z, left: q.left })) : NONE_NEAR; f.begin(L, can, a.rect, a.x, a.z) }
   /** Turns the chain of rectangles a search left behind into corners. goal is null for a way that only gets near. */
   private trace(f: Finder, L: Layer, can: Can, a: Spot, goal: Vector3 | null): Route | null {
     const chain: Node[] = []; let r: Rect | null = f.best!; const end = r!
@@ -639,7 +642,8 @@ export class Nav {
   }
   /** Shortcuts must not leave a cheap road, nor cross dear ground. */
   private cheap(a: Spot, b: Spot) { return a.p.area[a.f] === b.p.area[b.f] && this.dear <= this.areas[a.p.area[a.f]].cost }
-  /** @internal is a straight walk clear, and as good as the ground here? */ fair(L: Layer, a: Spot, x: number, z: number, can: Can, out: Spot) { return this.line(L, a, x, z, can, out) && this.dear <= Math.max(1, this.areas[a.p.area[a.f]].cost) }
+  /** Is it clearly nearer through a portal? */ private shorter(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) { const G = this.g.physics.gates; return !!G?.all.length && !!G.shorter(_from.set(a.x, a.y, a.z), _goal.set(b.x, b.y, b.z)) }
+  /** @internal is a straight walk clear, and as good as the ground here? */ fair(L: Layer, a: Spot, x: number, z: number, can: Can, out: Spot) { return !this.shorter(a, { x, y: a.y, z }) && this.line(L, a, x, z, can, out) && this.dear <= Math.max(1, this.areas[a.p.area[a.f]].cost) }
 
   // ---- many walkers with one goal ----
   /** @internal a way to a goal that others share: one search from the goal serves them all. 'busy' means ask again next step. */
@@ -684,7 +688,7 @@ export class Nav {
 export interface Ask { L: Layer; can: Can; from: Vector3; to: Place; done: (r: Route | null) => void; goals?: Map<Rect, Vector3>; a?: Spot; again?: number; shut?: boolean }
 interface Step { from: Rect; to: Rect; edge: Edge | null; hop: Hop | null; side: number }
 const keyOf = (cx: number, cz: number) => (cx + 32768) * 65536 + cz + 32768
-const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _s = new Spot(), _t = new Spot(), _u = new Spot(), _v = new Spot(), _w = new Spot(), _row = new Uint16Array(N), _col = new Uint16Array(N), _add = new Uint16Array(N)
+const NONE_NEAR: Finder['doors'] = [], _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _from = new Vector3(), _goal = new Vector3(), _s = new Spot(), _t = new Spot(), _u = new Spot(), _v = new Spot(), _w = new Spot(), _row = new Uint16Array(N), _col = new Uint16Array(N), _add = new Uint16Array(N)
 
 /** The tightest way from a to b through the crossings of steps[i0..i1). Calls out for each corner and for b; i is the step after which the corner lies. */
 function funnel(a: Vector3, b: Vector3, steps: Step[], i0: number, i1: number, out: (x: number, z: number, i: number) => void) {

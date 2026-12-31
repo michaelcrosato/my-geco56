@@ -2,16 +2,22 @@
 // What a game may ask of them (is somebody seen in that mirror from here?) is a sum of places and never looks at a picture: so it is the same on every machine.
 import { BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, Group, Matrix4, Mesh, Object3D, PlaneGeometry, Quaternion, TorusGeometry, Vector3, type Texture } from 'three'
 import { Entity } from '../core/entity'
-import { check, fail, warn } from '../core/errors'
+import { check, fail, warn, warnHere } from '../core/errors'
 import { toColor, toVec, type Place, type Tint } from '../core/math'
 import type { Game, Plugin } from '../game'
 import { CameraRig } from '../render/camera'
 import { Pane, type PaneKind, type PaneLook } from '../render/panes'
 import { LevelThing } from '../world/level/things'
+import { Vehicle } from './vehicle'
+import { Gate } from '../physics/gates'
+import type { RayHit } from '../physics/physics'
+import { clear, lacks, proud, roomOn, wallBy, type Lack, type Spot } from './hang'
 
 export interface MirrorOptions {
-  /** Where the middle of a new mirror hangs; [x, z] stands it on the ground. Without it g.mirror() needs a thing whose flat front becomes one. */
+  /** Where the middle of a new mirror hangs; [x, z] stands it on the ground. Without it g.mirror() needs a wall, or a thing whose flat front becomes one. */
   at?: Place
+  /** Instead of at: hangs it at the height of one's eyes on the nearest free piece of wall in the room of this place, before panels and rails; furniture there makes way. Example: { wall: l.at(3, 1) }. */
+  wall?: Place
   /** Metres wide and high of a new one. Default [0.8, 1.7]. */
   size?: [number, number]
   /** Which way a new one looks, in radians: 0 along +Z, as entities do. Default 0. */
@@ -26,8 +32,10 @@ export interface MirrorOptions {
   tint?: Tint
   /** 0 new, 1 blind with age: spots where the silver has gone, and a veil. Default 0. */
   age?: number
-  /** Who is seen in it and nowhere else, as a ghost is. More later: mirror.shows(ghost). */
+  /** Who is seen in it and nowhere else, as a ghost is: nobody runs into them either, and nothing hits them. More later: mirror.shows(ghost). */
   shows?: Entity | Entity[]
+  /** Whoever it shows alone has a body all the same: one runs into them, and they can be hit. */
+  solid?: boolean
   /** Who is not seen in it, as a vampire is not. More later: mirror.hides(count). */
   hides?: Entity | Entity[]
   /** How fine its picture is: pixels for each pixel of the display. Default 1; 0.5 costs a quarter. */
@@ -62,15 +70,17 @@ export interface ViewOptions {
   bright?: number
   /** Turns left and right round, as in the mirror of a car. */
   flip?: boolean
-  /** Who is seen in it and nowhere else. */
+  /** Who is seen in it and nowhere else: nobody runs into them either, and nothing hits them. */
   shows?: Entity | Entity[]
+  /** Whoever it shows alone has a body all the same. */
+  solid?: boolean
   /** Who is not seen in it. */
   hides?: Entity | Entity[]
 }
 declare module '../game' {
   interface Game {
     /**
-     * A mirror: g.mirror({ at: [0, 1.4, 5], yaw: Math.PI, size: [0.8, 1.8] }), or the flat front of a thing that is there: g.mirror(wardrobe). It shows what stands before it, also what nobody sees otherwise:
+     * A mirror: g.mirror({ wall: l.at(3, 1), size: [0.8, 1.8] }) on the wall of a room, g.mirror({ at: [0, 1.4, 5], yaw: Math.PI }) anywhere, or the flat front of a thing that is there: g.mirror(wardrobe). It shows what stands before it, also what nobody sees otherwise:
      * mirror.shows(ghost), mirror.hides(vampire). mirror.sees(hero, ghost) says whether he can see her in it. See: ./geco docs views
      */
     mirror(what: Entity | Object3D | LevelThing | MirrorOptions, o?: MirrorOptions): Mirror
@@ -123,11 +133,13 @@ export function paneOn(g: Game, kind: PaneKind, what: Entity | Object3D | LevelT
   const p = new Pane(g, kind, f.shape, f.place, f.w, f.h, look); f.mesh.add(p.mesh); return g.render.panes.add(p)
 }
 export function paneAt(g: Game, kind: PaneKind, w: number, h: number, round: boolean, look: PaneLook): Pane {
-  const shape = round ? new CircleGeometry(0.5, 64).scale(w, h, 1) : new PlaneGeometry(w, h); return g.render.panes.add(new Pane(g, kind, shape, new Matrix4(), w, h, look))
+  const shape = round ? new CircleGeometry(0.5, 64).scale(w, h, 1) : new PlaneGeometry(w, h); return g.render.panes.add(new Pane(g, kind, shape, new Matrix4(), w, h, { ...look, round }))
 }
+/** How wide the frame of a mirror is. */
+const rimOf = (w: number, h: number) => Math.min(0.09, Math.min(w, h) * 0.12)
 /** A frame of four strips round something, or an oval one, and a back. */
 function framed(g: Game, w: number, h: number, round: boolean, name: keyof typeof FRAMES): Group {
-  const [tint, rough, metal] = FRAMES[name], mat = g.mat({ color: tint, rough, metal }), back = g.mat({ color: '#1b1714', rough: 0.9 }), t = Math.min(0.09, Math.min(w, h) * 0.12), G = new Group(), add = (x: BufferGeometry, m = mat) => { const q = new Mesh(x, m); q.castShadow = q.receiveShadow = true; G.add(q) }
+  const [tint, rough, metal] = FRAMES[name], mat = g.mat({ color: tint, rough, metal }), back = g.mat({ color: '#1b1714', rough: 0.9 }), t = rimOf(w, h), G = new Group(), add = (x: BufferGeometry, m = mat) => { const q = new Mesh(x, m); q.castShadow = q.receiveShadow = true; G.add(q) }
   if (round) { add(new TorusGeometry(0.5, t / 2 / Math.max(w, h), 10, 64).scale(w + t * 0.6, h + t * 0.6, Math.max(w, h))); add(new CircleGeometry(0.5, 48).scale(w, h, 1).rotateY(Math.PI).translate(0, 0, -0.012), back) } else {
     for (const s of [-1, 1]) { add(new BoxGeometry(t, h + t * 2, 0.05).translate(s * (w + t) / 2, 0, 0)); add(new BoxGeometry(w, t, 0.05).translate(0, s * (h + t) / 2, 0)); add(new BoxGeometry(t * 0.3, h, 0.066).translate(s * (w / 2 - t * 0.1), 0, 0)); add(new BoxGeometry(w, t * 0.3, 0.066).translate(0, s * (h / 2 - t * 0.1), 0)) } add(new BoxGeometry(w, h, 0.02).translate(0, 0, -0.014), back)
   } return G
@@ -156,36 +168,49 @@ export abstract class Shows {
   /** False once it is gone. */ alive = true
   constructor(readonly g: Game, /** @internal */ readonly pane: Pane, /** The entity that carries it: move it, tag it, let it swing. Nothing for a thing that is none. */ readonly entity?: Entity, private readonly made = false) {}
   /** Is it on? Off it shows nothing and costs nothing. */ get on() { return this.pane.on } set on(v: boolean) { this.pane.on = v }
-  /** Whoever is given here is seen in it and nowhere else. */
-  shows(...who: Entity[]) { for (const e of who) { void e.object /* drawn by itself from now on, not with others of its kind */; this.pane.only.add(e); this.pane.not.delete(e) } return this }
+  /** Whoever is given here is seen in it and nowhere else, and has no body for anybody: see solid. */
+  shows(...who: Entity[]) { for (const e of who) { void e.object /* drawn by itself from now on, not with others of its kind */; this.pane.only.add(e); this.pane.not.delete(e) } this.part(who); return this }
   /** Whoever is given here is not seen in it. */
-  hides(...who: Entity[]) { for (const e of who) { void e.object; this.pane.not.add(e); this.pane.only.delete(e) } return this }
+  hides(...who: Entity[]) { for (const e of who) { void e.object; this.pane.not.add(e); this.pane.only.delete(e) } this.part(who); return this }
   /** They are seen again as everybody is. Nobody given: all of them. */
-  forgets(...who: Entity[]) { const { only, not } = this.pane; if (!who.length) { only.clear(); not.clear() } for (const e of who) { only.delete(e); not.delete(e) } return this }
+  forgets(...who: Entity[]) { const { only, not } = this.pane, all = who.length ? who : [...only, ...not]; for (const e of all) { only.delete(e); not.delete(e) } this.part(all); return this }
+  /** Takes those out of everybody's way who are only seen in a glass, and brings them back. */
+  private part(who: Entity[]) { const { all } = this.g.render.panes; for (const e of who) e._part(all.some((p) => p.only.has(e) && !p.solid)) }
   /** Takes it away. A thing that was made a mirror stays, as it was. */
-  remove() { if (!this.alive) return; this.alive = false; this.g.render.panes.remove(this.pane); if (this.made) this.entity?.remove() }
+  remove() { if (!this.alive) return; this.alive = false; const { only } = this.pane, who = [...only]; only.clear(); this.g.render.panes.remove(this.pane); this.part(who); if (this.made) this.entity?.remove() }
 }
 /** A mirror. Made by g.mirror(). */
 export class Mirror extends Shows {
-  private readonly stand: Stand
-  constructor(g: Game, pane: Pane, entity?: Entity, made = false) { super(g, pane, entity, made); this.stand = new Stand(pane, entity) }
-  /** Can somebody see something in it: is there a way from their eyes to the glass and on to it? A question about places, the same on every machine. */
-  sees(who: Entity, what: Entity | Place): boolean {
-    const { g } = this, s = this.stand.now(), eye = eyesOf(who, new Vector3()), a = s.before(eye), but = [who, this.entity, what].filter((e) => e instanceof Entity); if (a < 0.02) return false
+  private readonly stand: Stand; private back?: () => void
+  /** Why the last put() found no room: 'nothing' the ray met nothing, 'small' the wall is not large or flat enough there, 'blocked' something stands before it. Empty when it did. */ why: Lack | '' = ''
+  constructor(g: Game, pane: Pane, entity?: Entity, /** Metres round the glass that its frame takes; undefined for a thing that was made a mirror. */ private readonly rim?: number) { super(g, pane, entity, rim !== undefined); this.stand = new Stand(pane, entity) }
+  /** Hangs one that g.mirror() has made on what a ray has met, flat, before panels and rails: mirror.put(g.ray(hero.eyes, hero.aim, { ignore: hero })). It slides to where it has room, a metre at most; if there is none it stays where it was, the answer is false, and mirror.why says why. */
+  put(hit: RayHit | null | undefined): boolean {
+    const { g, rim, pane: { size: { x: w, y: h } } } = this; if (rim === undefined) fail('mirror.put() hangs up mirrors that g.mirror({ at }) or g.mirror({ wall }) has made; this one is the front of a thing.', 'Move that thing: mirror.entity.pos.set(…).')
+    return this.hang(roomOn(g, hit ?? undefined, w + rim * 2, h + rim * 2, { ignore: this.entity }), hit)
+  }
+  /** @internal */ hang(s: Spot | Lack, hit?: RayHit | null): boolean {
+    const { g, rim = 0, entity: e, pane: { size: { x: w, y: h }, round } } = this; if (typeof s === 'string') { this.why = s; if (e!.pos.y < -400) warnHere(`A mirror has no place: ${lacks(s, hit ?? undefined)}.`, 'g.mirror({ wall: place }) wants a place before a wall, as in a room of g.level. Anywhere else: g.mirror({ at: [0, 1.4, 5], yaw: Math.PI }).'); return false }
+    this.back?.(); const x = new Gate(w + rim * 2, h + rim * 2, round); e!.pos.copy(s.at).addScaledVector(s.front, proud(g, s, h + rim * 2) + 0.028); e!.quat.setFromRotationMatrix(_m.makeBasis(s.right, s.up, s.front)); e!._snap(); x.put(s.at, e!.quat); this.back = clear(g, x, 0); this.why = ''; return true
+  }
+  /** Does somebody see something in it: he looks towards the glass, and there is a way from his eyes to it and on to that. anywhere: is there a way, wherever he looks? How dark it is there says g.lit(ghost). The same on every machine. */
+  sees(who: Entity, what: Entity | Place, o: { anywhere?: boolean } = {}): boolean {
+    const { g } = this, s = this.stand.now(), eye = eyesOf(who, new Vector3()), a = s.before(eye), but = [who, this.entity, what].filter((e) => e instanceof Entity), aim = o.anywhere ? undefined : (who as { aim?: Vector3 }).aim ?? who.forward; if (a < 0.02) return false
     return parts(what).some((to) => {
       const b = s.before(to); if (b < 0.02) return false; const hit = to.clone().addScaledVector(s.front, -2 * b).sub(eye).multiplyScalar(a / (a + b)).add(eye); if (Math.abs(s.across(hit)) > s.half[0] || Math.abs(s.above(hit)) > s.half[1]) return false
+      if (aim && _a.copy(hit).sub(eye).normalize().dot(aim) < 0.77 /* 40 degrees to each side */) return false
       hit.addScaledVector(s.front, 0.04); return g.physics.clear(eye, hit, but) && g.physics.clear(hit, to, but)
     })
   }
-  /** 0 new, 1 blind with age. */ get age(): number { return this.pane.mesh.material.uniforms.age.value } set age(v: number) { this.pane.mesh.material.uniforms.age.value = v }
+  /** 0 new, 1 blind with age. */ get age(): number { return this.pane.age } set age(v: number) { this.pane.age = v }
 }
 /** A camera whose picture is shown somewhere. Made by g.view(). */
 export class SceneView extends Shows {
   /** Yours to move: view.camera.look(from, at, fov), view.camera.follow(hero, { mode: 'top' }). */ readonly camera: CameraRig
   /** Where it is mounted, and whom it follows. */ from?: Entity; at?: Entity
   constructor(g: Game, pane: Pane, private readonly o: ViewOptions, high: number) {
-    super(g, pane, o.on instanceof Entity ? o.on : undefined); const c = this.camera = new CameraRig(g); c.three.aspect = o.aspect ?? (pane.mesh.parent ? pane.wide / pane.tall : 16 / 9); c.three.fov = o.fov ?? 60; c.three.near = 0.05; pane.camera = { three: c.three, high, rig: c, lamp: o.look === 'night' ? 16 : 0 }
-    if (o.from instanceof Entity) this.from = o.from; if (o.at instanceof Entity) this.at = o.at; if (!this.from && !this.at && o.from) c.look(o.from as Place, o.at as Place ?? _a.copy(toVec(o.from as Place)).add(_b.set(0, 0, 1)), o.fov ?? 60)
+    super(g, pane, o.on instanceof Entity ? o.on : undefined); const c = this.camera = new CameraRig(g); c.three.aspect = o.aspect ?? (pane.mesh.parent ? pane.wide / pane.tall : 16 / 9); c.three.fov = o.fov ?? 60; c.three.near = 0.05; pane.camera = { three: c.three, high, rig: c, lamp: o.look === 'night' ? 16 : 0 }; pane.blank = o.every === Infinity && !o.from && !o.at /* nobody has said yet what it is to show */
+    if (o.from instanceof Entity) { this.from = o.from; if (!(o.from instanceof Vehicle)) { void o.from.object; pane.own = o.from } } if (o.at instanceof Entity) this.at = o.at; if (!this.from && !this.at && o.from) c.look(o.from as Place, o.at as Place ?? _a.copy(toVec(o.from as Place)).add(_b.set(0, 0, 1)), o.fov ?? 60)
   }
   /** Takes a picture in this moment, whether anybody sees where it is shown or not. With every: Infinity it stays, as a photograph does: photo.camera.look(eye, face, 40); photo.take(). */
   take() { this.pane.on = this.pane.now = true; return this }
@@ -203,7 +228,7 @@ export class SceneView extends Shows {
     return parts(what).some((to) => { const v = _c.subVectors(to, eye), far = v.dot(way), k = far * wide; return far > 0.05 && Math.abs(v.dot(x)) < k * this.camera.three.aspect && Math.abs(v.dot(y)) < k && g.physics.clear(eye, to, but) })
   }
   /** @internal */ frame(dt: number) {
-    const { o, camera: c, from, at } = this, { three } = c; if (!this.pane.on) return; if (!from && !at) { if (c.mode !== 'free') c.update(dt); return }
+    const { o, camera: c, from, at, pane, g } = this, { three } = c; if (!pane.on) return; if (!from && !at) { if (c.mode !== 'free') c.update(dt); const who = g.entities.find((e) => { const { eyes } = e as { eyes?: Vector3 }; return !!eyes && eyes.distanceToSquared(three.position) < 0.09 }); if (who && who !== pane.own) void who.object /* drawn by itself from now on */; pane.own = who; return }
     if (from) {
       const q = from.parent ? from._ob.getWorldQuaternion(_q) : _q.copy(from._ob.quaternion); three.position.copy(from.drawnAt); if (o.off) three.position.add(_a.set(-o.off[0], o.off[1], o.off[2]).applyQuaternion(q)); three.quaternion.copy(q)
     } else if (o.from) toVec(o.from as Place, three.position)
@@ -219,15 +244,16 @@ export const viewsPlugin: Plugin = {
   install(g) {
     g.mirror = (what, o = {}) => {
       const made = !(what instanceof Entity || what instanceof LevelThing || (what as Object3D).isObject3D); if (made) o = what as MirrorOptions; check(o, 'MirrorOptions', 'g.mirror'); const look: PaneLook = { tint: toColor(o.tint ?? '#e9f0ea').clone(), age: o.age ?? 0, slant: true }; let p: Pane, e: Entity | undefined
-      if (!made) { if (o.at || o.size || o.frame || o.round) warn('g.mirror(thing, …) takes the front of the thing as it is: at, size, frame and round are for new mirrors.', 'Leave them out, or let it make one: g.mirror({ at: [0, 1.4, 5], size: [0.8, 1.8] }).'); p = paneOn(g, 'glass', what as Entity, look, 'g.mirror()') } else {
-        if (!o.at) fail('g.mirror() was told neither where nor of what.', 'g.mirror({ at: [0, 1.4, 5], yaw: Math.PI }) hangs a new one, g.mirror(wardrobe) makes one of the front of a thing.')
-        const [w, h] = o.size ?? [0.8, 1.7], G = o.frame === 'none' ? new Group() : framed(g, w, h, !!o.round, o.frame ?? 'wood'), at = toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z) + h / 2 + 0.1, 'g.mirror → at'); p = paneAt(g, 'glass', w, h, !!o.round, look); p.mesh.position.z = 0.012; G.add(p.mesh); e = g.add(G, { pos: [at.x, at.y, at.z], rot: [o.pitch ?? 0, o.yaw ?? 0, 0], tag: 'mirror', body: 'static', shape: 'box' }) /* solid: nobody puts his head through the glass */
+      if (!made) { if (o.at || o.wall || o.size || o.frame || o.round) warn('g.mirror(thing, …) takes the front of the thing as it is: at, wall, size, frame and round are for new mirrors.', 'Leave them out, or let it make one: g.mirror({ at: [0, 1.4, 5], size: [0.8, 1.8] }).'); p = paneOn(g, 'glass', what as Entity, look, 'g.mirror()') } else {
+        if (!o.at && !o.wall) fail('g.mirror() was told neither where nor of what.', 'g.mirror({ wall: l.at(3, 1) }) hangs a new one on the wall of a room, g.mirror({ at: [0, 1.4, 5], yaw: Math.PI }) anywhere, g.mirror(wardrobe) makes one of the front of a thing.')
+        const [w, h] = o.size ?? [0.8, 1.7], G = o.frame === 'none' ? new Group() : framed(g, w, h, !!o.round, o.frame ?? 'wood'), at = o.at ? toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z) + h / 2 + 0.1, 'g.mirror → at') : new Vector3(0, -500, 0); p = paneAt(g, 'glass', w, h, !!o.round, look); p.mesh.position.z = 0.012; G.add(p.mesh); e = g.add(G, { pos: [at.x, at.y, at.z], rot: [o.pitch ?? 0, o.yaw ?? 0, 0], tag: 'mirror', body: 'static', shape: 'box' }) /* solid: nobody puts his head through the glass */
       }
-      p.fine = o.fine ?? 1; p.every = o.every ?? 0; return new Mirror(g, p, e ?? (what instanceof Entity ? what : undefined), made).shows(...many(o.shows)).hides(...many(o.hides))
+      const m = new Mirror(g, p, e ?? (what instanceof Entity ? what : undefined), made ? o.frame === 'none' ? 0 : rimOf(...(o.size ?? [0.8, 1.7])) : undefined)
+      p.fine = o.fine ?? 1; p.every = o.every ?? 0; if (o.wall) { const [w, h] = o.size ?? [0.8, 1.7]; m.hang(wallBy(g, toVec(o.wall, new Vector3(), (x, z) => g.groundAt(x, z), 'g.mirror → wall'), w, h, Math.max(0.2, 1.5 - h / 2))) } p.solid = !!o.solid; return m.shows(...many(o.shows)).hides(...many(o.hides))
     }
     g.view = (o) => {
       check(o, 'ViewOptions', 'g.view'); const kind = o.look ?? (o.on ? 'camera' : 'clean'), high = Math.round(o.size ?? 256), look: PaneLook = { tint: toColor(kind === 'night' ? '#7dff9a' : '#dfe8ff').clone(), lines: Math.min(high, 240) }, p = o.on ? paneOn(g, 'screen', o.on, look, 'g.view({ on })') : paneAt(g, 'screen', o.aspect ?? 16 / 9, 1, false, look); p.settle()
-      const U = p.mesh.material.uniforms; U.gain.value = o.bright ?? (kind === 'night' ? 2.5 : 1); U.plain.value.set(...{ clean: [0, 0, 0], camera: [0.35, 0.6, 0.35], night: [1, 0.6, 0.8] }[kind]); return watch(g, p, o, high).shows(...many(o.shows)).hides(...many(o.hides))
+      const U = p.mesh.material.uniforms; U.gain.value = o.bright ?? (kind === 'night' ? 2.5 : 1); U.plain.value.set(...{ clean: [0, 0, 0], camera: [0.35, 0.6, 0.35], night: [1, 0.6, 0.8] }[kind]); p.solid = !!o.solid; return watch(g, p, o, high).shows(...many(o.shows)).hides(...many(o.hides))
     }
   },
   frame(g, dt) { const l = all.get(g); if (!l?.length) return; for (const v of l) if (v.alive) v.frame(dt); if (l.some((v) => !v.alive)) all.set(g, l.filter((v) => v.alive)) },

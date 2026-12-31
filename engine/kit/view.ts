@@ -24,6 +24,8 @@ export interface Held { object: Object3D; way: Way; /** Heights of the line of s
 const HIP: Record<Way, [number, number, number]> = { gun: [-0.14, -0.2, 0.54], long: [-0.135, -0.225, 0.34], tube: [-0.18, -0.16, 0.4], blade: [-0.215, -0.28, 0.54], tool: [-0.215, -0.28, 0.54] }
 /** All of it is drawn this much smaller and nearer to the eye, which looks the same but never reaches into walls and furniture. */
 export const NEAR = 0.45
+/** Metres from the eye to the end of the longest barrel, as small as that. */
+export const REACH = 0.55
 /** Seen from the side of the thing: does a line meet it, and how far away? */
 function meets(t: Float32Array, o: Vector3, d: Vector3) { let best = Infinity; const e1 = new Vector3(), e2 = new Vector3(), p = new Vector3(), s = new Vector3(), a = new Vector3(); for (let i = 0; i < t.length; i += 9) { a.fromArray(t, i); e1.fromArray(t, i + 3).sub(a); e2.fromArray(t, i + 6).sub(a); p.crossVectors(d, e2); const k = e1.dot(p); if (Math.abs(k) < 1e-12) continue; s.copy(o).sub(a); const u = s.dot(p) / k; if (u < 0 || u > 1) continue; s.cross(e1); const v = d.dot(s) / k; if (v < 0 || u + v > 1) continue; const q = e2.dot(s) / k; if (q > 0 && q < best) best = q } return best }
 
@@ -82,6 +84,11 @@ export class FirstPerson {
       const quat = turned([0.3, -1, 0], [0.42, 0.1, 0.9]), pos = new Vector3(0.012, y - 0.002, at - 0.01); this.hold.left = { pos, quat, fingers: L.close(this.seen(tris, pos, quat, true)) }
     }
   }
+  /**
+   * Right before the picture, when the eye has its place: however long the last picture took, and on whichever side of an opening he sees from, the hands are with it. And right before an opening there is no room for them: then all of it
+   * is smaller still and nearer, which looks the same, and nothing of them reaches into the other place.
+   */
+  fits({ three: eye, free }: CameraRig) { const { root } = this; root.position.setFromMatrixPosition(eye.matrixWorld); root.quaternion.copy(eye.quaternion).multiply(_q.setFromAxisAngle(UP, Math.PI)); root.scale.setScalar(NEAR * clamp((free - 0.004) / REACH, 0.01, 1)) }
   /** A shot was fired. */
   fire(recoil: number, aim: number) { const k = Math.min(2.6, 0.55 + recoil * 0.5) * (1 - aim * 0.35), r = () => fxRng.next() - 0.5; this.back.v -= 1.5 * k; this.up.v += 3.1 * k; this.side.v += r() * 2.2 * k; this.roll.v += r() * 1.6 * k; this.slide = 1; this.pump = 0; this.look_ = 9 }
   strike() { this.swing.t = 0; this.swing.dir *= -1; this.swing.stop = 0; this.look_ = 9; const h = this.held; if (h?.tip && this.g.trail) { const at = new Vector3(); this.trail?.stop(); this.trail = this.g.trail(() => at.set(0, h.tip! * 0.92, 0).applyMatrix4(h.object.matrixWorld), { width: 0.05 * NEAR, seconds: 0.09, color: this.toy ? '#ffffff' : '#8d99a6', power: this.toy ? 1.6 : 0.5 }) } }
@@ -107,7 +114,7 @@ export class FirstPerson {
     const speed = c.pacing, sin = Math.sin(cam.yaw), cos = Math.cos(cam.yaw), lateral = clamp((c.vel.x * cos - c.vel.z * sin) / 5, -1, 1); this.roll.step(dt, (lateral * 0.07 - clamp(dy * 0.012, -0.08, 0.08)) * calm); if (!c.grounded) this.fell = Math.min(this.fell, c.vel.y); else if (!this.was) { this.drop.v -= clamp(-this.fell * 0.085, 0.12, 0.85); this.fell = 0 } this.was = c.grounded; this.drop.step(dt); this.back.step(dt); this.up.step(dt); this.side.step(dt)
     const to = (x: number, y: number, k: number) => x + (y - x) * (1 - Math.exp(-k * dt)); this.air = to(this.air, c.grounded ? 0 : clamp(c.vel.y * 0.12, -1, 1), 6); this.pace = to(this.pace, speed > 0.4 && c.grounded ? Math.min(1.25, speed / 4.5) : 0, 8); this.walk += dt * (speed > 0.4 ? 3.1 + speed * 1.12 : 0); const reloading = s.reload > 0; this.rush = to(this.rush, s.sprint && !reloading && s.aim < 0.1 ? 1 : 0, 8); this.low = to(this.low, c.crouching ? 1 : 0, 8); this.raise = Math.max(0, this.raise - dt / 0.42); this.slide = Math.max(0, this.slide - dt * 14); this.pump += dt; this.look_ += dt
     // Long things are lowered in front of a wall.
-    const long = h ? h.way === 'gun' ? 0.3 : h.way === 'blade' || h.way === 'tool' ? 0.25 : 0.4 + h.muzzle.z * 0.3 : 0.3; const wall = this.on ? g.physics.ray(c.eyes, c.aim, { max: long + 0.45, ignore: [c] })?.dist ?? 9 : 9; this.wall = to(this.wall, h && wall < long + 0.4 ? clamp((long + 0.4 - wall) / 0.4) * (1 - a * 0.6) : 0, 9)
+    const long = h ? h.way === 'gun' ? 0.3 : h.way === 'blade' || h.way === 'tool' ? 0.25 : 0.4 + h.muzzle.z * 0.3 : 0.3; const wall = this.on ? g.physics.ray(c.eyes, c.aim, { max: long + 0.45, ignore: [c], through: true })?.dist ?? 9 : 9; this.wall = to(this.wall, h && wall < long + 0.4 ? clamp((long + 0.4 - wall) / 0.4) * (1 - a * 0.6) : 0, 9)
     const T = g.time, breath = Math.sin(T * 1.55), w = this.walk, P = this.pace * (1 - a * 0.86) * (1 + this.rush * 0.9), hip = HIP[h?.way ?? 'blade'], wide = clamp((eye.aspect - 0.5) / 1.1), rig = this.rig, tall = (wide - 1) * 0.055, deep = (1 - wide) * 0.2, back = this.back.x, raise = this.raise * this.raise
     let x = hip[0] * (0.8 + 0.2 * wide) * (1 - a), y = (hip[1] + tall) * (1 - a) + (h ? -h.sight : 0) * a, z = hip[2] + deep * (h?.way === 'gun' ? 1 : 1 - a * 0.75) - a * (h?.way === 'gun' ? 0.02 : 0.1), rx = 0, ry = (h?.way === 'long' || h?.way === 'tube' ? -0.045 : -0.03) * (1 - a), rz = 0
     x += Math.sin(w) * 0.013 * P + this.sx.x * 0.32; y += (-Math.cos(w * 2) * 0.0085 - 0.004) * P + breath * 0.0022 * (1 - a * 0.7) + this.drop.x * 0.55 - this.sy.x * 0.3 + this.air * 0.018 - this.low * 0.012 * (1 - a); z += Math.sin(w * 2 + 0.6) * 0.006 * P + back

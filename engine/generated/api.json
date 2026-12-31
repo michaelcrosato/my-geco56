@@ -8279,6 +8279,12 @@
      "file": "engine/kit/battle.ts"
     },
     {
+     "name": "endless",
+     "sig": "endless(at: Place): [Portal, Portal]",
+     "doc": "A corridor without an end, an infinite hallway: g.endless(l.at(5, 1)) hangs an unseen opening over each end of the straight one that this place is in, from wall to wall, where the light on both sides is the same. hero.on('portal') counts the laps; a.remove() gives it back its ends. For endless runners: g.runner().",
+     "file": "engine/kit/portal.ts"
+    },
+    {
      "name": "entities",
      "sig": "entities: Entity[]",
      "doc": "",
@@ -8561,7 +8567,7 @@
     {
      "name": "mirror",
      "sig": "mirror(what: Entity | Object3D | LevelThing | MirrorOptions, o?: MirrorOptions): Mirror",
-     "doc": "A mirror: g.mirror({ at: [0, 1.4, 5], yaw: Math.PI, size: [0.8, 1.8] }), or the flat front of a thing that is there: g.mirror(wardrobe). It shows what stands before it, also what nobody sees otherwise: mirror.shows(ghost), mirror.hides(vampire). mirror.sees(hero, ghost) says whether he can see her in it. See: ./geco docs views",
+     "doc": "A mirror: g.mirror({ wall: l.at(3, 1), size: [0.8, 1.8] }) on the wall of a room, g.mirror({ at: [0, 1.4, 5], yaw: Math.PI }) anywhere, or the flat front of a thing that is there: g.mirror(wardrobe). It shows what stands before it, also what nobody sees otherwise: mirror.shows(ghost), mirror.hides(vampire). mirror.sees(hero, ghost) says whether he can see her in it. See: ./geco docs views",
      "file": "engine/kit/views.ts"
     },
     {
@@ -9627,7 +9633,7 @@
     },
     {
      "name": "turns",
-     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; SHINE: boolean; LV_YEARS: boolean; SEASON: boolean; }",
+     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; SHINE: boolean; LV_YEARS: boolean; SEASON: boolean; GATES: boolean; }",
      "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. AIR: light can be seen on its way through the air, and banks of fog (render/air.ts). LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. LV_YEARS: not all of its rooms are of the same age. NEAR: things that stand close to each other darken and light each other (render/bounce.ts). SHINE: what is wet or polished mirrors what stands around it (mirrored() in parts.ts). SEASON: leaves and grass wear the colours of a season (world/season.ts)."
     },
     {
@@ -12854,9 +12860,19 @@
      "doc": "0 new, 1 blind with age."
     },
     {
+     "name": "put",
+     "sig": "put(hit: RayHit | null): boolean",
+     "doc": "Hangs one that g.mirror() has made on what a ray has met, flat, before panels and rails: mirror.put(g.ray(hero.eyes, hero.aim, { ignore: hero })). It slides to where it has room, a metre at most; if there is none it stays where it was, the answer is false, and mirror.why says why."
+    },
+    {
      "name": "sees",
-     "sig": "sees(who: Entity, what: Entity | Place): boolean",
-     "doc": "Can somebody see something in it: is there a way from their eyes to the glass and on to it? A question about places, the same on every machine."
+     "sig": "sees(who: Entity, what: Entity | Place, o?: { anywhere?: boolean }): boolean",
+     "doc": "Does somebody see something in it: he looks towards the glass, and there is a way from his eyes to it and on to that. anywhere: is there a way, wherever he looks? How dark it is there says g.lit(ghost). The same on every machine."
+    },
+    {
+     "name": "why",
+     "sig": "why: Lack | ''",
+     "doc": "Why the last put() found no room: 'nothing' the ray met nothing, 'small' the wall is not large or flat enough there, 'blocked' something stands before it. Empty when it did."
     }
    ],
    "up": "Shows"
@@ -14170,7 +14186,7 @@
   },
   "Paint": {
    "file": "engine/gpu/draw.ts",
-   "doc": "What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. there: how much of it is there, 0 to 1, as a fine grid of holes; say 1 from the start, so that its shader is ready when it goes.",
+   "doc": "What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. there: how much of it is there, 0 to 1, as a fine grid of holes; say 1 from the start, so that its shader is ready when it goes. gate: it stands in an opening, and is cut off there: the number of the plane in GLOBALS.gCut, from 1.",
    "members": [
     {
      "name": "color",
@@ -14185,6 +14201,11 @@
     {
      "name": "flash",
      "sig": "flash: Vector4",
+     "doc": ""
+    },
+    {
+     "name": "gate",
+     "sig": "gate: number",
      "doc": ""
     },
     {
@@ -15180,8 +15201,8 @@
     },
     {
      "name": "glimpse",
-     "sig": "glimpse(scene: Scene, cam: PerspectiveCamera, to: Sheet, cut?: Plane)",
-     "doc": "What one of the others sees who look at the scene: a mirror, a monitor, a portal (panes.ts). The same things in the same light as for those who play, solid and seen through, but without what only a whole picture has: glow, light that goes from thing to thing, focus and the colours of the look, for all that is added to the picture in which it is shown. So to holds light, not colours. cut: nothing on the far side of that is seen."
+     "sig": "glimpse(scene: Scene, cam: PerspectiveCamera, to: Sheet, cut?: Plane, airy?: boolean)",
+     "doc": "What one of the others sees who look at the scene: a mirror, a monitor, a portal (panes.ts). The same things in the same light as for those who play, solid and seen through, but without what only a whole picture has: glow, light that goes from thing to thing, focus and the colours of the look, for all that is added to the picture in which it is shown. So to holds light, not colours. cut: nothing on the far side of that is seen. airy: light in the air as well, for one whose room somebody will compare with their own, or step into."
     },
     {
      "name": "glow",
@@ -15818,7 +15839,7 @@
     {
      "name": "put",
      "sig": "put(to: PortalPlace | Place | RayHit, up?: Vector3): boolean",
-     "doc": "Puts it somewhere: a place, a place with yaw and pitch, or what a ray has hit, where it hangs flat on that. up: which way is up on a floor, such as hero.forward. Where a wall is too small for it nothing happens and the answer is false."
+     "doc": "Puts it somewhere: a place, a place with yaw and pitch, the wall of a room, or what a ray has hit. Onto that it hangs where there is room nearest to the hit, up to a metre away, and stands on the floor if that is less than a metre below. up: which way is up on a floor, such as hero.forward. Where there is no room it stays where it was, the answer is false, and why says what is in the way."
     },
     {
      "name": "remove",
@@ -15829,6 +15850,11 @@
      "name": "size",
      "sig": "size: [number, number]",
      "doc": "Metres wide and high."
+    },
+    {
+     "name": "why",
+     "sig": "why: Lack | ''",
+     "doc": "Why the last put() found no room, for a game that wants to say so: 'nothing' the ray met nothing, 'small' the wall is not large or flat enough there, 'blocked' something stands before it, 'taken' another opening is there. Empty when it did."
     }
    ],
    "up": "Shows"
@@ -15846,6 +15872,11 @@
      "name": "pitch",
      "sig": "pitch: number",
      "doc": "Leans it back, in radians: -1.57 lies in the floor and looks up, 1.57 hangs under the ceiling and looks down. Default 0."
+    },
+    {
+     "name": "wall",
+     "sig": "wall: Place",
+     "doc": "Instead of at: hangs it like a door on the nearest free piece of wall in the room of this place, whatever stands there makes way. Example: { wall: l.at(3, 1) }."
     },
     {
      "name": "yaw",
@@ -16883,7 +16914,7 @@
     },
     {
      "name": "info",
-     "sig": "info: { triangles: number; shaders: number; pictures: number; shapes: number; late: string[]; mb: number; ms: number; calls: number; things: number; passes: number; waits: number; }",
+     "sig": "info: { views: { count: number; calls: number; mean: number; most: number; }; triangles: number; shaders: number; pictures: number; shapes: number; late: string[]; mb: number; ms: number; calls: number; things: number; passes: number; waits: number; }",
      "doc": "What the last picture cost: draw calls (a batch of many pieces counts as one), triangles, things and passes, and how many solid things in sight still wait for their shaders; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say)."
     },
     {
@@ -18811,6 +18842,11 @@
      "doc": ""
     },
     {
+     "name": "out",
+     "sig": "out: { /** That of a mirror. */ glass?: boolean }",
+     "doc": "What its shadow map does not show is dark: all of its light comes out of an opening."
+    },
+    {
      "name": "outer",
      "sig": "outer: number",
      "doc": "Half the width of the cone, and of the part that is fully lit, in radians."
@@ -19069,7 +19105,7 @@
     {
      "name": "shows",
      "sig": "shows(...who: Entity[]): this",
-     "doc": "Whoever is given here is seen in it and nowhere else."
+     "doc": "Whoever is given here is seen in it and nowhere else, and has no body for anybody: see solid."
     }
    ]
   },
@@ -19907,47 +19943,27 @@
    ]
   },
   "Spot": {
-   "file": "engine/ai/nav.ts",
-   "doc": "A place on the map.",
+   "file": "engine/kit/hang.ts",
+   "doc": "A piece of a wall: its middle, its sides as whoever stands before it sees them, and the way it looks.",
    "members": [
     {
-     "name": "f",
-     "sig": "f: number",
+     "name": "at",
+     "sig": "at: Vector3",
      "doc": ""
     },
     {
-     "name": "i",
-     "sig": "i: number",
+     "name": "front",
+     "sig": "front: Vector3",
      "doc": ""
     },
     {
-     "name": "j",
-     "sig": "j: number",
+     "name": "right",
+     "sig": "right: Vector3",
      "doc": ""
     },
     {
-     "name": "rect",
-     "sig": "rect: Rect",
-     "doc": ""
-    },
-    {
-     "name": "set",
-     "sig": "set(o: Spot): this",
-     "doc": ""
-    },
-    {
-     "name": "x",
-     "sig": "x: number",
-     "doc": ""
-    },
-    {
-     "name": "y",
-     "sig": "y: number",
-     "doc": ""
-    },
-    {
-     "name": "z",
-     "sig": "z: number",
+     "name": "up",
+     "sig": "up: Vector3",
      "doc": ""
     }
    ]
@@ -27683,17 +27699,17 @@
      "doc": "How many legs: 0, 2, 4, 6 or 8."
     },
     "feet": {
-     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot' | 'none'",
      "optional": true,
      "doc": ""
     },
     "arms": {
-     "type": "'long' | 'none' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'long' | 'claw' | 'none' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": ""
     },
     "head": {
-     "type": "'small' | 'none' | 'round' | 'tall' | 'cube' | 'wide'",
+     "type": "'small' | 'round' | 'tall' | 'cube' | 'none' | 'wide'",
      "optional": true,
      "doc": "Form of the head. 'none' puts the face on the body."
     },
@@ -27703,22 +27719,22 @@
      "doc": "Length of the neck, 0 to 2."
     },
     "snout": {
-     "type": "'short' | 'long' | 'none' | 'pig' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
+     "type": "'short' | 'long' | 'pig' | 'none' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
      "optional": true,
      "doc": ""
     },
     "nose": {
-     "type": "'big' | 'none' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'big' | 'carrot' | 'none' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
      "optional": true,
      "doc": ""
     },
     "ears": {
-     "type": "'long' | 'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'fluffy' | 'floppy'",
+     "type": "'long' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'none' | 'fluffy' | 'floppy'",
      "optional": true,
      "doc": ""
     },
     "horns": {
-     "type": "'none' | 'cow' | 'dragon' | 'unicorn' | 'devil' | 'ram' | 'rhino' | 'nubs' | 'antlers'",
+     "type": "'cow' | 'dragon' | 'unicorn' | 'none' | 'devil' | 'ram' | 'rhino' | 'nubs' | 'antlers'",
      "optional": true,
      "doc": ""
     },
@@ -27728,17 +27744,17 @@
      "doc": ""
     },
     "tail": {
-     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'none' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": ""
     },
     "wings": {
-     "type": "'none' | 'bee' | 'bat' | 'bird'",
+     "type": "'bee' | 'bat' | 'bird' | 'none'",
      "optional": true,
      "doc": ""
     },
     "fins": {
-     "type": "'back' | 'side' | 'none' | 'fish'",
+     "type": "'back' | 'side' | 'fish' | 'none'",
      "optional": true,
      "doc": ""
     },
@@ -27768,12 +27784,12 @@
      "doc": "Heavy eyelids: 0 wide awake, 1 nearly shut; below 0 looks cross."
     },
     "mouth": {
-     "type": "'none' | 'cat' | 'smile' | 'jagged' | 'o'",
+     "type": "'cat' | 'none' | 'smile' | 'jagged' | 'o'",
      "optional": true,
      "doc": ""
     },
     "teeth": {
-     "type": "'none' | 'flat' | 'fangs' | 'sharp'",
+     "type": "'flat' | 'none' | 'fangs' | 'sharp'",
      "optional": true,
      "doc": ""
     },
@@ -27878,7 +27894,7 @@
      "doc": "What to carry: a library model or one of your own for the right hand, or { right, left, back, head }."
     },
     "physics": {
-     "type": "'none' | 'walk' | 'ball'",
+     "type": "'walk' | 'none' | 'ball'",
      "optional": true,
      "doc": "'walk' keeps to the ground and slides along walls. 'ball' has weight and momentum and bounces off others, for bumping games. 'none' is a model you move yourself."
     },
@@ -28099,19 +28115,19 @@
      "from": "CreatureLookOptions"
     },
     "feet": {
-     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot' | 'none'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "arms": {
-     "type": "'long' | 'none' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'long' | 'claw' | 'none' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "head": {
-     "type": "'small' | 'none' | 'round' | 'tall' | 'cube' | 'wide'",
+     "type": "'small' | 'round' | 'tall' | 'cube' | 'none' | 'wide'",
      "optional": true,
      "doc": "Form of the head. 'none' puts the face on the body.",
      "from": "CreatureLookOptions"
@@ -28123,25 +28139,25 @@
      "from": "CreatureLookOptions"
     },
     "snout": {
-     "type": "'short' | 'long' | 'none' | 'pig' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
+     "type": "'short' | 'long' | 'pig' | 'none' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "nose": {
-     "type": "'big' | 'none' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'big' | 'carrot' | 'none' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "ears": {
-     "type": "'long' | 'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'fluffy' | 'floppy'",
+     "type": "'long' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'none' | 'fluffy' | 'floppy'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "horns": {
-     "type": "'none' | 'cow' | 'dragon' | 'unicorn' | 'devil' | 'ram' | 'rhino' | 'nubs' | 'antlers'",
+     "type": "'cow' | 'dragon' | 'unicorn' | 'none' | 'devil' | 'ram' | 'rhino' | 'nubs' | 'antlers'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -28153,19 +28169,19 @@
      "from": "CreatureLookOptions"
     },
     "tail": {
-     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'none' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "wings": {
-     "type": "'none' | 'bee' | 'bat' | 'bird'",
+     "type": "'bee' | 'bat' | 'bird' | 'none'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "fins": {
-     "type": "'back' | 'side' | 'none' | 'fish'",
+     "type": "'back' | 'side' | 'fish' | 'none'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -28201,13 +28217,13 @@
      "from": "CreatureLookOptions"
     },
     "mouth": {
-     "type": "'none' | 'cat' | 'smile' | 'jagged' | 'o'",
+     "type": "'cat' | 'none' | 'smile' | 'jagged' | 'o'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "teeth": {
-     "type": "'none' | 'flat' | 'fangs' | 'sharp'",
+     "type": "'flat' | 'none' | 'fangs' | 'sharp'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -31193,7 +31209,7 @@
      "doc": "Metres per second at the start."
     },
     "go": {
-     "type": "'in' | 'out' | 'any' | 'up' | 'flat' | 'dir'",
+     "type": "'in' | 'out' | 'up' | 'any' | 'flat' | 'dir'",
      "optional": true,
      "doc": "Which way: 'out' from the middle, 'dir' along the effect's direction, 'up', 'in' towards the middle (arriving at the end of its life), 'flat' outwards along the ground, 'any'."
     },
@@ -31607,16 +31623,6 @@
      "optional": true,
      "doc": "Who speaks with which recorded voice, by name, model or tag: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
     },
-    "look": {
-     "type": "LookName",
-     "optional": true,
-     "doc": "Art direction: the picture, the light and the style of the interface together (docs: looks)."
-    },
-    "post": {
-     "type": "Partial<PostSettings>",
-     "optional": true,
-     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
-    },
     "fair": {
      "type": "boolean | FairOptions",
      "optional": true,
@@ -31636,6 +31642,16 @@
      "type": "boolean",
      "optional": true,
      "doc": "Checkpoints come by themselves: when an aim is reached, a new room is entered or two minutes are near, and nothing hunts. After a death \"Try again\" goes on from there. Default: in the look horror."
+    },
+    "controls": {
+     "type": "false | string[] | ControlsOptions",
+     "optional": true,
+     "doc": "What the player can do: ['jump', 'attack'], or { jump: true }. Names such as jump, attack, fire, dash need no more; hero is all of getting about. false: the game reads its devices itself, and the engine listens only while a screen of its own is open."
+    },
+    "players": {
+     "type": "number | PlayersOptions",
+     "optional": true,
+     "doc": "One player if left out."
     },
     "menu": {
      "type": "false | ShellOptions",
@@ -31657,15 +31673,15 @@
      "optional": true,
      "doc": "Asks phone players to turn their phone this way. Default 'any'."
     },
-    "controls": {
-     "type": "false | string[] | ControlsOptions",
+    "look": {
+     "type": "LookName",
      "optional": true,
-     "doc": "What the player can do: ['jump', 'attack'], or { jump: true }. Names such as jump, attack, fire, dash need no more; hero is all of getting about. false: the game reads its devices itself, and the engine listens only while a screen of its own is open."
+     "doc": "Art direction: the picture, the light and the style of the interface together (docs: looks)."
     },
-    "players": {
-     "type": "number | PlayersOptions",
+    "post": {
+     "type": "Partial<PostSettings>",
      "optional": true,
-     "doc": "One player if left out."
+     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
     },
     "physics": {
      "type": "boolean",
@@ -34332,7 +34348,7 @@
      "doc": "Which time to go to, by the letter of its room, where there are more than two. Default the next one."
     },
     "look": {
-     "type": "'flash' | 'none' | 'dark'",
+     "type": "'flash' | 'dark' | 'none'",
      "optional": true,
      "doc": "What the eye notices of it: 'flash' (default), 'dark' for a blink, or 'none'."
     },
@@ -35289,7 +35305,12 @@
     "at": {
      "type": "Place",
      "optional": true,
-     "doc": "Where the middle of a new mirror hangs; [x, z] stands it on the ground. Without it g.mirror() needs a thing whose flat front becomes one."
+     "doc": "Where the middle of a new mirror hangs; [x, z] stands it on the ground. Without it g.mirror() needs a wall, or a thing whose flat front becomes one."
+    },
+    "wall": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Instead of at: hangs it at the height of one's eyes on the nearest free piece of wall in the room of this place, before panels and rails; furniture there makes way. Example: { wall: l.at(3, 1) }."
     },
     "size": {
      "type": "[number, number]",
@@ -35312,7 +35333,7 @@
      "doc": "Round instead of square corners: an oval as wide and high as its size."
     },
     "frame": {
-     "type": "'wood' | 'none' | 'steel' | 'gold' | 'black'",
+     "type": "'wood' | 'steel' | 'none' | 'gold' | 'black'",
      "optional": true,
      "doc": "What a new one is framed with. Default 'wood'."
     },
@@ -35329,7 +35350,12 @@
     "shows": {
      "type": "Entity | Entity[]",
      "optional": true,
-     "doc": "Who is seen in it and nowhere else, as a ghost is. More later: mirror.shows(ghost)."
+     "doc": "Who is seen in it and nowhere else, as a ghost is: nobody runs into them either, and nothing hits them. More later: mirror.shows(ghost)."
+    },
+    "solid": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whoever it shows alone has a body all the same: one runs into them, and they can be hit."
     },
     "hides": {
      "type": "Entity | Entity[]",
@@ -37333,7 +37359,7 @@
      "doc": "Do people, creatures, cars, shots and thrown things go through? false: one only looks through it, as through a window to elsewhere. Default true."
     },
     "look": {
-     "type": "'none' | 'ring' | 'frame'",
+     "type": "'ring' | 'none' | 'frame'",
      "optional": true,
      "doc": "What is seen of the opening itself: 'ring' a shining rim, 'frame' a door frame, 'none' nothing. Default 'ring'."
     },
@@ -37412,19 +37438,19 @@
      "from": "CreatureLookOptions"
     },
     "feet": {
-     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot' | 'none'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "arms": {
-     "type": "'long' | 'none' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'long' | 'claw' | 'none' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "head": {
-     "type": "'small' | 'none' | 'round' | 'tall' | 'cube' | 'wide'",
+     "type": "'small' | 'round' | 'tall' | 'cube' | 'none' | 'wide'",
      "optional": true,
      "doc": "Form of the head. 'none' puts the face on the body.",
      "from": "CreatureLookOptions"
@@ -37436,25 +37462,25 @@
      "from": "CreatureLookOptions"
     },
     "snout": {
-     "type": "'short' | 'long' | 'none' | 'pig' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
+     "type": "'short' | 'long' | 'pig' | 'none' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "nose": {
-     "type": "'big' | 'none' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'big' | 'carrot' | 'none' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "ears": {
-     "type": "'long' | 'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'fluffy' | 'floppy'",
+     "type": "'long' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'none' | 'fluffy' | 'floppy'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "horns": {
-     "type": "'none' | 'cow' | 'dragon' | 'unicorn' | 'devil' | 'ram' | 'rhino' | 'nubs' | 'antlers'",
+     "type": "'cow' | 'dragon' | 'unicorn' | 'none' | 'devil' | 'ram' | 'rhino' | 'nubs' | 'antlers'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -37466,19 +37492,19 @@
      "from": "CreatureLookOptions"
     },
     "tail": {
-     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'none' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "wings": {
-     "type": "'none' | 'bee' | 'bat' | 'bird'",
+     "type": "'bee' | 'bat' | 'bird' | 'none'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "fins": {
-     "type": "'back' | 'side' | 'none' | 'fish'",
+     "type": "'back' | 'side' | 'fish' | 'none'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -37514,13 +37540,13 @@
      "from": "CreatureLookOptions"
     },
     "mouth": {
-     "type": "'none' | 'cat' | 'smile' | 'jagged' | 'o'",
+     "type": "'cat' | 'none' | 'smile' | 'jagged' | 'o'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "teeth": {
-     "type": "'none' | 'flat' | 'fangs' | 'sharp'",
+     "type": "'flat' | 'none' | 'fangs' | 'sharp'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -37611,7 +37637,7 @@
      "doc": "Indoors and at night: lifts the dark parts of the picture and holds the bright ones, each by itself, as the eye does. 0 none, 1 strong."
     },
     "tone": {
-     "type": "'film' | 'agx' | 'neutral' | 'punch' | 'none'",
+     "type": "'none' | 'film' | 'agx' | 'neutral' | 'punch'",
      "optional": false,
      "doc": "Film curve."
     },
@@ -39523,6 +39549,41 @@
      "type": "boolean",
      "optional": true,
      "doc": "Puddles in its ruts. Default true."
+    }
+   }
+  },
+  "RoomOptions": {
+   "doc": "",
+   "props": {
+    "up": {
+     "type": "Vector3",
+     "optional": true,
+     "doc": ""
+    },
+    "stands": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "taken": {
+     "type": "(s: Spot) => boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "behind": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "ignore": {
+     "type": "Entity",
+     "optional": true,
+     "doc": ""
+    },
+    "past": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -45794,7 +45855,12 @@
     "shows": {
      "type": "Entity | Entity[]",
      "optional": true,
-     "doc": "Who is seen in it and nowhere else."
+     "doc": "Who is seen in it and nowhere else: nobody runs into them either, and nothing hits them."
+    },
+    "solid": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whoever it shows alone has a body all the same."
     },
     "hides": {
      "type": "Entity | Entity[]",
@@ -46540,7 +46606,7 @@
    "doc": ""
   },
   "Barrier": {
-   "is": "'rail' | 'none' | 'wall' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
+   "is": "'rail' | 'wall' | 'none' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
    "doc": ""
   },
   "BattleElement": {
@@ -46600,7 +46666,7 @@
    "doc": ""
   },
   "BodyShape": {
-   "is": "'box' | 'auto' | 'none' | 'cone' | 'ball' | 'capsule' | 'cylinder' | 'hull' | 'mesh'",
+   "is": "'box' | 'auto' | 'cone' | 'none' | 'ball' | 'capsule' | 'cylinder' | 'hull' | 'mesh'",
    "doc": ""
   },
   "BossAttack": {
@@ -46680,7 +46746,7 @@
    "doc": ""
   },
   "Crosshair": {
-   "is": "'none' | 'circle' | 'dot' | 'cross' | 'brackets'",
+   "is": "'circle' | 'none' | 'dot' | 'cross' | 'brackets'",
    "doc": ""
   },
   "DecalName": {
@@ -46740,7 +46806,7 @@
    "doc": ""
   },
   "EyeKind": {
-   "is": "'none' | 'cat' | 'round' | 'glow' | 'dots' | 'buttons' | 'slits' | 'goat'",
+   "is": "'cat' | 'round' | 'none' | 'glow' | 'dots' | 'buttons' | 'slits' | 'goat'",
    "doc": ""
   },
   "EyeValues": {
@@ -46752,7 +46818,7 @@
    "doc": "Short rows on a card, by name: { Star: '0:48', Jewels: (save) => `${save.jewels ?? 0} / 3` }."
   },
   "FeetKind": {
-   "is": "'none' | 'paw' | 'claw' | 'hoof' | 'bare' | 'webbed' | 'peg'",
+   "is": "'paw' | 'claw' | 'hoof' | 'none' | 'bare' | 'webbed' | 'peg'",
    "doc": ""
   },
   "FieldSeason": {
@@ -46852,7 +46918,7 @@
    "doc": ""
   },
   "HandsKind": {
-   "is": "'none' | 'paw' | 'claw' | 'hook' | 'four' | 'three' | 'mitten'",
+   "is": "'paw' | 'claw' | 'none' | 'hook' | 'four' | 'three' | 'mitten'",
    "doc": ""
   },
   "HatKind": {
@@ -46864,7 +46930,7 @@
    "doc": ""
   },
   "HeadKind": {
-   "is": "'square' | 'heart' | 'long' | 'none' | 'pig' | 'cat' | 'dog' | 'bear' | 'frog' | 'mouse' | 'egg' | 'round' | 'pear' | 'bird' | 'lizard' | 'skull'",
+   "is": "'square' | 'heart' | 'long' | 'pig' | 'cat' | 'dog' | 'bear' | 'frog' | 'mouse' | 'egg' | 'round' | 'pear' | 'bird' | 'none' | 'lizard' | 'skull'",
    "doc": ""
   },
   "Held": {
@@ -46872,7 +46938,7 @@
    "doc": "A library model by its name, one of g.model, or a three.js object: its origin is the grip, a blade points up."
   },
   "HoldLook": {
-   "is": "'none' | 'vines' | 'web' | 'ice' | 'sleep' | 'fire'",
+   "is": "'vines' | 'web' | 'none' | 'ice' | 'sleep' | 'fire'",
    "doc": ""
   },
   "HoldPlace": {
@@ -46923,6 +46989,10 @@
    "is": "'good' | 'great' | 'perfect' | 'miss'",
    "doc": ""
   },
+  "Lack": {
+   "is": "'small' | 'nothing' | 'blocked' | 'taken'",
+   "doc": "Why there is no room: the ray met nothing, the wall is too small or not flat, something stands before it, something else is there already."
+  },
   "Landmark": {
    "is": "'skull' | 'stones' | 'volcano' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
    "doc": ""
@@ -46948,7 +47018,7 @@
    "doc": ""
   },
   "LookName": {
-   "is": "'natural' | 'storybook' | 'cinematic' | 'toon' | 'candy' | 'diorama' | 'neon' | 'horror' | 'noir' | 'dusty' | 'frost' | 'scifi' | 'dream' | 'clay' | 'retro' | 'blueprint'",
+   "is": "'storybook' | 'cinematic' | 'candy' | 'neon' | 'horror' | 'noir' | 'scifi' | 'natural' | 'toon' | 'diorama' | 'dusty' | 'frost' | 'dream' | 'clay' | 'retro' | 'blueprint'",
    "doc": ""
   },
   "MapText": {
@@ -47092,7 +47162,7 @@
    "doc": ""
   },
   "RoomKind": {
-   "is": "'auto' | 'none' | 'room' | 'hall' | 'cathedral' | 'cave' | 'outdoor' | 'tunnel'",
+   "is": "'auto' | 'room' | 'hall' | 'cathedral' | 'cave' | 'none' | 'outdoor' | 'tunnel'",
    "doc": ""
   },
   "Rows": {
@@ -47212,7 +47282,7 @@
    "doc": ""
   },
   "ThemeName": {
-   "is": "'storybook' | 'cinematic' | 'candy' | 'neon' | 'horror' | 'noir' | 'scifi' | 'pixel' | 'clean' | 'comic' | 'craft' | 'western' | 'soft' | 'tech'",
+   "is": "'clean' | 'storybook' | 'cinematic' | 'comic' | 'candy' | 'craft' | 'neon' | 'horror' | 'noir' | 'western' | 'scifi' | 'soft' | 'pixel' | 'tech'",
    "doc": ""
   },
   "Thing": {
