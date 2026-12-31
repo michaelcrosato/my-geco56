@@ -8642,7 +8642,7 @@
     {
      "name": "lit",
      "sig": "lit(at: Place): number",
-     "doc": "How much light falls on a place or on somebody, 0 dark to 1 bright, for rules: 1 in the sun, 0.55 in the shade by day, 0.6 under a lamp, 0.15 in moonlight, under 0.05 in a dark room. Counts sun and moon, lamps of a level and of g.light that burn, fires, flares, torches and headlamps; nothing shines through walls. The same on every machine.",
+     "doc": "How much light falls on a place or on somebody, 0 dark to 1 bright, for rules: 1 in the sun, 0.55 in the shade by day, 0.6 under a lamp, 0.15 in moonlight, under 0.05 in a dark room. Counts sun and moon, lamps of a level and of g.light that burn, fires, flares, torches and headlamps; nothing shines through walls, but through portals. The same on every machine.",
      "file": "engine/world/lit.ts"
     },
     {
@@ -14417,7 +14417,7 @@
   },
   "Paint": {
    "file": "engine/gpu/draw.ts",
-   "doc": "What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. there: how much of it is there, 0 to 1, as a fine grid of holes; say 1 from the start, so that its shader is ready when it goes. gate: it stands in an opening, and is cut off there: the number of the plane in GLOBALS.gCut, from 1.",
+   "doc": "What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. there: how much of it is there, 0 to 1, as a fine grid of holes; say 1 from the start, so that its shader is ready when it goes. gate: it stands in an opening, and is cut off there: the number of the plane in GLOBALS.gCut, from 1. lined: one looks into the cut end.",
    "members": [
     {
      "name": "color",
@@ -14437,6 +14437,11 @@
     {
      "name": "gate",
      "sig": "gate: number",
+     "doc": ""
+    },
+    {
+     "name": "lined",
+     "sig": "lined: boolean",
      "doc": ""
     },
     {
@@ -16070,7 +16075,7 @@
     {
      "name": "put",
      "sig": "put(to: PortalPlace | Place | RayHit, up?: Vector3): boolean",
-     "doc": "Puts it somewhere: a place, a place with yaw and pitch, the wall of a room, or what a ray has hit. Onto that it hangs where there is room nearest to the hit, up to a metre away, and stands on the floor if that is less than a metre below. up: which way is up on a floor, such as hero.forward. Where there is no room it stays where it was, the answer is false, and why says what is in the way."
+     "doc": "Puts it somewhere: a place, a place with yaw and pitch, the wall of a room, or what a ray has hit. Onto that it hangs where there is room nearest to the hit, up to a metre away, and stands on the floor if that is less than a metre below. up: which way is up on a floor or under a ceiling, if not as whoever sent the ray sees it. Where there is no room it stays where it was, the answer is false, and why says what is in the way."
     },
     {
      "name": "remove",
@@ -16097,7 +16102,7 @@
     {
      "name": "at",
      "sig": "at: Place",
-     "doc": "The middle of the opening; [x, z] stands it on the ground."
+     "doc": "The middle of the opening; [x, z] and places on the floor, such as l.at(3, 1), stand it there."
     },
     {
      "name": "pitch",
@@ -16973,6 +16978,11 @@
      "name": "via",
      "sig": "via: Gate[]",
      "doc": "Openings it went through on its way: see through."
+    },
+    {
+     "name": "way",
+     "sig": "way: { x: number; y: number; z: number }",
+     "doc": "The way the ray went, with length 1."
     }
    ]
   },
@@ -35751,7 +35761,7 @@
     "at": {
      "type": "Place",
      "optional": true,
-     "doc": "Where the middle of a new mirror hangs; [x, z] stands it on the ground. Without it g.mirror() needs a wall, or a thing whose flat front becomes one."
+     "doc": "Where the middle of a new mirror hangs; [x, z] and places on the floor, such as l.at(3, 1), stand it there. Without it g.mirror() needs a wall, or a thing whose flat front becomes one."
     },
     "wall": {
      "type": "Place",

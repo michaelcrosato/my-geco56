@@ -11,10 +11,10 @@ import { LevelThing } from '../world/level/things'
 import { Vehicle } from './vehicle'
 import { Gate } from '../physics/gates'
 import type { RayHit } from '../physics/physics'
-import { clear, lacks, proud, roomOn, wallBy, type Lack, type Spot } from './hang'
+import { clear, lacks, onFloor, proud, roomOn, wallBy, type Lack, type Spot } from './hang'
 
 export interface MirrorOptions {
-  /** Where the middle of a new mirror hangs; [x, z] stands it on the ground. Without it g.mirror() needs a wall, or a thing whose flat front becomes one. */
+  /** Where the middle of a new mirror hangs; [x, z] and places on the floor, such as l.at(3, 1), stand it there. Without it g.mirror() needs a wall, or a thing whose flat front becomes one. */
   at?: Place
   /** Instead of at: hangs it at the height of one's eyes on the nearest free piece of wall in the room of this place, before panels and rails; furniture there makes way. Example: { wall: l.at(3, 1) }. */
   wall?: Place
@@ -253,7 +253,7 @@ export const viewsPlugin: Plugin = {
       const made = !(what instanceof Entity || what instanceof LevelThing || (what as Object3D).isObject3D); if (made) o = what as MirrorOptions; check(o, 'MirrorOptions', 'g.mirror'); const look: PaneLook = { tint: toColor(o.tint ?? '#e9f0ea').clone(), age: o.age ?? 0, slant: true }; let p: Pane, e: Entity | undefined
       if (!made) { if (o.at || o.wall || o.size || o.frame || o.round) warn('g.mirror(thing, …) takes the front of the thing as it is: at, wall, size, frame and round are for new mirrors.', 'Leave them out, or let it make one: g.mirror({ at: [0, 1.4, 5], size: [0.8, 1.8] }).'); p = paneOn(g, 'glass', what as Entity, look, 'g.mirror()') } else {
         if (!o.at && !o.wall) fail('g.mirror() was told neither where nor of what.', 'g.mirror({ wall: l.at(3, 1) }) hangs a new one on the wall of a room, g.mirror({ at: [0, 1.4, 5], yaw: Math.PI }) anywhere, g.mirror(wardrobe) makes one of the front of a thing.')
-        const [w, h] = o.size ?? [0.8, 1.7], G = o.frame === 'none' ? new Group() : framed(g, w, h, !!o.round, o.frame ?? 'wood'), at = o.at ? toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z) + h / 2 + 0.1, 'g.mirror → at') : new Vector3(0, -500, 0); p = paneAt(g, 'glass', w, h, !!o.round, look); p.mesh.position.z = 0.012; G.add(p.mesh); e = g.add(G, { pos: [at.x, at.y, at.z], rot: [o.pitch ?? 0, o.yaw ?? 0, 0], tag: 'mirror', body: 'static', shape: 'box' }) /* solid: nobody puts his head through the glass */
+        const [w, h] = o.size ?? [0.8, 1.7], G = o.frame === 'none' ? new Group() : framed(g, w, h, !!o.round, o.frame ?? 'wood'), at = o.at ? toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z) + h / 2 + 0.1, 'g.mirror → at') : new Vector3(0, -500, 0); if (o.at && Math.abs(o.pitch ?? 0) < 0.8 && onFloor(g, at)) at.y += h / 2 + 0.1; p = paneAt(g, 'glass', w, h, !!o.round, look); p.mesh.position.z = 0.012; G.add(p.mesh); e = g.add(G, { pos: [at.x, at.y, at.z], rot: [o.pitch ?? 0, o.yaw ?? 0, 0], tag: 'mirror', body: 'static', shape: 'box' }) /* solid: nobody puts his head through the glass */
       }
       const m = new Mirror(g, p, e ?? (what instanceof Entity ? what : undefined), made ? o.frame === 'none' ? 0 : rimOf(...(o.size ?? [0.8, 1.7])) : undefined)
       p.fine = o.fine ?? 1; p.every = o.every ?? 0; if (o.wall) { const [w, h] = o.size ?? [0.8, 1.7]; m.hang(wallBy(g, toVec(o.wall, new Vector3(), (x, z) => g.groundAt(x, z), 'g.mirror → wall'), w, h, Math.max(0.2, 1.5 - h / 2))) } p.solid = !!o.solid; return m.shows(...many(o.shows)).hides(...many(o.hides))

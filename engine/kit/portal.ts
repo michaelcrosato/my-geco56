@@ -18,12 +18,12 @@ import type { Eye } from '../render/eyes'
 import type { Pane } from '../render/panes'
 import { CASTS } from '../render/sun'
 import { HOLES, LV } from '../world/level/wgsl'
-import { clear, lacks, levels, over, roomOn, wallBy, type Lack, type Spot } from './hang'
+import { clear, lacks, levels, onFloor, over, roomOn, wallBy, type Lack, type Spot } from './hang'
 import { REACH } from './view'
 import { paneAt, Shows } from './views'
 
 export interface PortalPlace {
-  /** The middle of the opening; [x, z] stands it on the ground. */
+  /** The middle of the opening; [x, z] and places on the floor, such as l.at(3, 1), stand it there. */
   at?: Place
   /** Instead of at: hangs it like a door on the nearest free piece of wall in the room of this place, whatever stands there makes way. Example: { wall: l.at(3, 1) }. */
   wall?: Place
@@ -75,16 +75,16 @@ export class Portal extends Shows {
   /** Why the last put() found no room, for a game that wants to say so: 'nothing' the ray met nothing, 'small' the wall is not large or flat enough there, 'blocked' something stands before it, 'taken' another opening is there. Empty when it did. */ why: Lack | '' = ''
   /**
    * Puts it somewhere: a place, a place with yaw and pitch, the wall of a room, or what a ray has hit. Onto that it hangs where there is room nearest to the hit, up to a metre away, and stands on the floor if that is less than a metre below.
-   * up: which way is up on a floor, such as hero.forward. Where there is no room it stays where it was, the answer is false, and why says what is in the way.
+   * up: which way is up on a floor or under a ceiling, if not as whoever sent the ray sees it. Where there is no room it stays where it was, the answer is false, and why says what is in the way.
    */
   put(to: PortalPlace | Place | RayHit | undefined, up?: Vector3): boolean {
     const { g, body, size: [w, h] } = this, hit = (to as RayHit | undefined)?.normal ? to as RayHit : undefined, p = !to || hit || !(typeof to === 'object' && ('at' in to || 'wall' in to)) ? undefined : check(to as PortalPlace, 'PortalPlace', 'portal.put'); if (p && !p.at && !p.wall) fail('A portal was told neither at nor wall.', '{ at: [0, 5], yaw: Math.PI } puts it there, { wall: l.at(3, 1) } hangs it on the nearest wall, a.put(g.ray(eye, dir)) on what that hits.')
     if (!to || hit || p?.wall) {
       const rim = RIMS[this.o.look ?? 'ring'], taken = (s: Spot) => portals.get(g)!.some((x) => x !== this && x.placed && over(s, this.size, { at: x.gate.at, right: x.gate.right, up: x.gate.up, front: x.gate.front }, x.size, rim + RIMS[x.o.look ?? 'ring'] + 0.04))
-      const s = p?.wall ? wallBy(g, toVec(p.wall, new Vector3(), (x, z) => g.groundAt(x, z), 'g.portal → wall'), w, h, 0, { stands: true, taken }) : roomOn(g, hit, w, h, { up, stands: true, taken }); if (typeof s === 'string') { this.why = s; if (!g.time && !this.set) this.lost = { why: lacks(s, hit), at: new Error().stack }; return false }
+      const stands = this.gate.walk /* a window hangs at the height of one's eyes */, s = p?.wall ? wallBy(g, toVec(p.wall, new Vector3(), (x, z) => g.groundAt(x, z), 'g.portal → wall'), w, h, stands ? 0 : Math.max(0.2, 1.5 - h / 2), { stands, taken }) : roomOn(g, hit, w, h, { up, stands, taken }); if (typeof s === 'string') { this.why = s; if (!g.time && !this.set) this.lost = { why: lacks(s, hit), at: new Error().stack }; return false }
       body.pos.copy(s.at).addScaledVector(s.front, 0.015); body.quat.setFromRotationMatrix(_m.makeBasis(s.right, s.up, s.front))
     } else {
-      const at = toVec(p ? p.at! : to as Place, new Vector3(), (x, z) => g.groundAt(x, z) + (Math.abs(p?.pitch ?? 0) > 0.8 ? 0.02 : h / 2), 'g.portal → at'), half = (p?.yaw ?? 0) / 2, lean = (p?.pitch ?? 0) / 2; body.pos.copy(at); body.quat.set(0, Math.sin(half), 0, Math.cos(half)).multiply(_q.set(Math.sin(lean), 0, 0, Math.cos(lean)))
+      const at = toVec(p ? p.at! : to as Place, new Vector3(), (x, z) => g.groundAt(x, z) + (Math.abs(p?.pitch ?? 0) > 0.8 ? 0.02 : h / 2), 'g.portal → at'), half = (p?.yaw ?? 0) / 2, lean = (p?.pitch ?? 0) / 2; if (Math.abs(p?.pitch ?? 0) < 0.8 && onFloor(g, at)) at.y += h / 2; body.pos.copy(at); body.quat.set(0, Math.sin(half), 0, Math.cos(half)).multiply(_q.set(Math.sin(lean), 0, 0, Math.cos(lean)))
       const lies = (p?.pitch ?? 0) < -0.8, deep = lies || Math.abs(p?.pitch ?? 0) < 0.8 ? g.groundAt(at.x, at.z) - at.y + (lies ? 0 : h / 2 - 0.5) : 0; if (deep > 0.02 && deep < 3 && !levels(g).some((l) => l.inside(at))) warnHere(`A portal at ${at.toArray().map((v) => +v.toFixed(2)).join(', ')} is ${lies ? '' : 'half '}under the ground, which is ${g.groundAt(at.x, at.z).toFixed(2)} m high there.`, 'Leave the height out: at: [x, z] puts it on the ground.')
     } this.why = ''; body._snap(); this.set = true; this.gate.put(body.pos, body.quat); this.clears() /* first: a way begins on the floor, not on the table that stood here */; this.settle(); this.other?.settle(); return true
   }
