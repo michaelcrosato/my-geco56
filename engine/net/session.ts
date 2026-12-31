@@ -412,7 +412,8 @@ export class Session {
   // ---- staying together ----
   private compare(step: number, v: number) {
     this.prints.set(step, v); if (this.prints.size > (this.h.rules.keep ? 5000 : 30)) this.prints.delete(this.prints.keys().next().value!)
-    if (!this.leads) this.room.send(this.room.host, new Writer(12).u8(PRINT).num(step).u32(v).done(), true)
+    // Under a new host the steps still at hand are those of the old one, of which the new one may have had fewer: only what it has confirmed is measured against its own.
+    if (!this.leads && this.heardTerm === this.room.term) this.room.send(this.room.host, new Writer(12).u8(PRINT).num(step).u32(v).done(), true)
   }
   /** This machine has drifted: plays the scene again from its beginning. Not more often than it helps. */
   private mend() {

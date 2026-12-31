@@ -101,7 +101,7 @@ export async function net(name, flags = {}) {
     const explain = async () => {
       let found = await compare(); for (let i = 0; i < 16 && !found.first; i++) { await wait(250); found = await compare() } /* a slow machine may still be in the scene before */ const { host, hd, first } = found; console.log('')
       if (!first && !(await Promise.all(alive().map((x) => x.status()))).some((s) => s.differ)) { console.log('No machine differed from another: what failed is said above. A computer that is busy with other things is one reason: try again when it is not.'); rest.push('slow'); return }
-      if (!first) { console.log('OUT OF STEP, but the machines had already forgotten where it began. Try again with fewer --seconds.'); return }
+      if (!first) { const l = await Promise.all(alive().map((x) => x.status())), i = l.findIndex((s) => s.differ); console.log(`OUT OF STEP${i < 0 ? '' : ` on step ${l[i].differ.step}, as ${alive()[i].name}'s machine noticed`}, but whoever differed has played the scene again since, and all that can be compared now is the same. Try again with fewer --seconds.`); return }
       const [a, c] = await Promise.all([host, first.x].map((x) => x.p.evaluate((k) => window.__geco_net.step(k), first.step))), fields = await host.p.evaluate(() => window.__geco_net.fields), began = first.step < hd.scene
       console.log(`OUT OF STEP: ${host.name}'s machine and ${first.x.name}'s differ ${began ? 'as soon as the scene is built' : `from step ${first.step - hd.scene + 1}, ${((first.step - hd.scene + 1) / 60).toFixed(2)} s into the scene`}.`)
       const rows = [], bm = new Map((c?.ents ?? []).map((e) => [e[0], e])), am = new Map((a?.ents ?? []).map((e) => [e[0], e]))

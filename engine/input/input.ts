@@ -135,7 +135,7 @@ export class Input {
   }))(this)
   /** @internal Where that is, and what is there. */ readonly _at = new Vector3(); _on?: Entity
   /** @internal Has anybody asked for one of the two so far? Before that nobody looks for what the middle of the picture is on: most games in which one looks over a shoulder never want to know. */ _aims = false
-  private asks() { if (this._aims) return; this._aims = true; const { player: p } = this; if (p.local && !p.bot) this.g.inputs.devices.view.seek(p) }
+  private asks() { if (this._aims) return; this._aims = true; const { player: p } = this; if (p.local && !p.bot && !this.g.net?.session?.on /* there it has come with the step, the same for all */) this.g.inputs.devices.view.seek(p) }
   /** @internal */ _now = 0; _was = 0; _values = [0, 0, 0, 0]; _since: number[] = []; _last: number[] = []; _alt = false
   /** @internal */ forced: Forced | null = null
   /** @internal The way of this step was given in the world, by a script or a computer player, and not by somebody who looks at a picture: set({ dir }). */ blind = false

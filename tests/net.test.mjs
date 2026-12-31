@@ -129,6 +129,13 @@ test('a new host that had received less than others gets the rest from them', as
   s.pages.shift(); await ann.p.close(); await s.until((g) => g.net.people.find((p) => p.host)?.name === 'Bob' && g.net.status === 'playing' && g.net.session.log.last - g.net.session.step < 20, null, 12000)
   await s.play(120); await s.same(); assert.deepEqual(await s.all((g) => g.net.session.mended), [0, 0]); await s.close()
 })
+test('whoever still has steps of the old host that the new one never had gives them up, and nobody counts as out of step', async () => {
+  const s = await room(3, ARENA, { config: 'bots: true', tool: { keep: true } }); await s.all(move); const [ann, bob, cy] = s.pages, last = (x) => x.eval((g) => g.net.session.log.last)
+  await bob.eval((g) => { const s = g.net.session, read = s.steps.bind(s); s.steps = (r) => { if (g.net.host) read(r) } }); for (let i = 0; i < 200 && await last(cy) - await last(bob) < 60; i++) await nap(40); assert.ok(await last(cy) - await last(bob) >= 60, 'Bob hears nothing any more')
+  // Cy takes in the next steps, but gets round to none of them; he agrees that Bob leads, and stands still until Bob has gone on without having heard from him.
+  await cy.eval((g) => { const s = g.net.session, go = s.followSteps, { led } = s; s.followSteps = () => s.sendInput(false); s.led = (old) => { led.call(s, old); s.followSteps = go; s.led = led; const from = performance.now(); while (performance.now() - from < 4500); } }); await nap(1500)
+  s.pages.shift(); await ann.p.close(); await leads(bob); await s.together('Bob'); await s.play(132); await s.same(); await s.close()
+})
 test('a host whose machine works for seconds on a new round stays the host, and the others wait; one that stands still in the middle of it, with steps nobody has heard of, is replaced and comes back', async () => {
   const s = await room(3, ARENA, { config: 'bots: true' }), [ann, bob] = s.pages; await s.all(move); const at = await ann.eval((g) => g.net.session.scene.at)
   await ann.eval((g, at) => { const s = g.net.session, flush = s.flush.bind(s); s.flush = (t) => { if (s.scene.at > at && s.step >= s.scene.at) { s.flush = flush; const from = performance.now(); while (performance.now() - from < 6000); } flush(t) }; g.restart(0) }, at)
@@ -172,6 +179,13 @@ test('a challenge in a room: the host picks it, the world stands for all alike, 
   const dice = await s.all(() => window.dice); assert.equal(dice[0], dice[1]); const cy = await s.add('Cy'); assert.equal(await cy.eval((g, c) => g.net.join(c), s.code), true); await s.until((g) => g.net.status === 'playing' && g.challenge?.state === 'run'); { const l = await begun(); assert.ok(l.every((v) => v === l[0]), `late, and on the same clock: ${l}`) }
   await s.all(move); await s.until((g) => g.challenge?.state === 'over' && document.querySelector('.ui-end')); const ends = await s.all(() => window.ends.at(-1)); assert.deepEqual(ends[0], ends[1]); assert.deepEqual(ends[0], ends[2]); assert.deepEqual([ends[0].won, ends[0].score, ends[0].how], [true, 8, 'target']); await s.same()
   await bob.eval((g) => { g.challenges.start('both') }); await s.until((g) => g.challenge?.state !== 'over' && g.time < 3); await s.until((g) => g.challenge?.state === 'run'); { const l = await begun(); assert.ok(l.every((v) => v === l[0])) } await s.same(); assert.deepEqual(await s.all((g) => [g.save.$challenges.both.cleared, g.players.length]), [[true, 4], [true, 4], [true, 4]]); assert.deepEqual((await s.problems()).flat(), []); await s.close()
+})
+test('where somebody looks is the same for a rule on every machine, also for the first rule that asks', async () => {
+  const s = await room(2, `g.plane({ size: 200, mat: 'olive' }); for (let i = 0; i < 40; i++) g.box({ pos: [g.range(-30, 30), 1, g.range(-30, 30)], size: 2 })
+  for (const p of g.players) { p.entity = g.character('knight_m', { pos: [p.index * 3, 0], control: p }); p.camera.follow(p.entity, { mode: 'third' }) }
+  g.after(1.5, () => { for (const p of g.players) p.score = Math.round(p.input.pointer.ground.x * 1000) + Math.round(p.input.pointer.ground.z * 1000) / 1e5 })`)
+  await s.all((g) => { setInterval(() => g.camera.turn(0.05 + g.player.index * 0.03, 0.002), 30) }); await s.until((g) => g.players.every((p) => p.score)); await s.play(130)
+  const [a, b] = await s.all((g) => g.players.map((p) => p.score)); assert.deepEqual(a, b); await s.same(); await s.close()
 })
 test('a machine that drifts is noticed and gets back in step', async () => {
   const s = await room(2, ARENA); await s.all(move); await s.pages[1].eval((g) => { g.all('crate')[0].pos.y += 0.001 }); await s.until((g) => g.net.session.differed > 0)
