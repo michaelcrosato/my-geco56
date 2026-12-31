@@ -123,9 +123,16 @@ export function cut({ mesh, tris, n, x, y, box }: Piece): { mesh: Mesh; shape: B
   const shape = new BufferGeometry(), mid = new Vector3().addScaledVector(x, box[0] + w / 2).addScaledVector(y, box[1] + h / 2).addScaledVector(n, deep + hair); shape.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); shape.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2))
   return { mesh, shape, place: new Matrix4().makeBasis(x, y, n).setPosition(mid), w, h }
 }
-/** The glass of a mirror, the screen of a television: the largest piece that looks to the front of a thing. Names like glass or screen count for more than size. */
+const GLASS = /mirror|glass|screen|display|monitor/i, glassy = ({ mesh: m }: Piece) => GLASS.test(`${m.name} ${[m.material].flat().map((x) => x.name).join(' ')}`)
+/** Shards that lie in one plane, as one piece: a broken mirror is a mirror. */
+function whole(l: Piece[]): Piece { const [{ mesh, n, x, y, ahead }] = l, box = [0, 1, 2, 3].map((i) => Math[i < 2 ? 'min' : 'max'](...l.map((p) => p.box[i]))) as Piece['box'], area = l.reduce((k, p) => k + p.area, 0), rect = (b: Piece['box']) => (b[2] - b[0]) * (b[3] - b[1]); return { mesh, tris: l.flatMap((p) => p.tris), n, x, y, box, area, fills: l.reduce((k, p) => k + p.fills * rect(p.box), 0) / rect(box), ahead } }
+/** The glass of a mirror, the screen of a television: the largest piece that looks to the front of a thing and has no other right before it, as the back of a case has its screen. Names like glass or screen count for more than size. */
 export function flatFront(root: Object3D): ReturnType<typeof cut> | undefined {
-  let best: Piece | undefined, most = 0; for (const p of pieces(root)) { const k = /mirror|glass|screen|display|monitor/i.test(`${p.mesh.name} ${[p.mesh.material].flat().map((x) => x.name).join(' ')}`) ? 5 : 1, worth = p.area * k * p.fills * p.fills * (0.4 + p.ahead); if (worth > most) { most = worth; best = p } } return best && cut(best)
+  const all = pieces(root), at = (p: Piece) => _a.fromBufferAttribute(p.mesh.geometry.attributes.position, p.mesh.geometry.index?.getX(p.tris[0] * 3) ?? p.tris[0] * 3).dot(p.n), left = new Set(all.filter(glassy)); for (const p of left) { const same = [...left].filter((q) => q.mesh === p.mesh && q.n.dot(p.n) > 0.9995 && Math.abs(at(q) - at(p)) < 0.02 * (p.box[3] - p.box[1])); for (const q of same) left.delete(q); if (same.length > 1) all.push(whole(same)) }
+  const list = all.map((p) => { const c = cut(p); return { p, c, M: new Matrix4().multiplyMatrices(p.mesh.matrixWorld, c.place) } }), before = (a: typeof list[0], b: typeof list[0]) => {
+    if (a === b || a.p.fills < 0.6) return false; const P = _m.copy(b.M).invert().multiply(a.M).elements; return P[10] > 0.9 && P[14] > 1e-4 && P[14] < 0.35 * Math.min(b.c.w, b.c.h) && [[P[12], Math.abs(P[0]) * a.c.w + Math.abs(P[4]) * a.c.h, b.c.w], [P[13], Math.abs(P[1]) * a.c.w + Math.abs(P[5]) * a.c.h, b.c.h]].reduce((k, [mid, wide, of]) => k * Math.max(0, Math.min(of, mid * 2 + wide) - Math.max(-of, mid * 2 - wide)) / 2 / of, 1) > 0.5
+  }
+  let best: ReturnType<typeof cut> | undefined, most = 0; for (const x of list) { const { p, c } = x, worth = p.area * (glassy(p) ? 5 : 1) * p.fills * p.fills * (0.4 + p.ahead); if (worth > most && !list.some((a) => before(a, x))) { most = worth; best = c } } return best
 }
 /** Makes the front of a thing a pane, or hangs a new one in a frame. */
 export function paneOn(g: Game, kind: PaneKind, what: Entity | Object3D | LevelThing, look: PaneLook, where: string): Pane {

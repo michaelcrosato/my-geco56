@@ -86,7 +86,7 @@ export class Portal extends Shows {
     } else {
       const at = toVec(p ? p.at! : to as Place, new Vector3(), (x, z) => g.groundAt(x, z) + (Math.abs(p?.pitch ?? 0) > 0.8 ? 0.02 : h / 2), 'g.portal → at'), half = (p?.yaw ?? 0) / 2, lean = (p?.pitch ?? 0) / 2; body.pos.copy(at); body.quat.set(0, Math.sin(half), 0, Math.cos(half)).multiply(_q.set(Math.sin(lean), 0, 0, Math.cos(lean)))
       const lies = (p?.pitch ?? 0) < -0.8, deep = lies || Math.abs(p?.pitch ?? 0) < 0.8 ? g.groundAt(at.x, at.z) - at.y + (lies ? 0 : h / 2 - 0.5) : 0; if (deep > 0.02 && deep < 3 && !levels(g).some((l) => l.inside(at))) warnHere(`A portal at ${at.toArray().map((v) => +v.toFixed(2)).join(', ')} is ${lies ? '' : 'half '}under the ground, which is ${g.groundAt(at.x, at.z).toFixed(2)} m high there.`, 'Leave the height out: at: [x, z] puts it on the ground.')
-    } this.why = ''; body._snap(); this.set = true; this.settle(); this.other?.settle(); this.clears(); return true
+    } this.why = ''; body._snap(); this.set = true; this.gate.put(body.pos, body.quat); this.clears() /* first: a way begins on the floor, not on the table that stood here */; this.settle(); this.other?.settle(); return true
   }
   /** What is in the way of it makes way until it is elsewhere: furniture, lamps, what grows there. What only lies on the wall the shaders leave out: pierce(). */
   private clears() {
