@@ -22,7 +22,7 @@ jobs:
   # a machine with one: every picture is drawn by it, in the quality and at the speed that players get
   card:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 75 # each part takes 35 to 45 minutes, and on some days GitHub's Macs are half as fast again
     strategy:
       fail-fast: false
       matrix:
