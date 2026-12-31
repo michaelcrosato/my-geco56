@@ -3,9 +3,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { buildGame, findGame, UsageError } from './build.mjs'
 import { loadCatalog } from './catalog.mjs'
-import { namedIn, told, unknownOf } from './strangers.mjs'
+import { namedIn, surfaces, told, unknownOf } from './strangers.mjs'
 import { DEVICES } from './browser.mjs'
 import { lines, openPlay, printProblems, stopped } from './session.mjs'
+import { readConfig } from './config.mjs'
 import { place } from './names.mjs'
 import { change, faint, forget, light, sheets, stand } from './sheet.mjs'
 import { voiceSummary } from './voice.mjs'
@@ -119,7 +120,7 @@ export async function unseenPlay(b, flags = {}, { scene = 'play', params = {}, h
 export async function check(args, flags) {
   const game = findGame(args[0]), t0 = Date.now(), notes = [], file = sheetOf(game, flags, 'check'), files = testFiles(game), params = flags.params ? json(flags.params, '--params', '{"level":3}') : {}; forget(file)
   // Types take two seconds, a run minutes, and a wrong call mostly stops it: nobody waits for that.
-  const types = game.html ? [] : await typed(game, flags.anyway ? 12 : 25); if (types.length && !flags.anyway) { process.exitCode = 1; console.log(`NOT READY: the game was not run, because wrong types mostly stop it sooner or later. Correct them and check again; with --anyway it runs as it is.`); return }
+  const types = game.html ? [] : await typed(game, flags.anyway ? 12 : 25); if (types.length && !flags.anyway) { process.exitCode = 1; const names = await surfaces((await readConfig(game.entry).catch(() => ({ files: [game.entry] }))).files, loadCatalog()); if (names.length) console.log(`Unknown names, ${names.length}:\n${names.join('\n')}`); console.log(`NOT READY: the game was not run, because wrong types mostly stop it sooner or later. Correct them and check again; with --anyway it runs as it is.`); return }
   const testing = files.length ? buildGame(game, { tests: files }).catch((e) => e) : undefined, [b] = await Promise.all([buildGame(game), hint()])
   if (types.unknown) notes.push('The types were not checked: see the warning at the top.'); for (const w of b.warnings) notes.push(w)
   let hands = ownHands(b); const found = [], shots = [], all = [], audits = [], note = (what, fix) => { if (!(b.finished || hands) || !/never calls g\.win|There is no music/.test(what) && !(b.config?.controls === false && /uses its own listeners/.test(what))) notes.push(fix ? `${what}\n  Fix: ${fix}` : what) }, scene = String(flags.scene ?? 'play')

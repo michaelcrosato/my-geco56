@@ -46,6 +46,8 @@ const NAMED = /^(#|rgb|hsl)/i, WORN = { name: 'age', vary: 'old: vec3f', world: 
 export class Materials {
   private cache = new Map<string, Material>(); /** What the scene before has asked for: whoever starts again asks for the same. Nothing older is kept, for a game may bring a new picture or a new colour every time. */ private before = new Map<string, Material>()
   constructor(readonly g: Game) {}
+  /** @internal Is that a surface of this game, or a colour? base: only the first will do. */
+  knows(name: string, base = false) { return this.g.assets.has('material', name) || !base && (NAMED.test(name) || name.toLowerCase() in Color.NAMES) }
   /** Turns any description into a material. The same description always gives the same material, so it is cheap to repeat. */
   get(m: MaterialLike | undefined, where = 'mat'): Material {
     if (m instanceof Material) return m
@@ -53,7 +55,7 @@ export class Materials {
     if (typeof m === 'object' && !(m instanceof Color)) { check(m, 'MaterialOptions', where); const { map, ...rest } = m as MaterialOptions; return this.cached(JSON.stringify(rest) + (map?.uuid ?? ''), () => this.build(m as MaterialOptions, where)) }
     return this.cached(String(m instanceof Color ? m.getHexString() + '!' : m), () => {
       if (typeof m === 'string' && this.g.assets.has('material', m)) return this.build({ base: m }, where)
-      if (typeof m === 'string' && !NAMED.test(m) && !(m.toLowerCase() in Color.NAMES)) {
+      if (typeof m === 'string' && !this.knows(m)) {
         const all: string[] = this.g.tool.catalog?.material ?? this.g.assets.names('material')
         if (all.includes(m)) throw this.g.assets.missing('material', m, where)
         const near = closest(m, [...all, ...Object.keys(Color.NAMES)])
