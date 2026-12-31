@@ -73,7 +73,7 @@ export const GROUPS = {
   sensor: groups(L.sensor, L.character | L.body | L.ghost), ghost: groups(L.ghost, L.world | L.body | L.sensor | L.land), land: groups(L.land, 0xffff), /** Unseen walls that stop whoever walks or drives, and nothing else. */ fence: groups(L.fence, L.body | L.character | L.ghost), /** What flies is not stopped by them. */ wings: groups(L.body, 0xffff & ~L.fence),
   /** Stops whoever walks, whatever is thrown, and cameras; looks and shots go through. */ glass: groups(L.glass | L.fence, L.body | L.character | L.ghost),
   /** Loose, but nobody's body pushes it: he is about to pick it up. */ spared: groups(L.body, 0xffff & ~L.character),
-  /** Only cameras meet it. */ eye: groups(L.eye, L.eye), eyeQuery: groups(0xffff, L.world | L.body | L.land | L.eye | L.glass),
+  /** Only cameras meet it. */ eye: groups(L.eye, L.eye), eyeQuery: groups(0xffff, L.world | L.body | L.land | L.eye | L.glass), /** What one sees it by: not through walls, but through panes. */ sightQuery: groups(0xffff, L.world | L.body | L.land | L.eye),
   /** For queries: everything solid that holds a character up. */
   solidQuery: groups(0xffff, L.world | L.body | L.land | L.glass), /** What has an inside: everything solid but landscapes. */ thickQuery: groups(0xffff, L.world | L.body | L.glass),
   /** What a walker cannot pass: also the unseen walls around a landscape. The land itself it asks directly (Physics.land). */ walkQuery: groups(0xffff, L.world | L.body | L.fence), anyQuery: groups(0xffff, L.world | L.body | L.character | L.ghost | L.land),
@@ -281,14 +281,15 @@ export class Physics {
   /** Adds level geometry that belongs to no entity. slim: a trunk or a post, which cameras look past. */
   addWorld(desc: RAPIER.ColliderDesc, slim = false) { return this.stand(desc, slim) }
   /** @internal Counts whatever solid was built, taken away or put elsewhere, loose things aside: for whoever would have to look again. */ built = 0
-  private stand(desc: RAPIER.ColliderDesc, slim: boolean) { this.built++; desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; const c = this.world.createCollider(desc); slim ? this.slim.add(c.handle) : this.slim.delete(c.handle); return c }
+  private stand(desc: RAPIER.ColliderDesc, slim: boolean) { this.built++; desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; const c = this.world.createCollider(desc); this.shades.delete(c.handle); slim ? this.slim.add(c.handle) : this.slim.delete(c.handle); return c }
+  /** @internal What is only to be seen: no body meets it and no camera is stopped by it, but these know that it hides whom they look at, and look past it. */ shade(desc: RAPIER.ColliderDesc) { const c = this.addWorld(desc); c.setCollisionGroups(GROUPS.eye); this.shades.add(c.handle); return c }
   /** @internal The same for what is there only while somebody is near. */ visit(desc: RAPIER.ColliderDesc, slim: boolean) { const c = this.stand(desc, slim); this.brief.add(c.handle); return c }
   /** @internal Sheets that go down to nowhere where they have a hole, as ice on a lake: no floor is looked for on them, for g._iced knows where they carry. */ readonly sheets = new Set<number>()
   /** @internal wake: whatever lies on it notices. */ leave(c: RAPIER.Collider, wake = false) { this.built++; this.brief.delete(c.handle); this.sheets.delete(c.handle); this.slim.delete(c.handle); this.world.removeCollider(c, wake) }
-  private slim = new Set<number>(); /** @internal Is this the trunk of a tree, or a mast? */ trunk(handle: number) { return this.slim.has(handle) } private bulk = new WeakMap<RAPIER.Collider, boolean | number>(); private lens = new RAPIER.Ball(0.18); private crate = new RAPIER.Cuboid(1, 1, 1); private hero?: Entity
+  private slim = new Set<number>(); private readonly shades = new Set<number>(); /** @internal Is this the trunk of a tree, or a mast? */ trunk(handle: number) { return this.slim.has(handle) } private bulk = new WeakMap<RAPIER.Collider, boolean | number>(); private lens = new RAPIER.Ball(0.18); private crate = new RAPIER.Cuboid(1, 1, 1); private hero?: Entity
   /** What is big enough to be in somebody's way: the level, landscapes, and whatever is as big as a gate, also while it moves; a roof however thin, with its long rims, and the floor he stands on, but not a deck beside which he falls or swims. Not people and creatures, trees, posts and loose things. */
   private bars = (c: RAPIER.Collider) => {
-    const e = this.owners.get(c.handle); if (!e) return !this.slim.has(c.handle); if (e === this.hero || e.actor || e._soft || (e as any).tree || e.body?.kind === 'sensor' || e.body?.kind === 'dynamic') return false; if (e.tags.has('level')) return true
+    const e = this.owners.get(c.handle); if (!e) return !this.slim.has(c.handle) && !this.shades.has(c.handle); if (e === this.hero || e.actor || e._soft || (e as any).tree || e.body?.kind === 'sensor' || e.body?.kind === 'dynamic') return false; if (e.tags.has('level')) return true
     let big = this.bulk.get(c); if (big === undefined) { const h = halves(c.shape, false); this.bulk.set(c, big = !h || h.y > 0.3 && Math.max(h.x, h.z) > 0.22 || (Math.min(h.x, h.z) > 0.7 || Math.min(h.x, h.z) > 0.15 && Math.max(h.x, h.z) > 1.5) && c.translation().y - e.pos.y); if (typeof big === 'number' && Math.min(h!.x, h!.z) <= 0.7) this.rims.add(c) }
     if (typeof big === 'boolean') return big; const h = this.hero as any; return !!h && !h.swimming && (h.mover?.ground === e || e.pos.y + big > h.pos.y + (h.height ?? 1.8) * 0.4)
   }
@@ -343,6 +344,12 @@ export class Physics {
   hides(eye: Vector3, at: Vector3, room: number, hero?: Entity): RAPIER.Collider | undefined {
     if (this.seenBy(hero, eye)) return; this.flush(); this.hero = hero; const d = _v.subVectors(at, eye), l = d.length(); if (l < room) return
     const hit = this.world.castRay(new RAPIER.Ray(eye, d.divideScalar(l)), l - room, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.eyeQuery, undefined, undefined, this.bars); return hit && this.lone.get(hit.collider) ? hit.collider : undefined
+  }
+  /** What one cannot look through, however slim it is: whatever is solid and drawn, posts, beams and sills too. Not people, nor what makes way by itself: trees, a roof that has opened. */
+  private veils = (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); return e ? e !== this.hero && e.parent !== this.hero && !e.actor && !e._soft && !(e as any).tree && e._ob.visible : !this.slim.has(c.handle) }
+  /** @internal Is there anything like that between an eye and a place on whom it looks at? */
+  veiled(eye: Vector3, at: Vector3, hero?: Entity): boolean {
+    if (this.seenBy(hero, eye)) return false; this.flush(); this.hero = hero; const d = _v.subVectors(at, eye), l = d.length(); return l > 0.02 && !!this.world.castRay(new RAPIER.Ray(eye, d.divideScalar(l)), l - 0.01, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.sightQuery, undefined, undefined, this.veils)
   }
   /** @internal Is something that stops a camera within r of a place? */
   tight(at: Vector3, r: number, hero?: Entity): boolean {

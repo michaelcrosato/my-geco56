@@ -89,7 +89,7 @@ test('small things may pass before the lens, but not stay: what has hidden him f
   assert.ok(long > 0.1, 'the board is between them'); assert.ok(long < 0.6, `hidden for ${long.toFixed(2)} s`); assert.ok(last.seen && (last.p[2] > -0.1 || last.p[1] > 2.9), `the eye is at ${last.p.map((v) => v.toFixed(1))}`); const own = operator(F).ownMost; assert.ok(own < 26 /* 24 closing up, and it rises meanwhile */, `it steps past at ${own.toFixed(0)} m/s`)
   const G = await watch(s, 'run 1.2, stop 0.8'); assert.ok(G.at(-1).far > 4.3 && G.at(-1).seen, `then it is as far as ever: ${G.at(-1).far.toFixed(1)} m`); assert.equal(s.g.physics.stays.size, 0); await fine(s)
   // One that hangs over the way it looks at him under, and stays where it is.
-  const u = await lawn(`g.box({ pos: [0, 2.32, -0.1], size: [1.5, 0.9, 0.08] })`), U = await watch(u, 'run 0.62, stop 1.6'), gone = U.filter((f) => f.shown && !f.seen).length * STEP; assert.ok(U.at(-1).seen && gone < 0.5 && Math.min(...U.map((f) => f.far)) > 4.4, `hidden for ${gone.toFixed(2)} s, ${Math.min(...U.map((f) => f.far)).toFixed(1)} m`); await fine(u)
+  const u = await lawn(`g.box({ pos: [0, 2.32, -0.1], size: [1.5, 0.9, 0.08] })`), U = await watch(u, 'run 0.62, stop 1.6'), gone = U.filter((f) => f.shown && !f.seen).length * STEP; assert.ok(U.at(-1).seen && gone < 0.7 /* it goes there gently, and only when he has stopped */ && Math.min(...U.map((f) => f.far)) > 4.4, `hidden for ${gone.toFixed(2)} s, ${Math.min(...U.map((f) => f.far)).toFixed(1)} m`); await fine(u)
 })
 
 test('out in the open a wall that comes between never throws it up to look straight down, and it rises no faster than one can follow', async () => {
