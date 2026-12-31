@@ -29,7 +29,7 @@ function knobOf(e: Entity) {
 }
 
 export class Senses implements Around {
-  private readonly front = told(wall()); private readonly sides = [told(wall()), told(wall())]; private readonly edge = told<Edge>({ at: v3(), out: v3(), along: v3(), y: 0, by: v3(), gap: 0 }); private readonly end = told<Landing>({ t: 0, at: v3(), out: v3(), speed: 0 })
+  private readonly front = told(wall()); private readonly sides = [told(wall()), told(wall())]; private readonly edge = told<Edge>({ at: v3(), out: v3(), along: v3(), y: 0, by: v3(), gap: 0 }); private readonly lands = told<Landing>({ t: 0, at: v3(), out: v3(), speed: 0 })
   private readonly fall = told({ y: 0, far: 0 }); private readonly wet = told({ depth: 0, top: 0 }); private readonly over = { tick: -1, y: Infinity, x: 0, z: 0, low: Infinity }; private readonly beam = { tick: -9, w: Infinity, off: 0 }; private next = 0; /** The landing was asked for when he had gone his way on this step already. */ private after = false; private best?: Entity; private near = 0
   constructor(readonly b: Body) {}
   /** Has this been asked on this step already? */
@@ -69,11 +69,30 @@ export class Senses implements Around {
     const { b } = this, { x, y, z } = b.e.pos, w = b.course, X = Math.sin(w), Z = Math.cos(w), far = b.r + 0.4 + b.speed * seconds, at = (up: number, on: number) => { const h = this.cast(x, y + up * b.h, z, X, 0, Z, on); return h && h.timeOfImpact > 1e-3 && Math.abs(h.normal.y) < 0.3 ? h.timeOfImpact : 0 }
     const foot = at(0.11, far); return foot > 0 && (b.flight.rise > 0 && b.flight.since < 0.6 /* he is on the last of them */ || at(0.3, foot + 1.2) > foot + 0.12)
   }
-  /** Height of the top of the wall in front, if it ends within reach and there is room above it. n points away from the wall. */
+  /** Height of the top of the wall in front, if it ends within reach and there is room above it. n points away from the wall. Of a roof it is that of its eaves. */
   top(n: Vector3Like, reach: number, room = 0.75, p: Vector3Like = this.b.e.pos): number | undefined {
-    const { b } = this, k = b.r + 0.2, x = p.x - n.x * k, z = p.z - n.z * k, y = p.y + reach, h = this.cast(x, y, z, 0, -1, 0, reach - 0.04); if (!h || h.timeOfImpact < 1e-3 || h.normal.y < 0.7 || b.e.g.physics.trunk(h.collider.handle) /* it goes on into its crown, only what stops people ends there */) return undefined
+    const { b } = this, k = b.r + 0.2, x = p.x - n.x * k, z = p.z - n.z * k, y = p.y + reach, h = this.cast(x, y, z, 0, -1, 0, reach - 0.04); this.sloped = undefined; if (h && this.tiled(h)) return this.eaves(n, reach, room, p, x, z)
+    if (!h || h.timeOfImpact < 1e-3 || h.normal.y < 0.7 || b.e.g.physics.trunk(h.collider.handle) /* it goes on into its crown, only what stops people ends there */) return undefined
     const t = y - h.timeOfImpact; return this.cast(p.x, t + 0.12, p.z, -n.x, 0, -n.z, k + b.r) || this.cast(x, t + 0.05, z, 0, 1, 0, b.h * room) ? undefined : t
   }
+  /** Is it the slope of a roof, or something in one? */ private tiled(h: Meeting) { return (h.timeOfImpact < 1e-3 || h.normal.y < 0.97) && this.owner(h)?.data.steep !== undefined }
+  /** A roof that comes down towards him ends lower than it is over a place x, z behind its edge: there his hands belong, and what lies behind rises before him. */
+  private eaves(n: Vector3Like, reach: number, room: number, p: Vector3Like, x: number, z: number): number | undefined {
+    const { b } = this, from = p.y + reach + 0.8, h = this.cast(x, from, z, 0, -1, 0, reach + 0.76); if (!h || h.timeOfImpact < 1e-3 || h.normal.y < 0.5) return undefined
+    const y = from - h.timeOfImpact, edge = this.rim(h.normal, x, y, z, b.r + 0.2); if (edge === undefined || edge > p.y + reach || edge < p.y + 0.04 || n.x * this.down.x + n.z * this.down.z < 0.7) return undefined
+    const k = b.r + 0.2, up = this.down.y, s = 1 / Math.hypot(1, up); return this.cast(p.x, edge + 0.3, p.z, -n.x * s, up * s, -n.z * s, (k + b.r) / s) || this.cast(x, y + 0.05, z, 0, 1, 0, b.h * room) ? undefined : (this.sloped = this.owner(h), this.foot.x = x + this.down.x * this.end, this.foot.z = z + this.down.z * this.end, edge)
+  }
+  /** The roof whose eaves top() has found last, and a place on them. */ private sloped?: Entity; private readonly foot = v3()
+  /** Down a roof from a place on it to where that ends, no more than so many metres on: how high it is there. down has the way there, and metres that it falls on a metre; end the metres to it. */
+  rim(normal: Vector3Like, x: number, y: number, z: number, far: number): number | undefined {
+    const l = Math.hypot(normal.x, normal.z), D = this.down; if (l < 0.1 || normal.y < 0.4) return undefined; D.x = normal.x / l; D.z = normal.z / l; const up = D.y = l / normal.y, f = far + 0.3, s = 1 / Math.hypot(1, up)
+    const h = this.cast(x + D.x * f, y - up * f - 0.06, z + D.z * f, -D.x * s, up * s, -D.z * s, f / s); if (!h || h.timeOfImpact < 1e-3 || h.normal.y > 0.3) return undefined
+    // It may be as sharp as a knife: then the line comes in from below, a little behind it.
+    const { normal: q } = h; this.end = f - h.timeOfImpact * s + (q.y < -0.3 ? 0.06 / Math.max(0.1, up - (q.x * D.x + q.z * D.z) / q.y) : 0); return y - up * this.end
+  }
+  readonly down = v3(); end = 0
+  /** How high he stands on what ends at an edge so high, behind that: on a roof higher. */
+  behind(host: Entity | undefined, x: number, top: number, z: number) { if (host?.data.steep === undefined) return top; const h = this.cast(x, top + 1.4, z, 0, -1, 0, 1.5); return h && h.timeOfImpact > 1e-3 ? top + 1.4 - h.timeOfImpact : top }
   /** Metres down to what is under a place beside him, 20 at most. */
   below(dx: number, dz: number) { const p = this.b.e.pos, up = this.b.m.s.step + 0.1; return (this.cast(p.x + dx, p.y + up, p.z + dz, 0, -1, 0, 20 + up, true)?.timeOfImpact ?? 20 + up) - up }
   /** The wall that a flat line meets: how far off, how high over his feet, and the room over it. */
@@ -99,8 +118,10 @@ export class Senses implements Around {
     if (m.wall) n.copy(m.wallNormal); else if (w.lengthSq() > 0.1) n.copy(w).normalize().negate(); else return null
     if (w.dot(n) > (b.body.x.m.like === 'wall' ? 0.3 : -0.25)) return null
     const top = this.top(n, H * 1.2, 0.75, p); if (top === undefined) return null; const rel = top - p.y, most = HELP.lip[1] + (b.flows && Math.abs(e.vel.y) < 1.2 /* at the top of a leap */ ? HELP.lip[2] : 0); if (rel < H * HELP.lip[0] || rel > H * most) return null
-    const face = this.cast(p.x, top - 0.12, p.z, -n.x, 0, -n.z, b.r + 0.35); if (!face || Math.abs(face.normal.y) > 0.3) return null; out.set(face.normal.x, 0, face.normal.z).normalize()
-    k.gap = face.timeOfImpact - b.r * 0.96; k.y = k.at.y = top; k.at.x = p.x - n.x * face.timeOfImpact; k.at.z = p.z - n.z * face.timeOfImpact; k.along.x = out.z; k.along.z = -out.x; k.host = this.owner(face); a.yes = true; return k
+    // Eaves may be thin, and stand far out over the wall: what counts is where they end.
+    const { sloped, down: d, foot } = this, face = sloped ? null : this.cast(p.x, top - 0.12, p.z, -n.x, 0, -n.z, b.r + 0.35), far = sloped ? ((p.x - foot.x) * d.x + (p.z - foot.z) * d.z) / (n.x * d.x + n.z * d.z) : face?.timeOfImpact ?? 9; if (far > b.r + 0.35 || face && Math.abs(face.normal.y) > 0.3) return null
+    if (face) out.set(face.normal.x, 0, face.normal.z).normalize(); else out.set(d.x, 0, d.z)
+    k.gap = far - b.r * 0.96; k.y = k.at.y = top; k.at.x = p.x - n.x * far; k.at.z = p.z - n.z * far; k.along.x = out.z; k.along.z = -out.x; k.host = sloped ?? this.owner(face!); a.yes = true; return k
   }
   /** Just before him, by his own width and by time. A beam that he has seen counts until it is behind him. */
   roof() {
@@ -171,7 +192,7 @@ export class Senses implements Around {
   }
   /** If it ends within a second and a half: the fall of the mover worked out ahead, with a ray along each quarter of a second of the way down. Looked for anew on every third step, and at once when his speed is not the one that was expected. Nothing while a wall is in the way: against it he will fall straight down. */
   landing(): Landing | null {
-    const a = this.end, { b } = this, m = b.m, v = b.e.vel, L = a.is, now = b.e.g.clock.tick
+    const a = this.lands, { b } = this, m = b.m, v = b.e.vel, L = a.is, now = b.e.g.clock.tick
     if (a.tick === now) {
       if (b.moved && !this.after) { this.after = true; L.t -= STEP }
       return a.yes ? L : null

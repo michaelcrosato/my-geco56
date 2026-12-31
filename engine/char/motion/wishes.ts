@@ -17,7 +17,7 @@ const CRISP: Record<Act, number> = { ...HELP.early, jump: 0.13, crouch: 0 }, GON
 /** Steps over which turns of the stick are counted, and how far it has to be pushed for that. */
 const ROUND = 33, RIM = 0.7, LONG_AGO = -1e9
 
-const never = (): Record<Act, number> => ({ dash: LONG_AGO, jump: LONG_AGO, roll: LONG_AGO, crouch: LONG_AGO, use: LONG_AGO, attack: LONG_AGO, world: LONG_AGO })
+const UP = new Vector3(0, 1, 0), never = (): Record<Act, number> => ({ dash: LONG_AGO, jump: LONG_AGO, roll: LONG_AGO, crouch: LONG_AGO, use: LONG_AGO, attack: LONG_AGO, world: LONG_AGO })
 
 export class Pad implements Wishes {
   push = 0; readonly way: V3 = { x: 0, y: 0, z: 1 }; sprint = 0; fresh = false
@@ -31,7 +31,7 @@ export class Pad implements Wishes {
   read(i?: Input) {
     const { b } = this, w = b.e.wish; this.input = i; let low = false
     if (i) {
-      this.x = i.move.x; this.y = i.move.y; w.copy(i.dir)
+      this.x = i.move.x; this.y = i.move.y; w.copy(i.dir); if (this.bent) if (w.dot(this.held) < 0.75 * w.length() || w.lengthSq() < 0.09) this.bent = 0; else w.applyAxisAngle(UP, this.bent)
       // Side views know only to and fro, and there a little is enough.
       const k = b.plane; if (k) { w[k === 'x' ? 'z' : 'x'] = 0; const v = w[k]; w[k] = Math.abs(v) < 0.2 ? 0 : clamp(v * 1.35, -1, 1) }
       this.sprint = this.has('sprint') ? i.value('sprint') : 0; low = this.has('crouch') ? i.down('crouch') : !!k && this.y < -0.6
@@ -42,6 +42,9 @@ export class Pad implements Wishes {
     this.turns[this.at = (this.at + 1) % ROUND] = Math.abs(d) < 2.4 /* thrown straight back is no turn */ ? d : 0; this.last = round ? a : NaN
     if (this.push < 0.2) this.rested = true; else if (this.rested) this.fresh = true
   }
+  /** Radians to the left that the stick means more than it says, as long as it is held where it was, and where that is. */ private bent = 0; private readonly held = new Vector3()
+  /** From here on a stick that stays where it is means this way in the world: up on the stick has taken him over an edge, and that led on from it, not to where up lies on the ground. */
+  bends(x: number, z: number) { const w = this.b.e.wish; if (this.push < 0.3) return; this.held.copy(w).applyAxisAngle(UP, -this.bent).normalize(); this.bent += wrapAngle(Math.atan2(x, z) - Math.atan2(w.x, w.z)); w.set(x, 0, z).normalize().multiplyScalar(this.push); this.plain.copy(w); this.aim() }
   /** Takes way and push from where he wishes to go. */
   aim() { const w = this.b.e.wish, l = Math.hypot(w.x, w.z); this.push = Math.min(1, l); if (l > 1e-6) { this.way.x = w.x / l; this.way.z = w.z / l } }
   /** A move begins: a stick that is held on from before is no new push. */ begun() { this.rested = this.push < 0.2; this.fresh = false }
