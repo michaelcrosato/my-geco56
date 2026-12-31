@@ -604,8 +604,15 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   let up = 1.0; let seen = select(-1.0, 1.0, dot(plain, V) > 0.0); let face = normalize(plain) * seen; let N = normalize(plain + vec3f(-fine.x, fine.y * steep, -fine.y)) * seen; // a fall is seen from behind as well
 #else
   let face = vec3f(0, 1, 0); let up = select(-1.0, 1.0, front || g.eye.y > v.at.y + 0.2); var wave = vec2f(0); var width = 1.0; // of what lies there: narrow on crests, for the water is drawn together under them
+  var born = v.born; var much = 1.0;
+#if SEA && !(SWELL > 1) // far off one sees that so few waves repeat, and on a weak device nothing finer takes over there: they bend, and come in gusts
+  { let off = smoothstep(3.0, 14.0, dist * length(m.uWave[0].xy)); if (off > 0.0) {
+    let one = textureSampleLevel(cloudMap, softAll, v.born * 0.0031, 0).gb; let two = textureSampleLevel(cloudMap, softAll, v.born.yx * 0.0009 + 0.3, 0).gb; let gust = textureSampleLevel(cloudMap, softAll, v.born * 0.0013 - g.wind.xy * time * 0.0035, 0).g;
+    born += ((one - 0.5) * 9.0 + (two - 0.5) * 70.0) * off; much = mix(1.0, saturate(0.9 * gust), off);
+  } }
+#endif
   for (var i = 0; i < ${WAVES}; i++) {
-    let w = m.uWave[i]; let t = dot(w.xy, v.born) - w.w; let per = vec2f(dot(w.xy, ex), dot(w.xy, ey)); let shows = exp(-9.0 * dot(per, per)); let k = w.z * 6.2832 * v.wave.x * (1.0 - away); let l = length(w.xy);
+    let w = m.uWave[i]; let t = dot(w.xy, born) - w.w; let per = vec2f(dot(w.xy, ex), dot(w.xy, ey)); let shows = exp(-9.0 * dot(per, per)) * much; let k = w.z * 6.2832 * v.wave.x * (1.0 - away); let l = length(w.xy);
     wave += w.xy * (k * shows * swing(t)); width -= 0.9 * k * shows * l * swing(t - 0.25); lost += 0.5 * k * k * l * l * (1.0 - shows * shows);
   }
   wave /= max(width, 0.5); let N = normalize(vec3f(-wave - fine, 1).xzy) * up;
