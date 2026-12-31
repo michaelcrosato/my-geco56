@@ -155,7 +155,9 @@ part('open', /* wgsl */`
 fn roofAt(p: vec2f) -> vec4f { return textureSampleLevel(roofMap, soft, vec2f(p.x - g.roofBox.x, p.y - g.roofBox.y) * g.roofBox.z + 0.5, 0); }
 fn roofRim(p: vec2f) -> f32 { let q = abs(p - g.roofBox.xy) * g.roofBox.z; return smoothstep(0.5, 0.44, max(q.x, q.y)) * g.shade.x; }
 /// 1 under the open sky, 0 under a roof.
-fn openAt(p: vec3f) -> f32 { let k = roofRim(p.xz); if (k <= 0.0) { return 1.0; } let top = roofAt(p.xz).b; return select(mix(1.0, smoothstep(-0.75, -0.25, p.y - g.roofBox.w - top), k), 1.0, top < -109.0); }
+fn openAt(p: vec3f) -> f32 { return openOver(p, 1.0); }
+/// The same for something that faces so far up. There it asks a hand's breadth aside, here more and there less: else snow would end before a house in the teeth of the picture that roofs are kept in.
+fn openOver(p: vec3f, up: f32) -> f32 { let k = roofRim(p.xz); if (k <= 0.0) { return 1.0; } let top = roofAt(p.xz + (textureSampleLevel(cloudMap, softAll, p.xz * 0.61, 0).gb + textureSampleLevel(cloudMap, softAll, p.zx * 0.19 + 0.3, 0).gb - 1.0) * (0.85 * smoothstep(0.4, 0.8, up))).b; return select(mix(1.0, smoothstep(-0.75, -0.25, p.y - g.roofBox.w - top), k), 1.0, top < -109.0); }
 /// How much of the sky a surface sees: less under trees, beside walls and inside houses. To an eye high above the box a square of another shade would lie on the land, so far from it that fades.
 fn skyAt(at: vec3f, n: vec3f) -> f32 { let k = roofRim(at.xz) * g.shade.y * smoothstep(2.0, 1.0, distance(at, g.eye) * g.roofBox.z); if (k <= 0.0) { return 1.0; } let p = at + n * 1.3; let r = roofAt(p.xz).rg; let d = r.x - (p.y - g.roofBox.w + 0.35); if (d <= 0.0) { return 1.0; } let v = max(r.y - r.x * r.x, 0.0) + 0.4; return 1.0 - k * smoothstep(0.12, 0.92, 1.0 - v / (v + d * d)); }
 /// Sunlight that the clouds let through at a place on the ground, 0..1.
@@ -542,7 +544,7 @@ fn soaked(surface: Surface, p: Spot, keep: f32) -> Surface {
 /// Snow and rain on whatever faces up and is not under a roof: snow fills in from the flattest places, water darkens, then stands in puddles. keep: share of snow, share of water, how flat it must be.
 fn covered(surface: Surface, p: Spot, keep: vec3f) -> Surface {
   var s = surface; if (g.cover.x + g.cover.y <= 0.0) { return s; }
-  let up = p.flat.y; let open = openAt(p.at); var drift = 0.0; var pool = 0.0; let n = textureSample(cloudMap, softAll, p.at.xz * 0.037).gb;
+  let up = p.flat.y; let open = openOver(p.at, up); var drift = 0.0; var pool = 0.0; let n = textureSample(cloudMap, softAll, p.at.xz * 0.037).gb;
   var white = g.cover.x;
 #if VEIL
   white *= snowLeft;

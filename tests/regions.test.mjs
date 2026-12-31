@@ -101,6 +101,10 @@ test('a room fills up to its walls and not behind them; what grows finds the doo
     v.clear(); v.spread([m.entrance.x + 3, m.entrance.z], { r: 2, seconds: 0 }); await __geco.run(16); return { corner, now, leak, rooms, house: [v.at(m.find('C')[0]), v.at(m.find('A')[0]), v.at(m.origin.x, m.origin.z - m.size.d / 2)] }
   })
   assert.ok(r.corner > 0.9 && r.now[0] === 1 && r.now[1] === 0 && r.leak < 0.1, JSON.stringify(r)); assert.ok(r.rooms[0] > 0.9 && r.rooms[1] === 0, JSON.stringify(r)); assert.ok(r.house[0] > 0.9 && r.house[1] === 0 && r.house[2] > 0.8, JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
+  // Has the house rotted? Of rooms without a land the floors count, and each can be asked for by itself; frozen paving holds no better than the ice of a lake.
+  const h = await play(`g.sky({}); g.state.l = g.level('#########\\n#...#...#\\n#...+...#\\n#...#...#\\n#########', { style: 'house' }); g.state.v = g.veil('corrupt'); g.state.f = g.veil('frost')`, BLIND)
+  const q = await h.eval(async (g) => { const { l, v, f } = g.state, [a, b] = l.rooms, n = (x) => +x.toFixed(1); v.spread(a, { seconds: 0 }); const one = [v.share(a), v.share(b), v.share()].map(n); v.fill(); f.fill(); await __geco.run(0.2); return { one, all: v.share(), slips: g._slips((a.min.x + a.max.x) / 2, (a.min.z + a.max.z) / 2, l.origin.y) } })
+  assert.deepEqual(q.one, [1, 0, 0.5], JSON.stringify(q)); assert.ok(q.all === 1 && q.slips === 0.3, JSON.stringify(q)); assert.deepEqual(await h.errors(true), [], 'filling a house without a cellar is no mistake'); await h.close()
 })
 
 test('a cellar has its own regions: what lies on the land keeps out of it, what is spread in it keeps to it, and snow lies neither under a roof nor on warm earth', async () => {

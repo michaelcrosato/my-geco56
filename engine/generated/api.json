@@ -23185,8 +23185,8 @@
     },
     {
      "name": "share",
-     "sig": "share(at?: Place | Entity, r?: number): number",
-     "doc": "The share of the land that it covers, 0 to 1; or of a circle: ash.share(village, 30)."
+     "sig": "share(at?: Place | Entity | Roomy, r?: number): number",
+     "doc": "The share of the land that it covers, 0 to 1, or of the floors where there is no land; of a circle: ash.share(village, 30); or of a room: rot.share(level.roomAt(hero)!)."
     },
     {
      "name": "spread",
@@ -46396,7 +46396,7 @@
     "grip": {
      "type": "number",
      "optional": true,
-     "doc": "How firmly feet hold on hard floors there: 1 as ever, 0.2 ice. Default 0.45 for 'frost', else 1."
+     "doc": "How firmly feet hold on hard floors there: 1 as ever, 0.2 ice. Default 0.3 for 'frost', as the ice of a lake, else 1."
     },
     "freezes": {
      "type": "boolean",

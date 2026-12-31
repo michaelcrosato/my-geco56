@@ -87,7 +87,7 @@ fn veiled(surface: Surface, p: Spot, id: u32) -> Surface {
 #endif
   let fine = smoothstep(0.05, 0.008, p.perPixel); var there = false; var n = vec3f(0.5);
   for (var v = 0u; v < veils(); v++) {
-    let more = veilRow(v, 1u); let cool = veilRow(v, 2u); if (p.at.y < more.w || p.at.y > cool.x) { continue; } var x = veilAt(v, q); if (x.x + x.y + x.z < 0.002) { continue; } let last = veilRow(v, 11u); if (last.z > 0.5) { x = vec4f(x.xyz * openAt(p.at), x.w); } // what falls from the sky does not lie under a roof, nor on warm earth
+    let more = veilRow(v, 1u); let cool = veilRow(v, 2u); if (p.at.y < more.w || p.at.y > cool.x) { continue; } var x = veilAt(v, q); if (x.x + x.y + x.z < 0.002) { continue; } let last = veilRow(v, 11u); if (last.z > 0.5) { x = vec4f(x.xyz * openOver(p.at, up), x.w); } // what falls from the sky does not lie under a roof, nor on warm earth
     if (!there) { there = true; let per = p.perPixel; let a = veilPatches(c * 0.041, per * 0.041); let b = veilPatches(c * 0.23 + 0.37, per * 0.23); let d = veilPatches(c * 1.31 + 0.71, per * 1.31); n = clamp(vec3f(a.x * 0.6 + a.y * 0.4, b.x * 0.55 + b.y * 0.45, d.x * 0.5 + d.y * 0.5) * 2.1 - 0.55, vec3f(0.02), vec3f(0.98)); }
     let kind = u32(more.z); let e = veilRow(v, 5u); let lid = veilRow(v, 3u); let dye = veilRow(v, 4u); var how = n.x * 0.42 + n.y * 0.38 + n.z * 0.2; var soft = 0.09; var line = 0.0; var cells = vec3f(1);
     if (kind == 2u) { line = pow4(1.0 - abs(2.0 * fract(n.y * 1.7 + n.z * 0.5) - 1.0)); how = mix(how, 1.0 - line, 0.35); soft = 0.05; } // needles run ahead of the ice
