@@ -59,7 +59,7 @@ const id = await g.menu({ title: 'Blacksmith', money: coins, items: [
   { id: 'tonic', label: 'Red tonic', icon: 'potion', cost: 15 } ] })
 if (id === 'tonic') { coins -= 15; hero.heal(40) }  // null: they went back
 await g.shop({ keep: 'coat', money: 'gems', items: [{ id: 'red', model: 'fox' }, { id: 'gold', model: () => fox('gold'), cost: 20 }] })   // worn: g.save.coat ?? 'red'
-await g.report({ title: 'Spring 3', next: 'Good morning', rows: [{ icon: 'carrot', label: 'Harvested', value: 12, kind: 'good' }, { label: 'Earned', value: 140, kind: 'total' }] })
+await g.report({ title: 'Spring 3', next: 'Sleep', back: 'Get up', rows: [{ icon: 'carrot', label: 'Carrots', value: 12 }, { label: 'Earned', value: 140, kind: 'total' }] })   // back: false
 ```
 The game waits (`live: true`: it goes on). `items: ['North', 'South']` will do. Everywhere `*word*` stands out, `[jump]`, `[move]` are buttons, `:coin:` an icon.
 

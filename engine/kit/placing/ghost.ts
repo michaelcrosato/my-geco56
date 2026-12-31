@@ -21,15 +21,15 @@ export class Ghost {
   /** Once per frame: the thing in the hand and where it would stand; or the one that would be taken up; or nothing. */
   shows(dt: number, k?: Kind, s?: Spot, over?: PlacedThing) {
     const f = this.frame, wall = k?.where.length === 1 && k.where[0] === 'wall'; if (this.body && this.of !== (s ? k?.id : '')) this.gone()
-    if (s) { this.floats(dt, k!, s, wall); const [x, z] = middle(k!, s.pos, s.yaw); if (wall) f.show(); else f.show(_v.set(x, s.pos.y + 0.05, z), s.yaw, k!.size.x / 2, k!.size.z / 2, s.why ? NOT : FREE, k!.flat ? 0 : TALL) }
-    else if (over && k) { const [x, z] = middle(k, over.pos, over.yaw); f.show(_v.set(x, over.pos.y + 0.06, z), over.yaw, k.size.x / 2, k.size.z / 2, PICKED, k.flat ? 0 : TALL) } else f.show()
+    if (s) { this.floats(dt, k!, s, wall); const [x, z] = middle(k!, s.pos, s.yaw); if (wall) f.show(); else f.show(_v.set(x, s.pos.y + (s.lift ?? 0) + 0.05, z), s.yaw, k!.size.x / 2, k!.size.z / 2, s.why ? NOT : FREE, k!.flat ? 0 : TALL) }
+    else if (over && k) { const [x, z] = middle(k, over.pos, over.yaw); f.show(_v.set(x, over.e.pos.y + 0.06, z), over.yaw, k.size.x / 2, k.size.z / 2, PICKED, k.flat ? 0 : TALL) } else f.show()
     f.frame(dt)
   }
   private floats(dt: number, k: Kind, s: Spot, wall: boolean) {
     const { g } = this, red = !!s.why; let o = this.body; if (!o) { o = this.body = this.look(k); this.of = k.id; this.red = undefined; this.rise = 0.5; o.traverse((x) => { x.userData.noCollide = true; x.castShadow = false }); o.position.copy(s.pos); o.rotation.y = s.yaw; g.scene.add(o) }
     if (red !== this.red) { this.red = red; o.traverse((x) => { if ((x as Mesh).isMesh) (x as Mesh).material = ghostly(x as Mesh, red) }) }
     const light = red ? 0.6 : 0.07 + 0.05 * Math.sin(g.time * 4.5); o.traverse((x) => { for (const m of [(x as Mesh).material ?? []].flat() as MeshStandardMaterial[]) if (m.emissive) m.emissiveIntensity = light })
-    const p = o.position, a = 1 - Math.exp(-20 * dt); this.rise += (wall ? -this.rise : 0.05 + 0.025 * Math.sin(g.time * 5) - this.rise) * (1 - Math.exp(-9 * dt)); p.x += (s.pos.x - p.x) * a; p.z += (s.pos.z - p.z) * a; p.y += (s.pos.y + (wall ? 0 : this.rise) - p.y) * a; o.rotation.y += wrapAngle(s.yaw - o.rotation.y) * a
+    const p = o.position, a = 1 - Math.exp(-20 * dt); this.rise += (wall ? -this.rise : 0.05 + 0.025 * Math.sin(g.time * 5) - this.rise) * (1 - Math.exp(-9 * dt)); p.x += (s.pos.x - p.x) * a; p.z += (s.pos.z - p.z) * a; p.y += (s.pos.y + (s.lift ?? 0) + (wall ? 0 : this.rise) - p.y) * a; o.rotation.y += wrapAngle(s.yaw - o.rotation.y) * a
   }
   private gone() { this.body?.removeFromParent(); this.body = undefined; this.of = '' }
   end() { this.gone(); this.frame.dispose() }

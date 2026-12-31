@@ -217,10 +217,10 @@ export class Game {
   private tell(event: string, who: Entity | undefined, fn: (...a: any[]) => void, data: any[]) { const run = () => this.clock.own(() => guard(`g.on('${event}')`, () => fn(...data)), false), { _echo: echo } = this; if (echo) echo(event, who, !!(fn as Shows).shows, run); else run() }
   /** @internal Set while somebody is played on ahead of the world, and while the world comes to what was seen already (net/hub/ahead.ts): decides who hears of an event. */ _echo?: (event: string, who: Entity | undefined, shows: boolean, run: () => void) => void
   /** @internal Somebody is played on ahead of the world: nobody is hurt or healed by it. */ _alone = false
-  /** @internal */ _emit(event: string, e: Entity, a: any) {
+  /** @internal */ _emit(event: string, e: Entity, a: any, more?: any) {
     const list = this.listeners.get(event); if (!list) return
     const fits = (x: any, w: any) => w === undefined || x === w || (typeof w === 'string' && x instanceof Entity && x.is(w))
-    for (const l of [...list]) if (fits(e, l.a) && fits(a, l.b)) this.tell(event, e, l.fn, [e, a])
+    for (const l of [...list]) if (fits(e, l.a) && fits(a, l.b)) this.tell(event, e, l.fn, more === undefined ? [e, a] : [e, a, more])
   }
 
   // ---- scenes ----
@@ -452,7 +452,7 @@ async function start(g: Game) {
       const n = Math.round(seconds * HZ)
       for (let i = 1; i <= n; i++) {
         if (performance.now() - api.rested > 200) { await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }); api.rested = performance.now() } // let the tools get a word in, also between many short runs
-        if (api.halt) throw new Error(api.halt); if (g._leaving) g.paused = false; if (g.paused) { for (let k = Math.min(6, Math.ceil((n - i) / 12)); k > 0; k--) g._frame(STEP * 2, 1, false); break } // time stands still, but menus come and go
+        if (api.halt) throw new Error(api.halt); if (g._leaving) g.paused = false; if (g.paused) { const live = (g as Partial<Game>).ui?.nav.top?.frame; for (let k = live ? Math.ceil((n - i) / 2) : Math.min(6, Math.ceil((n - i) / 12)); k > 0; k--) g._frame(STEP * 2, 1, false); break } // time stands still, but menus come and go, and one that moves by itself, such as a map, does so for all of it
         await g._tick(); api.played += STEP; owed += STEP; if (owed > STEP * (api.stride - 0.5)) { g._frame(owed, 1, false); owed = 0 }
       }
       if (draw) { await g.assets.settled(); g._frame(owed || 1e-3, 1); owed = 0; await (g as Partial<Game>).ui?.studio.stills.done() } // the display's time is the time that was played, however short the runs are

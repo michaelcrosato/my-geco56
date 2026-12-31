@@ -8,7 +8,7 @@ import { clamp } from '../core/math'
 import { GROUPS, type Touch } from '../physics/physics'
 import { closest, NEAR, snap } from './terrain'
 import { Sheets } from './wide/sheets'
-import { CELLS, PAD, SIDE, Tile, type Grid } from './wide/tile'
+import { CELLS, PAD, SIDE, Tile, worn, type Grid } from './wide/tile'
 import type { Ground } from './wide/order'
 import type { Woods } from './wide/woods'
 
@@ -19,7 +19,7 @@ export type Box = [number, number, number, number]
 export interface Plan { readonly step: number; top(x: number, z: number): number; peak(x: number, z: number, side: number): number; touch(box: Box): void }
 
 export class Wide {
-  readonly wide = true; readonly half: number; /** Metres between the points on which people walk. */ readonly step = 1; /** Metres from the middle to where the land ends altogether, well beyond the border. */ readonly reach: number; /** The level of the one piece that has all of it. */ readonly top: number
+  readonly wide = true; readonly lines = true; readonly half: number; /** Metres between the points on which people walk. */ readonly step = 1; /** Metres from the middle to where the land ends altogether, well beyond the border. */ readonly reach: number; /** The level of the one piece that has all of it. */ readonly top: number
   readonly sheets: Sheets; plan?: Plan; /** What grows on it by itself. */ woods?: Woods
   /** @internal Counts its changes. */ turn = 0; private tiles = new Map<number, Tile>(); private last?: Tile; private tick = 0; private stamps: { box: Box; fn: (t: Grid) => void }[] = []; private solid = new Map<number, { body: any; used: number }>()
   /** Works out a piece as nature made it. */ nature: (t: Tile, /** Worked out already, by a thread. */ given?: Float64Array) => void = (t) => t.h.fill(0)
@@ -43,6 +43,8 @@ export class Wide {
     const side = CELLS << level, t = new Tile(level, i, j, i * side - this.reach, j * side - this.reach), key = this.key(level, i, j), given = this.given.get(key); this.nature(t, given ?? undefined); if (given) this.given.delete(key); round(t); const s = t.step, a: Box = [t.x - PAD * s, t.z - PAD * s, t.x + side + PAD * s, t.z + side + PAD * s]
     for (const { box: b, fn } of this.stamps) if (b[0] <= a[2] && b[2] >= a[0] && b[1] <= a[3] && b[3] >= a[1]) { fn(t); round(t) /* after each, as for those that were there already */ } return t
   }
+  /** Forgets the pieces from a level on: something that they show has been settled only now, and whoever asks for one gets it anew. */
+  forget(level: number) { for (const [k, t] of this.tiles) if (t.level >= level) this.tiles.delete(k) }
   /** Forgets those that nobody has asked for the longest. */
   private sweep() { const all = [...this.tiles.entries()].sort((a, b) => a[1].used - b[1].used); for (const [k, t] of all.slice(0, MOST >> 2)) if (t !== this.last) this.tiles.delete(k) }
   /** Changes the land within a box, for good: fn runs on every piece there, now and whenever one is made. It must not ask for anything that may change. where: boxes that say more closely in which places heights change. */
@@ -63,7 +65,7 @@ export class Wide {
   gradient(x: number, z: number, out = { x: 0, z: 0 }) { const t = this.at(x, z), u = clamp(x - t.x, 0, CELLS), v = clamp(z - t.z, 0, CELLS); out.x = (inside(t, u + 1, v) - inside(t, u - 1, v)) / 2; out.z = (inside(t, u, v + 1) - inside(t, u, v - 1)) / 2; return out }
   /** One of the masks at a place, 0..1. */
   read(channel: number, x: number, z: number) {
-    const t = this.at(x, z), m = t.mask, u = clamp(x - t.x, 0, CELLS), v = clamp(z - t.z, 0, CELLS), i = u | 0, j = v | 0, a = u - i, b = v - j, k = ((j + PAD) * SIDE + i + PAD) * 4 + channel, N = SIDE * 4; return ((m[k] * (1 - a) + m[k + 4] * a) * (1 - b) + (m[k + N] * (1 - a) + m[k + N + 4] * a) * b) / 255
+    const t = this.at(x, z), m = t.mask, u = clamp(x - t.x, 0, CELLS), v = clamp(z - t.z, 0, CELLS), i = u | 0, j = v | 0, a = u - i, b = v - j, k = ((j + PAD) * SIDE + i + PAD) * 4 + channel, N = SIDE * 4, y = ((m[k] * (1 - a) + m[k + 4] * a) * (1 - b) + (m[k + N] * (1 - a) + m[k + N + 4] * a) * b) / 255; return channel === 1 ? worn(y, 1) : y
   }
   /** Height of the water near a place, -1000 where there is none. */
   seaAt(x: number, z: number) { const t = this.at(x, z); return t.sea[(Math.round(clamp(z - t.z, 0, CELLS)) + PAD) * SIDE + Math.round(clamp(x - t.x, 0, CELLS)) + PAD] }

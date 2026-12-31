@@ -64,7 +64,7 @@ fn raised(n: vec3f, flat: vec3f, ax: vec3f, ay: vec3f, h: vec2f) -> vec3f { let 
 // ---- the thing that is drawn ----
 part('object', /* wgsl */`
 #include globals
-/// What the engine keeps of every thing: where it stands (three rows of its matrix; of a sprite the third column says where its middle is), its own colour, tint and flash (colour and how much), and more: light of its own, the first of its bones, a number to tell it from others, how much of it is there.
+/// What the engine keeps of every thing: where it stands (three rows of its matrix; of a sprite the third column says where its middle is), its own colour, tint and flash (colour and how much), and more: light of its own, the first of its bones, a number to tell it from others, how much of it is there, and twice the number of the opening that cuts it off (see cutOff()).
 struct Obj { a: vec4f, b: vec4f, c: vec4f, color: vec4f, tint: vec4f, flash: vec4f, more: vec4f }
 #if GL
 // WebGL2 has no buffers that a shader can read where it likes: there these are textures, 1024 rows of four in a line.
@@ -76,6 +76,8 @@ fn thing(i: u32) -> Obj { return Obj(objRow(i, 0u), objRow(i, 1u), objRow(i, 2u)
 fn tintOf(i: u32) -> vec4f { return objRow(i, 4u); }
 fn flashOf(i: u32) -> vec4f { return objRow(i, 5u); }
 fn moreOf(i: u32) -> vec4f { return objRow(i, 6u); }
+/// Where it stands.
+fn whereIs(i: u32) -> vec3f { return vec3f(objRow(i, 0u).w, objRow(i, 1u).w, objRow(i, 2u).w); }
 #else
 @group(0) @binding(1) var<storage, read> objs: array<Obj>;
 @group(0) @binding(2) var<storage, read> bones: array<vec4f>;
@@ -84,6 +86,14 @@ fn thing(i: u32) -> Obj { return objs[i]; }
 fn tintOf(i: u32) -> vec4f { return objs[i].tint; }
 fn flashOf(i: u32) -> vec4f { return objs[i].flash; }
 fn moreOf(i: u32) -> vec4f { return objs[i].more; }
+/// Where it stands.
+fn whereIs(i: u32) -> vec3f { return vec3f(objs[i].a.w, objs[i].b.w, objs[i].c.w); }
+#endif
+#if GATES
+/// So many metres before the opening in which a thing stands, if it stands in one: less than 0 is somewhere else. there: Obj.more.w.
+fn cutOff(there: f32, at: vec3f) -> f32 { let k = u32(max(there, 0.0) * 0.5); if (k == 0u) { return 1.0; } let c = g.cut[k - 1u]; return dot(c.xyz, at) + c.w; }
+/// Of what bends that is pressed flat against the opening, for then it has no open end.
+fn pressed(there: f32, at: vec3f) -> vec3f { let k = u32(max(there, 0.0) * 0.5); if (k == 0u) { return at; } let c = g.cut[k - 1u]; return at - c.xyz * min(dot(c.xyz, at) + c.w + 0.004, 0.0); }
 #endif
 /// From the thing's own metres to the world.
 fn place(o: Obj, p: vec3f) -> vec3f { let q = vec4f(p, 1); return vec3f(dot(o.a, q), dot(o.b, q), dot(o.c, q)); }
@@ -146,10 +156,14 @@ fn roofAt(p: vec2f) -> vec4f { return textureSampleLevel(roofMap, soft, vec2f(p.
 fn roofRim(p: vec2f) -> f32 { let q = abs(p - g.roofBox.xy) * g.roofBox.z; return smoothstep(0.5, 0.44, max(q.x, q.y)) * g.shade.x; }
 /// 1 under the open sky, 0 under a roof.
 fn openAt(p: vec3f) -> f32 { let k = roofRim(p.xz); if (k <= 0.0) { return 1.0; } let top = roofAt(p.xz).b; return select(mix(1.0, smoothstep(-0.75, -0.25, p.y - g.roofBox.w - top), k), 1.0, top < -109.0); }
-/// How much of the sky a surface sees: less under trees, beside walls and inside houses.
-fn skyAt(at: vec3f, n: vec3f) -> f32 { let k = roofRim(at.xz) * g.shade.y; if (k <= 0.0) { return 1.0; } let p = at + n * 1.3; let r = roofAt(p.xz).rg; let d = r.x - (p.y - g.roofBox.w + 0.35); if (d <= 0.0) { return 1.0; } let v = max(r.y - r.x * r.x, 0.0) + 0.4; return 1.0 - k * smoothstep(0.12, 0.92, 1.0 - v / (v + d * d)); }
+/// How much of the sky a surface sees: less under trees, beside walls and inside houses. To an eye high above the box a square of another shade would lie on the land, so far from it that fades.
+fn skyAt(at: vec3f, n: vec3f) -> f32 { let k = roofRim(at.xz) * g.shade.y * smoothstep(2.0, 1.0, distance(at, g.eye) * g.roofBox.z); if (k <= 0.0) { return 1.0; } let p = at + n * 1.3; let r = roofAt(p.xz).rg; let d = r.x - (p.y - g.roofBox.w + 0.35); if (d <= 0.0) { return 1.0; } let v = max(r.y - r.x * r.x, 0.0) + 0.4; return 1.0 - k * smoothstep(0.12, 0.92, 1.0 - v / (v + d * d)); }
 /// Sunlight that the clouds let through at a place on the ground, 0..1.
-fn cloudAt(p: vec2f) -> f32 { return select(1.0, mix(1.0, textureSampleLevel(cloudMap, softAll, p * g.cover.w + g.cloudShift, 0).r, g.cover.z), g.cover.z > 0.0); }
+fn cloudAt(p: vec2f) -> f32 {
+  if (g.cover.z <= 0.0) { return 1.0; } let at = p * g.cover.w + g.cloudShift; var k = textureSampleLevel(cloudMap, softAll, at, 0).r;
+  let far = smoothstep(180.0, 560.0, distance(p, g.eye.xz)); // from the air one would see that they repeat: far off they take turns with others that lie askew and are larger
+  if (far > 0.0) { let two = textureSampleLevel(cloudMap, softAll, mat2x2f(0.43, 0.31, -0.31, 0.43) * at + 0.37, 0).r; let who = textureSampleLevel(cloudMap, softAll, mat2x2f(-0.07, 0.11, -0.11, -0.07) * at + 0.71, 0).r; k = mix(k, two, far * smoothstep(0.35, 0.65, who)); } return mix(1.0, k, g.cover.z);
+}
 `)
 part('wind', /* wgsl */`
 #include globals
@@ -232,7 +246,7 @@ fn sunPlain(at: vec3f, depth: f32) -> f32 { if (depth >= g.sunParts.y) { return 
 
 part('lamps', /* wgsl */`
 #include globals, maths
-/// A lamp: kind 0 shines all around, 1 is a cone, 2 a hand torch. Its light stays inside the box lo … hi. 3 stands in a room and shines out of its window, which has the corners lo and hi and is deep metres before it. 4 shines through a hole that may be turned as it likes: lo is its middle, hi the way to its right rim, inner half its height, m1 is 1 if it is round.
+/// A lamp: kind 0 shines all around, 1 is a cone, 2 a hand torch. Its light stays inside the box lo … hi. 3 stands in a room and shines out of its window, which has the corners lo and hi and is deep metres before it. 4 shines through a hole that may be turned as it likes: lo is its middle, hi the way to its right rim, inner half its height, m1 is 1 if it is round. For all others m1 is 1 if what their map does not show is dark: they shine out of an opening, at which it begins.
 struct Lamp { at: vec3f, range: f32, color: vec3f, decay: f32, dir: vec3f, outer: f32, lo: vec3f, inner: f32, hi: vec3f, kind: f32, shade: f32, deep: f32, m1: f32, m2: f32 }
 #if GL
 struct LampList { list: array<Lamp, 16> }
@@ -266,11 +280,11 @@ fn lampPlace(l: Lamp, at: vec3f) -> vec3f {
 }
 /// The shadow of a lamp that has a map of it, 1 where it shines.
 fn lampShade(l: Lamp, at: vec3f, n: vec3f) -> f32 {
-  let p = lampPlace(l, at + n * 0.03); if (p.z < 0.0) { return 1.0; } let t = 1.0 / vec2f(textureDimensions(lampMap)); var s = 0.0;
+  let p = lampPlace(l, at + n * 0.03); if (p.z < 0.0) { return step(l.m1, 0.5); } let t = 1.0 / vec2f(textureDimensions(lampMap)); var s = 0.0;
   for (var i = 0; i < 4; i++) { s += textureSampleCompareLevel(lampMap, sunS, p.xy + (vec2f(f32(i & 1), f32(i >> 1)) - 0.5) * t * 1.5, i32(l.shade), p.z); } return s * 0.25;
 }
 /// The same with a harder edge, for a quarter of the work.
-fn lampTap(l: Lamp, at: vec3f) -> f32 { let p = lampPlace(l, at); if (p.z < 0.0) { return 1.0; } return textureSampleCompareLevel(lampMap, sunS, p.xy, i32(l.shade), p.z); }
+fn lampTap(l: Lamp, at: vec3f) -> f32 { let p = lampPlace(l, at); if (p.z < 0.0) { return step(l.m1, 0.5); } return textureSampleCompareLevel(lampMap, sunS, p.xy, i32(l.shade), p.z); }
 /// What dust throws on of light that comes from one side, as a share of what it would if it threw it evenly all around. c: 1 looking straight at the lamp, -1 looking the way it shines.
 fn thrownOn(c: f32) -> f32 { return 0.84 / pow(1.16 - 0.8 * c, 1.5); }
 /// What is seen in the air of a naked flame or bulb whose light arrives at a place: a glow right around it, larger where it is wet (0..1). In dry air hardly any of it is seen farther away: the glows of a few torches would add up to a bright veil that takes the shadows out of a room.
@@ -325,6 +339,9 @@ part('shade', /* wgsl */`
 #endif
 #if LEVEL
 #include level
+#endif
+#if VEIL || PRINTS
+#include veilLight
 #endif
 /// All that decides how a surface looks. Change it as you like before the light falls on it.
 struct Surface {
@@ -412,7 +429,11 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
 #else
   if (g.sunColor.r + g.sunColor.g + g.sunColor.b > 0.0) {
 #endif
-    var lit = mean(sunAt(p.shadeAt, p.flat, p.slope, p.depth, px), px, p.perPixel) * cloudAt(p.at.xz); lightFrom(s, p, g.sunDir, g.sunColor * lit, f0, &dull, &shiny);
+    var lit = mean(sunAt(p.shadeAt, p.flat, p.slope, p.depth, px), px, p.perPixel) * cloudAt(p.at.xz);
+#if VEIL || PRINTS
+    lit *= sunLeft;
+#endif
+    lightFrom(s, p, g.sunDir, g.sunColor * lit, f0, &dull, &shiny);
 #if BOTH && (CUT || A2C) // what is cut out of a thin sheet lets the sun shine through, as leaves do: warmer and greener than it was. Those with s.leaf have a rule of their own.
     if (s.matt < 0.5 && s.leaf <= 0.0) { dull += g.sunColor * lit * s.albedo * vec3f(1.15, 1.05, 0.55) * (1.0 - s.metal) / PI * saturate(0.12 - dot(s.normal, g.sunDir)) * (0.45 + 0.75 * pow2(saturate(-dot(p.view, g.sunDir)))); }
 #endif
@@ -447,6 +468,9 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
   var around = lvAround(room, s, p, nv, &tone);
 #else
   var around = ambient(s.normal);
+#endif
+#if VEIL || PRINTS
+  around *= skyLeft; tone *= skyLeft;
 #endif
   if (see < 1.0) { around = mix(lum(around) * vec3f(1.08, 1.0, 0.9), around, see) * see; tone *= 0.25 + 0.75 * see; } // what is left has bounced around: it loses the blue of the sky
   if (g.eyeLight.w > 0.0) { // faint light round the player: most on what is dark, none where there is light already, and not on what the hands hold up
@@ -506,6 +530,9 @@ fn tinted(c: vec3f, t: vec3f) -> vec3f { return min(t * clamp(sqrt(lum(max(c, ve
 `)
 part('cover', /* wgsl */`
 #include globals, maths, open
+#if VEIL
+#include veilLight
+#endif
 /// What stands in the sea or beside it is wet as high as the waves reach: dark, and above the surface it shines. Far below, where the water hides it, nothing is: a cellar may lie there.
 fn soaked(surface: Surface, p: Spot, keep: f32) -> Surface {
   var s = surface; let high = p.at.y - g.tide.x; if (g.tide.y <= 0.0 || high > g.tide.y + 0.15 || high < -1.8) { return s; }
@@ -516,7 +543,11 @@ fn soaked(surface: Surface, p: Spot, keep: f32) -> Surface {
 fn covered(surface: Surface, p: Spot, keep: vec3f) -> Surface {
   var s = surface; if (g.cover.x + g.cover.y <= 0.0) { return s; }
   let up = p.flat.y; let open = openAt(p.at); var drift = 0.0; var pool = 0.0; let n = textureSample(cloudMap, softAll, p.at.xz * 0.037).gb;
-  if (g.cover.x > 0.0) { drift = smoothstep(0.0, 0.28, up * 1.5 - 1.32 - keep.z + g.cover.x * 1.05 + (n.x - 0.5) * 0.5 + (n.y - 0.5) * 0.25) * smoothstep(0.0, 0.12, g.cover.x) * open * keep.x; s.albedo = mix(s.albedo, vec3f(0.74, 0.795, 0.875), drift); }
+  var white = g.cover.x;
+#if VEIL
+  white *= snowLeft;
+#endif
+  if (white > 0.0) { drift = smoothstep(0.0, 0.28, up * 1.5 - 1.32 - keep.z + white * 1.05 + (n.x - 0.5) * 0.5 + (n.y - 0.5) * 0.25) * smoothstep(0.0, 0.12, white) * open * keep.x; s.albedo = mix(s.albedo, vec3f(0.74, 0.795, 0.875), drift); }
   let wet = g.cover.y * open * (1.0 - drift) * keep.y;
   if (s.matt < 0.5) { pool = smoothstep(0.66, 0.74, n.x * 0.72 + n.y * 0.28 + g.cover.y * 0.13) * smoothstep(0.965, 0.992, up) * smoothstep(0.35, 0.8, wet) * smoothstep(130.0, 35.0, p.depth); }
   s.albedo *= mix(vec3f(1), mix(vec3f(0.6), sqrt(max(s.albedo, vec3f(0))), 0.35), wet * saturate(up * 0.7 + 0.6)) * (1.0 - 0.35 * pool);

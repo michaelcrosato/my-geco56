@@ -61,7 +61,7 @@ export class Light {
       const c = at.y > l.origin.y - 1 && at.y < l.origin.y + l.size.h + 0.6 ? l.under(at) : undefined, inside = !!c && c.kind !== 'void'
       if (inside && !l.outdoors && !c.room?.outside) roofed = true; if (inside || l.outdoors) sum += this.lamps(l, at, c?.floor ?? 0, c?.room?.id ?? -1, inside)
     }
-    if (!roofed) sky = this.sky(at); if (sky < 0.97) for (const s of this.sources()) { const v = this.gives(s, at); if (v > 0.012 && this.free(at, s.at, 0.45, s.on)) sum += v }
+    if (!roofed) sky = this.sky(at); if (sky > 0) for (const v of g._veils) if (v._o.dark) sky *= 1 - 0.93 * v._o.dark * v._at(at.x, at.z, at.y) /* the night of a region: lamps shine in it as ever */; if (sky < 0.97) for (const s of this.sources()) { const v = this.gives(s, at); if (v > 0.012 && this.free(at, s.at, 0.45, s.on)) sum += v }
     const v = clamp(1 - (1 - sky) * (1 - curve(sum))); if (e && now) this.memo.set(e, { tick: g.clock.tick, at, v }); return v
   }
   /** Sun, moon and sky, as far as roofs, walls and hills let them through. */

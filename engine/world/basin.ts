@@ -43,8 +43,8 @@ export function digPool(t: Grid, s: Shore, level: number, depth: number, far = 1
   const out = s.far + far + 2, wide = clamp(depth * 2.8, 1.4, Math.max(1.4, s.near * 0.9))
   t.each(s.x - out, s.z - out, s.x + out, s.z + out, (k, x, z) => { const e = s.edge(x, z); if (e > far + 1) return; t.h[k] = e < 0 ? depth < 0.1 ? level - depth : Math.min(t.h[k], level - hollow(depth, -e, wide)) : bank(level, t.h[k], e, t.step, far); soak(t, k, x, z, e, level) })
 }
-/** A stream's course, a point every 0.8 m or so, each with the height of its surface, and how wide it is there if not as wide as everywhere. */
-export type Course = (XZ & { y: number; w?: number })[]
+/** A stream's course, a point every 0.8 m or so, each with the height of its surface, how wide it is there if not as wide as everywhere, and how far another water has taken its place, 0..1. */
+export type Course = (XZ & { y: number; w?: number; out?: number })[]
 /** Metres from the first point of a line to each of its points. */
 export const along = (line: XZ[]) => { const at = [0]; for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z)); return at }
 /** Digs the bed of a stream. free: the heights were given, so where it hangs far above the land the land stays. */
@@ -58,12 +58,12 @@ export function digBed(t: Grid, line: Course, width: number, depth: number, free
     t.h[k] = e < 0 ? Math.min(src[k], y - hollow(depth * (0.3 + 0.7 * taper), -e, w * 0.95)) : bank(y, src[k], e, t.step); soak(t, k, x, z, e, y)
   })
 }
-/** Cuts the valley of a river into a land of kilometres: its bed, and banks that rise the gentler the wider they have to reach. From afar, where the points of the land lie farther apart than it is wide, it stays as a dent. */
-export function digValley(t: Grid, line: (XZ & { y: number; w: number })[], at: number[], low: number | null) {
+/** Cuts the valley of a river into a land of kilometres: its bed, and banks that rise the gentler the deeper it has cut into the land; walls that stand beside it already stay. From afar, where the points of the land lie farther apart than it is wide, it stays as a dent. */
+export function digValley(t: Grid, line: (XZ & { y: number; w: number; cut: number })[], at: number[], low: number | null) {
   const h = t.h, wide = t.step * 0.7; let q = 0
   t.along(line, 74, (k, d, run, x, z) => {
     while (q > 0 && at[q] > run) q--; while (q < at.length - 2 && at[q + 1] < run) q++
-    const f = clamp((run - at[q]) / Math.max(1e-6, at[q + 1] - at[q])), a = line[q], b = line[q + 1], y = Math.max(a.y + (b.y - a.y) * f, low === null ? -Infinity : low - 0.02), w = Math.max((a.w + (b.w - a.w) * f) / 2 * (1 + 0.2 * noise2(run / 17, 3.7, 7)), wide), e = d - w + noise2(x / 6, z / 6, 44) * Math.min(0.5, w * 0.1), deep = 0.35 + w * 0.13, was = h[k], reach = clamp(Math.abs(was - y) * 1.5, 5, 66)
+    const f = clamp((run - at[q]) / Math.max(1e-6, at[q + 1] - at[q])), a = line[q], b = line[q + 1], y = Math.max(a.y + (b.y - a.y) * f, low === null ? -Infinity : low - 0.02), w = Math.max((a.w + (b.w - a.w) * f) / 2 * (1 + 0.2 * noise2(run / 17, 3.7, 7)), wide), e = d - w + noise2(x / 6, z / 6, 44) * Math.min(0.5, w * 0.1), deep = 0.35 + w * 0.13, was = h[k], reach = clamp(was < y ? (y - was) * 1.5 : (a.cut + (b.cut - a.cut) * f) * 2 + 4, 5, 66)
     if (e < 0) { const up = low === null ? 9 : y - low, bar = low === null ? -Infinity : low + (up > 0.12 ? Math.min(0.14, up - 0.12) : -deep * (1 - up / 0.12)) /* its bed lies above the sea until it gets there, or one saw the surf run up under it */; h[k] = Math.min(was, Math.max(bar, y - hollow(deep, -e, w * 0.9))) } else if (low !== null && was < low + 0.02) return /* that is the sea: its mouth stays open */; else if (e < reach) { const v = y + Math.min(0.5, e * RISE) + (was - y) * smooth(0.6, reach, e); h[k] = e < 1.4 + t.step ? Math.max(Math.min(v, Math.max(was, y + 0.2)), y + Math.min(0.2, e * RISE)) : was > y ? Math.min(was, v) : v } else return
     if (e < 7) soak(t, k, x, z, e, y)
   })
@@ -83,5 +83,11 @@ export function dressBed(p: Plants, height: (x: number, z: number) => number, li
   let next = 3; for (let i = 1, run = 0; i + 1 < line.length; i++) {
     const a = line[i - 1], b = line[i], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; run += l; if (run < next) continue; next = run + rng.range(3, 9); const side = rng.chance(0.5) ? 1 : -1, still = Math.abs(line[i + 1].y - a.y) / l < 0.25, kind = still && grows.length && rng.chance(0.5) ? rng.pick(grows) : rng.chance(0.5) ? 'stones' : 'rock'
     for (let k = rng.int(2, 4); k > 0; k--) { const e = side * (width * 0.5 + rng.range(-0.45, 0.6)), u = rng.range(-1.2, 1.2), x = Math.round((b.x + (b.x - a.x) / l * u - (b.z - a.z) / l * e) * 256) / 256, z = Math.round((b.z + (b.z - a.z) / l * u + (b.x - a.x) / l * e) * 256) / 256; if (height(x, z) > b.y - 0.5 && p.free(x, z, 0.12, false)) p.put(kind, x, z, rng, { scale: Math.round((kind === 'rock' ? rng.range(0.2, 0.42) : rng.range(0.75, 1.15)) * 256) / 256 }).wild = true }
+  }
+}
+/** Stones round the place where a river comes out of the ground: one large one behind it, smaller ones on both sides. */
+export function spring(p: Plants, line: Course, rng: Rng) {
+  const a = line[0], b = line[Math.min(5, line.length - 1)], back = Math.atan2(a.z - b.z, a.x - b.x); for (let i = 0; i < 9; i++) {
+    const t = i ? (i % 2 ? 1 : -1) * (0.5 + Math.ceil(i / 2) * 0.42) : 0, d = (a.w ?? 1) / 2 + (i ? rng.range(0.25, 0.8) : 0.9), scale = i ? rng.range(0.24, 0.55) : rng.range(0.75, 1.05), x = Math.round((a.x + Math.cos(back + t) * d) * 256) / 256, z = Math.round((a.z + Math.sin(back + t) * d) * 256) / 256; p.put(i > 6 ? 'stones' : 'rock', x, z, rng, { scale: Math.round(scale * 256) / 256 }).wild = true
   }
 }

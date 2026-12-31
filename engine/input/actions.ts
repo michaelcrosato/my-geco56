@@ -177,6 +177,8 @@ export function keyCode(name: string, where: string, free = false): string {
 }
 
 // ---- sharing the buttons out ----
+/** What only somebody on their feet does, and what only wheels, wings and keels do. */
+export const FEET = ['jump', 'dash', 'roll', 'crouch', 'sprint', 'attack', 'heavy', 'block', 'lock'], WHEELS = ['gas', 'brake', 'drift', 'boost', 'lookback', 'honk', 'item', 'up', 'down']
 type Owners = Map<string, Action>
 /** Gives each action the first free button it likes. Only when all of them are taken does an earlier one that has other choices step aside. */
 function share(actions: Action[], likes: (a: Action) => string[], owner: Owners) {
@@ -203,7 +205,7 @@ interface Wish { wanted: string[]; other: string[]; asked: boolean }
 const many = <T>(x: T | T[] | undefined): T[] => x === undefined ? [] : Array.isArray(x) ? x : [x]
 const wish = (said: string[], row = ''): Wish => { const [wanted, other = ''] = row.split('/'); return said.length ? { wanted: said, other: [], asked: true } : { wanted: list(wanted), other: list(other), asked: false } }
 
-/** Turns the controls option into a full list in which no two actions share a button, unless the game asked for that. */
+/** Turns the controls option into a full list in which no two actions share a button, unless the game asked for that or they are never live together. */
 export function resolveActions(o: Record<string, any>, uses: { move: boolean; pointer: boolean; taps?: boolean; /** The game has menus of its own: Escape is free. */ free?: boolean }, mine: Bindings = {}): Action[] {
   const out: Action[] = [], pads = new Map<Action, Wish>(), keys = new Map<Action, Wish>(), hero = o.hero === true; if (o.hero !== undefined && !(o.hero && typeof o.hero === 'object') /* that is an action of the game's own */) o = heroic(o)
   if (Object.keys(SETS).some((n) => typeof o[n] === 'boolean')) o = several(o)
@@ -235,9 +237,9 @@ export function resolveActions(o: Record<string, any>, uses: { move: boolean; po
   const assign = (field: 'pads' | 'keys', wishes: Map<Action, Wish>, spare: string[], keep: string[], yields: string[]) => {
     const owner: Owners = new Map(), open = (a: Action, l: string[]) => l.filter((k) => a.name === 'confirm' || !keep.includes(k)), turn = (a: Action) => !hero || !HERO[a.name] ? 1 : yields.includes(a.name) ? 2 : 0, free = out.filter((a) => !wishes.get(a)!.asked).sort((a, b) => turn(a) - turn(b)), likes = (a: Action) => { const w = wishes.get(a)!; return open(a, [...w.wanted, ...w.other]) }
     for (const a of out) if (!free.includes(a)) { a[field] = wishes.get(a)!.wanted as any; for (const k of a[field]) if (!owner.has(k)) owner.set(k, a) }
-    share(free, likes, owner); share(free.filter((a) => !owned(a, owner).length), (a) => open(a, spare), owner)
-    for (const a of free) for (const k of open(a, wishes.get(a)!.wanted)) if (!owner.has(k)) owner.set(k, a)
-    for (const a of free) a[field] = owned(a, owner, likes(a)) as any
+    const deal = (l: Action[], owner: Owners) => { share(l, likes, owner); share(l.filter((a) => !owned(a, owner).length), (a) => open(a, spare), owner); for (const a of l) for (const k of open(a, wishes.get(a)!.wanted)) if (!owner.has(k)) owner.set(k, a); for (const a of l) a[field] = owned(a, owner, likes(a)) as any }
+    // Where people get into something and out again, nobody walks and drives at once: feet keep their usual buttons, whatever the same ones do at the wheel.
+    const legs = out.some((a) => a.name === 'interact') && out.some((a) => a.name === 'gas' || a.name === 'up') ? free.filter((a) => FEET.includes(a.name)) : []; deal(free.filter((a) => !legs.includes(a)), owner); if (legs.length) deal(legs, new Map([...owner].filter(([, a]) => !WHEELS.includes(a.name))))
   }
   // In pointer games the bottom button and the left mouse button point and click, and the wheel zooms.
   assign('pads', pads, SPARE_PADS, uses.pointer ? ['a'] : [], ['crouch', 'interact', 'sprint']); assign('keys', keys, SPARE_KEYS, uses.pointer ? ['mouse0', 'wheelup', 'wheeldown'] : uses.taps ? ['mouse0'] : [], ['walk'])

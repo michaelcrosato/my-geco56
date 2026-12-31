@@ -10,9 +10,11 @@ export type HoursFn = (hours: number, weather: Weather) => void
 export const DAY = 300
 export class Hours {
   private readonly all = new Set<HoursFn>(); private owed = 0; private was = NaN
-  /** Somebody else counts them: g.days. */ led?: { readonly weather: Weather }
+  /** Somebody else counts them: g.days. season: how many days one has, 0 where there are none. */ led?: { readonly weather: Weather; readonly season: number }; private readonly waits: (() => void)[] = []
   /** Seconds of a day, if somebody has said it. */ day?: number
   constructor(readonly g: Game) {}
+  /** From now on somebody else counts them. */ leads(led: NonNullable<Hours['led']>) { this.led = led; for (const f of this.waits.splice(0)) f() }
+  /** Runs as soon as somebody does, maybe at once. */ begun(fn: () => void) { if (this.led) fn(); else this.waits.push(fn) }
   on(fn: HoursFn): () => void { this.all.add(fn); return () => { this.all.delete(fn) } }
   /** So many of them go by at once. */
   pass(hours: number, w: Weather = this.weather) { if (hours > 0) for (const f of this.all) f(hours, w) }

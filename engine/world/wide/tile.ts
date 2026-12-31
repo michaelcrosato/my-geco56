@@ -5,9 +5,13 @@ import { clamp } from '../../core/math'
 export const CELLS = 64, PAD = 2, SIDE = CELLS + 1 + 2 * PAD
 /** Pixels along the side of its picture from above, which has some beyond its rim on every side. */
 export const RIM = 2, DOTS = CELLS * 2 + 2 * RIM
+/** Where the points of a land lie far apart, its masks do not say how much of a path is at a point but how far its edge is: that stays smooth in between, however coarse the net. So many squares of the net to either side of the edge, for which 0.5 stands. */
+export const WAY = 3
+/** From that how much of a path is at a place, 0..1: see wornAt() in terrain.ts. step: metres between the points. */
+export const worn = (v: number, step: number) => clamp(0.5 + ((v - 0.5) * 2 * WAY * step + step * 0.25) * 0.8 / (0.6 + step * 0.5))
 /** What shapes the ground works on: all of a small land, or one piece of a large one. */
 export interface Grid {
-  /** Metres between its points. */ readonly step: number
+  /** Metres between its points. */ readonly step: number; /** Do its masks say how far the edge of a path is? */ readonly lines: boolean
   /** Heights, masks (variation, path, wetness, grass) and heights of the water, point by point. */ readonly h: Float32Array; readonly mask: Uint8Array; readonly sea: Float32Array
   /** Runs fn on every point within a rectangle: index, x, z. */ each(x0: number, z0: number, x1: number, z1: number, fn: (k: number, x: number, z: number) => void): void
   /** Runs fn on every point near a line: index, distance from it, how far along it (metres), x, z. */ along(pts: { x: number; z: number }[], reach: number, fn: (k: number, d: number, s: number, x: number, z: number) => void): void
@@ -18,6 +22,7 @@ export const SPAN = 6, LAYERS = [0, 64, 80, 84], BLOCKS = 85
 export const BEAT = 32, ROUND = 250
 
 export class Tile implements Grid {
+  readonly lines = true
   readonly h = new Float32Array(SIDE * SIDE); readonly mask = new Uint8Array(SIDE * SIDE * 4); readonly sea = new Float32Array(SIDE * SIDE); readonly step: number
   /** Counts its changes, so that the card hears of them. */ turn = 1; /** While it is made: how patchy its ground is. */ grain?: Float64Array; /** When somebody asked for it last. */ used = 0
   constructor(readonly level: number, readonly i: number, readonly j: number, /** Its corner. */ readonly x: number, readonly z: number) { this.step = 1 << level }

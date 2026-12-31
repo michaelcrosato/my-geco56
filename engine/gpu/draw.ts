@@ -10,8 +10,8 @@ import { layoutOf, type Layout, type Lines, type Rungs, type Shape, type Stream 
 import { Sight, SPECK, version, widest } from './sight'
 import { cluster } from './thin'
 
-/** What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. there: how much of it is there, 0 to 1, as a fine grid of holes; say 1 from the start, so that its shader is ready when it goes. */
-export interface Paint { tint?: Vector4; flash?: Vector4; fill?: number; color?: Vector4; there?: number }
+/** What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. there: how much of it is there, 0 to 1, as a fine grid of holes; say 1 from the start, so that its shader is ready when it goes. gate: it stands in an opening, and is cut off there: the number of the plane in GLOBALS.gCut, from 1. */
+export interface Paint { tint?: Vector4; flash?: Vector4; fill?: number; color?: Vector4; there?: number; gate?: number }
 /** What a copy in a BatchedMesh may have of its own, by its number: mesh.each = [{ paint }, …]. bones: where its numbers begin in the list of all bones (gpu.boneRoom); shaders read that as o.more.y. reach: how many metres its shader may move it out of its shape. */
 export interface Copy { paint?: Paint; bones?: number; reach?: number }
 interface Rec { m: Material; group: number; /** Of copies: which step from near to far, what is drawn there, and whom this eye sees. */ step: number; form?: Step; choice?: Choice; /** Every copy of it is a thing of its own; else all of them share one. */ apart: boolean; /** Its shader asks nothing of the material. */ free: boolean; way: Way; on: number; dress: Dress; ds: number; shape: Shape; ss: number; /** What its copies had when it was made, and whether it stood the other way round: a thing has several of these, for the picture and for its shadow, and each has to notice by itself. */ extra: Stream[]; mirrored: boolean; wear: string; pipe: Pipe; vb: (GPUBuffer | null)[]; vs: number[]; order: number; partly: boolean; shaded: boolean; wire?: Lines; far: number; /** So far off a simpler version of it may be in this picture, in its own metres. */ may: number; of: Thing; /** Its shape, or the simpler one it has in shadows. */ geo: BufferGeometry; swap: boolean; /** Only this side of it is left out, whatever its material says. */ cull?: GPUCullMode }
@@ -39,7 +39,7 @@ class Thing {
       w[0] = e[0]; w[1] = e[4]; w[2] = e8; w[3] = e[12]; w[4] = e[1]; w[5] = e[5]; w[6] = e9; w[7] = e[13]; w[8] = e[2]; w[9] = e[6]; w[10] = e[10]; w[11] = e[14]; for (let i = 0; i < 12; i++) d[at + i] = w[i]; gpu.touched(this.slot); this.size = widest(e); this.turn++
     }
     const p = x.paint as Paint | undefined; if (p || this.painted) {
-      const q = this.paint, t = p?.tint, f = p?.flash, l = p?.fill ?? 0, k = p?.there ?? 1; this.painted = !!t || !!f || !!l || k !== 1
+      const q = this.paint, t = p?.tint, f = p?.flash, l = p?.fill ?? 0, k = (p?.there ?? 1) + 2 * (p?.gate ?? 0); this.painted = !!t || !!f || !!l || k !== 1
       if (q[0] !== Math.fround(t?.x ?? 0) || q[1] !== Math.fround(t?.y ?? 0) || q[2] !== Math.fround(t?.z ?? 0) || q[3] !== Math.fround(t?.w ?? 0) || q[4] !== Math.fround(f?.x ?? 0) || q[5] !== Math.fround(f?.y ?? 0) || q[6] !== Math.fround(f?.z ?? 0) || q[7] !== Math.fround(f?.w ?? 0) || q[8] !== Math.fround(l) || q[9] !== Math.fround(k)) {
         q[0] = t?.x ?? 0; q[1] = t?.y ?? 0; q[2] = t?.z ?? 0; q[3] = t?.w ?? 0; q[4] = f?.x ?? 0; q[5] = f?.y ?? 0; q[6] = f?.z ?? 0; q[7] = f?.w ?? 0; q[8] = l; q[9] = k; for (let i = 0; i < 9; i++) d[at + 16 + i] = q[i]; d[at + 27] = k; gpu.touched(this.slot)
       }
@@ -70,7 +70,7 @@ class Thing {
       if (!info[i].active) continue; const s = i * 16; let q: ArrayLike<number> = src, k = s; if (!one) { q = times(e, src.subarray(s, s + 16), _w); k = 0 } const a = (this.slot + i) * OBJ
       d[a] = q[k]; d[a + 1] = q[k + 4]; d[a + 2] = q[k + 8]; d[a + 3] = q[k + 12]; d[a + 4] = q[k + 1]; d[a + 5] = q[k + 5]; d[a + 6] = q[k + 9]; d[a + 7] = q[k + 13]; d[a + 8] = q[k + 2]; d[a + 9] = q[k + 6]; d[a + 10] = q[k + 10]; d[a + 11] = q[k + 14]
       if (col) { const c = i * 4; d[a + 12] = col[c]; d[a + 13] = col[c + 1]; d[a + 14] = col[c + 2]; d[a + 15] = col[c + 3] } else d.fill(1, a + 12, a + 16); d.fill(0, a + 16, a + 27); d[a + 26] = i
-      const own = each?.[i], P = own?.paint, T = P?.tint, F = P?.flash; if (own?.bones) d[a + 25] = own.bones; if (T) { d[a + 16] = T.x; d[a + 17] = T.y; d[a + 18] = T.z; d[a + 19] = T.w } if (F) { d[a + 20] = F.x; d[a + 21] = F.y; d[a + 22] = F.z; d[a + 23] = F.w } if (P?.fill) d[a + 24] = P.fill; d[a + 27] = P?.there ?? 1
+      const own = each?.[i], P = own?.paint, T = P?.tint, F = P?.flash; if (own?.bones) d[a + 25] = own.bones; if (T) { d[a + 16] = T.x; d[a + 17] = T.y; d[a + 18] = T.z; d[a + 19] = T.w } if (F) { d[a + 20] = F.x; d[a + 21] = F.y; d[a + 22] = F.z; d[a + 23] = F.w } if (P?.fill) d[a + 24] = P.fill; d[a + 27] = (P?.there ?? 1) + 2 * (P?.gate ?? 0)
       const g = o._geometryInfo[info[i].geometryIndex]; if (!g.boundingSphere) o.getBoundingSphereAt(info[i].geometryIndex, _s); const b = g.boundingSphere ?? _s, x = b.center.x, y = b.center.y, z = b.center.z
       balls[i * 4] = q[k] * x + q[k + 4] * y + q[k + 8] * z + q[k + 12]; balls[i * 4 + 1] = q[k + 1] * x + q[k + 5] * y + q[k + 9] * z + q[k + 13]; balls[i * 4 + 2] = q[k + 2] * x + q[k + 6] * y + q[k + 10] * z + q[k + 14]
       sizes[i] = widest(q, k); balls[i * 4 + 3] = b.radius * sizes[i] + (own?.reach ?? 0); if (own?.reach) this.reach = Math.max(this.reach, own.reach / Math.max(1e-3, sizes[i]))

@@ -7,8 +7,8 @@ import { ball, limb } from './limbs'
 import type { Stuff } from './knit'
 
 /** The numbers of a head, as shares of the usual one. */
-export interface Skull { wide: number; high: number; deep: number; /** Width of the jaw, length of the chin, how full the cheeks are, how far brows stand out. */ jaw: number; chin: number; cheeks: number; brow: number; /** Height of the eyes and distance between them, how large they are. */ eyes: number; apart: number; eye: number; /** Height of the mouth and how wide it is. */ mouth: number; wideMouth: number }
-const USUAL: Skull = { wide: 1, high: 1, deep: 1, jaw: 1, chin: 1, cheeks: 1, brow: 1, eyes: 1, apart: 1, eye: 1, mouth: 1, wideMouth: 1 }
+export interface Skull { wide: number; high: number; deep: number; /** Width of the jaw, length of the chin, how full the cheeks are, how far brows stand out. */ jaw: number; chin: number; cheeks: number; brow: number; /** Height of the eyes and distance between them, how large they are. */ eyes: number; apart: number; eye: number; /** Height of the mouth and how wide it is. */ mouth: number; wideMouth: number; /** From 0 to 1, how much of a child is in it: a high round forehead, all of the face below it and short, full cheeks, hardly a chin. */ young: number }
+const USUAL: Skull = { wide: 1, high: 1, deep: 1, jaw: 1, chin: 1, cheeks: 1, brow: 1, eyes: 1, apart: 1, eye: 1, mouth: 1, wideMouth: 1, young: 0 }
 export const SKULLS: Record<string, Partial<Skull>> = {
   egg: {}, round: { wide: 1.08, high: 0.96, jaw: 1.1, chin: 0.85, cheeks: 1.16, eye: 1.08 }, long: { wide: 0.92, high: 1.08, jaw: 0.96, chin: 1.35, cheeks: 0.75 }, square: { wide: 1.03, jaw: 1.32, chin: 1.12, cheeks: 0.85, brow: 1.5, eye: 0.9 },
   heart: { wide: 1.04, jaw: 0.78, chin: 1, cheeks: 1.15, eye: 1.12 }, pear: { wide: 0.97, high: 0.97, jaw: 1.34, chin: 0.9, cheeks: 1.22, eye: 0.96 },
@@ -33,10 +33,11 @@ const r3 = (h: Head, x: number, y: number, z: number): V3 => [x * h.K * h.s.wide
 /** The bare head of a person, without eyes and ears. */
 export function person(h: Head) {
   const { s, K, blobs: B } = h, b = (at: V3, r: V3, k: number, o: Partial<Blob> = {}) => B.push(ball(HEAD, at, r, k * K, o)), l = (at: V3, to: V3, a: number, c: number, k: number, o: Partial<Blob> = {}) => B.push(limb(HEAD, at, to, a * K, c * K, k * K, o))
-  b(h.at(0, 0.146, -0.006), r3(h, 0.0755, 0.09, 0.096), 0.05); b(h.at(0, 0.078, 0.027), r3(h, 0.064, 0.09, 0.0665), 0.05)
-  b(h.jaw(0, 0.034, 0.036), r3(h, 0.051 * s.jaw, 0.038, 0.054), 0.04); b(h.jaw(0, 0.004 - 0.01 * (s.chin - 1), 0.077), r3(h, 0.02 * (0.5 + 0.5 * s.jaw), 0.0165 * s.chin, 0.0175), 0.03)
+  const y = s.young, m = (grown: number, child: number) => grown + (child - grown) * y
+  b(h.at(0, m(0.146, 0.142), m(-0.006, -0.004)), r3(h, m(0.0755, 0.082), m(0.09, 0.094), m(0.096, 0.1)), 0.05); b(h.at(0, 0.078, m(0.027, 0.03)), r3(h, m(0.064, 0.067), m(0.09, 0.066), m(0.0665, 0.06)), 0.05)
+  b(h.jaw(0, m(0.034, 0.042), m(0.036, 0.034)), r3(h, 0.051 * s.jaw, m(0.038, 0.033), m(0.054, 0.05)), 0.04); b(h.jaw(0, m(0.004, 0.0135) - 0.01 * (s.chin - 1), m(0.077, 0.071)), r3(h, 0.02 * (0.5 + 0.5 * s.jaw), 0.0165 * s.chin, m(0.0175, 0.015)), 0.03)
   for (const x of [1, -1]) {
-    b(h.at(x * 0.045, 0.074, 0.054), r3(h, 0.0215, 0.017, 0.022), 0.035); b(h.at(x * 0.033, 0.052, 0.062), r3(h, 0.0255 * s.cheeks, 0.024 * s.cheeks, 0.022 * (0.4 + 0.6 * s.cheeks)), 0.035)
+    b(h.at(x * m(0.045, 0.046), m(0.074, 0.066), m(0.054, 0.05)), r3(h, 0.0215, 0.017, m(0.022, 0.02)), 0.035); b(h.at(x * m(0.033, 0.037), m(0.052, 0.05), m(0.062, 0.058)), r3(h, 0.0255 * s.cheeks, 0.024 * s.cheeks, 0.022 * (0.4 + 0.6 * s.cheeks)), 0.035)
     l(h.at(x * 0.012, 0.128, 0.0855), h.at(x * 0.048, 0.131, 0.0685), 0.0078 * s.brow, 0.0076 * s.brow, 0.022)
   }
   b(h.at(0, 0.038, 0.066), r3(h, 0.032 * s.wideMouth, 0.02, 0.0315), 0.028)
@@ -57,7 +58,7 @@ export function mouth(h: Head, o: { size: number; lips: number; curl: number; /*
 
 /** Noses by kind: the bridge, the tip and the wings. */
 export function nose(h: Head, kind: string, size: number) {
-  const { K, blobs: B } = h, z = (y: number) => (h.front(0, y)[2] - h.J[2]) / K / h.s.deep, top = 0.106 * h.s.eyes, base = 0.066, Z = z(base), u = size, b = (x: number, y: number, dz: number, r: V3, k: number, o: Partial<Blob> = {}) => B.push(ball(HEAD, h.at(x, y, Z + dz), [r[0] * K, r[1] * K, r[2] * K], k * K, o)), l = (y0: number, d0: number, y1: number, d1: number, a: number, c: number, k: number, o: Partial<Blob> = {}) => B.push(limb(HEAD, h.at(0, y0, Z + d0), h.at(0, y1, Z + d1), a * K, c * K, k * K, o))
+  const { K, blobs: B } = h, z = (y: number) => (h.front(0, y)[2] - h.J[2]) / K / h.s.deep, top = 0.106 * h.s.eyes, base = 0.066 - 0.0035 * h.s.young, Z = z(base), u = size, b = (x: number, y: number, dz: number, r: V3, k: number, o: Partial<Blob> = {}) => B.push(ball(HEAD, h.at(x, y, Z + dz), [r[0] * K, r[1] * K, r[2] * K], k * K, o)), l = (y0: number, d0: number, y1: number, d1: number, a: number, c: number, k: number, o: Partial<Blob> = {}) => B.push(limb(HEAD, h.at(0, y0, Z + d0), h.at(0, y1, Z + d1), a * K, c * K, k * K, o))
   if (kind === 'none') return
   const wings = (x: number, y: number, dz: number, r: number) => { for (const s of [1, -1]) { b(s * x * u, y, dz, [r * u, r * 0.86 * u, r * 1.1 * u], 0.012) } }
   if (kind === 'button') { l(top, -0.006, base + 0.008, 0.004 * u, 0.0065, 0.0085 * u, 0.018); b(0, base, 0.0085 * u, [0.0122 * u, 0.0105 * u, 0.0105 * u], 0.009); wings(0.0095, base - 0.0025, 0.001, 0.0066) }
@@ -73,7 +74,7 @@ export function nose(h: Head, kind: string, size: number) {
 export function ears(h: Head, kind: string, size: number) {
   if (kind === 'none') return; const { K, blobs: B } = h, u = size * K
   for (const x of [1, -1]) {
-    const y = 0.088, side = h.f.meet(h.blobs, h.at(x * 0.2, y, -0.004), [-x, 0, 0]) ?? h.at(x * 0.075, y, 0), e = (dx: number, dy: number, dz: number): V3 => [x * (Math.abs(side[0]) + dx * u), h.at(0, y, 0)[1] + dy * u, h.J[2] + (0.0 + dz) * K * h.s.deep], rot: V3 = [0.12, -0.5 * x, -0.16 * x]
+    const y = 0.088 - 0.01 * h.s.young, side = h.f.meet(h.blobs, h.at(x * 0.2, y, -0.004), [-x, 0, 0]) ?? h.at(x * 0.075, y, 0), e = (dx: number, dy: number, dz: number): V3 => [x * (Math.abs(side[0]) + dx * u), h.at(0, y, 0)[1] + dy * u, h.J[2] + (0.0 + dz) * K * h.s.deep], rot: V3 = [0.12, -0.5 * x, -0.16 * x]
     if (kind === 'pointed') { B.push(ball(HEAD, e(0.004, 0.004, -0.004), [0.0085 * u, 0.026 * u, 0.017 * u], 0.012 * K, { rot }), limb(HEAD, e(0.007, 0.012, -0.01), e(0.03, 0.062, -0.034), 0.0145 * u, 0.0028 * u, 0.01 * K, { flat: 0.55 })) }
     else B.push(ball(HEAD, e(0.0035, 0, -0.003), [0.009 * u, 0.031 * u, 0.0205 * u], 0.012 * K, { rot }), ball(HEAD, e(0.0045, 0.009, -0.006), [0.0095 * u, 0.0215 * u, 0.0195 * u], 0.008 * K, { rot }))
     B.push({ ...ball(HEAD, e(0.0145, 0.004, 0.004), [0.0085 * u, 0.0185 * u, 0.0105 * u], 0.005 * K, { rot }), carve: true, fine: true })

@@ -16,7 +16,7 @@ g.brain(g.creature('bat', { pos: [0, 9], hp: 10, tag: 'enemy' }), 'flyer')      
 | **`boss`** | attacks in patterns: `combo spin summon rest` and all marked attacks |
 | **In the air** | docs flying |
 
-**Options**: `sight 16` metres, `fov`, `hearing 1`, `range`, `damage`, `cooldown`, `windup`, `speed`, `aggression 0..1`, `skill 0..1`, `patrol: [places]`, `roam: 6`, `leash: 20`, `foe: 'player'`, `calls: 12`, `jump: true`, `fly: 3` (a drone is `ranged` with `fly`), `swim: true` (sharks, fish). All: BrainOptions.
+**Options**: `sight 16` metres, `fov`, `hearing 1`, `range`, `damage`, `cooldown`, `windup`, `speed`, `aggression 0..1`, `skill 0..1`, `patrol: [places]`, `roam: 6`, `leash: 20`, `foe: 'player'`, `calls: 12`, `jump: true`, `fly: 3` (drones), `swim: true` (sharks), `tracks: true` (follows prints). All: BrainOptions.
 ## Marked attacks
 The ground shows where the blow will land; whoever steps out, or has a wall between, is safe. A stun, freezing or one hit worth a quarter of its health (`poise`) calls it off.
 ```ts
@@ -26,7 +26,7 @@ g.brain(orc, { kind: 'melee', damage: 12, attacks: ['cone', 'charge', { kind: 'r
 
 **To show players**: `signs: true` puts ? and ! over its head, `cone: true` draws what it sees.
 **Shooting**: someone with `e.arm('rifle')` aims and fires that gun, at a third of its damage unless you set `damage`; otherwise `shot: { model: 'arrow', speed: 30 }`.
-**Difficulty** follows the menu option called `difficulty`, or set `g.ai.skill = 0.8` (pace, aim, damage, one to three attackers at once). Fair by itself: every blow is announced, two never land together, the first shot misses.
+**Difficulty** follows the menu option called `difficulty`, or set `g.ai.skill = 0.8` (pace, aim, damage, attackers at once). Fair by itself: every blow is announced, two never land together, the first shot misses.
 
 **Events** on the entity: `alert` (calm, suspicious, alert, lost) · `see` `lose` `hear` · `windup` ({ seconds, name, at, r }) then `attack` · `crash` `mend` `greet` `scared` `phase` `summon` `broken` (an attack was called off). **Now**: `e.brain.target`, `.sees`, `.dist`, `.level`, `.state`.
 **Noise**: running, shots and `g.noise(place, 15, hero)` are heard; walls muffle; `crouch` is nearly silent.

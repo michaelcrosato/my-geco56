@@ -43,7 +43,7 @@ const ahead = (yaw: number, line: 'x' | 'z' | undefined, to: Vector3) => to.set(
 /** What somebody carries, be it a thing (Load) or a person (Rider, borne.ts): what moves and looks ask of either. */
 export interface Burden {
   readonly e: Entity; readonly b: Body; readonly hold: string; readonly holds: Partial<Record<LimbName, Hold>>; readonly limbs: LimbName[]; readonly under: Partial<Record<LimbName, Grip>>; readonly size: Vector3; readonly half: number; readonly ahead: number
-  readonly throwable: boolean; readonly aheadOfTurn: number; readonly lost: boolean; /** It is in its place before the cues are written, and not after that. */ readonly placed?: boolean
+  readonly throwable: boolean; readonly aheadOfTurn: number; readonly lost: boolean; /** It is in its place before the cues are written, and not after that. */ readonly placed?: boolean; /** Seconds that it takes to set it down, if that is no matter of a moment. */ readonly takes?: number; /** Of somebody: how heavy he is for him, 1 is his own weight, and the share of a leap that is left to him. */ readonly heavy?: number; readonly springs?: number
   step(): void; again(): void; bear(p: Pose, breast: Vector3, alpha: number, off?: number): void; lets(v?: Vector3): void; throws(): void; winds(seconds: number): void; swings(seconds: number): void; down(seconds: number): void
 }
 /** What somebody has in his hands, or in one of them. */

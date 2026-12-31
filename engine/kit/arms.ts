@@ -141,21 +141,24 @@ function twoTone(geo: BufferGeometry, hand: Color, arm: Color) { const g = geo.c
 export function trisOf(ob: Object3D, to: Matrix4): Float32Array {
   const parts: number[] = []; ob.updateMatrixWorld(true); ob.traverse((n) => { const m = n as Mesh; if (!m.isMesh || !m.visible || /_lod\d$/.test(m.name)) return; const p = m.geometry.attributes.position, ix = m.geometry.index, N = ix ? ix.count : p.count; _n.multiplyMatrices(to, m.matrixWorld); for (let i = 0; i < N; i++) { _a.fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(_n); parts.push(_a.x, _a.y, _a.z) } }); return new Float32Array(parts)
 }
-/** What a character wears on its arms, read from its model: the colours round the bones of the right forearm and hand. */
-const worn = new Map<string, { sleeve: Color; hand: Color } | null>()
-export function wears(c: Character): { sleeve: Color; hand: Color } | null {
-  const key = `${c.modelName}|${(c as any).opts?.color ?? ''}`; if (worn.has(key)) return worn.get(key)!; const sum = [new Color(0, 0, 0), new Color(0, 0, 0)], n = [0, 0], [, x] = canvas(64, 64)
+/** Skin is warm: more red than green, more green than blue, neither black nor grey. */
+const skinny = (c: Color) => { const h = { h: 0, s: 0, l: 0 }; c.getHSL(h, 'srgb'); return (h.h < 0.12 || h.h > 0.97) && h.s > 0.1 && h.s < 0.75 && h.l > 0.16 }
+const mean = (l: Color[]) => l.reduce((a, c) => a.add(c), new Color(0, 0, 0)).multiplyScalar(1 / l.length)
+/** How different two colours look, by how light and by how warm they are. */
+const unlike = (a: Color, b: Color) => { const [p, q] = [a, b].map((c) => c.clone().convertLinearToSRGB()), light = (c: Color) => c.r * 0.3 + c.g * 0.59 + c.b * 0.11; return Math.abs(light(p) - light(q)) + 1.5 * Math.abs(p.r - p.b - q.r + q.b) }
+/** What a character wears on its arms, read from its model: the colours round the bones of the right forearm and hand. What of the forearm looks like the hand is no sleeve; if hardly anything else is there it has none. */
+const worn = new Map<string, { sleeve: Color | null; hand: Color } | null>()
+export function wears(c: Character): { sleeve: Color | null; hand: Color } | null {
+  const key = `${c.modelName}|${(c as any).opts?.color ?? ''}`; if (worn.has(key)) return worn.get(key)!; const arm: Color[] = [], all: Color[] = [], [, x] = canvas(64, 64)
   c.object.traverse((ob) => {
-    const m = ob as SkinnedMesh; if (!m.isSkinnedMesh || !m.visible) return; const names = m.skeleton.bones.map((b) => /(lower|fore).?arm.*r$/i.test(b.name) ? 0 : /^hand.*r$|index_01_r|thumb_02_r/i.test(b.name) ? 1 : -1); if (!names.includes(0)) return
+    const m = ob as SkinnedMesh; if (!m.isSkinnedMesh || !m.visible || m.name === 'shade' /* only its shadow is seen, and that wears nothing */) return; const names = m.skeleton.bones.map((b) => /(lower|fore).?arm.*r$/i.test(b.name) ? 0 : /^hand.*r$|index_01_r|thumb_02_r/i.test(b.name) ? 1 : -1); if (!names.includes(0)) return
     const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as MeshStandardMaterial, uv = m.geometry.attributes.uv, col = m.geometry.attributes.color, J = m.geometry.attributes.skinIndex, W = m.geometry.attributes.skinWeight; let px: Uint8ClampedArray | undefined
     if (mat.map?.image && uv) try { x.drawImage(mat.map.image as any, 0, 0, 64, 64); px = x.getImageData(0, 0, 64, 64).data } catch { /* a picture that cannot be read */ }
-    const t = new Color(); for (let i = 0; i < J.count; i++) { let k = 0; for (let q = 1; q < 4; q++) if (W.getComponent(i, q) > W.getComponent(i, k)) k = q; const at = names[J.getComponent(i, k)]; if (at < 0) continue; t.copy(mat.color); if (px) { const u = Math.floor((((uv.getX(i) % 1) + 1) % 1) * 63.9), v = Math.floor((((uv.getY(i) % 1) + 1) % 1) * 63.9), o = (v * 64 + u) * 4; t.multiply(new Color().setRGB(px[o] / 255, px[o + 1] / 255, px[o + 2] / 255, 'srgb')) } if (col && mat.vertexColors) t.multiply(new Color().fromBufferAttribute(col as any, i)); sum[at].add(t); n[at]++ }
+    for (let i = 0; i < J.count; i++) { let k = 0; for (let q = 1; q < 4; q++) if (W.getComponent(i, q) > W.getComponent(i, k)) k = q; const at = names[J.getComponent(i, k)]; if (at < 0) continue; const t = mat.color.clone(); if (px) { const u = Math.floor((((uv.getX(i) % 1) + 1) % 1) * 63.9), v = Math.floor((((uv.getY(i) % 1) + 1) % 1) * 63.9), o = (v * 64 + u) * 4; t.multiply(new Color().setRGB(px[o] / 255, px[o + 1] / 255, px[o + 2] / 255, 'srgb')) } if (col && mat.vertexColors) t.multiply(new Color().fromBufferAttribute(col as any, i)); (at ? all : arm).push(t) }
   })
-  const r = n[0] && n[1] ? { sleeve: sum[0].multiplyScalar(1 / n[0]), hand: sum[1].multiplyScalar(1 / n[1]) } : null; worn.set(key, r); return r
+  const bare = all.filter(skinny), hand = arm.length && all.length ? mean(bare.length > all.length * 0.4 ? bare : all) : undefined, cloth = hand ? arm.filter((t) => unlike(t, hand) > 0.22) : [], r = hand ? { sleeve: cloth.length > arm.length * 0.18 ? mean(cloth) : null, hand } : null; worn.set(key, r); return r
 }
-/** Skin is warm: more red than green, more green than blue, neither black nor grey. */
-const skinny = (c: Color) => { const h = { h: 0, s: 0, l: 0 }; c.getHSL(h, 'srgb'); return (h.h < 0.12 || h.h > 0.97) && h.s > 0.16 && h.s < 0.75 && h.l > 0.16 }
 export function dress(c: Character, o: SleeveOptions = {}): SleeveOptions {
-  const w = wears(c), bare = w && skinny(w.hand), same = w && Math.abs(w.hand.r - w.sleeve.r) + Math.abs(w.hand.g - w.sleeve.g) + Math.abs(w.hand.b - w.sleeve.b) < 0.05
-  return { skin: o.skin ?? (bare ? w!.hand : '#c98f6e'), glove: o.glove ?? (w && !bare ? w.hand : false), sleeve: o.sleeve ?? (w ? bare && same ? false : w.sleeve : '#3b4450') }
+  const w = wears(c), bare = w && skinny(w.hand)
+  return { skin: o.skin ?? (bare ? w!.hand : '#c98f6e'), glove: o.glove ?? (w && !bare ? w.hand : false), sleeve: o.sleeve ?? (w ? w.sleeve ?? (bare ? false : w.hand) : '#3b4450') }
 }

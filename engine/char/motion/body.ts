@@ -78,6 +78,7 @@ export interface Lead {
   /** And he stops there. */ stops?: boolean; /** He only bends his way so far to one side: which. */ bends?: number; /** He is about to run past it: he brakes and turns back. */ back?: boolean
   /** The place moves with this, which was there on the step before. */ on?: Entity; was?: V3; /** Hand in hand with him: always as fast as he is. */ along?: Body
   /** The nearest that he has come to it, and seconds since then. */ least?: number; idle?: number
+  /** The ground ends before it: he goes no further than that. */ ends?: boolean
   /** Something stands in his way: on which side he goes round it, 0 if there is no way round; and seconds that he has done so. */ round?: number; rounds?: number
 }
 const NEVER = -1e9, LIMBS: readonly LimbName[] = ['handL', 'handR', 'footL', 'footR']
@@ -92,12 +93,12 @@ export class Body implements Moving {
   get m() { return this.e.mover! }
   get pos() { return this.e.pos } get vel() { return this.e.vel }
   get yaw() { return this.e.yaw } set yaw(v: number) { this.e.yaw = v }
-  get h() { return this.e.height } get r() { return this.e.radius }
+  get h() { return this.e.height } get r() { return this.e.radius } /** Metres that he is thicker ahead of him than people usually are. */ get stout() { return this.e._stout ?? 0 }
   get leggy() { return leggy(this.e) }
   /** How high his shoulders are, in metres, as far as rules know: toys have them at half their height. */ get shoulder() { return this.e._reach * this.h - this.arm }
   /** @internal A low shoulder and short reach relative to the full height, as on the toy rigs. */
   get shortArms() { return this.e._reach <= 0.9 }
-  /** From there to the middle of a palm that is stretched out: short for toys. */ get arm() { return (this.shortArms ? 0.225 : 0.365) * this.h }
+  /** From there to the middle of a palm that is stretched out: short for toys. */ get arm() { return (this.e._arm ?? (this.shortArms ? 0.225 : 0.365)) * this.h }
   /** Metres from his feet to his hips when he stands, as far as rules know. */ get hips() { return (this.shortArms ? 0.18 : 0.52) * this.full }
   get on(): Stance { const s = stanceOf(this.body.x.m); return s === 'ground' || s === 'air' ? this.m.grounded ? 'ground' : 'air' : s }
   /** What mud, haste and cold leave of his speed. */ private get share() { return this.e.pace * this.e._slow }
@@ -164,7 +165,7 @@ export class Body implements Moving {
   /** He has gone his way on this step, on his own feet or in free flight, and met a wall at so many m/s. */ moved = false; carried = false; met = 0; /** Why he left the ground: what on('jump') hears. */ how = ''
   /** Leaves the ground by a move of his own, not because somebody asks for it from outside. */ leaping = false
   leap(rise: number, speed?: number, yaw?: number) {
-    this.leaping = true; this.e.jumpUp(this.e.jumpHeight * rise, this.how || 'ground'); this.leaping = false
+    this.leaping = true; this.e.jumpUp(this.e.jumpHeight * rise * (this.load?.springs ?? 1), this.how || 'ground'); this.leaping = false
     if (speed !== undefined) { const a = yaw ?? this.course, v = this.e.vel; v.x = Math.sin(a) * speed; v.z = Math.cos(a) * speed }
   }
   go(share = 1) { travel(this, share, 1) }
@@ -195,6 +196,7 @@ export class Body implements Moving {
   stand() { const s = this.m.s; if (this.upright) { s.height = this.upright; s.radius = this.wide; s.step = this.over } this.upright = 0 }
   get small() { return this.upright > 0 }
   get full() { return this.upright || this.m.s.height }
+  /** How tall he stands there. The mover of whoever is not played is no higher than a door, but a giant is: his shoulders say so. */ get grown() { return Math.max(this.full, Math.min(this.h, 1.2 * this.shoulder)) }
   tall(share: number) { this.duck(share) }
   safe(seconds: number) { this.e.safe = Math.max(this.e.safe, seconds) }
   hold(limb: LimbName | 'hands' | 'near', at: Grip, seconds: number) {

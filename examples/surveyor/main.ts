@@ -42,7 +42,7 @@ game({
   controls: vehicleControls('plane', { move: true, look: true, jump: true, sprint: true, interact: true, map: true, call: { key: 'KeyC', pad: 'y', label: 'Whistle', icon: 'bell' } }),
   menu: { howto: 'Nobody has drawn this island yet. Fly until something looks odd, land beside it and walk up to it: then it is on the map. [map] opens the map, and a click on it leads you there.' },
   play(g, { time = 8, weather }: { time?: number | string; weather?: string }) {
-    const S = g.state, west: XZ = [STRIP[0] - 150, STRIP[1]], world = S.world = g.world({ biome: 'island', size: 4000, seed: 'skerry', time, weather, height: island, flat: [{ at: FIRE, r: 58 }, ...[-170, -85, 0, 85, 170].map((x) => ({ at: [STRIP[0] + x, STRIP[1]] as XZ, r: 46, height: 7 }))], paths: [[west, [STRIP[0] + 150, STRIP[1]]], [west, [-300, 760], [-760, 330], [HOB[0], HOB[1] + 26]]], width: 9 })
+    const S = g.state, west: XZ = [STRIP[0] - 150, STRIP[1]], world = S.world = g.world({ biome: 'island', size: 4000, seed: 'skerry', time, weather, height: island, flat: [{ at: FIRE, r: 58 }], runways: [[west, [STRIP[0] + 150, STRIP[1]]]], paths: [[west, [-300, 760], [-760, 330], [HOB[0], HOB[1] + 26]]], width: 7, landmarks: ['waterfall', 'arch', 'giant_tree'] })
     g.water({ kind: 'lava', area: { at: FIRE, r: 48 } }); world.clear(FIRE, 74)
     const places: MapPlace[] = S.places = PLACES.map((p) => g.map.place(p.name, p.at, { r: p.r, icon: p.icon, text: p.text })); g.hud.minimap({ range: 260 })
 

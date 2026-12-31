@@ -10,6 +10,7 @@ import { HOODS } from './hoods'
 
 /** Of the same make as what takes its place: phones mix numbers of 16 bits, and few of them those of 32. */
 const one = () => { const t = new DataTexture(new Uint16Array(4), 1, 1, RGBAFormat, HalfFloatType); t.needsUpdate = true; return t }
+/** So many openings of portals its walls make way for, the nearest to each eye. */ export const HOLES = 8
 /** What the shaders read about the level in the scene, as lv.this and lv.that. */
 export const LV = {
   /** 1 while the scene of the level is drawn. */ here: { value: 1 },
@@ -26,7 +27,7 @@ export const LV = {
   /** How worn the place is, how mouldy, how much power is on, and by how much the beds of its tracks lie deeper than the floor. */ wear: { value: new Vector4(0, 0, 1, 0) },
   /** Where rooms are of different age: first row of the plan that says how worn and how mouldy each place is. */ years: { value: 0 },
   /** Which of the plans seen from above is that of this eye. */ nth: { value: 0 },
-  /** Openings in its walls that lead elsewhere (kit/portal.ts), three rows each: the middle and half the width; the way to the right and half the height; the way it looks, and 1 for a square one, 2 for a round one, 0 for none. What is on the wall there makes way: panels, mouldings. */ holes: { value: Array.from({ length: 12 }, () => new Vector4(0, 0, 0, 0)) },
+  /** Openings in its walls that lead elsewhere (kit/portal.ts), three rows each: the middle and half the width; the way to the right and half the height; the way it looks, and 1 for a square one, 2 for a round one, 0 for none, and 4, 8, 16, 32 more where a wall, the floor or the ceiling ends at its left, right, lower or upper rim. What lies on the wall there makes way: panels, mouldings. */ holes: { value: Array.from({ length: HOLES * 3 }, () => new Vector4(0, 0, 0, 0)) },
   /** The people nearest to the camera: feet x, y, z and radius. */ body: { value: Array.from({ length: 8 }, () => new Vector4()) },
   /** One texture for everything flat. For each storey a plan: distance to walls, distance to low things, their height, 1 indoors and a half under the sky. Below that the lamps of each cell, then the lamps; last the plans seen from above, one for each eye that looks from there (cut.ts). */ planMap: { value: one() as Texture },
   /** The light that has bounced: for red, green and blue how much there is and where it comes from, one block above the other. */ softMap: { value: null as Data3DTexture | null, as: 'block' as const },
@@ -109,15 +110,23 @@ fn lvWindow(p: vec3f, a: vec4f, b: vec4f, f: f32, px: vec2f) -> f32 { let s = lv
 fn lvBodies(p: vec3f, d: vec3f, D: f32, size: f32) -> f32 {
   var r = 1.0; let n = min(i32(lv.more.y), 8);
   for (var i = 0; i < n; i++) {
-    let b = lv.body[i]; let w = p - b.xyz - vec3f(0, b.w * 0.7, 0); let len = b.w * 3.9; if (dot(w.xz, w.xz) < b.w * b.w * 1.7 && w.y > -b.w && w.y < len + b.w * 1.5) { continue; }
+    let b = lv.body[i]; let w = p - b.xyz - vec3f(0, b.w * 0.7, 0); let len = b.w * 3.9; if (dot(w.xz, w.xz) < b.w * b.w * 1.7 && w.y > -b.w * 0.5 && w.y < len + b.w * 1.5) { continue; } // nobody shades himself, but the floor under his feet: with that left out there was a pale disc round them
     let e = dot(d, w); var s = clamp((w.y - d.y * e) / max(1.0 - d.y * d.y, 1e-3), 0.0, len); let t = clamp(d.y * s - e, 0.0, D); s = clamp(w.y + d.y * t, 0.0, len);
     let k = 0.05 + size * t / D * 1.4 + t * 0.02; let q = length(w + d * t - vec3f(0, s, 0)) - b.w * mix(0.8, 0.62, s / len); r = min(r, smoothstep(-k, k, q));
   }
   return r;
 }
+/// Metres to the nearest wall, where one of them may have an opening that leads on: there it counts as far as its posts.
+fn lvWalls(p: vec3f, far: f32) -> f32 {
+  var d = far;
+#if LV_CUT
+  for (var i = 0; i < ${HOLES * 3} && lv.holes[i + 2].w > 0.5; i += 3) { let to = lv.holes[i + 2].xyz; let q = p - lv.holes[i].xyz; let out = dot(q, to); if (abs(to.y) > 0.5 || out < -0.05 || out > 1.0 || abs(q.y) > lv.holes[i + 1].w + 0.05) { continue; } d = max(d, lv.holes[i].w - abs(dot(q, lv.holes[i + 1].xyz))); }
+#endif
+  return d;
+}
 /// Darkness of corners, of the floor around furniture and of feet.
 fn lvCreases(p: vec3f, n: vec3f, f: f32, tall: f32) -> f32 {
-  let side = length(n.xz); let h = p.y - lvFloor(f); let m = lvAt(p.xz + n.xz * 0.36, f);
+  let side = length(n.xz); let h = p.y - lvFloor(f); var m = lvAt(p.xz + n.xz * 0.36, f); m.r = lvWalls(p + n * 0.36, m.r);
   var a = mix(0.42, 1.0, smoothstep(-0.02, 1.0, m.r / mix(0.7, 0.36, side))) * mix(0.62, 1.0, smoothstep(0.0, 0.5, h + saturate(n.y) * 0.5 + select(0.0, lv.wear.w, n.y < 0.5 || h < -0.05))) * mix(0.68, 1.0, smoothstep(0.0, 0.7, tall - h + saturate(-n.y) * 0.7));
   // Next to things and on the wall behind them, fading towards their top.
   if (h < m.b && (m.g > 0.0 || (h < 0.1 && n.y > 0.5) || (side > 0.5 && m.r < 0.42))) { a *= mix(1.0, mix(0.45, 1.0, smoothstep(0.0, 0.42, m.g)), saturate((m.b - h) * 2.4 + step(0.5, n.y) * 0.4)); }
@@ -158,10 +167,13 @@ fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
   let bump = max(abs(dpdx((*s).normal)), abs(dpdy((*s).normal))); if (lv.here < 0.5) { return r; }
   let plan = lvAt(at.xz + n.xz * 0.3, f).a; r.tall = select(lv.much.w, plan - 1.0, plan > 1.0);
 #if LV_CUT
-#if BATCH && !PEOPLE // walls and what is on them, not who stands in the opening
-  for (var i = 0; i < 12 && lv.holes[i + 2].w > 0.5; i += 3) {
-    let q = at - lv.holes[i].xyz; if (abs(dot(q, lv.holes[i + 2].xyz) - 0.08) > 0.38) { continue; } /* the wall behind it, and before it as much as a cabinet is deep */ let r = lv.holes[i + 1].xyz; let e = abs(vec2f(dot(q, r), dot(q, cross(lv.holes[i + 2].xyz, r)))) / (vec2f(lv.holes[i].w, lv.holes[i + 1].w) - 0.004);
-    if (select(max(e.x, e.y), length(e), lv.holes[i + 2].w > 1.5) < 1.0) { discard; }
+#if BATCH && !PEOPLE // walls and what lies on them, not who stands in the opening
+  for (var i = 0; i < ${HOLES * 3}; i += 3) {
+    let kind = u32(lv.holes[i + 2].w); if (kind == 0u) { break; } let to = lv.holes[i + 2].xyz; let q = at - lv.holes[i].xyz; let out = dot(q, to); if (out > 0.25 || out < -0.04) { continue; }
+    let r = lv.holes[i + 1].xyz; let up = cross(to, r); let e = vec2f(dot(q, r), dot(q, up)); let half = vec2f(lv.holes[i].w, lv.holes[i + 1].w) - 0.004; let u = abs(e) / half; if (select(max(u.x, u.y), length(u), (kind & 3u) == 2u) >= 1.0) { continue; }
+    // Where another wall, the floor or the ceiling ends at its rim, that and what lies on it stays.
+    let near = half - abs(e); let beside = (kind & select(4u, 8u, e.x > 0.0)) > 0u; let below = (kind & select(16u, 32u, e.y > 0.0)) > 0u; if (abs(dot(n, to)) < 0.6 && ((beside && near.x < 0.25) || (below && near.y < select(0.25, 0.04, abs(dot(n, up)) > 0.9)))) { continue; }
+    discard;
   }
 #endif
   if (lv.cut.x > 0.5) {

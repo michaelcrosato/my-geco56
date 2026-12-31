@@ -59,7 +59,7 @@ export function recolor(root: Object3D, key: string, colors: Record<string, Colo
   const want = Object.entries(colors).map(([r, c]) => { const a = new Color(was[r]), b = new Color(c as any); return [r, [b.r / Math.max(a.r, 0.004), b.g / Math.max(a.g, 0.004), b.b / Math.max(a.b, 0.004)]] as const }), id = key + JSON.stringify(colors); let n = 0
   root.traverse((o) => {
     const m = o as SkinnedMesh; if (!m.isSkinnedMesh) return; const s = m.geometry, reg = s.attributes._region, names: string[] | undefined = s.userData.regions, k = `${id}#${n++}`; if (!reg || !names) return
-    let g = cache.get(k); if (!g) { g = new BufferGeometry(); for (const [a, v] of Object.entries(s.attributes)) g.setAttribute(a, v); g.setIndex(s.index); g.userData = s.userData; const c = s.attributes.color, out = new Float32Array(reg.count * 3), by = names.map((x) => want.find(([r]) => r === x)?.[1]); for (let i = 0; i < reg.count; i++) { const f = by[reg.getX(i)]; for (let j = 0; j < 3; j++) out[i * 3 + j] = (c ? c.getComponent(i, j) : 1) * (f ? f[j] : 1) } g.setAttribute('color', new BufferAttribute(out, 3)); cache.set(k, g) }
+    let g = cache.get(k); if (!g) { g = new BufferGeometry(); for (const [a, v] of Object.entries(s.attributes)) g.setAttribute(a, v); g.setIndex(s.index); g.userData = s.userData; const c = s.attributes.color, n = c?.itemSize ?? 3, out = new Float32Array(reg.count * n), by = names.map((x) => want.find(([r]) => r === x)?.[1]); for (let i = 0; i < reg.count; i++) { const f = by[reg.getX(i)]; for (let j = 0; j < n; j++) out[i * n + j] = (c ? c.getComponent(i, j) : 1) * (f && j < 3 ? f[j] : 1) } g.setAttribute('color', new BufferAttribute(out, n)); cache.set(k, g) }
     m.geometry = g
   })
 }

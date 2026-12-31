@@ -84,9 +84,11 @@ test('faces that are on their way when the graphics card is lost come from the n
 test('models that turn in a menu take turns where there is no time for all of them, and none is left out', async () => {
   const s = await play(`g.plane({ size: 20 }); (window as any).model = () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())`, { live: true, tool: { quality: 'medium' } })
   for (const n of [3, 5, 6]) {
-    const r = await s.page.evaluate(async (n) => {
-      const { studio } = __geco.g.ui, { shoot } = studio, did = new Map(), els = Array.from({ length: n }, () => { const e = document.createElement('div'); e.style.cssText = 'width:40px;height:40px;position:absolute'; document.body.append(e); return e }), shots = els.map((e) => { const x = studio.show(e, () => window.model()); x.spin = true; return x })
-      studio.shoot = function (x) { did.set(x, (did.get(x) ?? 0) + 1); for (const end = performance.now() + 2; performance.now() < end;); return shoot.call(this, x) }; for (let i = 0; i < 40; i++) await new Promise(requestAnimationFrame); delete studio.shoot; for (const x of shots) x.stop(); for (const e of els) e.remove(); return shots.map((x) => did.get(x) ?? 0)
-    }, n); assert.ok(Math.min(...r) > 4 && Math.max(...r) - Math.min(...r) <= Math.max(3, Math.max(...r) * 0.5), `${n} models: ${r}`)
+    await s.page.evaluate((n) => { window.shots = Array.from({ length: n }, () => { const e = document.createElement('div'); e.style.cssText = 'width:40px;height:40px;position:absolute'; document.body.append(e); const x = __geco.g.ui.studio.show(e, () => window.model()); x.spin = true; return x }) }, n)
+    // Nobody has a turn before the shaders of the studio are there, and how long those take is up to the card: turns are counted from when all have been seen.
+    await s.page.waitForFunction(() => window.shots.every((x) => x.drawn)); const r = await s.page.evaluate(async () => {
+      const { studio } = __geco.g.ui, { shoot } = studio, { shots } = window, did = new Map(); studio.shoot = function (x) { did.set(x, (did.get(x) ?? 0) + 1); for (const end = performance.now() + 2; performance.now() < end;); return shoot.call(this, x) }
+      for (let i = 0; i < 40; i++) await new Promise(requestAnimationFrame); delete studio.shoot; for (const x of shots) { x.stop(); x.pane.canvas.parentNode.remove() } return shots.map((x) => did.get(x) ?? 0)
+    }); assert.ok(Math.min(...r) > 4 && Math.max(...r) - Math.min(...r) <= Math.max(3, Math.max(...r) * 0.5), `${n} models: ${r}`)
   } assert.deepEqual(await s.errors(), []); await s.close()
 })

@@ -590,6 +590,11 @@
    "doc": "What the catalogue says about an asset. Fields that do not apply are left out.",
    "members": [
     {
+     "name": "arm",
+     "sig": "arm: number",
+     "doc": ""
+    },
+    {
      "name": "b",
      "sig": "b: number",
      "doc": "Bytes."
@@ -660,6 +665,11 @@
      "doc": "Pack it came from, for the credits."
     },
     {
+     "name": "stout",
+     "sig": "stout: number",
+     "doc": "Metres that his belly or chest is further ahead of him than people usually have it, and how long his arms are in his heights if not as theirs, .365."
+    },
+    {
      "name": "style",
      "sig": "style: string",
      "doc": ""
@@ -683,6 +693,11 @@
      "name": "type",
      "sig": "type: 'prop' | 'character' | 'creature' | 'vehicle' | 'weapon' | 'tile'",
      "doc": "'character' has the shared human skeleton and all shared moves, 'creature' has moves of its own."
+    },
+    {
+     "name": "walk",
+     "sig": "walk: number",
+     "doc": "Metres a second at which somebody walks who is told no speed."
     }
    ]
   },
@@ -1052,6 +1067,11 @@
      "doc": "How many of it are in there."
     },
     {
+     "name": "give",
+     "sig": "give(who: Entity, what: Record<string, number>, at?: { x: number; y: number; z: number }): number",
+     "doc": "Puts things in, as add does, and lays before somebody what finds no room, so that nothing is lost: bag.give(hero, { wood: 3 }). Gives how many lie there. at: another place for them."
+    },
+    {
      "name": "has",
      "sig": "has(what: string | Record<string, number>, n?: number): boolean",
      "doc": "Is so much of it there? bag.has('wood', 3), bag.has({ wood: 3, rope: 1 })."
@@ -1059,7 +1079,7 @@
     {
      "name": "held",
      "sig": "held(who?: Entity): Holding",
-     "doc": "What somebody has in his hand: { id, n, item }."
+     "doc": "What somebody has in his hand, { id, n, item }, or undefined if the slot that is lit is empty: bag.held(who)?.id."
     },
     {
      "name": "item",
@@ -2439,9 +2459,19 @@
      "doc": "Takes off what he would wear by himself: 'top', 'legs', 'feet', 'hair', or everything."
     },
     {
+     "name": "beard",
+     "sig": "beard(kind?: BeardKind | FleshHairOptions, o?: Tint | FleshHairOptions): this",
+     "doc": "A beard, the colour of the hair unless you say another: b.beard('braided'). A long one swings."
+    },
+    {
      "name": "brows",
      "sig": "brows(kind?: BrowKind | FleshHairOptions, o?: Tint | FleshHairOptions): this",
      "doc": "Brows. Their colour is that of the hair unless you say another."
+    },
+    {
+     "name": "ears",
+     "sig": "ears(kind?: EarKind | FleshEarsOptions, o?: FleshEarsOptions): this",
+     "doc": "Ears, of a person or a beast, on any head: b.ears('rabbit')."
     },
     {
      "name": "eyes",
@@ -2469,19 +2499,34 @@
      "doc": "The shape of the head. Heads of animals bring their ears, nose and mouth; 'none' leaves room for one of your own: b.put('head', (m) => …)."
     },
     {
+     "name": "horns",
+     "sig": "horns(kind?: HornKind | FleshHornsOptions, o?: Tint | FleshHornsOptions): this",
+     "doc": "Horns or antlers: b.horns('ram')."
+    },
+    {
      "name": "mouth",
      "sig": "mouth(kind?: MouthKind | FleshMouthOptions, o?: FleshMouthOptions): this",
-     "doc": "A mouth that speaks."
+     "doc": "A mouth that speaks: b.mouth('wide', { teeth: 'gap' }). One that is 'stitched' tries to."
+    },
+    {
+     "name": "nose",
+     "sig": "nose(kind?: NoseKind | FleshNoseOptions, o?: FleshNoseOptions): this",
+     "doc": "The nose: b.nose('potato'), b.nose({ size: 1.4 })."
     },
     {
      "name": "put",
      "sig": "put(place: FleshPlace, make: (m: Maker) => void, o?: FleshPutOptions): this",
-     "doc": "Something of your own, made with the words of g.model: b.put('head', (m) => { m.paint('copper'); m.ball(0.16).at(0, 0.16) }). Each place has its own zero: x to his left, y up, z ahead, as he stands with his arms down; sizes are metres of somebody 1.8 m tall."
+     "doc": "Something of your own, made with the words of g.model: b.put('head', (m) => { m.paint('copper'); m.ball(0.16).at(0, 0.16) }). Each place has its own zero: chest, back, belly, seat, top, face and shoulder on the skin, head where the neck ends, neck and hips in the middle, arm, forearm, hand, thigh and shin in the joint from which they hang, foot on the ground. x to his left, y up, z ahead, as he stands with his arms down, in metres of somebody 1.8 m tall: upper arm 0.24, forearm 0.25, thigh 0.4, shin 0.46."
     },
     {
      "name": "skin",
      "sig": "skin(o: Tint | FleshSkinOptions): this",
-     "doc": "Skin: a colour, or { color, of: 'scales', belly, spots, blush, freckles, age }."
+     "doc": "His skin: a colour, or { color, of: 'scales', belly, spots, blush, freckles, age }."
+    },
+    {
+     "name": "tail",
+     "sig": "tail(kind?: TailKind | FleshTailOptions, o?: Tint | FleshTailOptions): this",
+     "doc": "A tail that swings: b.tail('fox', { tip: 'white' })."
     },
     {
      "name": "wear",
@@ -2489,9 +2534,70 @@
      "doc": "Puts something on, over all that belongs under it, in whatever order you say it: b.wear('coat', '#2f4a6b'), b.wear('shirt', { color: 'white', pattern: 'stripes' })."
     },
     {
+     "name": "wings",
+     "sig": "wings(kind?: WingKind | FleshWingsOptions, o?: Tint | FleshWingsOptions): this",
+     "doc": "Wings on his back, folded on the ground and beating while he is in the air: b.wings('bat')."
+    },
+    {
      "name": "without",
      "sig": "without(...what: ('trunk' | 'arms' | 'legs' | 'hands' | 'feet' | 'neck')[]): this",
-     "doc": "Leaves out flesh, for whoever is put together from parts of your own: b.without('arms', 'legs')."
+     "doc": "Leaves out flesh, for whoever is put together from parts of your own: b.without('arms', 'legs'). Hands and feet go with them, unless you ask for some: b.without('arms').hands('mitten')."
+    }
+   ]
+  },
+  "Book": {
+   "file": "engine/gpu/book.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "anew",
+     "sig": "anew()",
+     "doc": "Another buffer, on the card of today, and everything is sent once more."
+    },
+    {
+     "name": "buffer",
+     "sig": "buffer: GPUBuffer",
+     "doc": ""
+    },
+    {
+     "name": "changed",
+     "sig": "changed(at: number, n: number)",
+     "doc": "So many words from here on are other ones."
+    },
+    {
+     "name": "clear",
+     "sig": "clear()",
+     "doc": "Everything in it is over with the scene."
+    },
+    {
+     "name": "floats",
+     "sig": "floats: Float32Array<ArrayBuffer>",
+     "doc": ""
+    },
+    {
+     "name": "give",
+     "sig": "give(at: number, leaves?: number)",
+     "doc": ""
+    },
+    {
+     "name": "gpu",
+     "sig": "gpu: Gpu",
+     "doc": ""
+    },
+    {
+     "name": "ints",
+     "sig": "ints: Uint32Array | Float32Array",
+     "doc": "The same words as whole numbers and as those with a point. Write whole ones into ints, the others into floats, and say so with changed()."
+    },
+    {
+     "name": "send",
+     "sig": "send()",
+     "doc": "Sends what has changed, before the picture is drawn."
+    },
+    {
+     "name": "take",
+     "sig": "take(leaves?: number): number",
+     "doc": "So many leaves that lie behind each other: where their first word stands."
     }
    ]
   },
@@ -3140,6 +3246,11 @@
      "doc": ""
     },
     {
+     "name": "heavy",
+     "sig": "heavy: number",
+     "doc": "Of somebody: how heavy he is for him, 1 is his own weight, and the share of a leap that is left to him."
+    },
+    {
      "name": "hold",
      "sig": "hold: string",
      "doc": ""
@@ -3175,6 +3286,11 @@
      "doc": ""
     },
     {
+     "name": "springs",
+     "sig": "springs: number",
+     "doc": ""
+    },
+    {
      "name": "step",
      "sig": "step()",
      "doc": ""
@@ -3183,6 +3299,11 @@
      "name": "swings",
      "sig": "swings(seconds: number)",
      "doc": ""
+    },
+    {
+     "name": "takes",
+     "sig": "takes: number",
+     "doc": "Seconds that it takes to set it down, if that is no matter of a moment."
     },
     {
      "name": "throwable",
@@ -4109,7 +4230,7 @@
     {
      "name": "arm",
      "sig": "arm(o: GunOptions | GunKind): Gun",
-     "doc": "Gives it a gun, which a player's fire, aim, reload, next and prev actions work."
+     "doc": "Gives it a gun, which the actions fire, aim, reload, next and prev work."
     },
     {
      "name": "blocking",
@@ -4124,7 +4245,7 @@
     {
      "name": "can",
      "sig": "can(move: string): boolean",
-     "doc": "Can it do this move?"
+     "doc": "Has it this move, for play() or do()?"
     },
     {
      "name": "center",
@@ -4274,7 +4395,7 @@
     {
      "name": "part",
      "sig": "part(name: string, out?: Vector3): Vector3",
-     "doc": "World position of a hand, the head, or a bone by name."
+     "doc": "Where its head, handL, shinR … or any bone is."
     },
     {
      "name": "peek",
@@ -4299,7 +4420,7 @@
     {
      "name": "possess",
      "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
-     "doc": "Lets a player steer it, and points their camera at it."
+     "doc": "Hands a player's controls and camera over to it."
     },
     {
      "name": "push",
@@ -4374,7 +4495,7 @@
     {
      "name": "stop",
      "sig": "stop(move?: string | number, fade?: number)",
-     "doc": "Ends what play() shows, or only that move."
+     "doc": "Ends a play() or a dance, or only that move."
     },
     {
      "name": "strafe",
@@ -5016,7 +5137,7 @@
     {
      "name": "can",
      "sig": "can(move: string): boolean",
-     "doc": "Can it do this move?"
+     "doc": "Has it this move, for play() or do()?"
     },
     {
      "name": "center",
@@ -5166,7 +5287,7 @@
     {
      "name": "possess",
      "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
-     "doc": "Lets a player steer it, and points their camera at it."
+     "doc": "Lets a player steer it, and points their camera at it. Whom they steered before stands still."
     },
     {
      "name": "push",
@@ -5369,6 +5490,11 @@
      "name": "price",
      "sig": "price: number",
      "doc": ""
+    },
+    {
+     "name": "said",
+     "sig": "said: boolean",
+     "doc": "Its days were given by the game, which nobody changes."
     },
     {
      "name": "seasons",
@@ -5810,7 +5936,7 @@
     {
      "name": "day",
      "sig": "day: number",
-     "doc": "Days since the beginning, from 1."
+     "doc": "Days since the beginning, from 1. Set it to be there at once, with its season and weather: days.day = 22 is the first day of winter. Nothing grows by that; whoever wants the nights as well calls days.sleep()."
     },
     {
      "name": "each",
@@ -5830,7 +5956,7 @@
     {
      "name": "hour",
      "sig": "hour: number",
-     "doc": "The hour, with decimals: 13.5 is half past one. After midnight it goes on: 25 is one in the night."
+     "doc": "The hour, with decimals: 13.5 is half past one. After midnight it goes on: 25 is one in the night. Set it to be there at once: days.hour = 20."
     },
     {
      "name": "length",
@@ -5865,7 +5991,7 @@
     {
      "name": "sleep",
      "sig": "sleep(who?: Entity): Promise<void>",
-     "doc": "The day is over: lies down, tells what was done, and wakes everybody on the next morning. With several players it waits until all have gone to bed."
+     "doc": "The day is over: lies down, tells what was done, and wakes everybody on the next morning. Whoever takes the way back there gets up again, and the day goes on. With several players it waits until all have gone to bed."
     },
     {
      "name": "stands",
@@ -6465,7 +6591,7 @@
     {
      "name": "afflict",
      "sig": "afflict(what: StatusName, o?: AfflictOptions): boolean",
-     "doc": "Leaves something behind on it, with look, sound and damage. False when it is immune. Fire and ice undo each other; bosses shake off freeze and stun soon."
+     "doc": "Leaves something on it, with look, sound and damage. False when it is immune, or has no health for 'burn' and 'poison'. Fire and ice undo each other; bosses shake off freeze and stun soon."
     },
     {
      "name": "afflicted",
@@ -6890,6 +7016,11 @@
    "doc": "How it went for a bot that explored.",
    "members": [
     {
+     "name": "days",
+     "sig": "days: { name: string; did: Record<string, number>; money?: number }[]",
+     "doc": "Of a game with g.days: every day that it ended, what was added up on it, and the money it had left."
+    },
+    {
      "name": "end",
      "sig": "end: string",
      "doc": "'won', 'lost', 'stuck', 'time', or what it was to get to."
@@ -7020,6 +7151,11 @@
      "name": "list",
      "sig": "list: Eye[]",
      "doc": "All that look at the scene in this picture: first one for each part of the display, then all others."
+    },
+    {
+     "name": "looks",
+     "sig": "looks(p: Vector3): number",
+     "doc": "The same, as large as it looks through its lens: from high above with a long one people are as near as from behind them."
     },
     {
      "name": "most",
@@ -8112,7 +8248,7 @@
     {
      "name": "carry",
      "sig": "carry(e: Entity, o?: CarryOptions)",
-     "doc": "Makes a loose thing one that can be lifted with interact, carried and thrown.",
+     "doc": "Makes a loose thing one that can be lifted with interact, carried and thrown: interact again throws it, or puts it down with throw: 0, and crouch always puts it down.",
      "file": "engine/char/hero.ts"
     },
     {
@@ -8282,6 +8418,12 @@
      "sig": "encounter(o: EncounterOptions): Encounter",
      "doc": "A party battle for role-playing games, seen from the side or over the shoulder: const r = await g.encounter({ heroes: ['knight', 'mage'], foes: '2 wolf, 1 shaman', onEnd: (r) => … }).done.",
      "file": "engine/kit/battle.ts"
+    },
+    {
+     "name": "endless",
+     "sig": "endless(at: Place): [Portal, Portal]",
+     "doc": "A corridor without an end, an infinite hallway: g.endless(l.at(5, 1)) hangs an unseen opening over each end of the straight one that this place is in, from wall to wall, where the light on both sides is the same. hero.on('portal') counts the laps; a.remove() gives it back its ends. For endless runners: g.runner().",
+     "file": "engine/kit/portal.ts"
     },
     {
      "name": "entities",
@@ -8572,7 +8714,7 @@
     {
      "name": "mirror",
      "sig": "mirror(what: Entity | Object3D | LevelThing | MirrorOptions, o?: MirrorOptions): Mirror",
-     "doc": "A mirror: g.mirror({ at: [0, 1.4, 5], yaw: Math.PI, size: [0.8, 1.8] }), or the flat front of a thing that is there: g.mirror(wardrobe). It shows what stands before it, also what nobody sees otherwise: mirror.shows(ghost), mirror.hides(vampire). mirror.sees(hero, ghost) says whether he can see her in it. See: ./geco docs views",
+     "doc": "A mirror: g.mirror({ wall: l.at(3, 1), size: [0.8, 1.8] }) on the wall of a room, g.mirror({ at: [0, 1.4, 5], yaw: Math.PI }) anywhere, or the flat front of a thing that is there: g.mirror(wardrobe). It shows what stands before it, also what nobody sees otherwise: mirror.shows(ghost), mirror.hides(vampire). mirror.sees(hero, ghost) says whether he can see her in it. See: ./geco docs views",
      "file": "engine/kit/views.ts"
     },
     {
@@ -8697,6 +8839,12 @@
      "file": "engine/game.ts"
     },
     {
+     "name": "pave",
+     "sig": "pave(what: PaveKind | (string & {}), o?: PaveOptions): Entity",
+     "doc": "Lays a ground in one word: g.pave('square', { at: [0, 20], r: 12 }), 'deck' (boards), 'carpark' (asphalt with bays), 'dancefloor' (tiles that light up to the music), 'court' (lines for ball games), 'earth' (bare trodden ground), or a surface of the library. Round with r, a rectangle with size: [w, d]. In a landscape it makes the ground level first, and nothing grows there. Gives back what was laid; its top lies at .pos.",
+     "file": "engine/world/pave.ts"
+    },
+    {
      "name": "physics",
      "sig": "physics: Physics",
      "doc": "",
@@ -8727,9 +8875,15 @@
      "file": "engine/ui/ui.ts"
     },
     {
+     "name": "place",
+     "sig": "place(who?: Place): string",
+     "doc": "The name of the place where somebody is, that of the smallest g.zone({ name }) around him: if (g.place(hero) === 'The old mill') …. g.on('place', (who, name, was) => …) hears of every change of a player's.",
+     "file": "engine/kit/zone.ts"
+    },
+    {
      "name": "placing",
      "sig": "placing(o?: PlacingOptions): Placing",
-     "doc": "Furniture, fences, lamps and paths that players set down themselves, with an honest preview, taking up and undo: const home = g.placing(); fifteen things are ready. What is in the hand out of a g.bag is set down with the item button; home.choose() opens a catalogue.",
+     "doc": "Furniture, fences, lamps, paths and rafts that players set down themselves, with an honest preview, taking up and undo: const home = g.placing(); sixteen things are ready. What is in the hand out of a g.bag is set down with the item button; home.choose() opens a catalogue.",
      "file": "engine/kit/placing.ts"
     },
     {
@@ -8785,6 +8939,12 @@
      "sig": "prepare(make: () => unknown): Promise<void>",
      "doc": "Gets ready what shows up later in the scene, so that it does not come a moment late then: g.prepare(() => { boss([0, 0, 40]); g.prop('chest') }). What the function makes is taken away again at once. Nobody sees or hears it, and dice and timers stand as before; points and notes of your own you must leave alone in it.",
      "file": "engine/game.ts"
+    },
+    {
+     "name": "prints",
+     "sig": "prints: Prints",
+     "doc": "Prints in snow, ash, sand and mud, and those of wet soles: g.prints.near(hero, 8) gives { who, kind, foot, place, yaw, age, surface, left }, the newest first; g.prints.of(thief), g.prints.next(print) to follow a trail, g.prints.lay(points, { kind: 'paw' }) for one that is there already. They come by themselves; g.prints.on = false, or prints: false for g.world, turns them off.",
+     "file": "engine/world/prints.ts"
     },
     {
      "name": "problems",
@@ -8863,8 +9023,8 @@
     },
     {
      "name": "report",
-     "sig": "report(o: ReportOptions): Promise<void>",
-     "doc": "The end of a day, a wave, a race: rows that count up one by one, over the scene. await g.report({ title: 'Day 3', rows: [{ icon: 'carrot', label: 'Harvested', value: 12, kind: 'good' }], next: 'Good morning' })",
+     "sig": "report(o: ReportOptions): Promise<boolean>",
+     "doc": "The end of a day, a wave, a race: rows that count up one by one, over the scene. await g.report({ title: 'Day 3', rows: [{ icon: 'carrot', label: 'Harvested', value: 12, kind: 'good' }], next: 'Good morning' }). With back: 'Get up' there is a second button, and it gives false if they took that.",
      "file": "engine/ui/ui.ts"
     },
     {
@@ -9062,7 +9222,7 @@
     },
     {
      "name": "sky",
-     "sig": "sky: ((o?: SkyOptions) => Sky) & Pick<Sky, 'set' | 'now' | 'strike'>",
+     "sig": "sky: ((o?: SkyOptions) => Sky) & Pick<Sky, 'set' | 'now' | 'strike'> & { /** @internal All that has been asked of it. */ _said(): SkyOptions }",
      "doc": "Sun, clouds, air, weather and the light they give. g.sky() alone is a lovely afternoon. g.sky.set({ … }, seconds) changes it smoothly, g.sky.now tells the hour, darkness and weather, g.sky.strike(at) throws lightning.",
      "file": "engine/world/sky.ts"
     },
@@ -9247,6 +9407,12 @@
      "file": "engine/kit/vehicle.ts"
     },
     {
+     "name": "veil",
+     "sig": "veil(look?: VeilLook | VeilOptions, o?: VeilOptions): Veil",
+     "doc": "A region of ash, snow, frost, burnt, dry, corrupt, grown or night on the land, on every ground and on all that stands there: const ash = g.veil('ash'); ash.fill(); ash.clear([0, 40], { r: 20, edge: '#ff8a2a' }). It comes and goes as a front, may grow by itself ({ grows: 0.3 }), and rules ask it: ash.at(hero) > 0.5.",
+     "file": "engine/world/veil.ts"
+    },
+    {
      "name": "view",
      "sig": "view(o: ViewOptions): SceneView",
      "doc": "A camera that films all the time: g.view({ from: [4, 3, 0], at: hero, on: tv }) shows it on the front of a thing, view.map in any material, view.camera follows whom you like. It costs nothing while nobody sees where it is shown.",
@@ -9316,8 +9482,8 @@
     {
      "name": "zone",
      "sig": "zone(o: ZoneOptions): Entity",
-     "doc": "A place that notices who comes and goes.",
-     "file": "engine/kit/combat.ts"
+     "doc": "A place that something happens in: g.zone({ pos: [0, 20], r: 4, enter: (who) => …, leave, stay }). With a name it is a place of the world, read at the first visit and then on the map: g.zone({ pos: [0, 80], r: 40, name: 'The old mill', text: 'Nobody has ground here for years', music, sky, camera }).",
+     "file": "engine/kit/zone.ts"
     }
    ]
   },
@@ -9385,6 +9551,11 @@
      "name": "boneTouched",
      "sig": "boneTouched(at: number, n: number)",
      "doc": ""
+    },
+    {
+     "name": "book",
+     "sig": "book: Book",
+     "doc": "What shaders may look up of places on the land, once somebody has written into it: see book.ts."
     },
     {
      "name": "clock",
@@ -9638,8 +9809,8 @@
     },
     {
      "name": "turns",
-     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; SHINE: boolean; LV_YEARS: boolean; SEASON: boolean; }",
-     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. AIR: light can be seen on its way through the air, and banks of fog (render/air.ts). LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. LV_YEARS: not all of its rooms are of the same age. NEAR: things that stand close to each other darken and light each other (render/bounce.ts). SHINE: what is wet or polished mirrors what stands around it (mirrored() in parts.ts). SEASON: leaves and grass wear the colours of a season (world/season.ts)."
+     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; SHINE: boolean; LV_YEARS: boolean; SEASON: boolean; GATES: boolean; VEIL: boolean; PRINTS: boolean; }",
+     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. AIR: light can be seen on its way through the air, and banks of fog (render/air.ts). LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. LV_YEARS: not all of its rooms are of the same age. NEAR: things that stand close to each other darken and light each other (render/bounce.ts). SHINE: what is wet or polished mirrors what stands around it (mirrored() in parts.ts). SEASON: leaves and grass wear the colours of a season (world/season.ts). VEIL: ash, frost or the like lies on some of the land (world/veil.ts). PRINTS: feet and wheels leave dents in soft ground (world/prints.ts)."
     },
     {
      "name": "unslot",
@@ -10003,6 +10174,52 @@
     }
    ]
   },
+  "GroundPrint": {
+   "file": "engine/world/prints.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "age",
+     "sig": "age: number",
+     "doc": "Seconds since then."
+    },
+    {
+     "name": "foot",
+     "sig": "foot: 0 | 1",
+     "doc": "0 a left foot, 1 a right one; of wheels 1 where their track begins."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: PrintKind",
+     "doc": ""
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "How much of it is left, 1 to 0: snow, wind and rain fill it."
+    },
+    {
+     "name": "place",
+     "sig": "place: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "surface",
+     "sig": "surface: Soil",
+     "doc": "What it was left in: 'snow', 'ash', 'sand', 'mud', 'dust', or 'wet' for a wet sole on a hard floor."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": "Who has left it, if that was somebody of this scene."
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "Which way whoever left it was looking."
+    }
+   ]
+  },
   "Guide": {
    "file": "engine/kit/guide.ts",
    "doc": "",
@@ -10322,7 +10539,7 @@
     {
      "name": "possess",
      "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
-     "doc": "Lets a player steer it, and points their camera at it."
+     "doc": "Lets a player steer it, and points their camera at it. Whom they steered before stands still."
     },
     {
      "name": "push",
@@ -10420,6 +10637,11 @@
      "name": "begin",
      "sig": "begin(b: Moving)",
      "doc": ""
+    },
+    {
+     "name": "button",
+     "sig": "button(b: Moving): string | void",
+     "doc": "What [use] does while it lasts, for the button and the prompt: 'Get off'. Nothing: that is for whatever lies near."
     },
     {
      "name": "cut",
@@ -10627,6 +10849,11 @@
      "doc": "Before the material's own pictures are read. uv may be changed here."
     },
     {
+     "name": "clip",
+     "sig": "clip: string",
+     "doc": "Last of all, v.clip: v.clip = nearer(v.clip, v.at, 0.02) has it cover what lies up to 2 cm before it, without moving in the picture; below 0 it gives way to what lies behind it."
+    },
+    {
      "name": "corners",
      "sig": "corners: string",
      "doc": "For a surface of many pictures: the names of those that only corners read, and with a star behind them those that both read; all others are for pixels alone. Some cards allow each of the two no more than 16, and the engine needs 8 of them, in a level 10."
@@ -10806,7 +11033,7 @@
     {
      "name": "minimap",
      "sig": "minimap(o?: HudMinimapOptions): HTMLElement",
-     "doc": "A map around the player, with everything that has one of the given tags."
+     "doc": "A map around each player, with everything that has one of the given tags."
     },
     {
      "name": "player",
@@ -11366,6 +11593,11 @@
      "doc": ""
     },
     {
+     "name": "runway",
+     "sig": "runway(a: { x: number; z: number }, b: { x: number; z: number }, width?: number, height?: number): number",
+     "doc": "Lays an airstrip: level well beyond its ends and sides, with a trail as wide as it is. Gives its height."
+    },
+    {
      "name": "sculpt",
      "sig": "sculpt()",
      "doc": "Works out every height and mask, or takes them from the last time that the same land was wanted."
@@ -11374,6 +11606,11 @@
      "name": "sights",
      "sig": "sights: ({ x: number; z: number } & { /** The last place of the way there, before it. */ from?: { x: number; z: number } })[]",
      "doc": "Good places for something worth finding, far apart, at the ends of the trails."
+    },
+    {
+     "name": "strips",
+     "sig": "strips: { a: { x: number; z: number }; b: { x: number; z: number }; width: number; y: number }[]",
+     "doc": "Airstrips: their ends, how wide and how high they are."
     },
     {
      "name": "trail",
@@ -12442,7 +12679,7 @@
     {
      "name": "rock",
      "sig": "rock(w: number, h?: number, d?: number, detail?: number): Piece",
-     "doc": "A stone: rough, faceted, never the same twice."
+     "doc": "A stone that stands on the origin: rough, faceted, never the same twice."
     },
     {
      "name": "row",
@@ -12738,11 +12975,16 @@
   },
   "Mate": {
    "file": "engine/char/motion/pairs.ts",
-   "doc": "How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, how far away, and how much higher he stands, in metres.",
+   "doc": "How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, and how high the shoulders of the other one are, in those of his own; how far away, and how much higher he stands, in metres.",
    "members": [
     {
      "name": "h",
      "sig": "h: number",
+     "doc": ""
+    },
+    {
+     "name": "low",
+     "sig": "low: number",
      "doc": ""
     },
     {
@@ -12855,9 +13097,19 @@
      "doc": "0 new, 1 blind with age."
     },
     {
+     "name": "put",
+     "sig": "put(hit: RayHit | null): boolean",
+     "doc": "Hangs one that g.mirror() has made on what a ray has met, flat, before panels and rails: mirror.put(g.ray(hero.eyes, hero.aim, { ignore: hero })). It slides to where it has room, a metre at most; if there is none it stays where it was, the answer is false, and mirror.why says why."
+    },
+    {
      "name": "sees",
-     "sig": "sees(who: Entity, what: Entity | Place): boolean",
-     "doc": "Can somebody see something in it: is there a way from their eyes to the glass and on to it? A question about places, the same on every machine."
+     "sig": "sees(who: Entity, what: Entity | Place, o?: { anywhere?: boolean }): boolean",
+     "doc": "Does somebody see something in it: he looks towards the glass, and there is a way from his eyes to it and on to that. anywhere: is there a way, wherever he looks? How dark it is there says g.lit(ghost). The same on every machine."
+    },
+    {
+     "name": "why",
+     "sig": "why: Lack | ''",
+     "doc": "Why the last put() found no room: 'nothing' the ray met nothing, 'small' the wall is not large or flat enough there, 'blocked' something stands before it. Empty when it did."
     }
    ],
    "up": "Shows"
@@ -13276,8 +13528,8 @@
     },
     {
      "name": "side",
-     "sig": "side: 'foot' | 'hand' | 'wall' | 'turn' | 'way'",
-     "doc": "Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn; way: 1 when he goes backwards."
+     "sig": "side: 'foot' | 'hand' | 'wall' | 'turn' | 'way' | 'own'",
+     "doc": "Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn; way: 1 when he goes backwards; own: as the move itself has set it."
     },
     {
      "name": "stance",
@@ -14027,6 +14279,11 @@
      "name": "turn",
      "sig": "turn: readonly [number, number]",
      "doc": "Radians a second that it turns, slowly and at a gallop, and how hard it brakes."
+    },
+    {
+     "name": "wide",
+     "sig": "wide: number",
+     "doc": "Metres from its left track to its right one."
     }
    ]
   },
@@ -14171,7 +14428,7 @@
   },
   "Paint": {
    "file": "engine/gpu/draw.ts",
-   "doc": "What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. there: how much of it is there, 0 to 1, as a fine grid of holes; say 1 from the start, so that its shader is ready when it goes.",
+   "doc": "What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. there: how much of it is there, 0 to 1, as a fine grid of holes; say 1 from the start, so that its shader is ready when it goes. gate: it stands in an opening, and is cut off there: the number of the plane in GLOBALS.gCut, from 1.",
    "members": [
     {
      "name": "color",
@@ -14186,6 +14443,11 @@
     {
      "name": "flash",
      "sig": "flash: Vector4",
+     "doc": ""
+    },
+    {
+     "name": "gate",
+     "sig": "gate: number",
      "doc": ""
     },
     {
@@ -14368,7 +14630,7 @@
     },
     {
      "name": "mood",
-     "sig": "mood: 'down' | 'walk' | 'leap' | 'phone' | 'dead' | 'wait' | 'window' | 'rise' | 'chat' | 'stare' | 'angry' | 'cower'",
+     "sig": "mood: 'down' | 'walk' | 'leap' | 'dead' | 'phone' | 'wait' | 'window' | 'rise' | 'chat' | 'stare' | 'angry' | 'cower'",
      "doc": "What it does just now."
     },
     {
@@ -15181,8 +15443,8 @@
     },
     {
      "name": "glimpse",
-     "sig": "glimpse(scene: Scene, cam: PerspectiveCamera, to: Sheet, cut?: Plane)",
-     "doc": "What one of the others sees who look at the scene: a mirror, a monitor, a portal (panes.ts). The same things in the same light as for those who play, solid and seen through, but without what only a whole picture has: glow, light that goes from thing to thing, focus and the colours of the look, for all that is added to the picture in which it is shown. So to holds light, not colours. cut: nothing on the far side of that is seen."
+     "sig": "glimpse(scene: Scene, cam: PerspectiveCamera, to: Sheet, cut?: Plane, airy?: boolean)",
+     "doc": "What one of the others sees who look at the scene: a mirror, a monitor, a portal (panes.ts). The same things in the same light as for those who play, solid and seen through, but without what only a whole picture has: glow, light that goes from thing to thing, focus and the colours of the look, for all that is added to the picture in which it is shown. So to holds light, not colours. cut: nothing on the far side of that is seen. airy: light in the air as well, for one whose room somebody will compare with their own, or step into."
     },
     {
      "name": "glow",
@@ -15364,7 +15626,7 @@
     {
      "name": "pos",
      "sig": "pos: Vector3",
-     "doc": ""
+     "doc": "The place it was given. On a raft the waves lift it: e.pos is where it is just now."
     },
     {
      "name": "yaw",
@@ -15819,7 +16081,7 @@
     {
      "name": "put",
      "sig": "put(to: PortalPlace | Place | RayHit, up?: Vector3): boolean",
-     "doc": "Puts it somewhere: a place, a place with yaw and pitch, or what a ray has hit, where it hangs flat on that. up: which way is up on a floor, such as hero.forward. Where a wall is too small for it nothing happens and the answer is false."
+     "doc": "Puts it somewhere: a place, a place with yaw and pitch, the wall of a room, or what a ray has hit. Onto that it hangs where there is room nearest to the hit, up to a metre away, and stands on the floor if that is less than a metre below. up: which way is up on a floor, such as hero.forward. Where there is no room it stays where it was, the answer is false, and why says what is in the way."
     },
     {
      "name": "remove",
@@ -15830,6 +16092,11 @@
      "name": "size",
      "sig": "size: [number, number]",
      "doc": "Metres wide and high."
+    },
+    {
+     "name": "why",
+     "sig": "why: Lack | ''",
+     "doc": "Why the last put() found no room, for a game that wants to say so: 'nothing' the ray met nothing, 'small' the wall is not large or flat enough there, 'blocked' something stands before it, 'taken' another opening is there. Empty when it did."
     }
    ],
    "up": "Shows"
@@ -15847,6 +16114,11 @@
      "name": "pitch",
      "sig": "pitch: number",
      "doc": "Leans it back, in radians: -1.57 lies in the floor and looks up, 1.57 hangs under the ceiling and looks down. Default 0."
+    },
+    {
+     "name": "wall",
+     "sig": "wall: Place",
+     "doc": "Instead of at: hangs it like a door on the nearest free piece of wall in the room of this place, whatever stands there makes way. Example: { wall: l.at(3, 1) }."
     },
     {
      "name": "yaw",
@@ -15949,6 +16221,42 @@
      "name": "who",
      "sig": "who: Entity",
      "doc": ""
+    }
+   ]
+  },
+  "Prints": {
+   "file": "engine/world/prints.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "clear",
+     "sig": "clear(at?: Place, r?: number)",
+     "doc": "Wipes them away: around a place, or all."
+    },
+    {
+     "name": "lay",
+     "sig": "lay(points: Place[], o?: LayPrintsOptions)",
+     "doc": "Lays a trail that somebody has left before the scene began: g.prints.lay([[0, 0], [10, 4], [18, 0]], { kind: 'paw', who: wolf }). The last point is the newest end."
+    },
+    {
+     "name": "near",
+     "sig": "near(at: Place, r?: number): GroundPrint[]",
+     "doc": "Prints around a place or somebody, the newest first: g.prints.near(hero, 8)."
+    },
+    {
+     "name": "next",
+     "sig": "next(p: GroundPrint): GroundPrint",
+     "doc": "The one that the same walker left after this one, or nothing: so one follows a trail."
+    },
+    {
+     "name": "of",
+     "sig": "of(who: Entity): GroundPrint[]",
+     "doc": "All that somebody has left, the newest first."
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "Set it to false and nobody leaves any more, seen or not."
     }
    ]
   },
@@ -16884,7 +17192,7 @@
     },
     {
      "name": "info",
-     "sig": "info: { triangles: number; shaders: number; pictures: number; shapes: number; late: string[]; mb: number; ms: number; calls: number; things: number; passes: number; waits: number; }",
+     "sig": "info: { views: { count: number; calls: number; mean: number; most: number; }; triangles: number; shaders: number; pictures: number; shapes: number; late: string[]; mb: number; ms: number; calls: number; things: number; passes: number; waits: number; }",
      "doc": "What the last picture cost: draw calls (a batch of many pieces counts as one), triangles, things and passes, and how many solid things in sight still wait for their shaders; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say)."
     },
     {
@@ -17204,6 +17512,11 @@
      "doc": ""
     },
     {
+     "name": "cradled",
+     "sig": "cradled: boolean",
+     "doc": "An animal that goes upright: it lies on its back."
+    },
+    {
      "name": "down",
      "sig": "down(seconds: number)",
      "doc": "Sets him on his feet, or lays him down."
@@ -17217,6 +17530,11 @@
      "name": "half",
      "sig": "half: number",
      "doc": ""
+    },
+    {
+     "name": "heavy",
+     "sig": "heavy: number",
+     "doc": "How heavy he is for his bearer, and the share of a leap that this leaves to him."
     },
     {
      "name": "holds",
@@ -17269,14 +17587,29 @@
      "doc": ""
     },
     {
+     "name": "springs",
+     "sig": "springs: number",
+     "doc": ""
+    },
+    {
      "name": "step",
      "sig": "step()",
      "doc": "One step, when both have gone their way."
     },
     {
+     "name": "sunk",
+     "sig": "sunk: number",
+     "doc": "How far down somebody is who hangs in the arms: 1 he lies on the ground, 0 he is up; his pose goes by it, so his hips and the hands under them arrive together."
+    },
+    {
      "name": "swings",
      "sig": "swings(seconds: number)",
      "doc": ""
+    },
+    {
+     "name": "takes",
+     "sig": "takes: 0.72 | 0.42",
+     "doc": "Seconds in which he is laid down, or stands on his feet again."
     },
     {
      "name": "throwable",
@@ -17503,6 +17836,22 @@
      "name": "streets",
      "sig": "streets(): Road[]",
      "doc": "All roads there are now, one by one: what traffic drives on."
+    }
+   ]
+  },
+  "Roomy": {
+   "file": "engine/world/veil.ts",
+   "doc": "Something with walls around it, as a room of a level.",
+   "members": [
+    {
+     "name": "max",
+     "sig": "max: { x: number; z: number }",
+     "doc": ""
+    },
+    {
+     "name": "min",
+     "sig": "min: { x: number; z: number }",
+     "doc": ""
     }
    ]
   },
@@ -18812,6 +19161,11 @@
      "doc": ""
     },
     {
+     "name": "out",
+     "sig": "out: { /** That of a mirror. */ glass?: boolean }",
+     "doc": "What its shadow map does not show is dark: all of its light comes out of an opening."
+    },
+    {
      "name": "outer",
      "sig": "outer: number",
      "doc": "Half the width of the cone, and of the part that is fully lit, in radians."
@@ -19070,7 +19424,7 @@
     {
      "name": "shows",
      "sig": "shows(...who: Entity[]): this",
-     "doc": "Whoever is given here is seen in it and nowhere else."
+     "doc": "Whoever is given here is seen in it and nowhere else, and has no body for anybody: see solid."
     }
    ]
   },
@@ -19908,47 +20262,27 @@
    ]
   },
   "Spot": {
-   "file": "engine/ai/nav.ts",
-   "doc": "A place on the map.",
+   "file": "engine/kit/hang.ts",
+   "doc": "A piece of a wall: its middle, its sides as whoever stands before it sees them, and the way it looks.",
    "members": [
     {
-     "name": "f",
-     "sig": "f: number",
+     "name": "at",
+     "sig": "at: Vector3",
      "doc": ""
     },
     {
-     "name": "i",
-     "sig": "i: number",
+     "name": "front",
+     "sig": "front: Vector3",
      "doc": ""
     },
     {
-     "name": "j",
-     "sig": "j: number",
+     "name": "right",
+     "sig": "right: Vector3",
      "doc": ""
     },
     {
-     "name": "rect",
-     "sig": "rect: Rect",
-     "doc": ""
-    },
-    {
-     "name": "set",
-     "sig": "set(o: Spot): this",
-     "doc": ""
-    },
-    {
-     "name": "x",
-     "sig": "x: number",
-     "doc": ""
-    },
-    {
-     "name": "y",
-     "sig": "y: number",
-     "doc": ""
-    },
-    {
-     "name": "z",
-     "sig": "z: number",
+     "name": "up",
+     "sig": "up: Vector3",
      "doc": ""
     }
    ]
@@ -20425,6 +20759,11 @@
      "name": "height",
      "sig": "height(x: number, z: number): number",
      "doc": "Height of the drawn ground, the same triangles as the picture and the collider."
+    },
+    {
+     "name": "lines",
+     "sig": "lines: boolean",
+     "doc": "In a land of more than about 550 m its points lie so far apart that paths would be stairs: see WAY in wide/tile.ts."
     },
     {
      "name": "mask",
@@ -21566,7 +21905,7 @@
     {
      "name": "sounds",
      "sig": "sounds: (by: Entity, n: number) => void",
-     "doc": "What is heard of an instrument, on every half beat."
+     "doc": "What is heard of an instrument, on every half beat; and of a rod, when something bites."
     },
     {
      "name": "step",
@@ -22801,6 +23140,88 @@
    ],
    "up": "Entity"
   },
+  "Veil": {
+   "file": "engine/world/veil.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "alive",
+     "sig": "alive: boolean",
+     "doc": ""
+    },
+    {
+     "name": "at",
+     "sig": "at(p: Place | Entity | number, z?: number): number",
+     "doc": "How much of it lies at a place, 0 to 1, as it is seen there: ash.at(hero) > 0.5, or ash.at(x, z)."
+    },
+    {
+     "name": "clear",
+     "sig": "clear(o?: VeilFillOptions): this  or  clear(at: Place | Entity | Roomy | Place[], o?: VeilStrokeOptions): VeilStroke",
+     "doc": "Takes it away around a place, with an edge that runs outwards: ash.clear([0, 40], { r: 20, seconds: 4, edge: '#ff8a2a' }). Around somebody it goes along with them, until .stop(). Without a place it goes everywhere: ash.clear({ seconds: 8 })."
+    },
+    {
+     "name": "fill",
+     "sig": "fill(o?: VeilFillOptions): this",
+     "doc": "Lays it on all of the land: ash.fill(), or slowly: snow.fill({ seconds: 20, amount: 0.6 })."
+    },
+    {
+     "name": "grows",
+     "sig": "grows: number",
+     "doc": "Metres in a second by which it spreads by itself; below 0 it draws back."
+    },
+    {
+     "name": "look",
+     "sig": "look: VeilLook",
+     "doc": "What it looks like, by the name it was made with."
+    },
+    {
+     "name": "remove",
+     "sig": "remove(seconds?: number)",
+     "doc": "Takes all of it away for good, over some seconds."
+    },
+    {
+     "name": "share",
+     "sig": "share(at?: Place | Entity, r?: number): number",
+     "doc": "The share of the land that it covers, 0 to 1; or of a circle: ash.share(village, 30)."
+    },
+    {
+     "name": "spread",
+     "sig": "spread(at: Place | Entity | Roomy | Place[], o?: VeilStrokeOptions): VeilStroke",
+     "doc": "Lays it around a place, with an edge that runs outwards: ash.spread([0, 40], { r: 12 }). Around somebody it goes along with them, until .stop(). A room of a level, or a list of places with a width, will do as well."
+    }
+   ]
+  },
+  "VeilStroke": {
+   "file": "engine/world/veil.ts",
+   "doc": "An edge on its way: await it, or stop it where it is. Around somebody it goes along until it is stopped or they are gone.",
+   "members": [
+    {
+     "name": "done",
+     "sig": "done: boolean",
+     "doc": "Has it got as far as it was asked to?"
+    },
+    {
+     "name": "on",
+     "sig": "on: Entity",
+     "doc": ""
+    },
+    {
+     "name": "stop",
+     "sig": "stop()",
+     "doc": "It stops where it is. What it has done stays."
+    },
+    {
+     "name": "then",
+     "sig": "then(ok?: ((v: void) => A | PromiseLike<A>) | null, bad?: ((e: any) => B | PromiseLike<B>) | null): Promise<A | B>",
+     "doc": "Attaches callbacks for the resolution and/or rejection of the Promise."
+    },
+    {
+     "name": "veil",
+     "sig": "veil: Veil",
+     "doc": ""
+    }
+   ]
+  },
   "View": {
    "file": "engine/render/pipeline.ts",
    "doc": "",
@@ -23582,6 +24003,11 @@
      "doc": "Takes away the wild trees that would hide paths, level sites and the start from a camera that looks down along yaw at the given pitch (radians). An 'iso' or 'top' camera does this by itself when the scene starts; call it for a camera you move yourself."
     },
     {
+     "name": "painted",
+     "sig": "painted(x: number, z: number): string",
+     "doc": "What its ground is painted with there, whatever feet call it: a path through snow is snow as well."
+    },
+    {
      "name": "path",
      "sig": "path(points: Place[], o?: PathOptions): this",
      "doc": "Adds a path along some points, pressed into the land."
@@ -23610,6 +24036,11 @@
      "name": "root",
      "sig": "root: Object3D<Object3DEventMap>",
      "doc": "Objects that belong to the landscape."
+    },
+    {
+     "name": "runway",
+     "sig": "runway(from: Place, to: Place, o?: RunwayOptions): number",
+     "doc": "Lays an airstrip from one place to another and gives back its height: level ground, no trees before its ends, white boards along it, and it is on the map. A plane needs about 250 m to take off: world.runway([0, 40], [0, 340])."
     },
     {
      "name": "sea",
@@ -24774,6 +25205,11 @@
      "optional": true,
      "doc": ""
     },
+    "stands": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
     "text": {
      "type": "string",
      "optional": true,
@@ -25909,6 +26345,11 @@
      "optional": true,
      "doc": "What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it."
     },
+    "tracks": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Follows prints in snow, ash, sand and mud, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }."
+    },
     "calls": {
      "type": "number",
      "optional": true,
@@ -26052,7 +26493,7 @@
     "near": {
      "type": "number",
      "optional": true,
-     "doc": "Metres that he keeps then. Default 1.8."
+     "doc": "Metres that he keeps then, at the other one's side. Default 1.3."
     },
     "greets": {
      "type": "string[]",
@@ -26062,7 +26503,7 @@
     "run": {
      "type": "(what: string, who: any, friend: any) => void",
      "optional": true,
-     "doc": "Runs when one has done something with the other: what it was, by its word on the button."
+     "doc": "Runs each time one has done something with the other, with a button or by himself: 'High five', 'Hug', 'Leg up', 'Pull up', 'Help up', 'Carry' …, who did it (who went up, for a leg up), and with whom."
     }
    }
   },
@@ -27689,17 +28130,17 @@
      "doc": "How many legs: 0, 2, 4, 6 or 8."
     },
     "feet": {
-     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot' | 'none'",
      "optional": true,
      "doc": ""
     },
     "arms": {
-     "type": "'long' | 'none' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'long' | 'claw' | 'none' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": ""
     },
     "head": {
-     "type": "'small' | 'none' | 'round' | 'tall' | 'cube' | 'wide'",
+     "type": "'small' | 'round' | 'tall' | 'cube' | 'none' | 'wide'",
      "optional": true,
      "doc": "Form of the head. 'none' puts the face on the body."
     },
@@ -27709,22 +28150,22 @@
      "doc": "Length of the neck, 0 to 2."
     },
     "snout": {
-     "type": "'short' | 'long' | 'none' | 'pig' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
+     "type": "'short' | 'long' | 'pig' | 'none' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
      "optional": true,
      "doc": ""
     },
     "nose": {
-     "type": "'big' | 'none' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'big' | 'carrot' | 'none' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
      "optional": true,
      "doc": ""
     },
     "ears": {
-     "type": "'long' | 'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'fluffy' | 'floppy'",
+     "type": "'long' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'none' | 'fluffy' | 'floppy'",
      "optional": true,
      "doc": ""
     },
     "horns": {
-     "type": "'none' | 'cow' | 'dragon' | 'unicorn' | 'devil' | 'ram' | 'rhino' | 'nubs' | 'antlers'",
+     "type": "'cow' | 'dragon' | 'unicorn' | 'none' | 'devil' | 'ram' | 'rhino' | 'nubs' | 'antlers'",
      "optional": true,
      "doc": ""
     },
@@ -27734,17 +28175,17 @@
      "doc": ""
     },
     "tail": {
-     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'none' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": ""
     },
     "wings": {
-     "type": "'none' | 'bee' | 'bat' | 'bird'",
+     "type": "'bee' | 'bat' | 'bird' | 'none'",
      "optional": true,
      "doc": ""
     },
     "fins": {
-     "type": "'back' | 'side' | 'none' | 'fish'",
+     "type": "'back' | 'side' | 'fish' | 'none'",
      "optional": true,
      "doc": ""
     },
@@ -27774,12 +28215,12 @@
      "doc": "Heavy eyelids: 0 wide awake, 1 nearly shut; below 0 looks cross."
     },
     "mouth": {
-     "type": "'none' | 'cat' | 'smile' | 'jagged' | 'o'",
+     "type": "'cat' | 'none' | 'smile' | 'jagged' | 'o'",
      "optional": true,
      "doc": ""
     },
     "teeth": {
-     "type": "'none' | 'flat' | 'fangs' | 'sharp'",
+     "type": "'flat' | 'none' | 'fangs' | 'sharp'",
      "optional": true,
      "doc": ""
     },
@@ -27884,7 +28325,7 @@
      "doc": "What to carry: a library model or one of your own for the right hand, or { right, left, back, head }."
     },
     "physics": {
-     "type": "'none' | 'walk' | 'ball'",
+     "type": "'walk' | 'none' | 'ball'",
      "optional": true,
      "doc": "'walk' keeps to the ground and slides along walls. 'ball' has weight and momentum and bounces off others, for bumping games. 'none' is a model you move yourself."
     },
@@ -28105,19 +28546,19 @@
      "from": "CreatureLookOptions"
     },
     "feet": {
-     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot' | 'none'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "arms": {
-     "type": "'long' | 'none' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'long' | 'claw' | 'none' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "head": {
-     "type": "'small' | 'none' | 'round' | 'tall' | 'cube' | 'wide'",
+     "type": "'small' | 'round' | 'tall' | 'cube' | 'none' | 'wide'",
      "optional": true,
      "doc": "Form of the head. 'none' puts the face on the body.",
      "from": "CreatureLookOptions"
@@ -28129,25 +28570,25 @@
      "from": "CreatureLookOptions"
     },
     "snout": {
-     "type": "'short' | 'long' | 'none' | 'pig' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
+     "type": "'short' | 'long' | 'pig' | 'none' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "nose": {
-     "type": "'big' | 'none' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'big' | 'carrot' | 'none' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "ears": {
-     "type": "'long' | 'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'fluffy' | 'floppy'",
+     "type": "'long' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'none' | 'fluffy' | 'floppy'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "horns": {
-     "type": "'none' | 'cow' | 'dragon' | 'unicorn' | 'devil' | 'ram' | 'rhino' | 'nubs' | 'antlers'",
+     "type": "'cow' | 'dragon' | 'unicorn' | 'none' | 'devil' | 'ram' | 'rhino' | 'nubs' | 'antlers'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -28159,19 +28600,19 @@
      "from": "CreatureLookOptions"
     },
     "tail": {
-     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'none' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "wings": {
-     "type": "'none' | 'bee' | 'bat' | 'bird'",
+     "type": "'bee' | 'bat' | 'bird' | 'none'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "fins": {
-     "type": "'back' | 'side' | 'none' | 'fish'",
+     "type": "'back' | 'side' | 'fish' | 'none'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -28207,13 +28648,13 @@
      "from": "CreatureLookOptions"
     },
     "mouth": {
-     "type": "'none' | 'cat' | 'smile' | 'jagged' | 'o'",
+     "type": "'cat' | 'none' | 'smile' | 'jagged' | 'o'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "teeth": {
-     "type": "'none' | 'flat' | 'fangs' | 'sharp'",
+     "type": "'flat' | 'none' | 'fangs' | 'sharp'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -28626,7 +29067,7 @@
     "days": {
      "type": "number",
      "optional": true,
-     "doc": "Days from the seed to the harvest."
+     "doc": "Days from the seed to the harvest. Ready plants are quicker where g.days has seasons of less than seven days."
     },
     "again": {
      "type": "number",
@@ -28646,7 +29087,7 @@
     "gives": {
      "type": "number | [number, number]",
      "optional": true,
-     "doc": "Pieces to a harvest: 3, or [2, 4]. Whoever never let it run dry gets one more."
+     "doc": "Pieces to a harvest: 3, or [2, 4]. Whoever never let it run dry gets a quarter more."
     },
     "price": {
      "type": "number",
@@ -28841,7 +29282,7 @@
     "length": {
      "type": "number",
      "optional": true,
-     "doc": "Days to a season. Default 7."
+     "doc": "Days to a season. Default 7. In shorter ones the ready plants grow quicker by as much."
     },
     "weather": {
      "type": "Partial<Record<FieldSeason, Partial<Record<WeatherName, number>>>> | ((day: number, season: FieldSeason) => WeatherName) | false",
@@ -28856,7 +29297,7 @@
     "bed": {
      "type": "Entity | Entity[]",
      "optional": true,
-     "doc": "Where one sleeps: a bed, or one for each. Without it everybody falls asleep where he stands when the day is over, or by days.sleep()."
+     "doc": "Where one sleeps: a bed, or one for each. By day the button has to be held there for a second, in the evening a press will do. Without it everybody falls asleep where he stands when the day is over, or by days.sleep()."
     },
     "report": {
      "type": "false | ((days: Days) => ReportRowOptions[])",
@@ -30112,6 +30553,11 @@
      "type": "number",
      "optional": true,
      "doc": "Height of the level ground. Default: the average of what was there."
+    },
+    "ground": {
+     "type": "PaveKind",
+     "optional": true,
+     "doc": "What lies there instead of grass: 'square' (paved), 'deck' (boards), 'carpark', 'dancefloor', 'court', or 'earth' for bare trodden ground. More of it, as rectangles and colours: g.pave."
     }
    }
   },
@@ -30161,7 +30607,7 @@
     "size": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "1 as usual."
     }
    }
   },
@@ -30221,17 +30667,17 @@
     "left": {
      "type": "FeetKind",
      "optional": true,
-     "doc": ""
+     "doc": "Another kind for the left foot."
     },
     "right": {
      "type": "FeetKind",
      "optional": true,
-     "doc": ""
+     "doc": "Another kind for the right one: { right: 'peg' }."
     },
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Colour of claws, hooves or the peg."
     }
    }
   },
@@ -30321,12 +30767,12 @@
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Their colour."
     },
     "size": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "1 as usual."
     }
    }
   },
@@ -30366,7 +30812,7 @@
     "size": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "1 as usual."
     }
    }
   },
@@ -30459,19 +30905,19 @@
      "doc": "Another number or word, another face, hair and clothes wherever you say nothing. Default: his name."
     },
     "voice": {
-     "type": "string",
+     "type": "VoiceKind",
      "optional": true,
-     "doc": "Whose voice he has by himself, for efforts and speech without a recording: 'woman', 'man', 'child', 'elder', 'giant', 'robot', 'critter'."
+     "doc": "Whose voice he has by himself, for efforts and speech without a recording. A recorded one belongs to the character: g.character('baker', { voice: 'george' })."
     },
     "moves": {
      "type": "Record<string, string>",
      "optional": true,
-     "doc": "Moves of his own in place of the usual ones, wherever he is used: { walk: 'zombie_walk', idle: 'idle_calm' }."
+     "doc": "Moves of his own in place of the usual ones, wherever he is used: { walk: 'zombie_walk', idle: 'idle_calm' }. The usual ones: idle, walk, run, sprint, crouch, jump, fall, talk, hit, die …"
     },
     "mood": {
-     "type": "string",
+     "type": "FleshMood",
      "optional": true,
-     "doc": "The face he makes when nothing happens: 'calm' (default), 'smile', 'stern', 'sad' …"
+     "doc": "The face he makes when nothing happens. Default 'calm', of a child 'smile'."
     }
    }
   },
@@ -30531,22 +30977,22 @@
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Its colour. Default that of the skin."
     },
     "tip": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Colour of its tip."
     },
     "long": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "Length, 1 as usual."
     },
     "full": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "Thickness, 1 as usual."
     }
    }
   },
@@ -30561,7 +31007,7 @@
     "second": {
      "type": "Tint",
      "optional": true,
-     "doc": "A second colour: of a pattern, of the band of a hat, of glass."
+     "doc": "A second colour: of a pattern, of the band of a hat, of the lining of a cape."
     },
     "trim": {
      "type": "Tint",
@@ -30631,12 +31077,12 @@
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Their colour."
     },
     "size": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "1 as usual."
     }
    }
   },
@@ -31199,7 +31645,7 @@
      "doc": "Metres per second at the start."
     },
     "go": {
-     "type": "'in' | 'out' | 'any' | 'up' | 'flat' | 'dir'",
+     "type": "'in' | 'out' | 'up' | 'any' | 'flat' | 'dir'",
      "optional": true,
      "doc": "Which way: 'out' from the middle, 'dir' along the effect's direction, 'up', 'in' towards the middle (arriving at the end of its life), 'flat' outwards along the ground, 'any'."
     },
@@ -31613,16 +32059,6 @@
      "optional": true,
      "doc": "Who speaks with which recorded voice, by name, model or tag: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
     },
-    "look": {
-     "type": "LookName",
-     "optional": true,
-     "doc": "Art direction: the picture, the light and the style of the interface together (docs: looks)."
-    },
-    "post": {
-     "type": "Partial<PostSettings>",
-     "optional": true,
-     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
-    },
     "fair": {
      "type": "boolean | FairOptions",
      "optional": true,
@@ -31642,6 +32078,16 @@
      "type": "boolean",
      "optional": true,
      "doc": "Checkpoints come by themselves: when an aim is reached, a new room is entered or two minutes are near, and nothing hunts. After a death \"Try again\" goes on from there. Default: in the look horror."
+    },
+    "controls": {
+     "type": "false | string[] | ControlsOptions",
+     "optional": true,
+     "doc": "What the player can do: ['jump', 'attack'], or { jump: true }. Names such as jump, attack, fire, dash need no more; hero is all of getting about. false: the game reads its devices itself, and the engine listens only while a screen of its own is open."
+    },
+    "players": {
+     "type": "number | PlayersOptions",
+     "optional": true,
+     "doc": "One player if left out."
     },
     "menu": {
      "type": "false | ShellOptions",
@@ -31663,15 +32109,15 @@
      "optional": true,
      "doc": "Asks phone players to turn their phone this way. Default 'any'."
     },
-    "controls": {
-     "type": "false | string[] | ControlsOptions",
+    "look": {
+     "type": "LookName",
      "optional": true,
-     "doc": "What the player can do: ['jump', 'attack'], or { jump: true }. Names such as jump, attack, fire, dash need no more; hero is all of getting about. false: the game reads its devices itself, and the engine listens only while a screen of its own is open."
+     "doc": "Art direction: the picture, the light and the style of the interface together (docs: looks)."
     },
-    "players": {
-     "type": "number | PlayersOptions",
+    "post": {
+     "type": "Partial<PostSettings>",
      "optional": true,
-     "doc": "One player if left out."
+     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
     },
     "physics": {
      "type": "boolean",
@@ -31679,9 +32125,9 @@
      "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where it sees nothing with a body; true keeps it."
     },
     "bodies": {
-     "type": "Record<string, ((b: BodyMaker) => void) | [o: FleshOptions, make?: (b: BodyMaker) => void]>",
+     "type": "Bodies",
      "optional": true,
-     "doc": "Bodies of your own that are there from the title on, for menus and players' choices: { baker: (b) => { b.wear('chef') }, kid: [{ build: 'child' }, (b) => { b.hair('braids') }] }. The same as g.body."
+     "doc": "Bodies of your own, there from the title on: { baker: (b) => { b.wear('chef') }, kid: [{ build: 'child' }] } (docs: bodies)."
     },
     "town": {
      "type": "true | TownOptions",
@@ -32229,6 +32675,12 @@
      "type": "'flee' | 'freeze' | 'seek'",
      "optional": true,
      "doc": "What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it.",
+     "from": "BrainOptions"
+    },
+    "tracks": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Follows prints in snow, ash, sand and mud, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }.",
      "from": "BrainOptions"
     },
     "calls": {
@@ -33918,7 +34370,7 @@
      "doc": "Radius in metres. Default 5."
     },
     "style": {
-     "type": "'stone' | 'snow' | 'lava' | 'toy' | 'sand' | 'grass'",
+     "type": "'stone' | 'snow' | 'lava' | 'toy' | 'grass' | 'sand'",
      "optional": true,
      "doc": "'grass', 'sand', 'snow', 'stone', 'toy' or 'lava' rock. Default 'grass'."
     },
@@ -34294,6 +34746,36 @@
     }
    }
   },
+  "LayPrintsOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "PrintKind",
+     "optional": true,
+     "doc": "Whose: 'foot', 'paw', 'hoof', 'claw', 'bird', 'wheel', 'runner' … Default 'foot'."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "How tall whoever left them is, in metres; for wheels how far they stand apart. Default 1.78."
+    },
+    "stride": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from one print to the next. Default: what suits the size."
+    },
+    "age": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds since the last of them was left. Default 0."
+    },
+    "who": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "Whose they are: g.prints.of(thief) finds them, and whoever follows them finds the thief."
+    }
+   }
+  },
   "LessonOptions": {
    "doc": "",
    "props": {
@@ -34378,7 +34860,7 @@
      "doc": "Which time to go to, by the letter of its room, where there are more than two. Default the next one."
     },
     "look": {
-     "type": "'flash' | 'none' | 'dark'",
+     "type": "'flash' | 'dark' | 'none'",
      "optional": true,
      "doc": "What the eye notices of it: 'flash' (default), 'dark' for a blink, or 'none'."
     },
@@ -35335,7 +35817,12 @@
     "at": {
      "type": "Place",
      "optional": true,
-     "doc": "Where the middle of a new mirror hangs; [x, z] stands it on the ground. Without it g.mirror() needs a thing whose flat front becomes one."
+     "doc": "Where the middle of a new mirror hangs; [x, z] stands it on the ground. Without it g.mirror() needs a wall, or a thing whose flat front becomes one."
+    },
+    "wall": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Instead of at: hangs it at the height of one's eyes on the nearest free piece of wall in the room of this place, before panels and rails; furniture there makes way. Example: { wall: l.at(3, 1) }."
     },
     "size": {
      "type": "[number, number]",
@@ -35358,7 +35845,7 @@
      "doc": "Round instead of square corners: an oval as wide and high as its size."
     },
     "frame": {
-     "type": "'wood' | 'none' | 'steel' | 'gold' | 'black'",
+     "type": "'wood' | 'steel' | 'none' | 'gold' | 'black'",
      "optional": true,
      "doc": "What a new one is framed with. Default 'wood'."
     },
@@ -35375,7 +35862,12 @@
     "shows": {
      "type": "Entity | Entity[]",
      "optional": true,
-     "doc": "Who is seen in it and nowhere else, as a ghost is. More later: mirror.shows(ghost)."
+     "doc": "Who is seen in it and nowhere else, as a ghost is: nobody runs into them either, and nothing hits them. More later: mirror.shows(ghost)."
+    },
+    "solid": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whoever it shows alone has a body all the same: one runs into them, and they can be hit."
     },
     "hides": {
      "type": "Entity | Entity[]",
@@ -36445,6 +36937,46 @@
     }
    }
   },
+  "PaveOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Its middle. Default [0, 0]."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the middle to the edge of a round one. Default 8."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Width and depth of a rectangle instead, in metres. Default for 'deck', 'carpark' and 'court': a rectangle that suits them."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turns it, in radians."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Another colour: of the stones, the boards, the lit tiles."
+    },
+    "high": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres that it stands above the ground. Default 0.06, a deck 0.2."
+    },
+    "height": {
+     "type": "number",
+     "optional": true,
+     "doc": "Height of the ground it makes level in a landscape. Default: the average of what was there."
+    }
+   }
+  },
   "PerilOptions": {
    "doc": "",
    "props": {
@@ -36748,6 +37280,11 @@
      "optional": true,
      "doc": "A move to catch somebody in, half way through: 'wave', 'attack'."
     },
+    "feel": {
+     "type": "string",
+     "optional": true,
+     "doc": "The face somebody makes, by the words of hero.feel(): 'joy', 'sad', 'talk'; creatures know those of cat.expression(). Default his usual one."
+    },
     "outline": {
      "type": "boolean | Tint",
      "optional": true,
@@ -36796,7 +37333,7 @@
     "like": {
      "type": "ReadyThing",
      "optional": true,
-     "doc": "One of the ready things, with its looks and ways: fence gate lamp lantern path bench table stool bed chest shelf picture rug pot scarecrow. Default: the key, if it is one of these."
+     "doc": "One of the ready things, with its looks and ways: fence gate lamp lantern path bench table stool bed chest shelf picture rug pot scarecrow deck. Default: the key, if it is one of these."
     },
     "label": {
      "type": "string",
@@ -36831,7 +37368,12 @@
     "flat": {
      "type": "boolean",
      "optional": true,
-     "doc": "One walks on it, and other things stand on it as on the ground: a path, a rug."
+     "doc": "One walks on it, and other things stand on it as on the ground: a path, a rug, the deck of a raft."
+    },
+    "floats": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "What stands on water rides on its waves, as one piece with all that touches it: a raft. Default true; false: a jetty on posts."
     },
     "joins": {
      "type": "number",
@@ -36891,7 +37433,7 @@
     "solid": {
      "type": "boolean",
      "optional": true,
-     "doc": "Nobody walks through it. Default true, except for what is flat or hangs on a wall."
+     "doc": "Nobody walks through it. Default true, except for a flat thing on the ground and what hangs on a wall."
     },
     "made": {
      "type": "(thing: PlacedThing) => void",
@@ -37379,7 +37921,7 @@
      "doc": "Do people, creatures, cars, shots and thrown things go through? false: one only looks through it, as through a window to elsewhere. Default true."
     },
     "look": {
-     "type": "'none' | 'ring' | 'frame'",
+     "type": "'ring' | 'none' | 'frame'",
      "optional": true,
      "doc": "What is seen of the opening itself: 'ring' a shining rim, 'frame' a door frame, 'none' nothing. Default 'ring'."
     },
@@ -37458,19 +38000,19 @@
      "from": "CreatureLookOptions"
     },
     "feet": {
-     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot' | 'none'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "arms": {
-     "type": "'long' | 'none' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'long' | 'claw' | 'none' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "head": {
-     "type": "'small' | 'none' | 'round' | 'tall' | 'cube' | 'wide'",
+     "type": "'small' | 'round' | 'tall' | 'cube' | 'none' | 'wide'",
      "optional": true,
      "doc": "Form of the head. 'none' puts the face on the body.",
      "from": "CreatureLookOptions"
@@ -37482,25 +38024,25 @@
      "from": "CreatureLookOptions"
     },
     "snout": {
-     "type": "'short' | 'long' | 'none' | 'pig' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
+     "type": "'short' | 'long' | 'pig' | 'none' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "nose": {
-     "type": "'big' | 'none' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'big' | 'carrot' | 'none' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "ears": {
-     "type": "'long' | 'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'fluffy' | 'floppy'",
+     "type": "'long' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'none' | 'fluffy' | 'floppy'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "horns": {
-     "type": "'none' | 'cow' | 'dragon' | 'unicorn' | 'devil' | 'ram' | 'rhino' | 'nubs' | 'antlers'",
+     "type": "'cow' | 'dragon' | 'unicorn' | 'none' | 'devil' | 'ram' | 'rhino' | 'nubs' | 'antlers'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -37512,19 +38054,19 @@
      "from": "CreatureLookOptions"
     },
     "tail": {
-     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'none' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "wings": {
-     "type": "'none' | 'bee' | 'bat' | 'bird'",
+     "type": "'bee' | 'bat' | 'bird' | 'none'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "fins": {
-     "type": "'back' | 'side' | 'none' | 'fish'",
+     "type": "'back' | 'side' | 'fish' | 'none'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -37560,13 +38102,13 @@
      "from": "CreatureLookOptions"
     },
     "mouth": {
-     "type": "'none' | 'cat' | 'smile' | 'jagged' | 'o'",
+     "type": "'cat' | 'none' | 'smile' | 'jagged' | 'o'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "teeth": {
-     "type": "'none' | 'flat' | 'fangs' | 'sharp'",
+     "type": "'flat' | 'none' | 'fangs' | 'sharp'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -37657,7 +38199,7 @@
      "doc": "Indoors and at night: lifts the dark parts of the picture and holds the bright ones, each by itself, as the eye does. 0 none, 1 strong."
     },
     "tone": {
-     "type": "'film' | 'agx' | 'neutral' | 'punch' | 'none'",
+     "type": "'none' | 'film' | 'agx' | 'neutral' | 'punch'",
      "optional": false,
      "doc": "Film curve."
     },
@@ -37947,7 +38489,7 @@
     "far": {
      "type": "number",
      "optional": true,
-     "doc": "Metres from which on it is not drawn: for small things that nobody misses from afar. Default 400."
+     "doc": "Metres from which on it is not drawn: for small things that nobody misses from afar. Default 400; in a land of over 1200 m until it is a pixel small."
     },
     "lit": {
      "type": "boolean | Tint",
@@ -39110,6 +39652,11 @@
      "optional": true,
      "doc": "The button that goes on. Default 'Continue'."
     },
+    "back": {
+     "type": "string",
+     "optional": true,
+     "doc": "A second button, and Escape, that take it back: 'Get up'. The report then gives false. Without it every way out goes on."
+    },
     "live": {
      "type": "boolean",
      "optional": true,
@@ -39569,6 +40116,41 @@
      "type": "boolean",
      "optional": true,
      "doc": "Puddles in its ruts. Default true."
+    }
+   }
+  },
+  "RoomOptions": {
+   "doc": "",
+   "props": {
+    "up": {
+     "type": "Vector3",
+     "optional": true,
+     "doc": ""
+    },
+    "stands": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "taken": {
+     "type": "(s: Spot) => boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "behind": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "ignore": {
+     "type": "Entity",
+     "optional": true,
+     "doc": ""
+    },
+    "past": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -40520,6 +41102,21 @@
     }
    }
   },
+  "RunwayOptions": {
+   "doc": "",
+   "props": {
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across. Default 18."
+    },
+    "height": {
+     "type": "number",
+     "optional": true,
+     "doc": "Height of the level ground. Default: the average of what was there."
+    }
+   }
+  },
   "SayOptions": {
    "doc": "",
    "props": {
@@ -41105,7 +41702,7 @@
     "far": {
      "type": "number",
      "optional": true,
-     "doc": "Metres from which on it is not drawn. Default 400."
+     "doc": "Metres from which on it is not drawn. Default 400; in a land of over 1200 m until it is a pixel small."
     },
     "size": {
      "type": "number | [number, number, number]",
@@ -44321,7 +44918,7 @@
     "far": {
      "type": "number",
      "optional": true,
-     "doc": "Metres from which on it is not drawn: for small things that nobody misses from afar. Default 400.",
+     "doc": "Metres from which on it is not drawn: for small things that nobody misses from afar. Default 400; in a land of over 1200 m until it is a pixel small.",
      "from": "PropOptions"
     },
     "lit": {
@@ -45754,6 +46351,141 @@
     }
    }
   },
+  "VeilFillOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until all of it is there. Default 0, at once."
+    },
+    "amount": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much there will be of it, 0 to 1: at a half it lies in patches. Default 1."
+    }
+   }
+  },
+  "VeilOptions": {
+   "doc": "",
+   "props": {
+    "look": {
+     "type": "VeilLook",
+     "optional": true,
+     "doc": "What it looks like: 'ash', 'snow', 'frost', 'burnt', 'dry', 'corrupt', 'grown' or 'night'. Without one it is what the colours below make of it."
+    },
+    "grows": {
+     "type": "number",
+     "optional": true,
+     "doc": "Spreads by itself from where it is, so many metres in a second: 0.2 creeps, 2 is a grass fire. Below 0 it draws back. It closes behind whoever clears it. Change it at any time: ash.grows = 0."
+    },
+    "stops": {
+     "type": "Surface[]",
+     "optional": true,
+     "doc": "Ground it does not grow over: ['water', 'path', 'rock']. The walls of a level always stop it. Default: water and rock for 'burnt', nothing for the others."
+    },
+    "lasts": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds after which it is gone by itself where nothing renews it, as scorched ground heals. With grows it passes over the land as a ring, and the land comes back behind it: g.veil('burnt', { grows: 2, lasts: 14 }). Default: it stays."
+    },
+    "between": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Only between these heights, [from, to], as on one storey of a house. Default: everywhere above and below a place, but for cellars deep under a house (level under): what is spread in one first lies in there alone, and everything else keeps out of them."
+    },
+    "tint": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour that everything there leans to."
+    },
+    "cover": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of what lies on top of things: ash, petals, dust."
+    },
+    "glow": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the light at its edge while that moves."
+    },
+    "saturation": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much of their own colours things keep: 0 grey, 1 all, above 1 richer."
+    },
+    "light": {
+     "type": "number",
+     "optional": true,
+     "doc": "How bright things are there: 1 as before, 0.5 half."
+    },
+    "leaves": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of the leaves that stay on trees and bushes, 0 to 1."
+    },
+    "grass": {
+     "type": "number",
+     "optional": true,
+     "doc": "How high grass stands there: 0 none, 1 as before, 1.3 higher."
+    },
+    "dark": {
+     "type": "number",
+     "optional": true,
+     "doc": "How dark it is there, for eyes and for g.lit: 0 as before, 1 night. Lamps shine as ever."
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly feet hold on hard floors there: 1 as ever, 0.2 ice. Default 0.45 for 'frost', else 1."
+    },
+    "freezes": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Lakes and streams under it turn to ice that carries, until it goes. Default: 'frost' does that."
+    }
+   }
+  },
+  "VeilStrokeOptions": {
+   "doc": "",
+   "props": {
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the middle to the edge. Default 8."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Width and depth of a rectangle instead."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turns the rectangle, in radians."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across, along a list of places. Default 3."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it has got that far. Default: some ten metres in a second; 0 at once."
+    },
+    "amount": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much there will be of it, 0 to 1. Default 1."
+    },
+    "edge": {
+     "type": "false | Tint",
+     "optional": true,
+     "doc": "Another colour for the light of this edge, or false for none."
+    }
+   }
+  },
   "ViewOptions": {
    "doc": "",
    "props": {
@@ -45825,7 +46557,12 @@
     "shows": {
      "type": "Entity | Entity[]",
      "optional": true,
-     "doc": "Who is seen in it and nowhere else."
+     "doc": "Who is seen in it and nowhere else: nobody runs into them either, and nothing hits them."
+    },
+    "solid": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whoever it shows alone has a body all the same."
     },
     "hides": {
      "type": "Entity | Entity[]",
@@ -46396,14 +47133,14 @@
      "doc": "Set false to leave the sky alone, when you call g.sky yourself."
     },
     "rivers": {
-     "type": "number | false",
+     "type": "number | false | Place[][]",
      "optional": true,
-     "doc": "How many rivers run down from the heights of a land of over 1200 m. Default: about one for each kilometre, where it is not dry. false: none."
+     "doc": "How many rivers run down from the heights of a land of over 1200 m, or your own, each a list of points from its spring to its mouth: [[[300, -200], [80, 60], [-400, 500]]]. Default: about one for each kilometre, where it is not dry. false: none."
     },
     "rain": {
      "type": "number",
      "optional": true,
-     "doc": "How deep rain has cut gullies into steep slopes: 0 not at all, 1 what suits the biome, 2 wild. In a land of over 1200 m those of your own height() get them too; with 0 it stays as you say."
+     "doc": "How deep rain has cut gullies into steep slopes: 0 not at all, 1 what suits the biome, 2 wild. In a land of over 1200 m those of your own height() get them too, 0.6 deep unless you say otherwise. It only takes away, and digs nothing dry below the water; with 0 every height stays as you say."
     },
     "trees": {
      "type": "number",
@@ -46425,6 +47162,11 @@
      "optional": true,
      "doc": "Places to make level, for buildings and arenas: only grass grows on them. They level your own height as well, but keep a pit or mound it makes well inside them."
     },
+    "runways": {
+     "type": "[Place, Place][]",
+     "optional": true,
+     "doc": "Airstrips, each [from, to]: level ground without a tree before its ends, drawn, marked with white boards and on the map. A plane needs about 250 m: [[[0, 40], [0, 340]]]. world.runway() lays one later."
+    },
     "paths": {
      "type": "false | Place[][]",
      "optional": true,
@@ -46440,6 +47182,11 @@
      "optional": true,
      "doc": "Library materials instead of the painted ground: { path: 'cobblestone' }. Search: ./geco find --kind material ground"
     },
+    "prints": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: no feet, paws or wheels leave prints in snow, sand and mud (docs regions)."
+    },
     "edge": {
      "type": "Edge",
      "optional": true,
@@ -46453,7 +47200,7 @@
     "landmarks": {
      "type": "boolean | string[]",
      "optional": true,
-     "doc": "Set false for no landmarks, or name the ones you want: 'arch', 'ruin', 'giant_tree', 'stone_circle', 'temple' …"
+     "doc": "Set false for no landmarks, or name the ones you want: 'arch', 'ruin', 'tower', 'windmill', 'shipwreck' …"
     },
     "height": {
      "type": "(x: number, z: number, natural: number) => number",
@@ -46483,17 +47230,57 @@
     "pos": {
      "type": "Place",
      "optional": true,
-     "doc": ""
+     "doc": "Its middle."
     },
     "r": {
      "type": "number",
      "optional": true,
-     "doc": "Radius, for a round zone."
+     "doc": "Radius, for a round zone. One with a name reaches as far up and down as that, at least 12 m."
     },
     "size": {
      "type": "[number, number, number]",
      "optional": true,
      "doc": "[width, height, depth], for a box."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the place is called. It is read at the first visit, stands on the map from then on, and g.place(hero) gives it to the rules. Of places that lie in each other the smallest counts."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "A line under its name, on the screen and on the map."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its sign on the map, an icon: './geco find icon lighthouse'. Default: a small diamond."
+    },
+    "known": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "On the map from the start. Default: only once somebody has been there."
+    },
+    "music": {
+     "type": "string | MusicOptions | null",
+     "optional": true,
+     "doc": "Music while one is there: a track, { style: 'western' }, or null for silence. It fades over, and what played before comes back. Every device plays that of its own player."
+    },
+    "sky": {
+     "type": "SkyOptions",
+     "optional": true,
+     "doc": "Weather and air of the place: { weather: 'fog', haze: 2 }. They go over softly, and what was before comes back. With several players the place where most of them are has its way, for all alike."
+    },
+    "camera": {
+     "type": "Pick<CameraHintOptions, 'distance' | 'height' | 'pitch' | 'yaw' | 'fov' | 'look' | 'share'>",
+     "optional": true,
+     "doc": "How the camera sees whoever is there: { distance: 12, pitch: 0.6 }, as g.camera.hint takes it."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds in which music and sky go over. Default 4."
     },
     "by": {
      "type": "string",
@@ -46566,11 +47353,11 @@
    "doc": ""
   },
   "Barrier": {
-   "is": "'rail' | 'none' | 'wall' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
+   "is": "'rail' | 'wall' | 'none' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
    "doc": ""
   },
   "BattleElement": {
-   "is": "'dark' | 'ice' | 'wind' | 'poison' | 'fire' | 'holy' | 'shock'",
+   "is": "'dark' | 'ice' | 'wind' | 'poison' | 'fire' | 'shock' | 'holy'",
    "doc": ""
   },
   "BattlePlace": {
@@ -46591,6 +47378,10 @@
   },
   "BattleWorld": {
    "is": "'space' | 'fantasy' | 'modern' | 'animals'",
+   "doc": ""
+  },
+  "BeardKind": {
+   "is": "'long' | 'none' | 'full' | 'goatee' | 'moustache' | 'handlebar' | 'braided' | 'stubble'",
    "doc": ""
   },
   "BiomeName": {
@@ -46621,12 +47412,16 @@
    "is": "'toy' | 'painted' | 'real'",
    "doc": ""
   },
+  "Bodies": {
+   "is": "Record<string, ((b: BodyMaker) => void) | [o: FleshOptions, make?: (b: BodyMaker) => void]>",
+   "doc": "What g.body is told of each. In a file of its own: export const CAST = { … } satisfies Bodies."
+  },
   "BodyKind": {
    "is": "'metal' | 'wood' | 'box' | 'plate' | 'tin' | 'glass' | 'stone' | 'plastic' | 'skin' | 'bell' | 'bar' | 'vibes' | 'glock' | 'coin' | 'piano'",
    "doc": ""
   },
   "BodyShape": {
-   "is": "'box' | 'auto' | 'none' | 'cone' | 'ball' | 'capsule' | 'cylinder' | 'hull' | 'mesh'",
+   "is": "'box' | 'auto' | 'cone' | 'none' | 'ball' | 'capsule' | 'cylinder' | 'hull' | 'mesh'",
    "doc": ""
   },
   "BossAttack": {
@@ -46638,7 +47433,7 @@
    "doc": ""
   },
   "Both": {
-   "is": "'throw' | 'shoulder' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'pet' | 'tackle'",
+   "is": "'throw' | 'shoulder' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'take_hand' | 'pet' | 'tackle'",
    "doc": "What takes two: each is a move of that name with somebody (sets/two.ts), and these words on a prompt speak of it."
   },
   "BrainKind": {
@@ -46650,7 +47445,7 @@
    "doc": "What a state may be: a function that runs on every step, or an object with enter, tick and exit. Return another state's name to go there."
   },
   "BrowKind": {
-   "is": "'soft' | 'none' | 'thin' | 'bushy' | 'thick' | 'stern'",
+   "is": "'soft' | 'none' | 'thin' | 'bushy' | 'stern' | 'thick'",
    "doc": ""
   },
   "BuildModel": {
@@ -46703,10 +47498,10 @@
   },
   "CropName": {
    "is": "'mushroom' | 'pumpkin' | 'strawberry' | 'carrot' | 'mint' | 'cherry' | 'wheat' | 'tulip' | 'lavender' | 'radish' | 'beet' | 'turnip' | 'potato' | 'onion' | 'leek' | 'lettuce' | 'cabbage' | 'kale' | 'tomato' | 'bean' | 'pea' | 'cucumber' | 'grape' | 'pepper' | 'eggplant' | 'blueberry' | 'melon' | 'zucchini' | 'maize' | 'sunflower' | 'poppy' | 'rose' | 'moonbell' | 'apple' | 'orange'",
-   "doc": ""
+   "doc": "The ready plants: days, seasons, harvest and prices of each on the page crops."
   },
   "Crosshair": {
-   "is": "'none' | 'circle' | 'dot' | 'cross' | 'brackets'",
+   "is": "'circle' | 'none' | 'dot' | 'cross' | 'brackets'",
    "doc": ""
   },
   "DecalName": {
@@ -46726,7 +47521,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'wall' | 'rope' | 'glide' | 'pound' | 'slide' | 'swing' | 'swim' | 'hook' | 'hang' | 'dash' | 'fall' | 'run' | 'crouch' | 'pull' | 'zip' | 'dead'",
+   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'wall' | 'rope' | 'glide' | 'pound' | 'slide' | 'swing' | 'swim' | 'hook' | 'hang' | 'dead' | 'dash' | 'fall' | 'run' | 'crouch' | 'pull' | 'zip'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -46735,6 +47530,10 @@
   },
   "DreadKind": {
    "is": "'poison' | 'fear' | 'cold'",
+   "doc": ""
+  },
+  "EarKind": {
+   "is": "'pig' | 'cat' | 'dog' | 'bear' | 'rabbit' | 'mouse' | 'round' | 'none' | 'pointed' | 'fins'",
    "doc": ""
   },
   "Ease": {
@@ -46766,7 +47565,7 @@
    "doc": ""
   },
   "EyeKind": {
-   "is": "'none' | 'cat' | 'round' | 'glow' | 'dots' | 'buttons' | 'slits' | 'goat'",
+   "is": "'cat' | 'round' | 'none' | 'glow' | 'dots' | 'buttons' | 'slits' | 'goat'",
    "doc": ""
   },
   "EyeValues": {
@@ -46778,7 +47577,7 @@
    "doc": "Short rows on a card, by name: { Star: '0:48', Jewels: (save) => `${save.jewels ?? 0} / 3` }."
   },
   "FeetKind": {
-   "is": "'none' | 'paw' | 'claw' | 'hoof' | 'bare' | 'webbed' | 'peg'",
+   "is": "'paw' | 'claw' | 'hoof' | 'none' | 'bare' | 'webbed' | 'peg'",
    "doc": ""
   },
   "FieldSeason": {
@@ -46800,6 +47599,10 @@
   "FleshBuild": {
    "is": "'elder' | 'child' | 'giant' | 'ghost' | 'toy' | 'hero' | 'person' | 'dwarf'",
    "doc": ""
+  },
+  "FleshMood": {
+   "is": "'calm' | 'smile' | 'joy' | 'stern' | 'sad' | 'rage' | 'shout' | 'shock' | 'pain' | 'cry' | 'laugh' | 'effort' | 'dazed' | 'asleep' | 'dead'",
+   "doc": "Faces that somebody can keep."
   },
   "FleshPattern": {
    "is": "'stripes' | 'dots' | 'patches' | 'hoops' | 'checks' | 'tartan' | 'diamonds'",
@@ -46838,7 +47641,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'swing' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'bow' | 'splash' | 'flare' | 'crack' | 'pool' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'dizzy' | 'sleep' | 'alert' | 'jet' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'push' | 'dig' | 'pluck' | 'boost' | 'fire' | 'magic' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'smoulder' | 'singe' | 'steam' | 'exhaust' | 'paddle' | 'spray' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'till' | 'sow' | 'shower' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'ripple' | 'bubbles' | 'trickle' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'swing' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'bow' | 'splash' | 'flare' | 'crack' | 'pool' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'dizzy' | 'sleep' | 'alert' | 'jet' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'push' | 'dig' | 'pluck' | 'boost' | 'fire' | 'magic' | 'pulse' | 'sow' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'smoulder' | 'singe' | 'steam' | 'exhaust' | 'paddle' | 'spray' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'till' | 'shower' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'ripple' | 'bubbles' | 'trickle' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -46866,7 +47669,7 @@
    "doc": ""
   },
   "Habit": {
-   "is": "'mood' | 'reach' | 'shoulder' | 'trail' | 'palms' | 'beam' | 'teeter' | 'flail' | 'ready' | 'look' | 'nod' | 'hill' | 'breath' | 'hang' | 'traces' | 'idle'",
+   "is": "'mood' | 'reach' | 'shoulder' | 'look' | 'trail' | 'palms' | 'beam' | 'teeter' | 'flail' | 'ready' | 'nod' | 'hill' | 'breath' | 'hang' | 'traces' | 'idle'",
    "doc": ""
   },
   "HairKind": {
@@ -46878,7 +47681,7 @@
    "doc": ""
   },
   "HandsKind": {
-   "is": "'none' | 'paw' | 'claw' | 'hook' | 'four' | 'three' | 'mitten'",
+   "is": "'paw' | 'claw' | 'none' | 'hook' | 'four' | 'three' | 'mitten'",
    "doc": ""
   },
   "HatKind": {
@@ -46890,7 +47693,7 @@
    "doc": ""
   },
   "HeadKind": {
-   "is": "'square' | 'heart' | 'long' | 'none' | 'pig' | 'cat' | 'dog' | 'bear' | 'frog' | 'mouse' | 'egg' | 'round' | 'pear' | 'bird' | 'lizard' | 'skull'",
+   "is": "'square' | 'heart' | 'long' | 'pig' | 'cat' | 'dog' | 'bear' | 'frog' | 'mouse' | 'egg' | 'round' | 'pear' | 'bird' | 'none' | 'lizard' | 'skull'",
    "doc": ""
   },
   "Held": {
@@ -46898,7 +47701,7 @@
    "doc": "A library model by its name, one of g.model, or a three.js object: its origin is the grip, a blade points up."
   },
   "HoldLook": {
-   "is": "'none' | 'vines' | 'web' | 'ice' | 'sleep' | 'fire'",
+   "is": "'vines' | 'web' | 'none' | 'ice' | 'sleep' | 'fire'",
    "doc": ""
   },
   "HoldPlace": {
@@ -46913,12 +47716,16 @@
    "is": "'plain' | 'sea' | 'peaks' | 'hills' | 'mesas' | 'dunes' | 'islands' | 'spires' | 'craters'",
    "doc": ""
   },
+  "HornKind": {
+   "is": "'unicorn' | 'devil' | 'ram' | 'antlers' | 'bull'",
+   "doc": ""
+  },
   "HoursFn": {
    "is": "(hours: number, weather: Weather) => void",
    "doc": "So many hours have passed in this weather."
   },
   "How": {
-   "is": "'saw' | 'plate' | 'key' | 'throw' | 'shoulder' | 'fish' | 'button' | 'lie' | 'touch' | 'look' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'pet' | 'tackle' | 'ride' | 'guitar' | 'drums'",
+   "is": "'saw' | 'plate' | 'key' | 'throw' | 'shoulder' | 'fish' | 'button' | 'lie' | 'touch' | 'look' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'take_hand' | 'pet' | 'tackle' | 'ride' | 'guitar' | 'drums'",
    "doc": "How hands work a thing; each is a move of that name (sets/hands.ts). What a game does not say is guessed from the thing and from the words on its prompt."
   },
   "HubGenre": {
@@ -46949,6 +47756,10 @@
    "is": "'good' | 'great' | 'perfect' | 'miss'",
    "doc": ""
   },
+  "Lack": {
+   "is": "'small' | 'nothing' | 'blocked' | 'taken'",
+   "doc": "Why there is no room: the ray met nothing, the wall is too small or not flat, something stands before it, something else is there already."
+  },
   "Landmark": {
    "is": "'skull' | 'stones' | 'volcano' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
    "doc": ""
@@ -46974,7 +47785,7 @@
    "doc": ""
   },
   "LookName": {
-   "is": "'natural' | 'storybook' | 'cinematic' | 'toon' | 'candy' | 'diorama' | 'neon' | 'horror' | 'noir' | 'dusty' | 'frost' | 'scifi' | 'dream' | 'clay' | 'retro' | 'blueprint'",
+   "is": "'storybook' | 'cinematic' | 'candy' | 'neon' | 'horror' | 'noir' | 'scifi' | 'natural' | 'toon' | 'diorama' | 'dusty' | 'frost' | 'dream' | 'clay' | 'retro' | 'blueprint'",
    "doc": ""
   },
   "MapText": {
@@ -47014,7 +47825,7 @@
    "doc": ""
   },
   "Need": {
-   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'gap' | 'deck' | 'comes' | 'rolls' | 'ramp' | 'lanes'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'deck' | 'gap' | 'comes' | 'rolls' | 'ramp' | 'lanes'",
    "doc": "What there can be in a style: words of what the phrases need."
   },
   "NetNews": {
@@ -47025,8 +47836,12 @@
    "is": "'lost' | 'off' | 'connecting' | 'lobby' | 'playing' | 'catching up'",
    "doc": ""
   },
+  "NoseKind": {
+   "is": "'long' | 'flat' | 'none' | 'hook' | 'button' | 'potato' | 'pointed' | 'usual'",
+   "doc": ""
+  },
   "Notice": {
-   "is": "'noise' | 'body' | 'light' | 'touch' | 'door' | 'step' | 'blow' | 'lamp' | 'sight' | 'call'",
+   "is": "'noise' | 'body' | 'light' | 'touch' | 'door' | 'step' | 'blow' | 'lamp' | 'sight' | 'print' | 'call'",
    "doc": "What made somebody look up."
   },
   "On": {
@@ -47061,6 +47876,10 @@
    "is": "'echo' | 'rain' | 'drums' | 'salvo' | 'hunters' | 'shaker' | 'cluster' | 'rift' | 'glacier' | 'floe' | 'harpoon' | 'lance' | 'thunder' | 'coil' | 'tar' | 'bearers' | 'furnace' | 'toll' | 'yard' | 'lookout'",
    "doc": ""
   },
+  "PaveKind": {
+   "is": "'square' | 'earth' | 'deck' | 'carpark' | 'dancefloor' | 'court'",
+   "doc": ""
+  },
   "PerilKind": {
    "is": "'laser' | 'fan' | 'hammer' | 'cannon' | 'sweeper' | 'spinner'",
    "doc": ""
@@ -47085,12 +47904,16 @@
    "is": "'auto' | 'shield' | 'double' | 'steal'",
    "doc": ""
   },
+  "PrintKind": {
+   "is": "'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'foot' | 'trail' | 'runner' | 'horseshoe' | 'wheel' | 'belt'",
+   "doc": "What has left a print. 'belt' is a tank's, 'runner' a sledge's, 'trail' that of whoever has no feet."
+  },
   "PuddleKind": {
    "is": "'ice' | 'mud' | 'oil' | 'water' | 'glue'",
    "doc": ""
   },
   "ReadyThing": {
-   "is": "'picture' | 'fence' | 'gate' | 'chest' | 'table' | 'path' | 'bed' | 'lamp' | 'lantern' | 'bench' | 'stool' | 'shelf' | 'rug' | 'pot' | 'scarecrow'",
+   "is": "'picture' | 'fence' | 'path' | 'gate' | 'chest' | 'table' | 'deck' | 'bed' | 'lamp' | 'lantern' | 'bench' | 'stool' | 'shelf' | 'rug' | 'pot' | 'scarecrow'",
    "doc": ""
   },
   "Reason": {
@@ -47118,7 +47941,7 @@
    "doc": ""
   },
   "RoomKind": {
-   "is": "'auto' | 'none' | 'room' | 'hall' | 'cathedral' | 'cave' | 'outdoor' | 'tunnel'",
+   "is": "'auto' | 'room' | 'hall' | 'cathedral' | 'cave' | 'none' | 'outdoor' | 'tunnel'",
    "doc": ""
   },
   "Rows": {
@@ -47158,7 +47981,7 @@
    "doc": ""
   },
   "RunnerThingName": {
-   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'roller' | 'gap' | 'deck' | 'ramp' | 'mover'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'roller' | 'deck' | 'gap' | 'ramp' | 'mover'",
    "doc": ""
   },
   "RunnerView": {
@@ -47197,8 +48020,12 @@
    "is": "'dusk' | 'dawn' | 'morning' | 'noon' | 'afternoon' | 'golden' | 'sunset' | 'night' | 'midnight'",
    "doc": ""
   },
+  "Soil": {
+   "is": "'snow' | 'dust' | 'mud' | 'ash' | 'sand' | 'wet'",
+   "doc": "Ground that keeps prints, and 'wet' for water on a hard floor."
+  },
   "SolidKind": {
-   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'gap' | 'deck' | 'ramp' | 'corner'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'deck' | 'gap' | 'ramp' | 'corner'",
    "doc": ""
   },
   "SpaceName": {
@@ -47230,15 +48057,19 @@
    "doc": ""
   },
   "Surface": {
-   "is": "'snow' | 'rock' | 'ice' | 'dirt' | 'mud' | 'water' | 'leaves' | 'sand' | 'grass' | 'path' | 'gravel'",
+   "is": "'snow' | 'rock' | 'ice' | 'dirt' | 'mud' | 'water' | 'leaves' | 'grass' | 'sand' | 'path' | 'gravel'",
    "doc": ""
   },
   "SwarmName": {
    "is": "'snow' | 'drop' | 'leaf' | 'spark' | 'shard' | 'petal' | 'paper' | 'rain' | 'dust'",
    "doc": ""
   },
+  "TailKind": {
+   "is": "'pig' | 'cat' | 'rabbit' | 'fox' | 'devil' | 'lizard'",
+   "doc": ""
+  },
   "ThemeName": {
-   "is": "'storybook' | 'cinematic' | 'candy' | 'neon' | 'horror' | 'noir' | 'scifi' | 'pixel' | 'clean' | 'comic' | 'craft' | 'western' | 'soft' | 'tech'",
+   "is": "'clean' | 'storybook' | 'cinematic' | 'comic' | 'candy' | 'craft' | 'neon' | 'horror' | 'noir' | 'western' | 'scifi' | 'soft' | 'pixel' | 'tech'",
    "doc": ""
   },
   "Thing": {
@@ -47246,7 +48077,7 @@
    "doc": ""
   },
   "ThingKind": {
-   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'gap' | 'deck' | 'comes' | 'rolls' | 'ramp' | 'corner'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'deck' | 'gap' | 'comes' | 'rolls' | 'ramp' | 'corner'",
    "doc": ""
   },
   "Tint": {
@@ -47305,6 +48136,10 @@
    "is": "'car' | 'kart' | 'truck' | 'bike' | 'boat' | 'tank' | 'heli' | 'hover' | 'racer' | 'buggy' | 'board' | 'plane' | 'ship'",
    "doc": ""
   },
+  "VeilLook": {
+   "is": "'frost' | 'snow' | 'night' | 'ash' | 'burnt' | 'dry' | 'corrupt' | 'grown'",
+   "doc": ""
+  },
   "VoiceEffect": {
    "is": "'giant' | 'robot' | 'ghost' | 'small' | 'hall' | 'radio'",
    "doc": "What a voice sounds through, or what kind of being it belongs to."
@@ -47334,7 +48169,7 @@
    "doc": "Which way a thing is drawn. skin: only its depth, once more after all that is late: see Pipeline.render()."
   },
   "WearKind": {
-   "is": "'top' | 'santa' | 'patch' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'chef' | 'helmet' | 'hood' | 'shirt' | 'tshirt' | 'blouse' | 'jumper' | 'hoodie' | 'tunic' | 'dress' | 'gown' | 'robe' | 'skirt' | 'trousers' | 'shorts' | 'breeches' | 'leggings' | 'dungarees' | 'waistcoat' | 'jacket' | 'tailcoat' | 'coat' | 'raincoat' | 'cape' | 'apron' | 'scarf' | 'shawl' | 'ruff' | 'tie' | 'bowtie' | 'belt' | 'sash' | 'armour' | 'gloves' | 'shoes' | 'boots' | 'wellies' | 'trainers' | 'clogs' | 'slippers' | 'pointed' | 'heavy' | 'glasses' | 'monocle' | 'bag' | 'satchel' | 'flatcap' | 'straw' | 'bowler' | 'tricorne' | 'captain' | 'rainhat' | 'headscarf' | 'beret'",
+   "is": "'top' | 'santa' | 'patch' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'chef' | 'helmet' | 'belt' | 'hood' | 'shirt' | 'tshirt' | 'blouse' | 'jumper' | 'hoodie' | 'tunic' | 'dress' | 'gown' | 'robe' | 'skirt' | 'trousers' | 'shorts' | 'breeches' | 'leggings' | 'dungarees' | 'waistcoat' | 'jacket' | 'tailcoat' | 'coat' | 'raincoat' | 'cape' | 'apron' | 'scarf' | 'shawl' | 'ruff' | 'tie' | 'bowtie' | 'sash' | 'armour' | 'gloves' | 'shoes' | 'boots' | 'wellies' | 'trainers' | 'clogs' | 'slippers' | 'pointed' | 'heavy' | 'glasses' | 'monocle' | 'bag' | 'satchel' | 'flatcap' | 'straw' | 'bowler' | 'tricorne' | 'captain' | 'rainhat' | 'headscarf' | 'beret'",
    "doc": "Clothes, hats and what else somebody wears."
   },
   "WeatherName": {
@@ -47344,6 +48179,10 @@
   "Why": {
    "is": "'' | 'room' | 'red' | 'people' | 'thing' | 'others'",
    "doc": "What keeps a car: a light, no room behind the crossing, people, other cars, a thing on the road."
+  },
+  "WingKind": {
+   "is": "'bat' | 'bird' | 'fairy'",
+   "doc": ""
   },
   "XZ": {
    "is": "[number, number]",

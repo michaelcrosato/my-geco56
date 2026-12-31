@@ -89,7 +89,7 @@ function landed(b: Body, hard: number) {
 }
 function trod(b: Body) {
   if (b.on === 'water') {
-    const { e, sea, yaw, pos: p } = b, k = b.h / 1.78; e.g.sfx?.(STROKE, { at: e, volume: 0.35 * clamp(b.speed / 2.5, 0.4, 1), pitch: b.steps % 2 ? 1 : 0.88 })
+    const { e, sea, yaw, pos: p } = b, k = b.h / 1.78; e.g.prints._wets(e); e.g.sfx?.(STROKE, { at: e, volume: 0.35 * clamp(b.speed / 2.5, 0.4, 1), pitch: b.steps % 2 ? 1 : 0.88 })
     // At a crawl one hand goes in ahead of him, and behind him his feet beat the water.
     if (b.flows && b.asked >= 2 && sea.top - p.y < 0.3 * k && sea.depth > 0.85 * b.h) { const x = Math.sin(yaw) * k, z = Math.cos(yaw) * k, a = b.print.foot ? -0.26 : 0.26; e.g.fx?.('paddle', [p.x + x + z * a, sea.top, p.z + z - x * a], { scale: k }); e.g.fx?.('paddle', [p.x - x, sea.top, p.z - z], { scale: 0.75 * k }) } return
   }

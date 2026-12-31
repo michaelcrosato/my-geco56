@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Game, Plugin } from '../game'
 import type { Player } from '../input/input'
 import { Entity, type Hurt } from '../core/entity'
+import { about } from './zone'
 import { check, fail, warn } from '../core/errors'
 import { woundOf } from '../char/throats'
 import { angleTo, clamp, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
@@ -189,12 +190,11 @@ const heading = (e: Entity) => { if (!e.parent) return e.yaw; const f = e.forwar
 /** Does it sit in something? Then that is what gets hit: its own pos is a place in there. */
 const seated = (e: Entity) => (e.parent as { rider?: Entity } | undefined)?.rider === e
 /** Everybody with a tag who takes things and enters places. Whoever drives does so for the car, wherever that goes, and stays who he is when he gets in or out. */
-const about = (g: Game, by: string): any[] => g.all(by).filter((w) => !w.rider?.is?.(by))
 /** What can be hurt now, listed once per step for all shots. */
 const preys = new WeakMap<Game, { tick: number; n: number; last?: Entity; list: Entity[] }>()
 function preyOf(g: Game) {
   const E = g.entities, last = E[E.length - 1]; let p = preys.get(g); if (!p) preys.set(g, p = { tick: -1, n: 0, list: [] })
-  if (p.tick !== g.clock.tick || p.n !== E.length || p.last !== last) { p.tick = g.clock.tick; p.n = E.length; p.last = last; p.list.length = 0; for (const e of E) if (e.maxHp > 0 && e.alive && !seated(e)) p.list.push(e) } return p.list
+  if (p.tick !== g.clock.tick || p.n !== E.length || p.last !== last) { p.tick = g.clock.tick; p.n = E.length; p.last = last; p.list.length = 0; for (const e of E) if (e.maxHp > 0 && e.alive && !e.bodiless && !seated(e)) p.list.push(e) } return p.list
 }
 const RAY: { max: number; ignore: Entity[] } = { max: 0, ignore: [] }
 /** What a shot meets on so many metres. gate: after so many there is an opening, and the wall round that is nothing to it. */
@@ -285,22 +285,6 @@ export interface UseOptions {
   /** What happens. People reach for the thing first, and it happens when a hand is on it: hardly later than a quarter of a second where it is within reach, and at a run as they slap it in passing. */
   run: (who: any, self: any) => void
 }
-export interface ZoneOptions {
-  pos?: Place
-  /** Radius, for a round zone. */
-  r?: number
-  /** [width, height, depth], for a box. */
-  size?: [number, number, number]
-  /** Who sets it off. Default 'player'. */
-  by?: string
-  enter?: (who: any, self: any) => void
-  leave?: (who: any, self: any) => void
-  /** Runs on every step while they are inside. */
-  stay?: (who: any, dt: number) => void
-  /** Works once only. */
-  once?: boolean
-  tag?: string | string[]
-}
 interface Usable { e: Entity; o: UseOptions; done: boolean; /** How hands work it, once it was asked. */ how?: How }
 
 declare module '../game' {
@@ -314,8 +298,6 @@ declare module '../game' {
     loot(at: Place, what: Partial<Record<PickupShape | (string & {}), number>>, get: (what: string, who: any) => void, o?: LootOptions): void
     /** Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). What it gives back has remove(), which takes the offer away again, and thing: at a place without one that is an entity of its own, for tests: t.use(offer.thing). */
     use(e: Entity | LevelThing | Place, o: UseOptions): { /** What is used: at a place without a thing an entity that stands for it. */ thing: Entity; remove(): void }
-    /** A place that notices who comes and goes. */
-    zone(o: ZoneOptions): Entity
     /** Puts a character back at the last g.checkpoint with full health. */
     respawn(e: any): void
   }
@@ -343,7 +325,7 @@ function lob(to: Vector3, speed: number, pull: number): number {
 export const nameOf = (l: Leaves | undefined) => typeof l === 'object' ? l[0] : l
 const bleeds = (e: any) => { const n = String(e?.modelName ?? ''); return /^real_/.test(n) ? woundOf(n, !!e.nerves?.beast) : undefined }
 /** Is a hittable b? */
-const foe = (a: Entity, b: Entity, tag?: string) => b.alive && b !== a && b.maxHp > 0 && !seated(b) && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
+const foe = (a: Entity, b: Entity, tag?: string) => b.alive && b !== a && b.maxHp > 0 && !b.bodiless && !seated(b) && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
 
 const streaks = new WeakMap<Game, Streaks>()
 export const combatPlugin: Plugin = {
@@ -362,7 +344,7 @@ export const combatPlugin: Plugin = {
       const near = this.target?.alive ? this.target : F?.assist ? closestFoe(this, F.assist, o.tag) : undefined
       const here = standing(this), wide = near ? openAt(near, here, _at) : 0; if (near) this.face(_at); else if (this.player && !this.strafe && this.player.input.dir.lengthSq() > 0.1) this.yaw = yawOf(this.player.input.dir.x, this.player.input.dir.z)
       const lunge = o.lunge ?? 0.8, gap = near ? Math.hypot(_at.x - here.x, _at.z - here.z) - wide - this.radius - 0.35 : Infinity, go = Math.min(lunge, Math.max(0, gap)); if (go > 0.05) { const f = this.forward, v = go / Math.max(0.12, lands) * 1.2; this.vel.x = f.x * v; this.vel.z = f.z * v; (this as any).burst = { v: new Vector3(f.x * v, 0, f.z * v), t: 0, total: lands + 0.06, drag: 3 } }
-      if (this.can(move)) this.play(move, { speed, fade: 0.07 })
+      if (this._plays(move)) this.play(move, { speed, fade: 0.07 })
       g.sfx?.(o.sfx ?? 'whoosh', { at: this, volume: 0.45 }); if (o.trail !== false && (o.trail || !this.nerves?.beast)) (g as any).trail?.(this, { color: o.trail ?? '#ffffff', kind: 'swing', seconds: 0.22, reach: o.range ?? 2.1, delay: Math.max(0, lands - 0.12) })
       if (!this.player) (g as any)._strikes?.(this, near, lands)
       const broke = T.broke
@@ -441,8 +423,8 @@ export const combatPlugin: Plugin = {
         if (float) { e.pos.y = base + Math.sin(g.time * 2.4 + phase) * 0.09; e.yaw = g.time * 1.9 + phase }
         for (const w of about(g, by)) {
           const p = standing(w), d = Math.hypot(p.x - e.pos.x, p.z - e.pos.z), dy = e.pos.y - (p.y + (w.height ?? 1.6) * 0.5); if (Math.abs(dy) > 1.8 + r) continue
-          if (d < r + ((seated(w) ? w.parent : w).half?.x ?? w.radius ?? 0.4) && open(w)) { take(w); return }
-          if (o.magnet && d < o.magnet) { const k = 1 - Math.exp(-(9 - d / o.magnet * 6) * dt); e.pos.x += (p.x - e.pos.x) * k; e.pos.z += (p.z - e.pos.z) * k }
+          const near = d < r + ((seated(w) ? w.parent : w).half?.x ?? w.radius ?? 0.4), pull = o.magnet ?? 0; if (!near && d >= pull || !open(w)) continue // what he cannot use does not follow him about
+          if (near) { take(w); return } const k = 1 - Math.exp(-(9 - d / pull * 6) * dt); e.pos.x += (p.x - e.pos.x) * k; e.pos.z += (p.z - e.pos.z) * k
         }
       }; live.of = e; e.on('remove', g.update(live))
       return e
@@ -461,16 +443,6 @@ export const combatPlugin: Plugin = {
     g.use = (what, o) => {
       check(o, 'UseOptions', 'g.use'); const spot = what instanceof Entity || what instanceof LevelThing ? undefined : spotOf(g, what, o.label), e = spot ?? (what instanceof LevelThing ? what.entity : what as Entity), a = o.action ?? 'interact'; if (!g.inputs.index.has(a)) fail(`g.use() needs the "${a}" action, which this game does not have.`, `Add it: game({ controls: { ${a}: true, … } }).`)
       const one: Usable = { e, o, done: false }, remove = () => { const i = usable.indexOf(one); if (i >= 0) usable.splice(i, 1); spot?.remove() }; usable.push(one); e.on('remove', remove); return { thing: e, remove }
-    }
-    g.zone = (o) => {
-      check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag, data: { $zone: o.by ?? 'player' } }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
-      const watch = (dt: number) => {
-        if (!e.alive) return
-        const now = about(g, by).filter((w) => { const p = standing(w); return s ? Math.abs(p.x - e.pos.x) <= s[0] / 2 && Math.abs(p.z - e.pos.z) <= s[2] / 2 && Math.abs(p.y - e.pos.y) <= s[1] : p.distanceTo(e.pos) <= r })
-        for (const w of now) { if (!inside.has(w)) { inside.add(w); o.enter?.(w, e); if (o.once) { e.remove(); return } } o.stay?.(w, dt) }
-        for (const w of [...inside]) if (!now.includes(w)) { inside.delete(w); o.leave?.(w, e) }
-      }; watch.of = e; e.on('remove', g.update(watch))
-      return e
     }
     g.respawn = (e) => {
       const c = g.state.$checkpoint ?? e.data.$home ?? [0, g.groundAt(0, 0), 0, null]; if (!g.entities.includes(e)) fail(`g.respawn(): ${e.label} is no longer in the world. A body goes a few seconds after it died, a creature's after 2.`, "Bring it back sooner: g.after(1.5, () => g.respawn(hero)), or let it lie longer: corpse: 10 in its options."); e.hiding?.data.$hideout?._lift(); if (seated(e)) (e.parent as any).leave(); if (!e.alive) e.revive?.(); e.hp = e.maxHp; if (e.maxStamina) e.stamina = e.maxStamina; e.flask?.fill(); e.vel.set(0, 0, 0); e.pos.set(c[0], c[1] + 0.02, c[2]); if (c[3] !== null) e.yaw = c[3]; e._snap(); e.safe = 1.5; if (e.player) { const rig = e.player.camera; if (rig.mode === 'third' || rig.mode === 'first') rig.yaw = e.yaw; rig.cut() } g.fx?.('teleport', e.pos); g.sfx?.('respawn', { at: e })
@@ -496,13 +468,15 @@ export const combatPlugin: Plugin = {
       // What he has in his hands comes first: then the button is for that, but for something right before him, if he has a hand left for it.
       const load = w.skills?.by?.carries as { readonly limbs: readonly unknown[] } | undefined
       for (const u of usable) {
-        if (u.done || !u.e.alive || seated && !u.o.riding) continue; const off = w.dist(u.e) - (u.e.data.radius ?? 0); if (off > 12 && off > (u.o.r ?? 2.2)) continue /* most are far away, and nobody asks them whether they would */; if (load && !(p.data.$want === u.e || w.forward.dot(w.dirTo(u.e)) > 0.7 && (load.limbs.length < 2 || u.o.how === false || EITHER.has(howOf(u, w))) && gapTo(w, u.e) < 1.7) || u.o.when && !u.o.when(w)) continue; const d = gapTo(w, u.e), low = standing(w).y - standing(u.e).y /* a hand down to a friend goes over the edge */; if (d > (u.o.r ?? 2.2) || !(u.e.actor && low > 1 && low < 6 && howOf(u, w) === 'hand_up') && (Math.abs(low) > 2.4 || walled(g, w, u.e))) continue
+        if (u.done || !u.e.alive || seated && !u.o.riding) continue; const off = w.dist(u.e) - (u.e.data.radius ?? 0); if (off > 12 && off > (u.o.r ?? 2.2)) continue /* most are far away, and nobody asks them whether they would */; if (load && !(p.data.$want === u.e || w.forward.dot(w.dirTo(u.e)) > 0.7 && (load.limbs.length < 2 || u.o.how === false || EITHER.has(howOf(u, w))) && gapTo(w, u.e) < 1.7) || u.o.when && !u.o.when(w)) continue; const d = gapTo(w, u.e), low = standing(w).y - standing(u.e).y; if (d > (u.o.r ?? 2.2) || !(u.e.actor && Math.abs(low) > 1 && Math.abs(low) < 6 && howOf(u, w) === (low > 0 ? 'hand_up' : 'take_hand') /* these go over the edge */) && (Math.abs(low) > 2.4 || walled(g, w, u.e))) continue
         const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u }
       }
       // A crate that his hands are at is nearer to him than whatever stands beside it.
       const crate = best && bs > -8 && !load && !seated ? handsOf(w)?.crate : undefined; if (crate && crate !== best!.e && gapTo(w, crate) - 1 < bs) best = undefined
-      const was = p.data.$use as Usable | undefined, says = best && saysOf(best, w); if (best !== was || says !== p.data.$says) { p.data.$use = best; p.data.$says = says; g.emit('usable', p, best ? { entity: best.e, label: says, action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
-      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false; const by = best.o.how !== false && !seated && (p.input.view !== 'first' || WHOLE.has(howOf(best, w))) ? handsOf(w) : undefined
+      // What he is on, sits in or plays with says itself what the button does. Unless a hand is left for something else, nothing else is offered.
+      const maker = load || seated ? undefined : w.skills?.by as Maker | undefined, own = maker?.says; if (own && maker!.alone) best = undefined
+      const was = p.data.$use as Usable | undefined, says = best ? saysOf(best, w) : own; if (best !== was || says !== p.data.$says) { p.data.$use = best; p.data.$says = says; g.emit('usable', p, best ? { entity: best.e, label: says, action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best!, p) : undefined } : own ? { entity: w, label: own, action: 'interact' } : null) }
+      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false; const all = WHOLE.has(howOf(best, w)), by = best.o.how !== false && !seated && (p.input.view !== 'first' || all) ? handsOf(w, all) : undefined
       if (best.o.hold && by && !go) tends(p, by, w, best, a)
       if (go && by && (best.o.hold ? by.work?.e === best.e : by.offers(howOf(best, w), best.e, uses(g, w, best)))) { if (best.o.hold) { if (best.o.once) best.done = true; g.sfx?.('use', { at: best.e }); by.work!.over = true; best.o.run(w, best.e); best.e.emit('interact', w) } continue }
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) { const how = seenOf(howOf(best, w)); if (how) (w as any).reach(best.e, how) } best.o.run(w, best.e); best.e.emit('interact', w) }
@@ -524,7 +498,7 @@ function fights(g: Game, e: Character, dt: number) {
   i._own = false
 }
 /** Whoever makes the moves of somebody who has hands: people whose limbs hold on to things. */
-const handsOf = (w: any): Maker | undefined => w instanceof Character && !w.nerves && w.alive && !w.swimming ? w.skills.by : undefined
+const handsOf = (w: any, whole = false): Maker | undefined => w instanceof Character && !(w.nerves && !(whole && w.nerves.human)) && w.alive && !w.swimming ? w.skills.by : undefined
 /** A place where nothing stands: a switch that is painted on a wall, a hole in the floor. Without a height it is as high as a hand. */
 function spotOf(g: Game, p: Place, label: UseOptions['label']): Entity { if (!p || typeof p !== 'object' || !(Array.isArray(p) || 'x' in p || 'pos' in p)) fail('g.use() needs a thing or a place first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … }), or a place on a wall: g.use([4, 1.2, 2], { … })."); const e = new Entity(g, { pos: toVec(p, new Vector3(), (x, z) => g.groundAt(x, z) + 1, 'g.use'), tag: 'spot' }); e.name = typeof label === 'string' ? label : 'a place'; return e }
 /** What one can do with both hands full: and whoever puts or gives something away has it in his hands. */ const EITHER = new Set<How>(['put', 'give', 'talk', 'look', 'sit', 'lie', 'lean', 'kneel'])

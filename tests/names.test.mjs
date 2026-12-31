@@ -6,8 +6,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { loadCatalog } from '../tools/catalog.mjs'
 import { chooseAssets } from '../tools/build.mjs'
-import { callsIn } from '../tools/calls.mjs'
+import { addByOptions, callsIn } from '../tools/calls.mjs'
+import { readConfig } from '../tools/config.mjs'
 import { namesIn } from '../tools/names.mjs'
+import { namedIn } from '../tools/strangers.mjs'
 
 const cat = loadCatalog(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'geco-names-'))
 const packed = (code) => { const f = path.join(dir, 'main.ts'); fs.writeFileSync(f, code); return [...chooseAssets(namesIn([f], (w) => cat.kinds.some((k) => cat.has(k, w))), cat).chosen.keys()] }
@@ -27,6 +29,9 @@ test('whoever drives or stands on a podium may be somebody of the library', () =
   assert.deepEqual(people(`g.race({ racers: [{ driver: 'barbarian' }, { driver: 'fox' }, { driver: 'racer' }] }); g.say({ who: 'king', text: 'Go!' })`), ['model:barbarian'], 'a fox is a creature, a speaker is a name')
   assert.deepEqual(people(`g.ceremony({ standings: [{ name: 'Ada', who: 'king' }, { name: 'Bo', who: 'bear' }, { name: 'Cy', racer: { driver: 'monk' } }] })`), ['model:king', 'model:monk'])
 })
+test('a table of who stands where is packed by the column that the game hands to g.character, and one of who says what is not', () => {
+  const got = packed(`const F = [{ who: 'monk', line: 'Late.' }, { who: 'orc' }]; for (const f of F) g.character(f.who, { pos: [1, 2] })`), said = packed(`const F = [{ who: 'monk', line: 'Late.' }]; for (const f of F) g.say(f.who, f.line)`); assert.ok(got.includes('model:monk') && got.includes('model:orc')); assert.ok(!said.includes('model:monk'))
+})
 test('states of somebody are no things, a list of things is', () => {
   const people = (code) => packed(code).filter((k) => /^model:(swat|barrel)$/.test(k)), does = "interface Cat { does: 'sleep' | 'walk' | 'swat' | 'purr' }\ncat.does = 'swat'"
   assert.deepEqual(people(does), []); assert.deepEqual(people(does + "; g.prop('swat')"), ['model:swat'], 'here it is asked for'); assert.deepEqual(people("type Load = 'barrel' | 'crate_wood'\nconst load: Load = 'barrel'"), ['model:barrel']); assert.deepEqual(people("cat.does = 'swat'"), ['model:swat'], 'nobody says what it is')
@@ -41,8 +46,23 @@ test('whoever is played brings his voice, by whatever player he is steered, and 
   const said = (o) => { const f = path.join(dir, 'main.ts'); fs.writeFileSync(f, `g.character('knight_m', { ${o} })`); return [...chooseAssets(Object.assign(namesIn([f]), { calls: callsIn([f]) }), cat).chosen.keys()].filter((k) => /^sfx:(male_|gasp)/.test(k)).length }
   const alone = said('control: true'); assert.ok(alone > 10); for (const o of ['control: player', 'control: g.players[1]', 'control: i ? p : true']) assert.equal(said(o), alone, o); assert.equal(said('control: false'), said('hp: 20'))
 })
+test('bodies of a game bring the moves of people however they are given to game(), and what they feel brings no music', async () => {
+  const moves = async (main, cast = '') => { const f = path.join(dir, 'main.ts'); fs.writeFileSync(f, main); fs.writeFileSync(path.join(dir, 'cast.ts'), cast); const { files, config } = await readConfig(f).catch(() => ({ files: [f] })), k = [...chooseAssets(Object.assign(namesIn(files), { calls: addByOptions(callsIn(files), config, f) }), cat).chosen.keys()]; return [k.includes('clip:universal/idle') || k.some((x) => x.startsWith('clip:universal/')), k.some((x) => x.startsWith('data:band_'))].join() }
+  const head = "import { game } from 'geco'\n", cast = "export const CAST = { pia: [{ mood: 'calm' }, (b: any) => { b.hair('bun') }] }; export { CAST as bodies }"
+  for (const [main, c] of [["game({ bodies: { pia: (b) => {} } })"], ["import { CAST } from './cast'\ngame({ bodies: CAST })", cast], ["import { bodies } from './cast'\ngame({ bodies })", cast], ["game({ play(g) { g.body('pia') } })"], ["game({ assets: ['data:body_f'] })"], ["import { CAST } from './cast'\nnoSuchThing.at.all(CAST); game({ title: 'X', bodies: CAST, play() {} }) as", cast]]) assert.equal(await moves(head + main, c), 'true,false', main)
+  assert.equal(await moves(`${head}const bodies = [1, 2]; game({ title: 'X', play(g) { for (const b of bodies) g.box({ size: b }) } })`), 'false,false', 'a word is only a word')
+})
 // People bring roll with the whole set, toys only when it is named.
+test('who is looked for among strangers: no name that is put together, and no body that the game makes itself, however late', () => {
+  const f = path.join(dir, 'who.ts'); fs.writeFileSync(f, "for (const i of [1, 2]) { g.body('m' + i); g.character('m' + i); g.body(`guest${i}`); g.character('guest2') }\ng.on('x', () => { g.body('ann', { fat: 1 }); g.character('ann') }); g.character('nobody'); g.prop('tentt'); g.sfx('ann')")
+  assert.deepEqual(namedIn([f]).map((x) => `${x.call} ${x.name}`).sort(), ['character nobody', 'prop tentt', 'sfx ann'])
+})
 test('moves named as controls are packed, in a list and in a table', () => { for (const c of [`['roll']`, `{ tapToWalk: true, bite: { label: 'Bite', key: 'Q' }, roll: true }`]) assert.ok(packed(`game({ controls: ${c} }); g.character('toy_knight')`).some((k) => /^clip:.*roll/i.test(k)), c); assert.ok(!packed(`game({ controls: { roll: false } }); g.character('toy_knight')`).some((k) => /^clip:.*roll/i.test(k))) })
+test('a toy brings what one plays it with, all of them where the kind stands in no word; and hands come with first person', () => {
+  const with_ = (code) => { const f = path.join(dir, 'main.ts'); fs.writeFileSync(f, code); return [...chooseAssets(Object.assign(namesIn([f]), { calls: callsIn([f]) }), cat).chosen.keys()] }, clips = (code) => with_(`g.character('farmer_f', { control: true }); ${code}`).filter((k) => /^clip:universal\/(guitar|drums|fish_catch|mine)$/.test(k)).map((k) => k.slice(15)).sort()
+  assert.deepEqual(clips(`g.toy('drum')`), ['drums']); assert.deepEqual(clips(`g.toy('guitar')`), ['guitar']); assert.deepEqual(clips(`g.toy('rod')`), ['fish_catch']); assert.deepEqual(clips(`g.toy('board')`), []); assert.deepEqual(clips('g.toy(p.kind)'), ['drums', 'fish_catch', 'guitar']); assert.deepEqual(clips(`g.use(log, { how: 'chop' })`), ['mine'])
+  const hands = (code) => with_(code).includes('model:first_person_hands'); assert.ok(hands(`g.character('farmer_f', { camera: 'first' }); g.use(door, { run })`)); assert.ok(!hands(`g.character('farmer_f', { camera: 'third' }); g.use(door, { run })`)); assert.ok(!hands(`g.character('farmer_f', { camera: 'first' })`))
+})
 test('a game that names nothing stays small', () => { const got = packed(`g.box({ size: 1, mat: '#c33' })`), always = packed(''); assert.deepEqual(got, always) })
 test('patterns and quotes in comments do not confuse it', () => { const got = packed("const re = /it's \"/g, t = `a ${ on ? 'x' : \"barrel\" } b` // don't\ng.prop('crate_wood')"); assert.ok(got.includes('model:crate_wood')); assert.ok(got.includes('model:barrel')); assert.ok(packed("const s = `${a}`; g.prop('barrel'); g.hud.toast(`Ember ${n} of ${N}`, { icon: 'fire' }); g.prop('chest')").includes('model:chest')) })
 test('fonts of a theme are packed under every option they can be given with', () => {

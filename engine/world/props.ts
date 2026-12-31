@@ -2,7 +2,7 @@ import { BoxGeometry, BufferGeometry, CapsuleGeometry, ConeGeometry, CylinderGeo
 import type { Game, Plugin } from '../game'
 import { Entity, standing, type EntityOptions } from '../core/entity'
 import { check, fail, legless } from '../core/errors'
-import { partsOf, type Part, type Slot } from '../render/batch'
+import { farIn, partsOf, type Part, type Slot } from '../render/batch'
 import type { MaterialLike } from '../render/materials'
 import type { BodyOptions } from '../physics/physics'
 import type { Lamp } from '../render/renderer'
@@ -19,7 +19,7 @@ export interface PropOptions extends EntityOptions, BodyOptions, HeroOptions {
   shadow?: boolean | 'drop'
   /** Makes it this many metres tall, whatever the model's own size. */
   tall?: number
-  /** Metres from which on it is not drawn: for small things that nobody misses from afar. Default 400. */
+  /** Metres from which on it is not drawn: for small things that nobody misses from afar. Default 400; in a land of over 1200 m until it is a pixel small. */
   far?: number
   /** Lights the lamp, candle or torch: true, or a colour. Its place comes from the model. */
   lit?: boolean | Tint
@@ -34,7 +34,7 @@ export interface PropOptions extends EntityOptions, BodyOptions, HeroOptions {
   wreck?: boolean
 }
 export interface ShapeOptions extends EntityOptions, BodyOptions, HeroOptions {
-  /** Metres from which on it is not drawn. Default 400. */
+  /** Metres from which on it is not drawn. Default 400; in a land of over 1200 m until it is a pixel small. */
   far?: number
   /** Metres: one number, or [width, height, depth]. */
   size?: number | [number, number, number]
@@ -75,7 +75,7 @@ export class Prop extends Entity {
   }
   /** Keeps the blades of a windmill, a fan or a saw turning, in radians per second. 0 stops them. */
   spin(speed = 1) { const s = this.how?.spin; if (!s) fail(`${this.label} has nothing that spins.`, "Turn a part yourself: g.frame((dt) => { e.part('wheel').rotation.x += dt })."); const ob = this.part(s!.part) as any, was = this._ob.userData.spin; this._ob.userData.spin = speed; if (was === undefined) this.g.frame((dt) => { ob.rotation[s!.axis] += (this._ob.userData.spin ?? 0) * dt }) ; return this }
-  constructor(g: Game, o: EntityOptions, private key: string, private parts: () => Part[], private real: () => Object3D, far = 400) { super(g, o, new Object3D()); this.far = (o as PropOptions).far ?? far; this.dropShadow = (o as PropOptions).shadow === 'drop'; this.casts = (o as PropOptions).shadow !== false }
+  constructor(g: Game, o: EntityOptions, private key: string, private parts: () => Part[], private real: () => Object3D, far = farIn(g)) { super(g, o, new Object3D()); this.far = (o as PropOptions).far ?? far; this.dropShadow = (o as PropOptions).shadow === 'drop'; this.casts = (o as PropOptions).shadow !== false }
   /** @internal What all that are made alike have in common, and one of them as it was made. */ get _like() { return this.key } /** @internal */ _made() { return this.real() }
   private readonly casts: boolean
   readonly far: number; private shown = true; private turn = 0

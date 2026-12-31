@@ -29,6 +29,7 @@ export interface Rules {
   // Moves by name: only the new rules know them.
   do?(move: string, at?: Entity): Promise<boolean>
   why?(move: string): string
+  /** Has he such a move, with all that it shows? */ knows?(move: string): boolean
   did?(move: string, seconds: number): boolean
   /** As it is now, also in the middle of a step, when the cue still tells of the one before. */ readonly motion?: { name: string; beat: string; t: number }
   /** Is he in the middle of a move that others should not disturb? */ readonly busy?: boolean

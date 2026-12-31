@@ -10,6 +10,7 @@ import { Entity } from '../core/entity'
 import { check, fail, guard, report, suggest, warn } from '../core/errors'
 import { clamp, damp, fxRng, toVec, type Place } from '../core/math'
 import { areaOf, drawMap, ownMap, type MapImage } from '../world/map'
+import { drawVeils } from '../world/veil/above'
 import { Above } from '../world/above'
 import { contrast } from './tint'
 import { around, meet, RANK, shift, spots, tall, wide, type Box, type FreeRect } from './room'
@@ -601,6 +602,11 @@ export class Hud {
     const face = action ? this.ui.glyph(action, this.player ?? undefined) : '', el = div(`ui-it ui-prompt ${hold ? 'ui-holds' : ''}`, `${hold ? `<span class="ui-hw">${esc(this.ui.shell.word('holdit'))}</span><span class="ui-ring">${face}</span>` : face}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); let was = ''
     this.put('prompt', { el, want: 'bottom', passes: true, key, update: hold ? () => { const k = clamp(hold()).toFixed(2); if (k !== was) el.style.setProperty('--k', was = k) } : undefined } as any)
   }
+  /** @internal A second prompt beside the first, for what the thing in his hand does meanwhile: Set down, while the first one says Chest. A thumb has a button for each. */
+  also(text: string | null, action = ''): void {
+    const old = this.items.get('also') as any, key = `${text}|${action}`; if (text ? old?.key === key : !old) return; const p = this.player ?? this.g.player; if (!text || this.g.inputs.devices.kind(p) === 'touch') { this.remove('also'); return }
+    this.put('also', { el: div('ui-it ui-prompt', `${this.ui.glyph(action, this.player ?? undefined)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`), want: 'bottom', passes: true, key } as any)
+  }
   /** The mark in the middle that shows where shots go. 'none' takes it away. */
   crosshair(kind: Crosshair = 'dot', o: HudCrosshairOptions = {}): void {
     const kinds: Crosshair[] = ['dot', 'cross', 'circle', 'brackets', 'none']; if (!kinds.includes(kind)) fail(`g.hud.crosshair('${kind}'): there is no such crosshair.`, suggest(kind, kinds)); check(o, 'HudCrosshairOptions', 'g.hud.crosshair')
@@ -700,9 +706,9 @@ export class Hud {
   }
 
   /** @internal what the minimap shows, for the large map */ minimapIcons?: { list: { tag: string; color: string; icon?: string; edge: boolean }[]; range: number }
-  /** A map around the player, with everything that has one of the given tags. */
+  /** A map around each player, with everything that has one of the given tags. */
   minimap(o: HudMinimapOptions = {}): HTMLElement {
-    check(o, 'HudMinimapOptions', 'g.hud.minimap'); const { g, ui } = this, size = o.size ?? (ui.short || ui.tall ? 100 : 132), el = div(`ui-it ui-map ${o.shape === 'square' ? 'ui-square' : ''}`, '<canvas></canvas>'), c = el.firstElementChild as HTMLCanvasElement, x = c.getContext('2d')!; el.style.setProperty('--d', String(size)); if (g.inputs.index.has('map')) { el.setAttribute('role', 'button'); el.setAttribute('aria-label', ui.shell.word('map')); Object.assign(el.style, { pointerEvents: 'auto', cursor: 'pointer' }); el.addEventListener('click', () => g.map(this.player ?? undefined)) } const range = o.range ?? 40, paths = new Map<string, { p: Path2D; w: number }>(); let wait = 0, turn: number | undefined
+    check(o, 'HudMinimapOptions', 'g.hud.minimap'); const each = this.each().filter((h) => h !== this).map((h) => h.minimap(o)); if (each.length) return each[0]; const { g, ui } = this, size = o.size ?? (ui.short || ui.tall ? 100 : 132), el = div(`ui-it ui-map ${o.shape === 'square' ? 'ui-square' : ''}`, '<canvas></canvas>'), c = el.firstElementChild as HTMLCanvasElement, x = c.getContext('2d')!; el.style.setProperty('--d', String(size)); if (g.inputs.index.has('map')) { el.setAttribute('role', 'button'); el.setAttribute('aria-label', ui.shell.word('map')); Object.assign(el.style, { pointerEvents: 'auto', cursor: 'pointer' }); el.addEventListener('click', () => g.map(this.player ?? undefined)) } const range = o.range ?? 40, paths = new Map<string, { p: Path2D; w: number }>(); let wait = 0, turn: number | undefined
     const list = Object.entries(o.icons ?? { enemy: ui.current.bad }).map(([tag, v]) => ({ tag, size: 1, edge: false, color: '#ffffff', ...(typeof v === 'string' ? { color: v } : v) })), pathOf = (n: string) => { let p = paths.get(n); if (!p) { const s = ui.icon(n), d = / d="([^"]+)"/.exec(s)?.[1] ?? '', w = +(/viewBox="0 0 (\d+)/.exec(s)?.[1] ?? 512); paths.set(n, p = { p: new Path2D(d), w }) } return p }
     this.minimapIcons = { list, range }; const own = o.image ? ownMap(g, { image: o.image, area: o.area! }, 'g.hud.minimap()') : undefined, part = !own && o.area && o.image !== false ? new Above(g, areaOf(o.area, 'g.hud.minimap()')) : undefined
     return this.put('minimap', { el, want: o.at ?? 'top-right', tags: list.map((b) => b.tag), update: (dt) => {
@@ -711,8 +717,8 @@ export class Hud {
       const p = this.player ?? g.player, me = p?.entity, rig = g.render.rigs[p?.view ?? 0] ?? g.render.rigs[0], cx = me ? me.drawnAt.x : rig.three.position.x, cz = me ? me.drawnAt.z : rig.three.position.z, dir = rig.three.getWorldDirection(_v), yaw = o.north ? 0 : Math.atan2(dir.x, dir.z) + Math.PI, k = n / 2 / range, co = Math.cos(yaw), si = Math.sin(yaw), R = n / 2
       x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = `rgba(${ui.current.shade},.72)`; x.clearRect(0, 0, n, n); x.fillRect(0, 0, n, n)
       x.translate(R, R); x.rotate(yaw)
-      if (map?.image) { x.globalAlpha = 0.92; drawMap(x, map, cx, cz, k, range * 1.45); x.globalAlpha = 1 }
-      else { x.strokeStyle = 'rgba(255,255,255,.13)'; x.lineWidth = dpr; const step = range / 2, ox = ((cx % step) + step) % step, oz = ((cz % step) + step) % step; x.beginPath(); for (let i = -4; i <= 4; i++) { x.moveTo((i * step - ox) * k, -n); x.lineTo((i * step - ox) * k, n); x.moveTo(-n, (i * step - oz) * k); x.lineTo(n, (i * step - oz) * k) } x.stroke() }
+      if (map?.image) { x.globalAlpha = 0.92; if (map.rim) { x.fillStyle = map.rim; x.fillRect(-n, -n, n * 2, n * 2) } drawMap(x, map, cx, cz, k, range * 1.45); x.globalAlpha = 1 }
+      else { x.strokeStyle = 'rgba(255,255,255,.13)'; x.lineWidth = dpr; const step = range / 2, ox = ((cx % step) + step) % step, oz = ((cz % step) + step) % step; x.beginPath(); for (let i = -4; i <= 4; i++) { x.moveTo((i * step - ox) * k, -n); x.lineTo((i * step - ox) * k, n); x.moveTo(-n, (i * step - oz) * k); x.lineTo(n, (i * step - oz) * k) } x.stroke() } if (g._veils.length) drawVeils(x, g, cx, cz, k, me?.place.y)
       x.setTransform(1, 0, 0, 1, R, R); const blip = (px: number, pz: number, b: typeof list[number]) => {
         let sx = ((px - cx) * co - (pz - cz) * si) * k, sy = ((px - cx) * si + (pz - cz) * co) * k; const rim = R - 7 * dpr * u, far = o.shape === 'square' ? Math.max(Math.abs(sx), Math.abs(sy)) : Math.hypot(sx, sy); if (far > rim) { if (!b.edge) { if (far > R + 6) return } else { sx *= rim / far; sy *= rim / far } }
         const s = (b.icon ? 8 : 3.6) * b.size * dpr * u; if (b.icon) { const q = pathOf(b.icon), z = s * 2 / q.w; x.save(); x.translate(sx - s, sy - s); x.scale(z, z); x.lineWidth = 3 * dpr / z; x.strokeStyle = 'rgba(0,0,0,.7)'; x.lineJoin = 'round'; x.stroke(q.p); x.fillStyle = b.color; x.fill(q.p); x.restore() } else { x.beginPath(); x.arc(sx, sy, s, 0, 6.29); x.fillStyle = b.color; x.fill(); x.lineWidth = 1.4 * dpr; x.strokeStyle = 'rgba(0,0,0,.6)'; x.stroke() }

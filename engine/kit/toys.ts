@@ -6,6 +6,7 @@ import { toColor, type Tint } from '../core/math'
 import type { Entity } from '../core/entity'
 import { TIP, toys, Toy, type Plays, type Ride } from '../char/toys'
 import type { How } from '../char/motion/knobs'
+import type { Nimble } from '../char/skills'
 import { Sculpture, type Maker } from '../render/sculpt'
 import { t } from '../ui/lines'
 import type { Prop, PropOptions } from '../world/props'
@@ -75,7 +76,7 @@ export const toysPlugin: Plugin = {
       pickNamed(KINDS, kind, 'toy', 'g.toy'); check(o, 'ToyOptions', `g.toy('${kind}')`); const { color, label, model, tune, ...rest } = o, hex = color === undefined ? COLOR[kind] : `#${toColor(color).getHexString()}`, key = `${kind}|${hex}`
       if (tune && !(kind in SOUNDS)) fail(`g.toy('${kind}'): it plays no tune.`, "Only 'guitar' and 'drum' do.")
       const from = model ?? made.get(key) ?? g.model((m) => MAKES[kind](m, hex), { shape: 'none' }); if (!model) made.set(key, from); const e = from.put({ body: 'none', ...rest }) as Prop
-      const list = toys.get(g) ?? []; if (!list.length) toys.set(g, list); const plays = kind in SOUNDS, T = new Toy(e, kind, tune === false || !plays ? undefined : (by, n) => sounds(g, kind as Plays, by, n, tune || undefined)); list.push(T)
+      const list = toys.get(g) ?? []; if (!list.length) toys.set(g, list); const plays = kind in SOUNDS, T = new Toy(e, kind, kind === 'rod' ? (by) => rings(g, by) : tune === false || !plays ? undefined : (by, n) => sounds(g, kind as Plays, by, n, tune || undefined)); list.push(T)
       T.lies(); g.use(e, { label: label ?? (plays ? t`Play` /* button: a guitar or a drum that lies there, max 14 */ : kind === 'rod' ? t`Fish` /* button: a fishing rod that lies there, max 14 */ : t`Ride` /* button: a board, skates or a sledge, max 14 */), how: HOW[kind], when: () => !T.rider, run: () => {} }); return e
     }
   },
@@ -86,6 +87,11 @@ function sounds(g: Game, kind: Plays, by: Entity, n: number, tune?: readonly str
   if (kind === 'drum') { const c = ROUND[n % ROUND.length]; if (c !== '.') g.sfx?.(BEATS[c === 'x' ? 0 : 1] as never, { at: by, vary: 0.05 }); return }
   const l = tune ?? TUNE, note = l[n % l.length]; if (note) g.sfx?.(PLUCK as never, { at: by, pitch: 2 ** ((midi(note) - 60) / 12), vary: 0 })
 }
+/** Something bites: a little bell at the tip, and for whoever plays him a mark over his head and a jerk in the hands. */
+function rings(g: Game, by: Entity) {
+  g.sfx?.(BELL as never, { at: by }); const p = (by as Nimble).player; if (!p || p.bot) return; p.input.rumble(0.7, 0.3); (p.local ? p.hud : undefined)?.popup(by, '!', { crit: true, size: 1.6 })
+}
+const BELL = { volume: 0.4, repeat: { count: 2, every: 0.13, fade: 0.7 }, layers: [{ wave: 'sine', freq: 2350, seconds: 0.5, attack: 0.001, fade: 5 }, { wave: 'sine', freq: 3720, seconds: 0.3, attack: 0.001, fade: 5, volume: 0.4 }] }
 /** A string that is plucked, at C4. */
 const PLUCK = { volume: 0.32, layers: [{ wave: 'tri', freq: 261.6, seconds: 0.9, attack: 0.002, fade: 4 }, { wave: 'saw', freq: 261.6, seconds: 0.35, attack: 0.001, filter: 'low', cutoff: 2400, cutoffTo: 500, fade: 4, volume: 0.35 }, { wave: 'noise', seconds: 0.02, filter: 'band', cutoff: 2600, q: 0.8, fade: 4, volume: 0.25 }] }
 const midi = (s: string) => { const m = /^([A-G])([#b]?)(-?\d)$/.exec(s); if (!m) return fail(`g.toy(): there is no note called "${s}".`, "Write 'C4', 'F#3' or 'Bb2', and '' for a rest."); return 12 * (+m[3] + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]]! + (m[2] === '#' ? 1 : m[2] ? -1 : 0) }

@@ -16,7 +16,8 @@ const HOW: Partial<Record<Mood, readonly number[]>> = {
   afraid: [0.14, -0.06, 0.18, 0.45, -0.03, 0.04, 0, 0], tired: [0.14, 0.24, 0.2, 0.6, 0, 0.026, 0, 0.03], hurt: [0.1, 0.08, 0.1, 0.7, 0, 0.012, 0, 0],
 }
 /** What a grown person on his back, in his arms or over his shoulder makes of him: he bends under the one and leans back from the other, gives at the knees, and goes over to the foot that he stands on. */
-const BEARS: Record<string, readonly number[]> = { back: [0.36, -0.22, 0.12, 1, 0, 0.05, 0.018, 0.075], arms: [-0.09, 0.1, -0.02, 1, 0, 0.035, 0.016, 0.07], shoulder: [0.17, -0.12, 0.1, 0.8, 0.06, 0.045, 0.018, 0.075] }
+const BEARS: Record<string, readonly number[]> = { back: [0.36, -0.22, 0.12, 1, 0, 0.05, 0.018, 0.075], arms: [-0.24, 0.2, -0.02, 1, 0, 0.045, 0.016, 0.07], shoulder: [0.17, -0.12, 0.1, 0.8, 0.06, 0.05, 0.018, 0.075] }
+/** Seconds from one heave to the next as he stands with somebody heavy, how long it takes, and how many heights of his hips he goes down and up for it. */ const HEAVES = [4.6, 0.55, 0.035]
 /** What ails him, in the same words; then how many radians he sways about his feet and how fast, how he shivers, and where his free hands go: to his belly, or round himself. */
 const AILS: Record<Ail, { by: readonly number[]; sway?: number; pace?: number; cold?: number; hands?: 'belly' | 'arms' }> = {
   drunk: { by: [0.02, 0.26, 0.08, 0.9, 0.3, 0.035, 0, 0.04], sway: 0.27, pace: 1.35 }, dizzy: { by: [0.1, 0.12, 0.08, 0.5, 0.36, 0.045, 0, 0], sway: 0.2, pace: 2.6 }, poison: { by: [0.4, 0.06, 0.22, 0.4, 0, 0.06, 0, 0.02], sway: 0.04, pace: 1.6, hands: 'belly' },
@@ -28,10 +29,10 @@ export class Bearing {
   constructor(private readonly who: Character) {}
   /** Lays it over a pose, before feet and hands go to their places. arms: those that have nothing else to do, 1 the left one, 2 the right one. on: false if a move or a clip has all of him. */
   lay(p: Pose, q: Cue, speed: number, arms: number, on: boolean, dt: number) {
-    const mood = MOODS[this.who.mood.lasting], R = q.load, own = R?.placed && q.body.name !== 'hoists' && BEARS[R.hold], ail = q.ail && (on || q.on === 'ground') ? AILS[q.ail] : undefined, to = own || ail?.by || on && mood && HOW[mood] || CALM, heavy = own ? clamp((R!.size.y / this.who.height) ** 2) : 1, { now } = this; let any = 0; this.t += dt
+    const mood = MOODS[this.who.mood.lasting], R = q.load, own = R?.placed && q.body.name !== 'hoists' && BEARS[R.hold], ail = q.ail && (on || q.on === 'ground') ? AILS[q.ail] : undefined, to = own || ail?.by || on && mood && HOW[mood] || CALM, heavy = own ? clamp(0.25 + 0.75 * (R!.heavy ?? 1), 0, 1.25) : 1, { now } = this; let any = 0; this.t += dt
     for (let i = 0; i < now.length; i++) { now[i] = damp(now[i], CALM[i] + (to[i] - CALM[i]) * heavy, 9, dt); any = Math.max(any, Math.abs(now[i] - CALM[i])) }
     this.sway = damp(this.sway, ail?.sway ?? 0, 4, dt); this.cold = damp(this.cold, ail?.cold ?? 0, 6, dt); this.turn += dt * (ail?.pace ?? 1); this.belly = damp(this.belly, ail?.hands === 'belly' ? 1 : 0, 7, dt); this.arms = damp(this.arms, ail?.hands === 'arms' ? 1 : 0, 7, dt); if (any < 1e-3 && this.sway < 1e-3 && this.cold < 1e-2) return
-    const { P } = p, much = clamp(1.25 - speed / 11, 0.45, 1), h = p.size.hip, [chest, head, shoulders, swing, out, low, spring, rocks] = now, go = clamp(speed / 1.4), side = -rocks * much * (go * Math.sin(TAU * q.phase) /* over the foot he stands on */ + (mood === 'merry' && !own ? (1 - go) * Math.sin(this.t * 3.7) : 0)), lift = (spring * -Math.cos(2 * TAU * q.phase) * go - low) * much * h
+    const { P } = p, much = clamp(1.25 - speed / 11, 0.45, 1), h = p.size.hip, [chest, head, shoulders, swing, out, low, spring, rocks] = now, go = clamp(speed / 1.4), side = -rocks * much * (go * Math.sin(TAU * q.phase) /* over the foot he stands on */ + (mood === 'merry' && !own ? (1 - go) * Math.sin(this.t * 3.7) : 0)), heave = own && heavy > 0.6 && !go ? Math.min(1, (this.t % HEAVES[0]) / HEAVES[1]) : 1, lift = (spring * -Math.cos(2 * TAU * q.phase) * go - low - HEAVES[2] * heavy * Math.sin(TAU * heave)) * much * h
     // Round and round over his feet, never the same way twice.
     const { sway, turn: t } = this, x = sway * (0.75 * Math.sin(t) + 0.45 * Math.sin(1.7 * t + 1)), z = sway * (0.7 * Math.sin(0.83 * t + 2) + 0.4 * Math.sin(2.1 * t)), j = this.cold * 0.012 * Math.sin(58 * this.t) * (0.6 + 0.4 * Math.sin(2.3 * this.t))
     for (let i = 0; i <= B.thighL; i++) moves(P, i, 0.55 * h * x, lift, 0.4 * h * z); moves(P, B.thighR, 0.55 * h * x, lift, 0.4 * h * z)

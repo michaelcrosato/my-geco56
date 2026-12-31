@@ -23,6 +23,8 @@ export interface PictureOptions {
   view?: 'all' | 'face'
   /** A move to catch somebody in, half way through: 'wave', 'attack'. */
   move?: string
+  /** The face somebody makes, by the words of hero.feel(): 'joy', 'sad', 'talk'; creatures know those of cat.expression(). Default his usual one. */
+  feel?: string
   /** A line around it, as around a sticker: true for white, or a colour. */
   outline?: boolean | Tint
   /** Colour behind it. Default none: what lies under the picture shows. */
@@ -119,10 +121,10 @@ export class Stills {
     const { studio } = this, { g } = studio.ui, { o } = s, side = Math.min(1024, Math.ceil(Math.max(...sizeOf(o)) * 1.5)), ready = () => { s.ready = true }
     if (studio.grown(of)) { // A creature is grown on a stage of its own, and knows best how it stands.
       if (typeof of === 'object' && !(of instanceof Entity)) check(of, 'CreatureLookOptions', 'g.picture'); const { body, fur } = g.herd.booth
-      s.take = () => studio.lit('#000000', (cam) => g.herd.photo(of, { view: o.view === 'face' ? 'face' : 'body', expression: 'happy', turn: o.turn, move: o.move }, (stage, aim) => { aim(cam); studio.lights(-(o.turn ?? 0.42)); return studio.snap(stage, side, true) })); if (!this.patient) void Promise.all([studio.ahead([body, fur]), g.herd.grow(of)]).finally(ready); return
+      s.take = () => studio.lit('#000000', (cam) => g.herd.photo(of, { view: o.view === 'face' ? 'face' : 'body', expression: o.feel ?? 'happy', turn: o.turn, move: o.move }, (stage, aim) => { aim(cam); studio.lights(-(o.turn ?? 0.42)); return studio.snap(stage, side, true) })); if (!this.patient) void Promise.all([studio.ahead([body, fur]), g.herd.grow(of)]).finally(ready); return
     }
-    const copy = of instanceof Entity ? of._alone() /* drawn together with others like it: nothing of it stands in the scene by itself */ : undefined, who = of instanceof Entity && !copy ? of as any : null, made = who ? null : copy ? { root: copy } as Model : studio.build(of, 'g.picture'), root: Object3D = who ? who._ob : made?.root ?? fail('g.picture() got something that is no model.', 'Give it a g.model(…), an entity, the name of a library model or a creature in quotes, or a function that gives a three.js object: g.picture(() => mesh).')
-    if (made && o.move) { const rig = typeof of === 'string' ? g.assets.meta('model', of)?.rig : undefined, clip = rig && g.assets.clip(`${rig}/${o.move}`); if (!clip) fail(`g.picture(${typeof of === 'string' ? `'${of}'` : '…'}): there is no move '${o.move}' for it.`, `Look for one with: ./geco find move ${o.move}`); made.mixer?.stopAllAction(); const mixer = made.mixer = new AnimationMixer(root); mixer.clipAction(clip).play(); mixer.update(clip.duration * 0.4); Sway.of(root)?.settle() }
+    const copy = of instanceof Entity ? of._alone() /* drawn together with others like it: nothing of it stands in the scene by itself */ : undefined, who = of instanceof Entity && !copy ? of as any : null, made = who ? null : copy ? { root: copy } as Model : studio.build(of, 'g.picture', o.feel), root: Object3D = who ? who._ob : made?.root ?? fail('g.picture() got something that is no model.', 'Give it a g.model(…), an entity, the name of a library model or a creature in quotes, or a function that gives a three.js object: g.picture(() => mesh).')
+    if (made && o.move) { const rig = typeof of === 'string' ? g.assets.meta('model', of)?.rig : undefined, clip = rig && g.assets.clip(`${rig}/${o.move}`); if (!clip) fail(`g.picture(${typeof of === 'string' ? `'${of}'` : '…'}): there is no move '${o.move}' for it.`, `Look for one with: ./geco find move ${o.move}`); made.mixer?.stopAllAction(); const mixer = made.mixer = new AnimationMixer(root); mixer.clipAction(clip).play(); mixer.update(clip.duration * 0.4); Sway.of(root)?.settle(); studio.faced(root, g.assets.meta('model', of) ?? {}, o.feel) }
     s.take = () => { const back = who && o.move ? studio.catch(who, o.move) : undefined; try { return studio.lit('#000000', (cam) => { this.aim(cam, root, o, !!who, !!who || !!made!.mixer); return studio.snap([root], side, !!who, o.shadow ? _box : undefined) }) } finally { back?.() } }
     if (!this.patient) void studio.ahead([root]).finally(ready)
   }

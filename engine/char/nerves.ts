@@ -31,9 +31,9 @@ export class Nerves {
   private at = new Map<string, number>(); private twins: { b: Bone; a: Bone; rest: Quaternion; un: Quaternion; free: boolean; now: Quaternion }[] = []
   private ceiling = 0; private turn = 0; private fallen = false
   statue?: StatueOptions & { n: number; seen: boolean; ready: number }
-  readonly beast: boolean; /** Goes on two legs like people do. */ private strides: boolean
+  readonly beast: boolean; /** Goes on two legs like people do. */ private strides: boolean; /** Can do what people do: a body with two legs and two arms, and one of them. */ readonly human: boolean
   constructor(private c: Character, tags: string, twin: boolean) {
-    this.beast = /monster/.test(tags); this.throat = THROATS[c.modelName]; this.strides = !/fours|four legged|stilts|coat/.test(tags) && !STILL.test(c.modelName); this.facing = c.yaw; const B = c.anim.bones as Bone[]; B.forEach((b, i) => this.at.set(b.name, i))
+    this.beast = /monster/.test(tags); this.throat = THROATS[c.modelName]; this.strides = !/fours|four legged|stilts|coat/.test(tags) && !STILL.test(c.modelName); this.human = this.strides && !twin; this.facing = c.yaw; const B = c.anim.bones as Bone[]; B.forEach((b, i) => this.at.set(b.name, i))
     // The bones of a second body are its own: the shared skeleton does not know them.
     if (twin) c.model.traverse((o) => { if (!(o as Bone).isBone || !o.name.startsWith('twin_')) return; const a = B[this.at.get(o.name.slice(5)) ?? -1]; if (a) this.twins.push({ b: o as Bone, a, rest: o.quaternion.clone(), un: a.quaternion.clone().invert(), free: /upperarm/.test(o.name), now: o.quaternion.clone() }) })
   }

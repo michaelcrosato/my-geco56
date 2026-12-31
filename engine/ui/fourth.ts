@@ -20,9 +20,9 @@ export function fillFourth(ui: Ui, el: HTMLElement): ((dt: number) => void) | un
       list.innerHTML = all.map((p) => `<p style="--c:${p.color}"><i></i><b>${esc(p.name)}</b><span>${Math.round(p.score)}</span></p>`).join('')
     }
   }
-  const c = document.createElement('canvas'), x = c.getContext('2d')!; c.className = 'ui-fourthmap'; el.appendChild(c); let wait = 0
+  const c = document.createElement('canvas'), x = c.getContext('2d')!; c.className = 'ui-fourthmap'; el.appendChild(c); let wait = 0, turn: number | undefined
   return (dt) => {
-    if ((wait -= dt) > 0) return; wait = 0.05; const m = g.worldMap; if (!m) return; const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(ui.w / 2 * dpr), H = Math.round(ui.h / 2 * dpr); if (c.width !== W || c.height !== H) { c.width = W; c.height = H }
+    const m = g.worldMap; if (!m || (wait -= dt) > 0 && turn === m.turn) return; wait = 0.05; turn = m.turn; const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(ui.w / 2 * dpr), H = Math.round(ui.h / 2 * dpr); if (c.width !== W || c.height !== H) { c.width = W; c.height = H }
     // As much of the land as everybody needs to be on it, and never so near that nothing is known around them.
     const at = people(g).flatMap((p) => p.entity?.alive ? [{ p, e: p.entity }] : []), xs = at.map((q) => q.e.drawnAt.x), zs = at.map((q) => q.e.drawnAt.z), cx = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : m.x + m.w / 2, cz = zs.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : m.z + m.h / 2
     const wide = Math.max(60, xs.length ? (Math.max(...xs) - Math.min(...xs)) * 1.35 : m.w), tall = Math.max(60 * H / W, zs.length ? (Math.max(...zs) - Math.min(...zs)) * 1.35 : m.h), k = Math.min(W / wide, H / tall); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = `rgb(${ui.current.shade})`; x.fillRect(0, 0, W, H)

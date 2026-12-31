@@ -34,12 +34,39 @@
    "sit_idle",
    "stand_up"
   ],
+  ".toy+board|skates|sledge": [],
+  ".toy+guitar": [
+   "guitar"
+  ],
+  ".toy+drum": [
+   "drums"
+  ],
+  ".toy+rod": [
+   "fish_cast",
+   "fish_idle",
+   "fish_reel",
+   "fish_catch"
+  ],
+  ".toy+": [
+   "guitar",
+   "drums",
+   "fish_cast",
+   "fish_idle",
+   "fish_reel",
+   "fish_catch"
+  ],
+  ".afflict+sleep": [
+   "get_up"
+  ],
   "asleep": [
    "get_up"
   ],
   "cheer": [
    "fist_pump",
    "win"
+  ],
+  ".use|.do+chop": [
+   "mine"
   ],
   "dance": [
    "dance2",
@@ -57,6 +84,9 @@
    "fish_idle",
    "fish_reel",
    "fish_catch"
+  ],
+  "pluck": [
+   "harvest"
   ],
   "pour": [
    "water"
