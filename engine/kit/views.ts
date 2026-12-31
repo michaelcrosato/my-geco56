@@ -8,6 +8,7 @@ import type { Game, Plugin } from '../game'
 import { CameraRig } from '../render/camera'
 import { Pane, type PaneKind, type PaneLook } from '../render/panes'
 import { LevelThing } from '../world/level/things'
+import { lookouts } from '../world/wide/doze'
 import { Vehicle } from './vehicle'
 import { Gate } from '../physics/gates'
 import type { RayHit } from '../physics/physics'
@@ -234,6 +235,7 @@ export class SceneView extends Shows {
     way.sub(eye).normalize(); const x = _a.crossVectors(way, _c.set(0, 1, 0)); if (x.lengthSq() < 1e-6) x.set(1, 0, 0); x.normalize(); const y = _b.crossVectors(x, way), but = [what, from].filter((e) => e instanceof Entity), wide = Math.tan((o.fov ?? 60) * Math.PI / 360)
     return parts(what).some((to) => { const v = _c.subVectors(to, eye), far = v.dot(way), k = far * wide; return far > 0.05 && Math.abs(v.dot(x)) < k * this.camera.three.aspect && Math.abs(v.dot(y)) < k && g.physics.clear(eye, to, but) })
   }
+  /** @internal Where it stands or rides by the rules, while it is on. */ get stands(): { x: number; z: number } | undefined { const { o, from } = this; return !this.on || !this.alive ? undefined : from ? from.place : o.from ? toVec(o.from as Place, _c) : undefined }
   /** @internal */ frame(dt: number) {
     const { o, camera: c, from, at, pane, g } = this, { three } = c; if (!pane.on) return; if (!from && !at) { if (c.mode !== 'free') c.update(dt); const who = g.entities.find((e) => { const { eyes } = e as { eyes?: Vector3 }; return !!eyes && eyes.distanceToSquared(three.position) < 0.09 }); if (who && who !== pane.own) void who.object /* drawn by itself from now on */; pane.own = who; return }
     if (from) {
@@ -249,7 +251,7 @@ export function watch(g: Game, p: Pane, o: ViewOptions, high: number): SceneView
 export const viewsPlugin: Plugin = {
   name: 'views', order: 51, // after the cameras of those who play
   install(g) {
-    g.mirror = (what, o = {}) => {
+    lookouts.set(g, (to) => { for (const v of all.get(g) ?? []) { const p = v.stands; if (p) to.push(p.x, p.z, 0) } }); g.mirror = (what, o = {}) => {
       const made = !(what instanceof Entity || what instanceof LevelThing || (what as Object3D).isObject3D); if (made) o = what as MirrorOptions; check(o, 'MirrorOptions', 'g.mirror'); const look: PaneLook = { tint: toColor(o.tint ?? '#e9f0ea').clone(), age: o.age ?? 0, slant: true }; let p: Pane, e: Entity | undefined
       if (!made) { if (o.at || o.wall || o.size || o.frame || o.round) warn('g.mirror(thing, …) takes the front of the thing as it is: at, wall, size, frame and round are for new mirrors.', 'Leave them out, or let it make one: g.mirror({ at: [0, 1.4, 5], size: [0.8, 1.8] }).'); p = paneOn(g, 'glass', what as Entity, look, 'g.mirror()') } else {
         if (!o.at && !o.wall) fail('g.mirror() was told neither where nor of what.', 'g.mirror({ wall: l.at(3, 1) }) hangs a new one on the wall of a room, g.mirror({ at: [0, 1.4, 5], yaw: Math.PI }) anywhere, g.mirror(wardrobe) makes one of the front of a thing.')
