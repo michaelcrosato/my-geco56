@@ -69,12 +69,12 @@ export class Plants {
       if (Math.abs(p.size - p.to) < 0.002 && Math.abs(p.pop) < 0.002 && Math.abs(p.v) < 0.02 && Math.abs(p.droop - sad) < 0.005 && Math.abs(p.rest - rest) < 0.005) p.asleep = true; else this.busy = true
     }
   }
-  /** The square of the plant that a line from an eye goes through, -1 for none: only where it stands so high that it hides the ground behind it, and one would tap on that. The line that comes nearest to its stem has it, or for a tree to the middle of its crown. */
+  /** The square of the plant that a line from an eye goes through, -1 for none: only where it stands so high that it hides the ground behind it, and one would tap on that. It is the first one, unless the line passes only just beside its stem, or for a tree beside the middle of its crown. */
   under({ origin: o, direction: d }: Ray, all: readonly FieldSquare[]): number {
     const flat = Math.hypot(d.x, d.z), { cell } = this; let best = -1, least = Infinity; if (flat < 0.05 || d.y > -0.05) return best; for (const [i, p] of this.on) {
       const { geo } = p.item.group.kind.lods[0][0]; if (!geo.boundingBox) geo.computeBoundingBox(); const { max } = geo.boundingBox!, high = max.y * p.size, wide = Math.max(max.x, max.z) * p.size; if (high * flat < HIDES * cell * -d.y) continue
       const { x, y, z } = this.place(all[i], _p), t = ((x - o.x) * d.x + (z - o.z) * d.z) / (flat * flat), up = o.y + d.y * t - y; if (up < 0) continue /* the ground before it */
-      const crown = wide > 0.7 * cell && up > 0.3 * high, r = crown ? 0.75 * wide : Math.min(wide, 0.42 * cell), off = Math.hypot(((x - o.x) * d.z - (z - o.z) * d.x) / flat, Math.max(0, up - 0.92 * high) * flat) / r, k = off + 0.02 * t; if (off < 1 && k < least) { least = k; best = i }
+      const crown = wide > 0.7 * cell && up > 0.3 * high, r = crown ? 0.75 * wide : Math.min(wide, 0.42 * cell), off = Math.hypot(((x - o.x) * d.z - (z - o.z) * d.x) / flat / r, Math.max(0, up - 0.92 * high) * flat / (0.18 * cell)), k = off + 0.2 * t /* the one in front is seen, unless the line only grazes it */; if (off < 1 && k < least) { least = k; best = i }
     } return best
   }
   clear() { for (const i of [...this.on.keys()]) this.pull(i); for (const w of this.wild.values()) this.beds.crowd.remove(w.item); this.wild.clear() }
