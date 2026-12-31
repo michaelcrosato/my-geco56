@@ -123,6 +123,7 @@ test('whoever stands on ground that is changed goes with it, up and down, in sma
     const step = async (what, change) => { const was = who.map(over), at = [tower.pos.y, guard.pos.y], y = w.height(0, 0); change(); const by = w.height(0, 0) - y; assert.ok(Math.abs(by) > 1.5, `${what}, ${size} m: the ground hardly moves, ${by} m`); who.forEach((e, i) => assert.ok(Math.abs(over(e) - was[i]) < 0.02, `${what}, ${size} m: "${[...e.tags][0]}" is ${(over(e) - was[i]).toFixed(2)} m off`)); assert.deepEqual([tower.pos.y, guard.pos.y], at, what); await s.run(0.6); for (const e of who) assert.ok(Math.abs(over(e)) < 0.8, `${what}, ${size} m, later: "${[...e.tags][0]}" is ${over(e).toFixed(2)} m off`) }
     const high = w.height(0, 0); await step('a runway before the first step', () => { w.runway([20, 20], [20, 120], { height: high + 5 }) }); await s.run(1)
     await step('a level place', () => { w.flatten([0, 0], 14, w.height(0, 0) - 3) }); await step('a square', () => { g.pave('square', { at: [0, 0], r: 12, height: w.height(0, 0) + 2 }) }); assert.equal(g.find('hero').hp, 100, 'nobody has fallen')
+    g.respawn(g.find('hero')); await s.run(0.3); assert.ok(Math.abs(over(g.find('hero'))) < 0.1, `he comes back ${over(g.find('hero')).toFixed(2)} m off the ground`)
     assert.deepEqual(s.errors(true), []); await s.close()
   }
 })

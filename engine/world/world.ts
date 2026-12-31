@@ -286,7 +286,7 @@ class World extends Scenery {
   }
 
   // ---- questions ----
-  /** Height of the ground. */
+  /** Height of the land itself, whatever stands on it. With floors, bridges and roofs: g.groundAt(x, z). */
   height = (x: number, z: number) => this.terrain.height(x, z)
   /** The way the ground faces. */
   normal(x: number, z: number, out = new Vector3()) { this.terrain.gradient(x, z, _g); return out.set(-_g.x, 1, -_g.z).normalize() }
@@ -396,12 +396,13 @@ class World extends Scenery {
     const all: Box = [0, 1, 2, 3].map((i) => (i < 2 ? Math.min : Math.max)(...near.map(({ box: b }) => b[i]))) as Box, was = new WeakMap<Grid, Grid['h']>(); soil.stamp(all, (t) => { was.set(t, t.h.slice()) }, []); change()
     soil.stamp(all, (t) => { const old = was.get(t)!; was.delete(t); for (const { off, box: b } of near) t.each(...b, (k, x, z) => { const a = off(x, z), c = mine ? Math.max(0, mine(x, z) - edge) : far; if (!a && !c) t.h[k] = Math.min(t.h[k], old[k]); else if (a < far && c) t.h[k] += (old[k] - t.h[k]) * (1 - smooth(0, Math.min(far, a + c), a)) }) })
   }
-  /** Whoever stands within a box while the land changes there goes up and down with the ground, as with a land that is made later: people, creatures, vehicles, what is loose, and what was given its place as [x, z]. Not who stands on something else, or is high in the air. */
+  /** Whoever stands within a box while the land changes there goes up and down with the ground, as with a land that is made later: people, creatures, vehicles, what is loose, and what was given its place as [x, z]; and so do the places where they come back to life. Not who stands on something else, or is high in the air. */
   private along(box: Box, change: () => void) {
-    const on = this.g.entities.filter((e) => {
-      const { x, y, z } = e.pos, free = (e as { grounded?: boolean }).grounded !== undefined || e.body?.kind === 'dynamic'; if (e.parent || !free && !e._rests || x < box[0] || z < box[1] || x > box[2] || z > box[3]) return false
-      const under = this.g.physics.ground(x, z, y + 0.6, e); return under ? !under.entity && (!free || y - under.y < 1.5) : e._rests
-    }).map((e): [Entity, number] => [e, this.height(e.pos.x, e.pos.z)]); change(); for (const [e, was] of on) { const by = this.height(e.pos.x, e.pos.z) - was; if (by) e._raise(by) }
+    const { g } = this, off = (x: number, z: number) => x < box[0] || z < box[1] || x > box[2] || z > box[3], grown = new Set(this.plants.taken.map((t) => t.entity)) /* they are settled by themselves */, on = g.entities.filter((e) => {
+      const { x, y, z } = e.pos, free = (e as { grounded?: boolean }).grounded !== undefined || e.body?.kind === 'dynamic'; if (e.parent || !free && !e._rests || off(x, z) || grown.has(e)) return false
+      const under = g.physics.ground(x, z, y + 0.6, e); return under ? !under.entity && (!free || y - under.y < 1.5) : e._rests
+    }).map((e): [Entity, number] => [e, this.height(e.pos.x, e.pos.z)]), homes = [g.state.$checkpoint, ...g.entities.map((e) => e.data.$home)].filter((c) => c && !off(c[0], c[2]) && Math.abs(c[1] - this.height(c[0], c[2])) < 0.5).map((c): [number[], number] => [c, this.height(c[0], c[2])])
+    change(); for (const [e, was] of on) { const by = this.height(e.pos.x, e.pos.z) - was; if (by) e._raise(by) } for (const [c, was] of homes) c[1] += this.height(c[0], c[2]) - was
   }
   /** Takes away the wild trees that would hide paths, level sites and the start from a camera that looks down along yaw at the given pitch (radians). An 'iso' or 'top' camera does this by itself when the scene starts; call it for a camera you move yourself. */
   open(yaw: number, pitch = 0.7) {
