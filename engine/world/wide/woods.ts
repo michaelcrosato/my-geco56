@@ -31,9 +31,11 @@ export class Woods {
   constructor(readonly plants: Plants, readonly land: Land, readonly t: Wide, rules: PlantRule[], readonly seed: number, private biome: string) {
     this.n = t.reach * 2 / SIDE; this.tall = Math.round((t.half / DRAWN) ** 0.75 * 16) / 16; const g = plants.g, [view] = VIEW[g.render.quality.name]; this.from = Math.max(3, Math.floor(Math.log2(view * 0.82 / (t.sheets.sides * CELLS)) + 1)); this.far = { value: { x: view * 0.62, y: view } } /* over so long a way they go down into the colour of the woods, which comes up under them meanwhile */; plants.crowd.horizon = this.far
     rules.forEach((r, n) => { if (r.per <= 0) return; const tree = !r.by && !r.float && [r.what].flat().every((w) => { const sp = plants.look(w); return !!sp && !sp.skin && !!sp.solid && !sp.hull && (sp.room ?? 0) > 0.75 }); (tree ? this.big : this.low).push([r, n]) })
-    for (const { pts, width } of land.trails) this.line(pts, () => width / 2); for (const r of land.rivers) this.line(r, (k) => r[k].w / 2 + 0.6)
+    for (const { pts, width } of land.trails) this.line(pts, () => width / 2); for (const r of land.rivers) this.line(r, (k) => r[k].w / 2 + 0.6); for (const s of plants.taken) if (s.site) this.bald(s.x, s.z, s.r)
   }
   private line(p: { x: number; z: number }[], half: (k: number) => number) { for (let k = 0; k + 1 < p.length; k++) { const a = p[k], b = p[k + 1], h = half(k), far = h + 6; for (let i = Math.floor((Math.min(a.x, b.x) - far) / CELL); i <= Math.floor((Math.max(a.x, b.x) + far) / CELL); i++) for (let j = Math.floor((Math.min(a.z, b.z) - far) / CELL); j <= Math.floor((Math.max(a.z, b.z) + far) / CELL); j++) put(this.lines, cell(i, j), [a.x, a.z, b.x, b.z, h]) } }
+  /** Where woods are a colour of the ground a clearing has to be seen as well, or a pilot who comes in would look at an airstrip full of trees. */
+  private bald(x: number, z: number, r: number) { if (r < 8) return; const { from } = this; this.t.stamp([x - r, z - r, x + r, z + r], (p) => { if (p.step >= 1 << from) p.each(x - r, z - r, x + r, z + r, (k, a, b) => { if ((a - x) ** 2 + (b - z) ** 2 < r * r) p.mask[k * 4] = 0 }) }, []) }
   /** A new way: whatever has grown on it goes. */
   way(p: { x: number; z: number }[], half: number) { this.line(p, () => half); let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const q of p) { a = Math.min(a, q.x); b = Math.min(b, q.z); c = Math.max(c, q.x); d = Math.max(d, q.z) } this.reap([a - half - 6, b - half - 6, c + half + 6, d + half + 6], (w) => !w.float && this.beside(w.x, w.z) < (w.rock ? w.r * 0.8 : 1.2)) }
   /** Metres to the edge of the nearest path or river, if it is close. */
@@ -82,7 +84,7 @@ export class Woods {
 
   // ---- what the game does ----
   /** Nothing wild stands in a circle from now on. */
-  clear(x: number, z: number, r: number) { const far = r + 5; for (let i = Math.floor((x - far) / CELL); i <= Math.floor((x + far) / CELL); i++) for (let j = Math.floor((z - far) / CELL); j <= Math.floor((z + far) / CELL); j++) put(this.bare, cell(i, j), [x, z, r]); this.reap([x - far, z - far, x + far, z + far], (w) => (w.x - x) ** 2 + (w.z - z) ** 2 < (r + w.r * 0.6) ** 2) }
+  clear(x: number, z: number, r: number) { this.bald(x, z, r); const far = r + 5; for (let i = Math.floor((x - far) / CELL); i <= Math.floor((x + far) / CELL); i++) for (let j = Math.floor((z - far) / CELL); j <= Math.floor((z + far) / CELL); j++) put(this.bare, cell(i, j), [x, z, r]); this.reap([x - far, z - far, x + far, z + far], (w) => (w.x - x) ** 2 + (w.z - z) ** 2 < (r + w.r * 0.6) ** 2) }
   /** Nor whatever a test picks: it must say the same of the same plant for good. */
   cut(test: (t: Taken) => boolean) { this.cuts.push(test); this.reap(null, test) }
   private reap(box: [number, number, number, number] | null, test: (w: Wild) => boolean) { for (const s of this.squares.values()) { const x = s.i * SIDE - this.t.reach, z = s.j * SIDE - this.t.reach; if (box && (box[0] > x + SIDE || box[2] < x || box[1] > z + SIDE || box[3] < z)) continue; for (const k of ['trees', 'small'] as const) { const l = s[k]; if (l?.some(test)) s[k] = l.filter((w) => { if (!test(w)) return true; w.gone = true; this.hide(w); if (w.body) { this.plants.g.physics.leave(w.body); w.body = undefined } return false }) } } }
