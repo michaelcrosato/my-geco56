@@ -98,8 +98,13 @@ class Tower extends solid(Block) {
 const across = (line, x0, x1) => line.flatMap(([z, y]) => [[x0, y, z], [x1, y, z]])
 /** The canvas over a stall, which carries whoever leaps on to it, and its table. */
 const STALL = [across([[-0.44, 2.33], [0.44, 2.6], [0.44, 2.45], [-0.44, 2.16]], -0.91, 0.91), box(-0.91, 0, -0.42, 0.91, 0.84, 0.42)], both = (f) => [-1, 1].map(f)
-/** Stalls and carts, by hand: beside their handles and bars there is only air. */
+/** A plain block with a rim round its flat roof: from corner to corner on the ground, how high its roof lies, how far the rim stands out, and from where up. */
+const block = (x0, z0, x1, z1, high, out, from) => [box(x0, -0.3, z0, x1, high, z1), ...[[x0 - out, z0 - out, x1 + out, z0 + 0.13], [x0 - out, z1 - 0.13, x1 + out, z1 + out], [x0 - out, z0, x0 + 0.13, z1], [x1 - 0.13, z0, x1 + out, z1]].map(([a, b, c, d]) => box(a, from, b, c, high + 0.2, d))]
+/** By hand: stalls and carts, beside whose handles and bars there is only air, and three blocks that came whole from another kit. */
 const THINGS = {
+  building_brick_small: [...block(-7.04, -12.04, 5.04, 0.04, 16.81, 0.08, 16.4), ...Array.from({ length: 5 }, (_, i) => box(-1, 0, 0, 1, 1.01 - i * 0.2, 0.44 + i * 0.39))],
+  building_brick_medium: [...block(-7, -11.96, 7, 0.04, 24.81, 0.45, 24.3), box(-7, 5.1, 0, 7, 6.01, 0.4)],
+  building_brick_large: block(-9, -16, 11, 0, 27.8, 0.08, 27.4),
   market_stall: [...STALL, ...both((s) => box(s * 0.85, 0.84, -0.41, s * 0.92, 2.4, 0.4))],
   market_cart: [...STALL, ...[-0.37, 0.36].flatMap((z) => both((s) => box(s * 0.84, 0.84, z - 0.04, s * 0.9, 2.4, z + 0.04))), box(-0.4, 0, -0.51, 0.4, 0.76, 0.51), box(-2.11, 0.64, -0.28, -0.91, 0.92, 0.28)],
   // It lies on its bars: the bed comes down to them.
@@ -107,7 +112,7 @@ const THINGS = {
     ...both((s) => Array.from({ length: 8 }, (_, i) => (i + 0.5) * Math.PI / 4).flatMap((a) => [0.81, 0.93].map((x) => [s * x, 0.555 + 0.59 * Math.cos(a), -2.36 + 0.59 * Math.sin(a)]))), ...both((s) => across([[-0.5, 0.37], [0.87, 0.14], [0.87, 0], [-0.5, 0.17]], s * 0.64, s * 0.76))],
 }
 
-/** The pieces of every house, stall and cart, by its name. */
+/** The pieces of every house and thing, by its name. */
 export async function solids(only = '') {
   const all = new Map(); for (const [name, [, plan]] of Object.entries(VILLAGE)) if (name.includes(only)) { const h = new House(NOTHING, name); await plan(h, {}); all.set(name, h.list) }
   for (const [name, [[w, d], , plan]] of Object.entries(CITY)) if (name.includes(only)) { const b = new Tower(NOTHING, name, w, d); await plan(b); all.set(name, b.list) }
