@@ -34,6 +34,7 @@ export class Sun extends Object3D {
   /** Metres from the eye up to which there are shadows. */ far = 80
   /** How many maps share that way. */ count = 3
   /** One map serves all of it: fewer draw calls. */ single = false
+  /** Over this share of the way that the last map serves its shadows fade. */ ebb = 0.1
   /** What the eye looks at is so far away: the sharpest map reaches it. */ focus = 5
   /** Pixels along the side of a map. */ size = 2048
   readonly parts = Array.from({ length: SUN_PARTS }, () => new Part()); /** How many maps the last view took. */ taken = 0
@@ -61,7 +62,7 @@ export class Sun extends Object3D {
       const p = this.parts[i], a0 = a; b = this.end(i, near, far); this.taken++; const at = corners(eye, a, b); let c: number, r: number
       if (eye.isPerspectiveCamera) { const k2 = ((1 + Math.abs(P[8])) / P[0]) ** 2 + ((1 + Math.abs(P[9])) / P[5]) ** 2 /* wider for one whose picture is shifted: setViewOffset() */; if (k2 >= (b - a) / (b + a)) { c = b; r = b * Math.sqrt(k2) } else { c = 0.5 * (b + a) * (1 + k2); r = 0.5 * Math.sqrt((b - a) ** 2 + 2 * (b * b + a * a) * k2 + (b + a) ** 2 * k2 * k2) } } // the smallest ball round that part of what it sees
       else { c = (a + b) / 2; r = Math.hypot((1 + Math.abs(P[12])) / P[0], (1 + Math.abs(P[13])) / P[5], (b - a) / 2) }
-      r /= 1 - 1 / this.size; _v.copy(_ahead).multiplyScalar(c).add(_eye); p.end = b; p.fade = b - 0.1 * (b - a); a = b - 0.1 * (b - a); let wide = Math.min(1.5, far * 0.03) + 6 * r / this.size // so far beside a place its soft edge and the place itself are looked up
+      r /= 1 - 1 / this.size; _v.copy(_ahead).multiplyScalar(c).add(_eye); p.end = b; p.fade = b - (b < far ? 0.1 : this.ebb) * (b - a); a = b - 0.1 * (b - a); let wide = Math.min(1.5, far * 0.03) + 6 * r / this.size // so far beside a place its soft edge and the place itself are looked up
       if (lazy && i && ++p.age < (i > 1 ? 4 : 2) && p.dir.dot(_dir) > 0.9999999 && at.every((c) => p.sight.holds(c.x, c.y, c.z, wide))) continue
       if (lazy && i) { wide += r * 0.08; r *= 1.08 } p.age = 0; p.r = r; p.dir.copy(_dir); draw.push(p)
       const texel = 2 * r / this.size; _mid.copy(_v).applyMatrix4(_back); _mid.x = Math.round(_mid.x / texel) * texel; _mid.y = Math.round(_mid.y / texel) * texel

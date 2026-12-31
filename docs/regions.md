@@ -48,7 +48,7 @@ g.prints.of(wolf); g.prints.next(last)      // all of somebody's; the one after 
 ## What happens by itself
 | | Switch |
 |---|---|
-| flames, needles of ice, dust, sounds where an edge runs | `edge: false` for its light |
+| flames, needles of ice, dust, sounds where an edge runs; over a fire smoke, seen from kilometres away | `edge: false` for its light |
 | prints where the ground is soft | `g.world({ prints: false })`, `g.prints.on = false` |
 | guards follow prints | `tracks: false` |
 | crops burn, tender ones freeze | `withers: false` for their field |
