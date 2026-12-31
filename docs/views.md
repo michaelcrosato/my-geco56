@@ -26,7 +26,7 @@ A whole game: `./geco new x --from haunted`.
 - A torch held to it lights the room. Strong devices have real ones over basins, mantelpieces and on `real_` cars by themselves.
 
 ## Cameras
-`g.view({ from, at, on })` shows on the flat or domed front of `on` what a camera sees.
+`g.view({ from, at, on })` shows on the flat or domed front of `on`, its screen if it has one, what a camera sees.
 
 | | |
 |---|---|
@@ -46,16 +46,16 @@ const photo = g.view({ on: frame, look: 'clean', every: Infinity }); photo.camer
 ```
 
 ## Portals
-`const [a, b] = g.portal({ wall: l.at(5, 1) }, { at: [40, -3], yaw: 0 })`: people, creatures, cars, balls, bullets, light and sound go through, the camera follows without a cut. Foes see through and come; `goTo` and signs of goals know the way.
-- `pitch: -Math.PI / 2` lies in the floor, `Math.PI / 2` hangs under the ceiling. The speed of a fall is kept.
-- `a.put(g.ray(hero.eyes, hero.aim, { ignore: hero }))` puts an end on the wall that this meets: it slides to where it fits and stands on the floor. False where there is no room: `a.why` says `'nothing'`, `'small'`, `'blocked'` or `'taken'`. A ray that begins inside somebody meets nothing. `a.open = false` shuts both.
+`const [a, b] = g.portal({ wall: l.at(5, 1) }, { at: [40, -3], yaw: 0 })`: people, creatures, cars, balls, bullets, light (`g.lit` counts it) and sound go through, the camera follows without a cut. Foes see through and come; `goTo` and signs of goals know the way.
+- `pitch: -Math.PI / 2` lies in the floor, `Math.PI / 2` hangs under the ceiling. A fall keeps its speed.
+- `a.put(g.ray(hero.eyes, hero.aim, { ignore: hero }))` puts an end on the wall that this meets, where `g.hud.crosshair('dot')` shows: it slides to where it fits, stands on the floor. False where there is no room: `a.why` says `'nothing'`, `'small'`, `'blocked'` or `'taken'`. A ray that begins inside somebody meets nothing. `a.open = false` shuts both.
 - `size` 1.4 by 2.3, a car wants `[4, 3]`; `look: 'ring' | 'frame' | 'none'`; `color: ['blue', 'orange']`; `walk: false` is a window to elsewhere.
 - `e.on('portal', (from) => …)`; `g.ray(p, dir, { through: true })` goes through.
-- **Endless corridor**: `const [a] = g.endless(l.at(5, 1))` in a straight one; `hero.on('portal')` counts the laps, `a.remove()` gives it back its ends.
+- **Endless corridor**: `const [a] = g.endless(l.at(5, 1))` in a straight one; `hero.on('portal')` counts the laps, `a.remove()` ends it.
 
 ## Several on one screen
 Of three players the free quarter shows all: `g.render.fourth = 'all' | 'map' | 'score' | 'title'`, or a camera: `new CameraRig(g)`.
 
 ## What it costs
-A picture costs as many draw calls as the room in it, 40 to 120. At most two are painted for each picture of the game (one on phones), more doors and mirrors while the card has time, nothing while a wall, a back or distance hides them. Ten monitors take turns.
-- `fine: 0.5` halves the pixels, `every: 0.3` is enough for most cameras. Weak devices show them coarser: put nothing in them that must be read.
+A picture costs as many draw calls as the room in it, 40 to 120. At most two are painted for each picture of the game (one on phones), more doors and mirrors while the card has time: ten monitors take turns. Hidden ones cost nothing.
+- `fine: 0.5` halves the pixels, `every: 0.3` is enough for most cameras. Weak devices show them coarser: nothing in them may have to be read.

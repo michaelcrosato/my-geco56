@@ -29,6 +29,7 @@ export const GLOBALS = {
   /** Leaves on the line from the eye of this view to its hero make way there: the middle of the hero, and how wide a tunnel (0: whole crowns go, as the views from above and from the side want it). */ gHole: v4(),
   /** Fighters who must stay in sight: middle and size (0: nobody). Effects between them and the eye thin out. */ gClear: { value: Array.from({ length: 8 }, () => new Vector4(0, 0, 0, 0)) },
   /** Openings in which somebody stands (kit/portal.ts): the way each looks, and less its distance from the middle of the world. Of whoever says so (Obj.more.w) nothing is drawn behind them. */ gCut: { value: Array.from({ length: 8 }, () => new Vector4()) },
+  /** What is seen where one looks from behind an opening into the cut end of whoever stands in it. */ gCutEnd: { value: Array.from({ length: 8 }, () => new Vector4()) },
   /** How bright a thing must be to look white: 1 by day, less at night. */ gWhite: { value: 1 },
   /** Light from the sky and from the ground, where no picture of the surroundings gives it. */ gHemiSky: v3(), gHemiGround: v3(),
   /** How strongly the surroundings light things, and the last step of their blur. If they are turned round the upright: the sine of it, and the cosine less one. */ gEnv: v4(1, 5),

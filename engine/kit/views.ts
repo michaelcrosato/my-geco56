@@ -8,13 +8,14 @@ import type { Game, Plugin } from '../game'
 import { CameraRig } from '../render/camera'
 import { Pane, type PaneKind, type PaneLook } from '../render/panes'
 import { LevelThing } from '../world/level/things'
+import { lookouts } from '../world/wide/doze'
 import { Vehicle } from './vehicle'
 import { Gate } from '../physics/gates'
 import type { RayHit } from '../physics/physics'
-import { clear, lacks, proud, roomOn, wallBy, type Lack, type Spot } from './hang'
+import { clear, lacks, onFloor, proud, roomOn, wallBy, type Lack, type Spot } from './hang'
 
 export interface MirrorOptions {
-  /** Where the middle of a new mirror hangs; [x, z] stands it on the ground. Without it g.mirror() needs a wall, or a thing whose flat front becomes one. */
+  /** Where the middle of a new mirror hangs; [x, z] and places on the floor, such as l.at(3, 1), stand it there. Without it g.mirror() needs a wall, or a thing whose flat front becomes one. */
   at?: Place
   /** Instead of at: hangs it at the height of one's eyes on the nearest free piece of wall in the room of this place, before panels and rails; furniture there makes way. Example: { wall: l.at(3, 1) }. */
   wall?: Place
@@ -123,9 +124,16 @@ export function cut({ mesh, tris, n, x, y, box }: Piece): { mesh: Mesh; shape: B
   const shape = new BufferGeometry(), mid = new Vector3().addScaledVector(x, box[0] + w / 2).addScaledVector(y, box[1] + h / 2).addScaledVector(n, deep + hair); shape.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); shape.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2))
   return { mesh, shape, place: new Matrix4().makeBasis(x, y, n).setPosition(mid), w, h }
 }
-/** The glass of a mirror, the screen of a television: the largest piece that looks to the front of a thing. Names like glass or screen count for more than size. */
+const GLASS = /mirror|glass|screen|display|monitor/i, glassy = ({ mesh: m }: Piece) => GLASS.test(`${m.name} ${[m.material].flat().map((x) => x.name).join(' ')}`)
+/** Shards that lie in one plane, as one piece: a broken mirror is a mirror. */
+function whole(l: Piece[]): Piece { const [{ mesh, n, x, y, ahead }] = l, box = [0, 1, 2, 3].map((i) => Math[i < 2 ? 'min' : 'max'](...l.map((p) => p.box[i]))) as Piece['box'], area = l.reduce((k, p) => k + p.area, 0), rect = (b: Piece['box']) => (b[2] - b[0]) * (b[3] - b[1]); return { mesh, tris: l.flatMap((p) => p.tris), n, x, y, box, area, fills: l.reduce((k, p) => k + p.fills * rect(p.box), 0) / rect(box), ahead } }
+/** The glass of a mirror, the screen of a television: the largest piece that looks to the front of a thing and has no other right before it, as the back of a case has its screen. Names like glass or screen count for more than size. */
 export function flatFront(root: Object3D): ReturnType<typeof cut> | undefined {
-  let best: Piece | undefined, most = 0; for (const p of pieces(root)) { const k = /mirror|glass|screen|display|monitor/i.test(`${p.mesh.name} ${[p.mesh.material].flat().map((x) => x.name).join(' ')}`) ? 5 : 1, worth = p.area * k * p.fills * p.fills * (0.4 + p.ahead); if (worth > most) { most = worth; best = p } } return best && cut(best)
+  const all = pieces(root), at = (p: Piece) => _a.fromBufferAttribute(p.mesh.geometry.attributes.position, p.mesh.geometry.index?.getX(p.tris[0] * 3) ?? p.tris[0] * 3).dot(p.n), left = new Set(all.filter(glassy)); for (const p of left) { const same = [...left].filter((q) => q.mesh === p.mesh && q.n.dot(p.n) > 0.9995 && Math.abs(at(q) - at(p)) < 0.02 * (p.box[3] - p.box[1])); for (const q of same) left.delete(q); if (same.length > 1) all.push(whole(same)) }
+  const list = all.map((p) => { const c = cut(p); return { p, c, M: new Matrix4().multiplyMatrices(p.mesh.matrixWorld, c.place) } }), before = (a: typeof list[0], b: typeof list[0]) => {
+    if (a === b || a.p.fills < 0.6) return false; const P = _m.copy(b.M).invert().multiply(a.M).elements; return P[10] > 0.9 && P[14] > 1e-4 && P[14] < 0.35 * Math.min(b.c.w, b.c.h) && [[P[12], Math.abs(P[0]) * a.c.w + Math.abs(P[4]) * a.c.h, b.c.w], [P[13], Math.abs(P[1]) * a.c.w + Math.abs(P[5]) * a.c.h, b.c.h]].reduce((k, [mid, wide, of]) => k * Math.max(0, Math.min(of, mid * 2 + wide) - Math.max(-of, mid * 2 - wide)) / 2 / of, 1) > 0.5
+  }
+  let best: ReturnType<typeof cut> | undefined, most = 0; for (const x of list) { const { p, c } = x, worth = p.area * (glassy(p) ? 5 : 1) * p.fills * p.fills * (0.4 + p.ahead); if (worth > most && !list.some((a) => before(a, x))) { most = worth; best = c } } return best
 }
 /** Makes the front of a thing a pane, or hangs a new one in a frame. */
 export function paneOn(g: Game, kind: PaneKind, what: Entity | Object3D | LevelThing, look: PaneLook, where: string): Pane {
@@ -227,6 +235,7 @@ export class SceneView extends Shows {
     way.sub(eye).normalize(); const x = _a.crossVectors(way, _c.set(0, 1, 0)); if (x.lengthSq() < 1e-6) x.set(1, 0, 0); x.normalize(); const y = _b.crossVectors(x, way), but = [what, from].filter((e) => e instanceof Entity), wide = Math.tan((o.fov ?? 60) * Math.PI / 360)
     return parts(what).some((to) => { const v = _c.subVectors(to, eye), far = v.dot(way), k = far * wide; return far > 0.05 && Math.abs(v.dot(x)) < k * this.camera.three.aspect && Math.abs(v.dot(y)) < k && g.physics.clear(eye, to, but) })
   }
+  /** @internal Where it stands or rides by the rules, while it is on. */ get stands(): { x: number; z: number } | undefined { const { o, from } = this; return !this.on || !this.alive ? undefined : from ? from.place : o.from ? toVec(o.from as Place, _c) : undefined }
   /** @internal */ frame(dt: number) {
     const { o, camera: c, from, at, pane, g } = this, { three } = c; if (!pane.on) return; if (!from && !at) { if (c.mode !== 'free') c.update(dt); const who = g.entities.find((e) => { const { eyes } = e as { eyes?: Vector3 }; return !!eyes && eyes.distanceToSquared(three.position) < 0.09 }); if (who && who !== pane.own) void who.object /* drawn by itself from now on */; pane.own = who; return }
     if (from) {
@@ -242,11 +251,11 @@ export function watch(g: Game, p: Pane, o: ViewOptions, high: number): SceneView
 export const viewsPlugin: Plugin = {
   name: 'views', order: 51, // after the cameras of those who play
   install(g) {
-    g.mirror = (what, o = {}) => {
+    lookouts.set(g, (to) => { for (const v of all.get(g) ?? []) { const p = v.stands; if (p) to.push(p.x, p.z, 0) } }); g.mirror = (what, o = {}) => {
       const made = !(what instanceof Entity || what instanceof LevelThing || (what as Object3D).isObject3D); if (made) o = what as MirrorOptions; check(o, 'MirrorOptions', 'g.mirror'); const look: PaneLook = { tint: toColor(o.tint ?? '#e9f0ea').clone(), age: o.age ?? 0, slant: true }; let p: Pane, e: Entity | undefined
       if (!made) { if (o.at || o.wall || o.size || o.frame || o.round) warn('g.mirror(thing, …) takes the front of the thing as it is: at, wall, size, frame and round are for new mirrors.', 'Leave them out, or let it make one: g.mirror({ at: [0, 1.4, 5], size: [0.8, 1.8] }).'); p = paneOn(g, 'glass', what as Entity, look, 'g.mirror()') } else {
         if (!o.at && !o.wall) fail('g.mirror() was told neither where nor of what.', 'g.mirror({ wall: l.at(3, 1) }) hangs a new one on the wall of a room, g.mirror({ at: [0, 1.4, 5], yaw: Math.PI }) anywhere, g.mirror(wardrobe) makes one of the front of a thing.')
-        const [w, h] = o.size ?? [0.8, 1.7], G = o.frame === 'none' ? new Group() : framed(g, w, h, !!o.round, o.frame ?? 'wood'), at = o.at ? toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z) + h / 2 + 0.1, 'g.mirror → at') : new Vector3(0, -500, 0); p = paneAt(g, 'glass', w, h, !!o.round, look); p.mesh.position.z = 0.012; G.add(p.mesh); e = g.add(G, { pos: [at.x, at.y, at.z], rot: [o.pitch ?? 0, o.yaw ?? 0, 0], tag: 'mirror', body: 'static', shape: 'box' }) /* solid: nobody puts his head through the glass */
+        const [w, h] = o.size ?? [0.8, 1.7], G = o.frame === 'none' ? new Group() : framed(g, w, h, !!o.round, o.frame ?? 'wood'), at = o.at ? toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z) + h / 2 + 0.1, 'g.mirror → at') : new Vector3(0, -500, 0); if (o.at && Math.abs(o.pitch ?? 0) < 0.8 && onFloor(g, at)) at.y += h / 2 + 0.1; p = paneAt(g, 'glass', w, h, !!o.round, look); p.mesh.position.z = 0.012; G.add(p.mesh); e = g.add(G, { pos: [at.x, at.y, at.z], rot: [o.pitch ?? 0, o.yaw ?? 0, 0], tag: 'mirror', body: 'static', shape: 'box' }) /* solid: nobody puts his head through the glass */
       }
       const m = new Mirror(g, p, e ?? (what instanceof Entity ? what : undefined), made ? o.frame === 'none' ? 0 : rimOf(...(o.size ?? [0.8, 1.7])) : undefined)
       p.fine = o.fine ?? 1; p.every = o.every ?? 0; if (o.wall) { const [w, h] = o.size ?? [0.8, 1.7]; m.hang(wallBy(g, toVec(o.wall, new Vector3(), (x, z) => g.groundAt(x, z), 'g.mirror → wall'), w, h, Math.max(0.2, 1.5 - h / 2))) } p.solid = !!o.solid; return m.shows(...many(o.shows)).hides(...many(o.hides))

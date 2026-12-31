@@ -74,7 +74,7 @@ export class Aloft {
     else if (L) { t = L.t; y = L.y }
     const top = t ? (g as any).water?.height?.(at.x + v.x * t, at.z + v.z * t) ?? -Infinity : -Infinity, wet = top > y + 0.3; if (wet) { t = top < at.y ? t - (top - y) / (glides ? -v.y : L!.speed) : 0; y = top }
     if (!t || (glides ? t > AHEAD : !(this.long ||= this.from - y > LOW))) { this.unmark(0.2); return }
-    const x = at.x + v.x * t, z = at.z + v.z * t; if (wet) { this.unmark(0.1, false); (this.pool ??= g.fx?.('_pool', [x, y, z], { scale: c.radius / 0.4 }))?.pos.set(x, y + 0.03, z); return } this.pool?.stop(0.1); this.pool = undefined
+    const x = at.x + v.x * t, z = at.z + v.z * t; if (g.physics.gates?.lies(x, y, z)) { this.unmark(0.1); return } if (wet) { this.unmark(0.1, false); (this.pool ??= g.fx?.('_pool', [x, y, z], { scale: c.radius / 0.4 }))?.pos.set(x, y + 0.03, z); return } this.pool?.stop(0.1); this.pool = undefined
     const wide = c.radius * (1.7 + 2.2 * Math.min(1, t)); let d = this.mark; if (!d) { d = this.mark = g.decal('halo', [x, y, z], { seconds: 0, normal: [0, 1, 0], color: '#ffffff', glow: 0.5, rot: 0, size: wide, opacity: 0 }); d.pos.set(x, y, z) }
     // Steering moves it along; what the ground does under it, it does at once.
     const e = 1 - Math.exp(-18 * dt); d.pos.set(d.pos.x + (x - d.pos.x) * e, y, d.pos.z + (z - d.pos.z) * e); if (n) d.normal.set(n.x, n.y, n.z); d.w = d.l = damp(d.w, wide, 14, dt); d.opacity = damp(d.opacity, 0.35 + 0.45 * clamp(1 - t / 0.9), 7, dt)

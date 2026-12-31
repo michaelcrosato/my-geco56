@@ -134,12 +134,12 @@ export class Days {
   letter(o: DayLetterOptions) { check(o, 'DayLetterOptions', 'days.letter'); this.post.push({ ...o, day: o.day ?? this.day + 1 }) }
   /** Letters that lie there unread. */ waiting(): DayLetterOptions[] { return this.post.filter((l) => (l.day ?? 1) <= this.day) }
   private async reads(who?: Entity) {
-    const { g } = this; for (const l of this.waiting()) { this.post.splice(this.post.indexOf(l), 1); await g.read({ look: 'letter', title: l.title, text: l.text, by: l.from }); if (l.gives) bagOf(g, who)?.give(who, l.gives) /* what finds no room lies at his feet */; if (l.then) guard('a letter', l.then) }
+    const { g } = this; for (const l of this.waiting()) { if (g.over) return; this.post.splice(this.post.indexOf(l), 1); await g.read({ look: 'letter', title: l.title, text: l.text, by: l.from }); if (l.gives) bagOf(g, who)?.give(who, l.gives) /* what finds no room lies at his feet */; if (l.then) guard('a letter', l.then) }
   }
   /** @internal The bed of a player: each his own, as far as there are enough. */
   bedOf(p: Player): Entity | undefined { const all = this.beds.filter((b) => b.alive); return all[Math.min(p.index, all.length - 1)] }
   /** Makes a bed of something: whoever uses it goes to sleep. */
-  bed(e: Entity) { const { g } = this; if (!(e instanceof Entity)) fail('days.bed() needs a thing in the world.', "Example: days.bed(g.prop('bed_single', { pos: [4, 2] })).") ; if (!this.beds.includes(e)) this.beds.push(e); const me = this; g.use(e, { label: () => this.early ? t`End the day` /* at a bed, long before the evening, max 14 */ : t`Sleep` /* at a bed, max 14 */, get hold() { return me.early ? 1 : undefined }, how: false, when: (who) => !this.asleep && !(who instanceof Character && lies(who)), run: (who) => { if (who instanceof Character && who.player?.input.view !== 'first' && !lies(who) && !(g.time - (this.going.get(who) ?? -9) < 3)) { this.going.set(who, g.time); void who.do('lie', e) /* and once he lies there, or cannot, this comes again */ } else { this.going.delete(who); void this.sleep(who) } } }) }
+  bed(e: Entity) { const { g } = this; if (!(e instanceof Entity)) fail('days.bed() needs a thing in the world.', "Example: days.bed(g.prop('bed_1', { pos: [4, 2] })).") ; if (!this.beds.includes(e)) this.beds.push(e); const me = this; g.use(e, { label: () => this.early ? t`End the day` /* at a bed, long before the evening, max 14 */ : t`Sleep` /* at a bed, max 14 */, get hold() { return me.early ? 1 : undefined }, how: false, when: (who) => !this.asleep && !(who instanceof Character && lies(who)), run: (who) => { if (who instanceof Character && who.player?.input.view !== 'first' && !lies(who) && !(g.time - (this.going.get(who) ?? -9) < 3)) { this.going.set(who, g.time); void who.do('lie', e) /* and once he lies there, or cannot, this comes again */ } else { this.going.delete(who); void this.sleep(who) } } }) }
   /** Who is on his way into bed, and since when. */ private readonly going = new Map<Entity, number>()
   /** Is there still much of the day left? Then nobody ends it by a slip: the button has to be held. */
   private get early() { return this.sunAt(this.hour) < 17.5 && this.hour < 24 && this.hour > this.from - 1e-6 && this.sunAt(this.hour) > 3 }
@@ -170,8 +170,8 @@ export class Days {
     e.vel.set(0, 0, 0); (e as { _snap?(): void })._snap?.(); if (e.maxHp > 0) e.heal(e.maxHp); if (e instanceof Character) void e.do('stand_up'); p.camera?.cut?.()
   }
   private async morning() {
-    const { g, day } = this; this.saves(); g.sfx?.('chirp', { volume: 0.4 }); g.emit('morning', day, this); if (this.waiting().length) { if (this.o.letterbox) g.hud?.toast(t`There is a letter for you.`, { icon: 'letter' }); else await this.reads(g.players[0]?.entity) }
-    if (this.day === day && known.get(g) === this) for (const f of this.feasts()) { g.hud?.banner(f.label, f.text ?? ''); if (f.run) guard(`the feast ${f.label}`, () => f.run!(this)); g.emit('feast', f, this) } // first the letters, then the day itself
+    const { g, day } = this; this.saves(); g.sfx?.('chirp', { volume: 0.4 }); g.emit('morning', day, this); if (!g.over && this.waiting().length) { if (this.o.letterbox) g.hud?.toast(t`There is a letter for you.`, { icon: 'letter' }); else await this.reads(g.players[0]?.entity) }
+    if (this.day === day && !g.over && known.get(g) === this) for (const f of this.feasts()) { g.hud?.banner(f.label, f.text ?? ''); if (f.run) guard(`the feast ${f.label}`, () => f.run!(this)); g.emit('feast', f, this) } // first the letters, then the day itself
   }
 
   // ---- the sky, the land, the music ----
@@ -187,17 +187,20 @@ export class Days {
   /** @internal Everything as it was written down. */
   resumes(N: DaysNote) {
     const { g } = this, all = JSON.parse(JSON.stringify({ kits: N.kits, state: N.state, who: N.who })) as Pick<DaysNote, 'kits' | 'state' | 'who'> /* a copy: g.save goes on writing itself down */; this.homes.clear(); for (const p of g.players) if (p.entity) this.homes.set(p, { at: p.entity.pos.clone(), yaw: p.entity.yaw }); pour(g.state, all.state ?? {}); keepsOf(g).give(all.kits); if ((g.save.$dawn as DaysNote | undefined)?.name === N.name) this.dawn = this.day
-    g.players.filter((p) => !p.bot).forEach((p, i) => { const w = all.who[i], e = p.entity, c = p.camera; if (!w || !e) return; e.pos.fromArray(w.at); e.yaw = w.yaw; if (e.maxHp > 0) e.hp = Math.max(1, w.hp); (e as { _snap?(): void })._snap?.(); if (c && (c.mode === 'third' || c.mode === 'first')) c.yaw = w.yaw; c?.cut?.() }); g.emit('continued', N.name)
+    g.players.filter((p) => !p.bot).forEach((p, i) => { const w = all.who[i], e = p.entity, c = p.camera; if (!w || !e) return; e.pos.fromArray(w.at); e.yaw = w.yaw; if (e.maxHp > 0) e.hp = Math.max(1, w.hp); (e as { _snap?(): void })._snap?.(); if (c && (c.mode === 'third' || c.mode === 'first')) c.yaw = w.yaw; c?.cut?.() }); if (N.fell) for (const p of g.players) if (!p.bot) this.wakes(p); g.emit('continued', N.name)
   }
   /** @internal The scene stands: is there music already, and what does everybody call his home? */
   ready() { const { g } = this; this.playing = this.o.music !== false && !g.music?.now && !g.demo; if (this.playing) this.tune(); const S = g.ui?.shell as unknown as Shell | undefined; if (S && this.own) { S.keeps = true; if (!g.challenge) S.dawn = { label: t`Back to this morning` /* a button of the pause menu, in place of Restart */, text: t`What was done today will be undone.`, run: () => { this.undone = true; g.save.$days = g.save.$dawn; S.go(g.sceneName, g.sceneParams as object) } } } if (!this.homes.size) for (const p of g.players) if (p.entity) this.homes.set(p, { at: p.entity.pos.clone(), yaw: p.entity.yaw }); if (!g.demo && this.waiting().length && !this.o.letterbox) g.after(1, () => void this.reads(g.players[0]?.entity)) }
   /** @internal */ tick() {
-    const { g } = this; if (this.asleep || g.over || g.filming) return; if (!this.stands && !g.ui?.talk.reading /* no conversation costs anybody who plays alone his afternoon */) { const h = STEP * this.rate; this.hour += h; this.owed += h }
+    const { g } = this; if (g.over) { if (!this.ended) { this.ended = true; this.ends() } return } if (this.asleep || g.filming) return; if (!this.stands && !g.ui?.talk.reading /* no conversation costs anybody who plays alone his afternoon */) { const h = STEP * this.rate; this.hour += h; this.owed += h }
     if (g.clock.tick % 15 === 0 && this.owed) { hoursOf(g).pass(this.owed); this.owed = 0; this.sky(8) } if (this.o.weather !== false && g.clock.tick % 6 === 0) g.sky?.set({ time: this.sunAt(this.hour) }) // the sun, ten times a second
     const h = Math.floor(this.hour); if (h !== Math.floor(this.lastHour)) g.emit('hour', h % 24, this); this.lastHour = this.hour; if (!this.dusk && this.hour > 12 && (this.sunAt(this.hour) >= 19.4 || this.hour >= 24)) { this.dusk = true; g.emit('dusk', this.day, this) }
     if (!this.late && this.hour > this.to - 1) { this.late = true; if (!g.demo) g.hud?.toast(t`It is late. Time for bed.`, { icon: 'moon', kind: 'warn' }) } if (this.hour >= this.to) { if (g.demo) { this.hour = this.lastHour = this.from; return } void this.sleep(); return }
     if (this.own && g.time - this.saved > 10) this.saves()
   }
+  /** The round is over, and what lies there says how. Whoever was beaten goes on from home: at the place of his defeat, as weak as he was, he would only lose once more. Whoever has won and plays again begins anew; the title still offers to live on there. */
+  private ends() { const { g } = this, N = g.save.$days as DaysNote | undefined; if (!this.own || g.challenge || !N || N.scene !== g.sceneName) return; if (!g.won) N.fell = true; else { N.won = true; delete (g.sceneParams as Record<string, unknown> | undefined)?.$days } }
+  private ended = false
   /** Writes everything down now. It happens by itself every few seconds and each morning. */
   saves() {
     const { g } = this; this.saved = g.time; if (!this.own || g.challenge || g.over || this.undone) return; const S = g.ui?.shell, params = (plain(g.sceneParams ?? {}) ?? {}) as Record<string, unknown>
@@ -211,7 +214,7 @@ export class Days {
   }
 }
 /** What g.save.$days holds: a whole game, to go on with another day. */
-export interface DaysNote { name: string; scene: string; params: Record<string, unknown>; seed: number | string; run: { mode?: unknown; level?: unknown }; state: Record<string, unknown>; who: ({ at: number[]; yaw: number; hp: number } | null)[]; kits: Record<string, unknown> }
+export interface DaysNote { name: string; scene: string; params: Record<string, unknown>; seed: number | string; run: { mode?: unknown; level?: unknown }; state: Record<string, unknown>; who: ({ at: number[]; yaw: number; hp: number } | null)[]; kits: Record<string, unknown>; /** They were beaten after it was written, or have won. */ fell?: boolean; won?: boolean }
 const known = new WeakMap<Game, Days>()
 /** @internal The days of a scene. */ export const daysOf = (g: Game): Days | undefined => known.get(g)
 /** What of the shell a kept game uses. */
@@ -227,7 +230,7 @@ export const daysPlugin: Plugin = {
   sceneReady(g) {
     const d = known.get(g), N = g.save.$days as DaysNote | undefined; if (!d) return
     // It goes on: from the title, after a restart in the same sitting, and online, where the host's garden is everybody's.
-    if (d.own && N?.scene === g.sceneName && (g.sceneParams?.$days || g.session.$lives === g.sceneName || g.net?.status && g.net.status !== 'off')) d.resumes(N); d.ready(); if (d.own) g.session.$lives = g.sceneName
+    if (d.own && N?.scene === g.sceneName && (g.sceneParams?.$days || !N.won && (g.session.$lives === g.sceneName || g.net?.status && g.net.status !== 'off'))) d.resumes(N); d.ready(); if (d.own) g.session.$lives = g.sceneName
   },
   tick(g) { known.get(g)?.tick() },
   frame(g, dt) { dresses(g, dt) },

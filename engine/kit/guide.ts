@@ -2,8 +2,10 @@
 // It follows what moves, goes when that is gone, and is worked out for every part of a divided picture by itself. All of it is only for looks.
 import { folded, type Beyond } from './beyond'
 import { Vector3 } from 'three'
+import type { NavPathOptions } from '../ai/nav'
 import type { Game, Plugin } from '../game'
 import type { Player } from '../input/input'
+import type { Gate } from '../physics/gates'
 import { Entity } from '../core/entity'
 import { check, fail, guard, suggest, warn } from '../core/errors'
 import { clamp, damp, smooth, toColor, toVec, type Place } from '../core/math'
@@ -70,6 +72,8 @@ const spotOf = (x: Entity | Vector3): Vector3 => x instanceof Entity ? x.parent 
 const whereIs = (p: Player): Vector3 | undefined => p.entity && spotOf(p.entity)
 /** Half as wide as something is. */
 const bulk = (e: Entity): number => { const x = e as Entity & { half?: Vector3; radius?: number }; return x.half ? Math.max(x.half.x, x.half.z) * 0.8 : x.radius ?? Math.min(3, Math.max(...(e.g.assets.meta('model', e.name)?.size ?? [1, 1, 1]).filter((_: number, i: number) => i !== 1)) / 2 * e.scale.x) }
+/** Does a way go on at this end of a portal? One in the ceiling lets people fall as deep as the room is high. */
+const ends = (p: Vector3, x: Gate) => { const a = p.x - x.at.x, b = p.z - x.at.z, up = p.y - x.at.y; return a * a + b * b < 6 && up < x.half[1] + 1 && (x.flat || up > -x.half[1] - 1) }
 const root = (e: Entity): Entity => { while (e.parent) e = e.parent; return e }
 const _v = new Vector3(), _w = new Vector3()
 /** Metres between two arrows, how near the player the first and how far away the last one lies, and half their width and length: on foot and at the wheel. */
@@ -119,8 +123,10 @@ class Lead {
   /** Finds the way, and lays arrows along it. They count from its end, so that they stay where they are while one goes along. */
   private find(me: Entity, to: Entity | Vector3, d: number, drives: boolean) {
     const { g } = this, a = me.pos, b = spotOf(to); this.arrows.length = 0; this.drives = drives; const road = drives || d > 90 ? g.roads.route(a, b, { wide: drives ? 3 : 0, ...(drives ? { yaw: me.yaw } : {}) }) : undefined
-    const way = this.way = road ?? (drives || d > 160 ? [] : g.nav.path(a, to, { as: me, partial: true }) ?? []), K = drives ? ROAD : FOOT, { gates } = g.physics
-    if (gates?.all.length) { this.via = undefined; for (let i = 1; i < way.length && !this.via; i++) { const x = gates.all.find((x) => x.open && way[i - 1].distanceTo(x.at) < 2.5 && way[i].distanceTo(x.other.at) < 2.5); if (x) { this.via = x.at; way.length = i } } if (!way.length) this.via = gates.shorter(a, b)?.at } if (way.length < 2) return
+    const { gates } = g.physics, doors = !!gates?.all.length, go = (o?: NavPathOptions) => g.nav.path(a, to, { as: me, ...o }), K = drives ? ROAD : FOOT
+    // Who falls out of a hatch may land on a bed, and steps down from that: a way like this counts where there is no other.
+    const way = this.way = road ?? (drives || d > 160 ? [] : (doors ? go() ?? go({ drop: 3 }) : undefined) ?? go({ partial: true }) ?? [])
+    if (doors) { this.via = undefined; for (let i = 1; i < way.length && !this.via; i++) { const x = gates!.all.find((x) => x.open && ends(way[i - 1], x) && ends(way[i], x.other)); if (x) { this.via = x.at; way.length = i } } if (!way.length) this.via = gates!.shorter(a, b)?.at } if (way.length < 2) return
     const far = [0]; for (let i = 1; i < way.length; i++) far.push(far[i - 1] + way[i].distanceTo(way[i - 1])); const all = far[far.length - 1]; let i = 1
     const at = (s: number, out: Vector3) => { let k = i; while (k > 1 && far[k - 1] > s) k--; while (k < way.length - 1 && far[k] < s) k++; return out.lerpVectors(way[k - 1], way[k], clamp((s - far[k - 1]) / Math.max(1e-6, far[k] - far[k - 1]))) }
     for (let s = all % K.gap + (all % K.gap < K.from * 0.5 ? K.gap : 0), n = 0; s < Math.min(all - (this.guide?.reach(to) ?? 1) - K.l, K.to) && n < 16; s += K.gap, n++) {

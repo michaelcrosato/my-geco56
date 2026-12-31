@@ -92,8 +92,6 @@ fn whereIs(i: u32) -> vec3f { return vec3f(objs[i].a.w, objs[i].b.w, objs[i].c.w
 #if GATES
 /// So many metres before the opening in which a thing stands, if it stands in one: less than 0 is somewhere else. there: Obj.more.w.
 fn cutOff(there: f32, at: vec3f) -> f32 { let k = u32(max(there, 0.0) * 0.5); if (k == 0u) { return 1.0; } let c = g.cut[k - 1u]; return dot(c.xyz, at) + c.w; }
-/// Of what bends that is pressed flat against the opening, for then it has no open end.
-fn pressed(there: f32, at: vec3f) -> vec3f { let k = u32(max(there, 0.0) * 0.5); if (k == 0u) { return at; } let c = g.cut[k - 1u]; return at - c.xyz * min(dot(c.xyz, at) + c.w + 0.004, 0.0); }
 #endif
 /// From the thing's own metres to the world.
 fn place(o: Obj, p: vec3f) -> vec3f { let q = vec4f(p, 1); return vec3f(dot(o.a, q), dot(o.b, q), dot(o.c, q)); }
@@ -297,7 +295,7 @@ fn lampLight(l: Lamp, at: vec3f, n: vec3f, dir: ptr<function, vec3f>) -> vec3f {
 #if CONES
   if (l.kind > 3.5) {
     let ahead = dot(v, l.dir); if (ahead <= l.deep || d >= l.range) { return vec3f(0); } let q = l.at - v * (l.deep / ahead) - l.lo; let soft = 0.012 + 0.1 * (1.0 - l.deep / ahead); let wide = length(l.hi); let r = l.hi / wide; let p = abs(vec2f(dot(q, r) / wide, dot(q, cross(r, l.dir)) / l.inner));
-    let e = saturate(0.5 - (p - 1.0) * vec2f(wide, l.inner) / (2.0 * soft)); return l.color * (select(e.x * e.y, saturate(0.5 - (length(p) - 1.0) * min(wide, l.inner) / (2.0 * soft)), l.m1 > 0.5) * fall(d, l.range, l.decay));
+    let e = saturate(0.5 - (p - 1.0) * vec2f(wide, l.inner) / (2.0 * soft)); return l.color * (select(e.x * e.y, saturate(0.5 - (length(p) - 1.0) * min(wide, l.inner) / (2.0 * soft)), l.m1 > 0.5) * fall(max(d, 0.9), l.range, l.decay)); // the lamps of a room are no points there either: hands that come out right beside one would be white
   }
   if (l.kind > 2.5) { // a picture of the window on whatever stands before it, less sharp the further away that is
     let ahead = dot(v, l.dir); if (ahead <= l.deep || d >= l.range) { return vec3f(0); } let q = l.at - v * (l.deep / ahead); let soft = 0.012 + 0.1 * (1.0 - l.deep / ahead); let half = (l.hi - l.lo) * 0.5; let off = abs(q - l.lo - half); let e = off - half - abs(l.dir) * 1e3; let s = saturate(0.5 - e / (2.0 * soft));

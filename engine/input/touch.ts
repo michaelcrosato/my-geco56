@@ -253,7 +253,7 @@ export class Touch {
     const { usesPointer, usesMove, settings } = d.inputs, tall = h > w, across = settings.lefty ? A.x + w - x : x - A.x
     const looks = d.view.turns(p), aims = d.view.aims(p) && (p.camera.mode === 'top' || p.camera.mode === 'iso'), alone = !this.buttons.length && !looks && !aims && !usesPointer
     // From above a finger that comes down on a square of a field with something to do is drawn over the others: it is no thumb on a stick, but for right beside that.
-    if (d.inputs.taps && !looks && !usesPointer && p.entity && d.g._plots && Math.hypot(x - this.rest.x, y - this.rest.y) > this.rest.r * 1.5 && !this.has('point')) { const [nx, ny] = d.view.spot(p, x, y), at = onPlane(p.camera, nx, ny, p.entity.pos.y, _at); if (at && d.g._plots.asks(p.entity, at)) { f.role = 'point'; f.draws = true; this.points(p); return } }
+    if (d.inputs.taps && !looks && !usesPointer && p.entity && d.g._plots && Math.hypot(x - this.rest.x, y - this.rest.y) > this.rest.r * 1.5 && !this.has('point')) { const [nx, ny] = d.view.spot(p, x, y), at = onPlane(p.camera, nx, ny, p.entity.pos.y, _at); if (at) d.g._plots.sees(p.camera, nx, ny, at); if (at && d.g._plots.asks(p.entity, at)) { f.role = 'point'; f.draws = true; this.points(p); return } }
     if (usesMove && !this.has('stick') && (alone || across < w * (tall ? 0.5 : 0.45)) && y - A.y > h * (tall ? 0.38 : 0.2)) { f.role = 'stick'; this.steer(f) }
     else if (usesPointer) { f.role = 'point'; this.points(p) }
     else if (looks) { f.role = 'look'; if (this.count('look') === 2) this.pinch = null }

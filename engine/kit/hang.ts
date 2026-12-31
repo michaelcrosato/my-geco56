@@ -12,7 +12,7 @@ import { wallNear } from './devices'
 export interface Spot { at: Vector3; right: Vector3; up: Vector3; front: Vector3 }
 /** Why there is no room: the ray met nothing, the wall is too small or not flat, something stands before it, something else is there already. */
 export type Lack = 'nothing' | 'small' | 'blocked' | 'taken'
-export interface RoomOptions { /** Which way is up where it lies. */ up?: Vector3; /** Its foot comes to stand on the floor, unless that is more than a metre below. */ stands?: boolean; /** Is something else there? */ taken?: (s: Spot) => boolean; /** It is asked for the wall behind what was hit. */ behind?: boolean; /** What is to hang there, if it hangs somewhere already. */ ignore?: Entity; /** Furniture of levels is no obstacle: it will make way. */ past?: boolean }
+export interface RoomOptions { /** Which way is up on a floor or under a ceiling. Default as whoever sent the ray sees it. */ up?: Vector3; /** Its foot comes to stand on the floor, unless that is more than a metre below. */ stands?: boolean; /** Is something else there? */ taken?: (s: Spot) => boolean; /** It is asked for the wall behind what was hit. */ behind?: boolean; /** What is to hang there, if it hangs somewhere already. */ ignore?: Entity; /** Furniture of levels is no obstacle: it will make way. */ past?: boolean }
 const UP = new Vector3(0, 1, 0), _p = new Vector3(), _d = new Vector3(), /** No thing has this tag: rays pass by all that can walk or roll away. */ NOBODY = '\u0000none'
 /** Metres that it may slide along the wall, and that have to be free before it. */
 const SLIDES = 1, FREE = 0.7
@@ -20,7 +20,7 @@ const SLIDES = 1, FREE = 0.7
 /** The piece of wall nearest to where a ray has met it that has room for something so wide and high. */
 export function roomOn(g: Game, hit: RayHit | undefined, w: number, h: number, o: RoomOptions = {}): Spot | Lack {
   if (!hit || hit.normal.lengthSq() < 0.5 /* it began in the middle of something */) return 'nothing'
-  const P = g.physics, ignore = [...o.ignore ? [o.ignore] : [], ...o.past ? levels(g).flatMap((l) => l.block ?? []) : []], front = hit.normal.clone().normalize(), flat = Math.abs(front.y) > 0.7, up = (flat && o.up ? o.up : UP).clone(); up.addScaledVector(front, -up.dot(front)); if (up.lengthSq() < 1e-4) up.set(0, 0, 1).addScaledVector(front, -front.z)
+  const P = g.physics, ignore = [...o.ignore ? [o.ignore] : [], ...o.past ? levels(g).flatMap((l) => l.block ?? []) : []], front = hit.normal.clone().normalize(), flat = Math.abs(front.y) > 0.7, up = (flat && o.up ? o.up : UP).clone(); if (flat && !o.up && hit.way) up.addScaledVector(hit.way as Vector3, -hit.way.y) /* the way that is up for whoever looks there */; up.addScaledVector(front, -up.dot(front)); if (up.lengthSq() < 1e-4) up.set(0, 0, 1).addScaledVector(front, -front.z)
   up.normalize(); const right = new Vector3().crossVectors(up, front), at = hit.point.clone(), back = front.clone().negate(), over = P.ray(_p.copy(at).addScaledVector(front, 0.05), front, { max: FREE, tag: NOBODY, ignore }), deep = Math.max(0.15, Math.min(FREE, (over?.dist ?? FREE) - 0.05)), off = flat ? 0.12 : 0.05
   let stands = false; if (o.stands && !flat) {
     _p.copy(at).addScaledVector(front, 0.1); const top = P.ray(_p, UP, { max: h, tag: NOBODY, ignore }); if (top) at.y = Math.min(at.y, _p.y + top.dist - h / 2)
@@ -46,6 +46,8 @@ export function wallBy(g: Game, at: Vector3, w: number, h: number, foot: number,
 }
 /** What a game reads who has asked for it while its scene was made: later a player has aimed badly, and the game knows it from the answer. */
 export const lacks = (why: Lack, hit?: RayHit) => { const e = hit?.entity, met = e && !e.is('level') ? `the ray met ${e.label}` : ''; return { nothing: met ? `the ray began inside ${e!.label}` : 'the ray met no wall', small: `${met || 'the wall that the ray met'}${met ? ', which' : ''} is not large and flat enough there`, blocked: `something stands before the wall${met ? `: ${met}` : ''}`, taken: 'another opening is there already' }[why] }
+/** Is a place one on the floor, as l.at(3, 1) gives it? What has its middle there would be half under it: it is meant to stand there. */
+export const onFloor = (g: Game, at: Vector3) => { const y = g.physics.ground(at.x, at.z, at.y + 0.1)?.y ?? g.terrainHeight?.(at.x, at.z); return y !== undefined && Math.abs(at.y - y) < 0.08 }
 /** Metres that rails and panels of the room stand out from a piece of its wall: whatever hangs there hangs before them. */
 export function proud(g: Game, s: Spot, h: number): number { let out = 0; if (Math.abs(s.front.y) < 0.5) for (const l of levels(g)) out = Math.max(out, l.stands(s.at, s.front, s.at.y - h / 2, s.at.y + h / 2)); return out }
 export const levels = (g: Game) => ((g as any)._levels?.() ?? []) as Level[]
