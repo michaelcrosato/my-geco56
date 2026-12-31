@@ -83,6 +83,16 @@ test('a film shows how somebody moves: cut out round them, ten in a row, with ti
   const long = await sharp(out.replace('.jpg', '-film-1.jpg')).metadata(), short = await sharp(out.replace('.jpg', '-film-2.jpg')).metadata(); assert.equal(long.width, 1400, 'ten in a row'); assert.ok(long.height > 1.8 * short.height, 'and the eleventh below them')
   assert.match((await geco('play', dir, "g.player.entity = undefined; await t.film()", '--quality', 'low')).out, /nobody to film\. Say whom/)
 })
+test('a film of somebody else shows them, wherever the player looks, and the view is his again after it; one picture with --large is as large as the window', async () => {
+  // A red hero looks at a wall; a blue one stands behind him, forty metres off.
+  const dir = make(`import { game } from 'geco'\ngame({ title: 'T', controls: ['jump'], play(g) { g.sky({ time: 'noon' }); g.plane({ size: 200, mat: '#888880' }); g.box({ pos: [0, 3, 6], size: [30, 6, 1], mat: '#d02010' }); g.character('ranger_f', { control: true }); g.state.b = g.character('knight_m', { pos: [0, -40] }) } })\n`), out = path.join(dir, 'shots/a.jpg')
+  const r = await geco('play', dir, "await t.wait(0.3); const at = () => g.camera.three.position.toArray().map((v) => v.toFixed(1)).join(), was = at(); await t.film(0.4, 'the other', { of: g.state.b, every: 6 }); await t.wait(0.2); t.log('the view', was === at() ? 'is back' : `is at ${at()}, was at ${was}`); await t.shot('all')", '--quality', 'low', '--size', '1600x900', '--large', '--out', out); assert.equal(r.code, 0, r.out); assert.match(r.out, /the view is back/)
+  assert.deepEqual([(({ width, height }) => [width, height])(await sharp(out).metadata())], [[1600, 900]]); const { data, info } = await sharp(out.replace('.jpg', '-film-1.jpg')).raw().toBuffer({ resolveWithObject: true }); let red = 0, n = 0; for (let y = 60; y < info.height; y++) for (let x = 0; x < info.width; x++) { const i = (y * info.width + x) * info.channels; n++; if (data[i] > 110 && data[i] > data[i + 1] * 2.2) red++ } assert.ok(red / n < 0.02, `${(100 * red / n).toFixed(1)}% of the film is the wall that the player looks at`)
+})
+test('random play with other seeds is another game each time, and the same one with the same seed', async () => {
+  const dir = make(`import { game } from 'geco'\ngame({ title: 'T', controls: ['jump', 'sprint'], play(g) { g.plane({ size: 400 }); g.character('ranger_f', { control: true }) } })\n`), ends = async (...seeds) => (await geco('play', dir, "await t.mash(3); t.log('ends at', t.hero.pos.toArray().map((v) => v.toFixed(2)).join(' '))", '--quality', 'low', ...seeds)).out.match(/ends at .*/g)
+  const three = await ends('--seeds', '1-3'); assert.equal(three.length, 3); assert.equal(new Set(three).size, 3, three.join()); assert.deepEqual(await ends('--seeds', '2-3'), three.slice(1))
+})
 test('a loop is stopped also on a machine so busy that the browser does not say in time where it is', async () => {
   const b = await browser(), was = b.newContext; b.newContext = async (x) => { const ctx = await was.call(b, x), own = ctx.newCDPSession; ctx.newCDPSession = async (p) => { const c = await own.call(ctx, p), { send } = c; c.send = (what, o) => what === 'Debugger.pause' ? new Promise(() => {}) : send.call(c, what, o); return c }; return ctx }
   try {

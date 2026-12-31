@@ -80,8 +80,9 @@ declare module '../game' {
  *  10 yaw (u16 for a whole turn)       16 pointer x, y (u16)                                                37 flags: 1 second click, 2 first person, 4 third person,
  *  12 pitch (i16 / 10000)              20 drag x, y (i8 / 500)                                                 8 the pointer sets a mark, 16 go, 32 never mind, 64 and 128 see turns
  *                                                                                                          38 look x, y (i8 / 200)
+ *                                                                                                          40 flags: 1 a script gave the way
  */
-export const FRAME_BYTES = 40
+export const FRAME_BYTES = 41
 /** All that rules may know of a camera besides yaw and pitch, so that it is the same on every machine: bits 2 and 3 of byte 37. */
 const VIEWS = ['', 'first', 'third', 'free']
 
@@ -137,6 +138,7 @@ export class Input {
   private asks() { if (this._aims) return; this._aims = true; const { player: p } = this; if (p.local && !p.bot) this.g.inputs.devices.view.seek(p) }
   /** @internal */ _now = 0; _was = 0; _values = [0, 0, 0, 0]; _since: number[] = []; _last: number[] = []; _alt = false
   /** @internal */ forced: Forced | null = null
+  /** @internal The way of this step was given in the world, by a script or a computer player, and not by somebody who looks at a picture: set({ dir }). */ blind = false
   constructor(readonly g: Game, readonly player: Player) {
     const inputs = g.inputs, read = () => { inputs.readAt = g.clock.tick }; let x = 0, y = 0
     this.move = inputs.usesPointer && !inputs.usesMove ? { get x() { read(); return x }, set x(v) { x = v }, get y() { read(); return y }, set y(v) { y = v } } : { x, y }
@@ -210,7 +212,7 @@ export class Input {
     f.press.clear(); v.setUint32(0, bits >>> 0, true)
     const { player } = this, rig = player.bot && this.g.net?.session?.on ? player.unseen : player.camera, yaw = f.yaw ?? (rig.mode === 'side' ? rig.yaw : this.yaw), s = Math.sin(yaw), c = Math.cos(yaw), move = f.dir ? [-f.dir.x * c + f.dir.z * s, f.dir.x * s + f.dir.z * c] : f.move
     v.setUint16(10, Math.round((wrapAngle(yaw) / Math.PI * 0.5 + 0.5) * 65535), true); v.setInt16(12, Math.round((f.pitch ?? this.pitch) * 10000), true)
-    if (move) for (const i of [0, 1]) v.setInt8(8 + i, Math.round(clamp(move[i], -1, 1) * 127))
+    if (move) for (const i of [0, 1]) v.setInt8(8 + i, Math.round(clamp(move[i], -1, 1) * 127)); if (f.dir && v.byteLength > 40) v.setUint8(40, 1)
     if (!f.point && !f.tap && !f.down) return
     const at = f.point ?? this.pointer.ground, was = this.pointer.down, down = f.down || f.tap === 2, tapped = f.tap === 1; if (f.tap) f.tap--
     v.setUint8(14, (v.getUint8(14) & 0xe0) | 1 | (down ? 2 : 0) | (down && !was ? 4 : 0) | (!down && was ? 8 : 0) | (tapped ? 16 : 0))
@@ -222,7 +224,7 @@ export class Input {
   /** @internal The pointer says where a mark shall stand, or is still what it was before somebody aimed; and: do it now, never mind. Each is told once. See kit/ability. */ _marks = false; _go = false; _off = false; private told = 0
   /** @internal takes in the bytes of this step */
   _apply(v: DataView) {
-    const { move, dir, look, pointer: p } = this, now = this.g.time, flags = v.getUint8(14), more = v.getUint8(37), alt = (more & 1) === 1, once = more & ~this.told; this.view = VIEWS[more >> 1 & 3]; this._marks = (more & 8) > 0; this._go = (once & 16) > 0; this._off = (once & 32) > 0; this.told = more
+    const { move, dir, look, pointer: p } = this, now = this.g.time, flags = v.getUint8(14), more = v.getUint8(37), alt = (more & 1) === 1, once = more & ~this.told; this.view = VIEWS[more >> 1 & 3]; this._marks = (more & 8) > 0; this._go = (once & 16) > 0; this._off = (once & 32) > 0; this.blind = v.byteLength > 40 && (v.getUint8(40) & 1) > 0; this.told = more
     this._was = this._now; this._now = v.getUint32(0, true); for (let i = 0; i < 4; i++) this._values[i] = v.getUint8(4 + i) / 255
     const fresh = this._now & ~this._was; for (let i = 0; i < 32; i++) if (fresh >>> i & 1) this._since[i] = this._last[i] = now
     const mx = move.x = v.getInt8(8) / 127, my = move.y = v.getInt8(9) / 127; this.yaw = (v.getUint16(10, true) / 65535 - 0.5) * 2 * Math.PI; this.pitch = v.getInt16(12, true) / 10000; for (let i = this.lately.length - (this.turns - (more >> 6) & 3); i < this.lately.length; i++) if (i >= 0) [this.yaw, this.pitch] = this.beyond(this.yaw, this.pitch, this.lately[i])
@@ -233,7 +235,7 @@ export class Input {
     this._at.set(v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true)); this._on = this.g.inputs.byRef(v.getUint16(22, true), this._on); if (!p.down && !p.released) p.taken = false
   }
   /** @internal */ _clear() {
-    this._now = this._was = 0; this._since = []; this._last = []; this._alt = this._marks = this._go = this._off = false; this.told = 0; this.view = ''; this.forced = null; this.yaw = this.pitch = this.turns = this.lately.length = 0; this.move.x = this.move.y = this.look.x = this.look.y = 0; this.dir.set(0, 0, 0)
+    this._now = this._was = 0; this._since = []; this._last = []; this._alt = this._marks = this._go = this._off = this.blind = false; this.told = 0; this.view = ''; this.forced = null; this.yaw = this.pitch = this.turns = this.lately.length = 0; this.move.x = this.move.y = this.look.x = this.look.y = 0; this.dir.set(0, 0, 0)
     Object.assign(this.pointer, { over: undefined, active: false, taken: false, down: false, pressed: false, released: false, tap: false, alt: false, dragX: 0, dragY: 0, zoom: 0, turn: 0 })
   }
 }
@@ -382,12 +384,12 @@ export class Inputs {
   // ---- steps ----
   /** What a player at this machine does on this step, as bytes. */
   sample(p: Player, into: Uint8Array = new Uint8Array(FRAME_BYTES)): Uint8Array {
-    const v = new DataView(into.buffer, into.byteOffset); into.fill(0)
+    const v = new DataView(into.buffer, into.byteOffset, into.byteLength); into.fill(0)
     if (p.bot) v.setUint8(14, KINDS.indexOf('bot') + 1 << 5); else if (p.local) this.g._apart(() => { this.devices.sample(p, v); this.fine?.(p, v) })
     p.input._force(v); const at = p.bot ? 0 : VIEWS.indexOf(p.camera.plays ?? p.camera.mode); v.setUint8(37, v.getUint8(37) & 57 | Math.max(0, at) << 1 | p.input.turns << 6); return into
   }
   /** Plays a player's bytes for this step. */
-  apply(p: Player, bytes: Uint8Array) { p.input._apply(new DataView(bytes.buffer, bytes.byteOffset)) }
+  apply(p: Player, bytes: Uint8Array) { p.input._apply(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)) }
   /** @internal entities as numbers that mean the same on every machine */
   refOf(e?: Entity) { return e ? (e.id - this.firstId + 1 & 0xffff) || 1 : 0 }
   /** @internal */ byRef(ref: number, last?: Entity) { if (!ref) return; if (last?.alive && this.refOf(last) === ref) return last; for (const e of this.g.entities) if (this.refOf(e) === ref) return e }

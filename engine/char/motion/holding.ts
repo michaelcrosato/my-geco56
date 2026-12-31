@@ -23,8 +23,10 @@ export class Grasp {
   /** What his hands and feet are on. Nothing: the move has to find that on the face that is new to him, which begins at edge, or goes on there if the wall is only bent. */ hands?: Rungs; feet?: Rungs; bent = false
   /** The same before the corner. */ hands0?: Rungs; feet0?: Rungs; host0?: Entity; s0 = 0
   /** What the stick goes on to mean as he held it when he came here, 1 up, -1 down, 0 nothing; undefined: he has let it go since, or turned it. And where it pointed. */ meant?: number; px = 0; pz = 0
+  /** What the stick asks for now: up or down, along the wall (1: to his right), and into it by its left or right alone: see asks(). */ lift = 0; side = 0; into = 0
+  /** The way along the wall that a stick held to the left or right has meant since it was pushed there, and to which side that was. */ goes = 0; goesBy = 0
   /** What he lacked to his place when he took hold, how much faster than that place he was, and how quickly both go. */ readonly off = new Vector3(); readonly speed = new Vector3(); quick = 0; fresh = false
-  clear() { this.meant = undefined; this.all = this.done = this.way = this.swap = this.s = this.comes = 0; this.bent = true; this.hands = this.feet = this.hands0 = this.feet0 = this.host0 = undefined }
+  clear() { this.meant = undefined; this.goes = this.lift = this.side = this.into = 0; this.all = this.done = this.way = this.swap = this.s = this.comes = 0; this.bent = true; this.hands = this.feet = this.hands0 = this.feet0 = this.host0 = undefined }
 }
 
 // ---- things that move ----
@@ -55,6 +57,23 @@ export function keeps(b: Body, way: number) { const { x, z } = b.e.wish, G = b.g
 export function means(b: Body, what: number) { const { grasp: G, pad } = b; if (pad.push < 0.3) return; G.meant = what; G.px = pad.way.x; G.pz = pad.way.z }
 /** That, while it lasts. */
 export function meant(b: Body): number | undefined { const { grasp: G, pad } = b; if (G.meant !== undefined && (pad.push < 0.3 || pad.way.x * G.px + pad.way.z * G.pz < 0.75)) G.meant = undefined; return G.meant }
+/** Whoever looks along a wall, within so many radians, sees no way along it to the left or right. */
+const EDGEWISE = Math.sin(0.26)
+/**
+ * What the stick asks for on something that he climbs, as whoever plays sees it. Up is up and down is down from wherever one looks at him; left and right go along the wall to where that lies in the picture, also for whoever sees
+ * his face. Who looks along the wall itself sees no such way: there towards it is up and away from it is down. What the stick has meant as he took hold, or came round a corner, it goes on to mean as long as it is held there; so
+ * does a stick held to one side while the view turns. n looks out of what he holds. Whoever is moved by a script or the computer knows the world: towards the wall is up and along it is along; what is up in the picture is up for them too.
+ */
+export function asks(b: Body, n: V3 = b.out): Grasp {
+  const { grasp: G, pad, e } = b, { x: X, y: Y } = pad, as = meant(b); G.side = G.into = 0; if (as !== undefined) { G.lift = as * pad.push; return G }
+  if (b.plane || pad.blind || !X && !Y) { const w = e.wish; G.into = -(w.x * n.x + w.z * n.z); G.side = b.plane ? 0 : asideOf(b); G.lift = Math.abs(Y) > 0.3 ? Y : G.side && G.way ? 0 : Math.abs(G.into) > Math.max(0.4, 0.6 * Math.abs(G.side)) ? G.into : 0; return G }
+  if (G.way) { const { x, z } = e.wish, l = Math.sqrt(x * x + z * z); if (l > 0.3 && (x * G.x + z * G.z) / l > 0.75) { G.side = G.way * Math.min(1, l); G.lift = 0; return G } G.way = 0 }
+  const { yaw } = e.player!.input, s = Math.sin(yaw), c = Math.cos(yaw), right = -c * n.z - s * n.x, up = Math.abs(Y) >= 0.8 * Math.abs(X); G.into = X * (c * n.x - s * n.z)
+  if (!(X * G.goesBy > 0.3) || up) { G.goes = Math.abs(right) > EDGEWISE ? Math.sign(right * X) : 0; G.goesBy = Math.sign(X) } if (Math.abs(X) > 0.4) G.side = G.goes * Math.abs(X)
+  G.lift = Math.abs(Y) > 0.3 ? Y : 0; if (!up && !G.side) G.lift = G.into; return G
+}
+/** Whoever takes hold with the stick pushed at the wall has come that way and means to go on: up, also where the picture would have it otherwise, as long as he holds it there. */
+export function leadsOn(b: Body, n: V3 = b.out) { const w = b.e.wish; if (b.flows && w.x * n.x + w.z * n.z < -0.4 && asks(b, n).lift < 0.35) means(b, 1) }
 /** What has come of it: he could not, he went, or he has another face before him now, which his hands and feet have to take. */
 export const STAYS = 0, GOES = 1, TURNS = 2
 /** Goes d metres along the face he is on, to his right above 0, so many metres off it, and round its corners. y: how high he feels for the wall. */

@@ -29,8 +29,8 @@ export class Pace {
 }
 
 // What the bytes of an input frame mean (engine/input/input.ts). Buttons 0-3, triggers 4-7, stick 8-9, yaw and pitch 10-13,
-// flags 14 (1 pointer shown, 2 down, 4 pressed, 8 released, 16 tap, the rest names the device), pointer 16-19 and 22-35, right button 37.
-const ONCE = 4 | 8 | 16, SAME = [0, 1, 2, 3, 37].filter((i) => i < FRAME_BYTES)
+// flags 14 (1 pointer shown, 2 down, 4 pressed, 8 released, 16 tap, the rest names the device), pointer 16-19 and 22-35, right button and views 37, a script's way 40.
+const ONCE = 4 | 8 | 16, SAME = [0, 1, 2, 3, 37, 40].filter((i) => i < FRAME_BYTES)
 /** Amounts that belong to one step and add up: zoom, drags, two fingers turning, looking about. */
 const SUMS = [15, 20, 21, 36, 38, 39].filter((i) => i < FRAME_BYTES)
 /** A player who does nothing and looks along +Z. */

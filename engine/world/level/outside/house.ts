@@ -9,6 +9,7 @@ import type { Lamp } from '../../../render/renderer'
 import { CASTS } from '../../../render/sun'
 import { Body } from '../../../physics/physics'
 import type { Taken } from '../../plants'
+import { TILES } from '../../props'
 import { Glow } from '../glow'
 import { LevelLamp } from '../light'
 import { cutHoles, SOLID, type Hole, type Run } from '../lattice'
@@ -224,7 +225,7 @@ export class Outside {
   private hulls: Float32Array[] = []
   /** One can stand on the roof, and nothing flies through it. */
   private solid() {
-    const { g } = this, R = g.physics.R, make = (name: string, list: any[], surface: string) => { list = list.filter((d) => !!d); if (!list.length) return; const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name, data: { surface } }); e.body = new Body(g.physics, e, { body: 'static', friction: 0.9 }, list); this.bodies.push(e); return e }
+    const { g } = this, R = g.physics.R, make = (name: string, list: any[], surface: string) => { list = list.filter((d) => !!d); if (!list.length) return; const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name, data: { surface, ...(name === 'roof' ? { steep: TILES } : {}) } }); e.body = new Body(g.physics, e, { body: 'static', friction: 0.9 }, list); this.bodies.push(e); return e }
     this.lid = make('roof', [...this.roofs.map((b) => { const p: number[] = []; for (const f of facesOf([...b.skin, { n: [0, -1, 0] as V3, d: -((b.foot ?? b.w.y) - 0.3), tag: 'in' }])) for (const q of f.p) p.push(...q); return p.length > 11 ? R.ColliderDesc.convexHull(new Float32Array(p)) : null }), ...this.decks.map(({ b, y }) => R.ColliderDesc.cuboid((b.x1 - b.x0) / 2, 0.1, (b.z1 - b.z0) / 2).setTranslation((b.x0 + b.x1) / 2, y - 0.08, (b.z0 + b.z1) / 2))], this.roof.thick > 0.28 ? 'grass' : 'stone')
     if (this.hill) { const [over, round] = [this.hill.over, this.hill.round].map((m) => m && make('hill', [R.ColliderDesc.trimesh(m.geometry.attributes.position.array as Float32Array, new Uint32Array(m.geometry.index!.array))], 'grass')); this.lid ??= over ?? round }
     make('outside', [...this.boxes.map((b) => (b.round ? R.ColliderDesc.cylinder(b.h / 2, b.w / 2) : R.ColliderDesc.cuboid(b.w / 2, b.h / 2, b.d / 2)).setTranslation(b.x, b.y, b.z)), ...this.hulls.map((p) => R.ColliderDesc.convexHull(p))], 'stone')

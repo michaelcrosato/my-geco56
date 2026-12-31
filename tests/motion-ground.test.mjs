@@ -164,3 +164,22 @@ test('one thing leads to another: a slide as a dash ends, a leap out of the slid
   await put(s); await run(s, 'run 1.2'); rings = []; await run(s, 'run 0.02, dash 0.1, run 0.07, crouch 0.3, run 0.3'); assert.deepEqual(rings, [], 'without sprint'); await clean(s)
   const c = await lawn('', { hero: "skills: true, handling: 'crisp'" }), all = []; c.h.on('perfect', (n) => all.push(n)); await run(c, 'sprint 1, dash 0.1, sprint 0.07, crouch 0.3, sprint 0.3'); assert.deepEqual(all, []); await clean(c)
 })
+
+test('ground too steep to walk on is a wall: at its foot she stands before it and not in it, and higher up she slides down on her seat; no foot runs on the spot, at no end of the valley and in no corner', async () => {
+  const s = await lawn(`;[52, 56, 60, 64, 72].forEach((a, i) => { const d = 8 / Math.tan(a * Math.PI / 180); g.ramp({ pos: [i * 20, 4, d / 2], size: [8, 8, d] }) }); g.box({ pos: [100, 1.5, 1], size: [6, 3, 1], round: 0 }); g.box({ pos: [101.4, 1.5, 0.1], size: [2, 3, 1], rot: 0.98, round: 0 }); g.box({ pos: [100.9, 0.35, -1.2], size: [0.5, 0.7, 0.5], round: 0 })`), h = s.g.player.entity, said = []
+  // On the spot: his legs say so many metres a second, and he does not get on by a third of that.
+  const spot = async (what, way, seconds = 1) => { const p = h.pos.clone(), l = await run(s, `turn ${way}, run ${seconds}`), v = l.reduce((a, r) => a + r.v, 0) / l.length; if (v > 0.5 && Math.hypot(h.pos.x - p.x, h.pos.z - p.z) < v * seconds * 0.33) said.push(`${what}: at ${v.toFixed(1)} m/s he goes ${Math.hypot(h.pos.x - p.x, h.pos.z - p.z).toFixed(2)} m, ${h.motion.name}`); return v }
+  for (const [i, a] of [52, 56, 60, 64, 72].entries()) {
+    const d = 8 / Math.tan(a * Math.PI / 180); for (const push of ['run', 'sprint', 'walk']) { await put(s, i * 20, 0.02, -3); await run(s, `turn 0, ${push} 1.5`); const v = await spot(`${push} at ${a} degrees`, 0); assert.ok(v < 0.1 && h.pos.z < -0.15, `${push}, ${a} degrees: he stands at ${h.pos.z.toFixed(2)}, ${v.toFixed(1)} m/s`) }
+    await put(s, i * 20, 0, -3); h.pos.set(i * 20, 9, d * 0.65); h.vel.set(0, 0, 0); h._snap(); const l = await run(s, 'stop 2.2'); if (a < 70) assert.ok(l.filter((r) => r.move === 'hill_slide').length > 15, `${a} degrees: ${moves(l)}`); assert.ok(h.pos.y < 0.1 && h.pos.z < 0 && h.grounded, `${a} degrees: he ends at ${h.pos.toArray()}`)
+  }
+  // In a corner whose walls stand aslant, with something low beside it.
+  for (let k = 0; k < 24; k++) for (const [x, z] of [[99.6, -0.6], [100.3, -1.2]]) { await put(s, x, 0.02, z); await run(s, `turn ${k * 15}, run 0.4`); await spot(`corner from ${x}, ${z}, ${k * 15} degrees`, k * 15, 0.6) }
+  assert.deepEqual(said, []); await clean(s)
+  // All round the valley of the Playground.
+  const { s: y } = await yard('stairs'), { g } = y, e = g.player.entity, L = g.physics.land, bad = []; for (let k = 0; k < 20; k++) {
+    const a = k / 20 * 6.2832 + 0.03, x = Math.sin(a), z = Math.cos(a); y.g.player.input.set({ dir: { x: 0, z: 0 }, hold: [], press: [] }); e.vel.set(0, 0, 0); e.pos.set(x * 72, Math.max(L.height(x * 72, z * 72), g.water?.height?.(x * 72, z * 72) ?? -99) + 0.1, z * 72); e._snap(); await y.tick(20); g.player.input.set({ dir: { x, z } }); await y.tick(400)
+    let v = 0; const p = e.pos.clone(); for (let n = 0; n < 60; n++) { await y.tick(1); v += Math.hypot(e.vel.x, e.vel.z) / 60 } const far = Math.hypot(e.pos.x - p.x, e.pos.z - p.z); if (v > 0.5 && far < v * 0.33) bad.push(`${(a * 57.3).toFixed()} degrees: ${v.toFixed(1)} m/s, ${far.toFixed(2)} m`)
+  }
+  assert.deepEqual(bad, []); await clean(y)
+})

@@ -309,9 +309,14 @@ struct Vary { ray: vec3f, @flat him: f32 }
   let sky = textureSampleLevel(envMap, soft, vec3f(0, 1, 0), g.env.y).rgb; let light = sky + g.sunColor * max(g.sunDir.y, 0.0) * 0.35; let up = smoothstep(-0.5, 0.9, dir.y);
   let s = normalize(g.sunDir + vec3f(0, 0.4, 0)); let q = g.eye.xz + dir.xz * 5.0 - s.xz / s.y * (g.eye.y + dir.y * 5.0); let shaft = textureSample(tRip, tRipS, q * 0.035 + m.uTurn * 0.006).a * textureSample(tRip, tRipS, q * 0.061 - m.uTurn * 0.008).a * select(1.0, 0.0, g.air.w > 0.0); // where the air shows light, so does water, with the shadows of what swims in it (render/air.ts)
   let c = mix(m.uDeep, m.uShallow, 0.18 + 0.5 * up) * light * exp(-deep * 0.05) + g.sunColor * m.uShallow * smoothstep(0.28, 0.6, shaft) * 0.16 * up * exp(-deep * 0.12) + airLit(g.eye + dir * far).rgb;
-  // Near by it is clear, and paler right behind whoever dives; and the light from above runs along his outline. So one sees him over any bed.
-  let reach = max(m.uClear.x * 2.6 + 0.6, v.him * 0.9 /* in a swamp as well he is more than an outline */); let near = far / reach; let past = max(far - v.him - 0.4, 0.0) * step(0.2, v.him) / reach; let much = 1.0 - exp(-near * near * 0.7 - past * 1.7); var more = vec3f(0);
-  if (v.him > 0.2 && abs(there * l - v.him) < 1.5 && there * l * dir.y < deep - 0.08 /* what is over the water has none */) { let uv = screenUv(v.clip); let w = 0.007 * g.proj[1][1] / v.him; let x = vec2f(w * g.texel.x / g.texel.y, 0); more = light * mix(m.uShallow, vec3f(1), 0.4) * smoothstep(0.25, 1.2, max(behindDepth(uv - vec2f(0, w)), 0.4 * there + 0.6 * max(behindDepth(uv - x), behindDepth(uv + x))) - there) * 0.6 * (1.0 - much) * exp(-deep * 0.12); }
+  // Near by it is clear, up to whoever dives, who keeps his colours, and paler right behind him. So one sees him over any bed.
+  let reach = max(m.uClear.x * 2.6 + 0.6, v.him * 0.9 /* in a swamp as well he is more than a shape */); let near = far / max(reach, v.him * 1.8); let past = max(far - v.him - 0.4, 0.0) * step(0.2, v.him) / reach; let much = 1.0 - exp(-near * near * 0.7 - past * 1.7); var more = vec3f(0);
+  // A soft light from above lies on him as well, more of it where he is far off or the water is thick: brighter towards his upper edge, and no line round him.
+  let dim = 0.25 + 0.75 * max(smoothstep(6.0, 14.0, v.him), smoothstep(0.45, 0.9, much));
+  if (v.him > 0.2 && abs(there * l - v.him) < 1.5 && there * l * dir.y < deep - 0.08 /* what is over the water has none */) {
+    let uv = screenUv(v.clip); let w = 0.012 * g.proj[1][1] / v.him; var edge = 0.0; for (var i = 1; i <= 4; i++) { edge += smoothstep(0.25, 1.2, behindDepth(uv - vec2f(0, w * f32(i) * 0.5)) - there) * 0.25; }
+    more = light * mix(m.uShallow, vec3f(1), 0.4) * edge * edge * 0.45 * dim * (1.0 - much) * exp(-deep * 0.12);
+  }
 #if SWELL && COPY && SUN
   let at = g.eye + dir * far; let down = m.uSea.x - at.y; if (down > 0.05 && far < 40.0 && g.sunDir.y > 0.05) { // the waves above weave a net of light over all that lies here
     let share = lum(g.sunColor) * g.sunDir.y * 0.3; more += behindColor(screenUv(v.clip)) * ((gathered(at.xz, down, m.uSea.z * 1.25, far * 2.0 * g.texel.y / g.proj[1][1]) - 1.0) * sunPlain(at, there) * share / (share + lum(sky)) * smoothstep(0.02, 0.2, down) * exp(-down * 0.14) * (1.0 - much));

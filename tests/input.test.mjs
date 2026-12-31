@@ -6,6 +6,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { esbuild as build } from '../tools/bundle.mjs'
 import { play } from './harness.mjs'
+import { bare } from '../tools/bare.mjs'
 import { ROOT } from '../tools/build.mjs'
 import { browser, patience, unseen } from '../tools/browser.mjs'
 
@@ -415,4 +416,11 @@ test('tapToWalk with the mouse: click, hold to be led, keys take over; attack mo
   const two = await aim(s, [2, 0]); await m.move(...two); await click(...two); await steps(s, 60); near((await x())[0], 2, 0.45, 'clicked'); await m.down(); await steps(s, 40); await m.move(...await aim(s, [-3, 0])); await steps(s, 90); await m.up(); near((await x())[0], -3, 0.8, 'led'); await steps(s, 60)
   await s.eval((g) => g.input.set({ point: [0, 0, 1], tap: true })); await steps(s, 90); const p = await x(); near(p[0], 0, 0.4, 'by script'); near(p[2], 1, 0.4); await s.eval((g) => g.input.free()); await fine(s)
   const f = await start(`{ jump: true, interact: true, tapToWalk: true }`, { code: TAPS(`'side'`).replace('[0, 1, 3]', '[0, 1, 9]') }); await steps(f, 5); await f.eval((g) => g.input.set({ point: [4, 0, 0], tap: true })); await steps(f, 90); near(await f.eval((g) => g.state.hero.pos.x), 4, 0.5, 'along the line'); await fine(f)
+})
+test('what a step says goes over the wire whole: that a script gave the way, how often a portal has turned somebody and through whose eyes he looks do not get into each other\'s bits', async () => {
+  const s = await bare("g.plane({ size: 40 }); g.character('ranger_f', { control: true })", { config: "controls: ['jump']" }), { g } = s, p = g.player, i = p.input, seen = new Set()
+  for (const by of [0, 1, 2, 3]) for (const way of [false, true]) {
+    i.free(); if (way) i.set({ dir: { x: 0, y: 0, z: 1 } }); else i.set({ move: [0, 1] }); i.turns = by; const f = g.inputs.sample(p); assert.equal(f.length, 41); g.inputs.apply(p, f); assert.equal(i.blind, way, `turned ${by} times, ${way ? 'a script' : 'a hand'}`); assert.ok(i.move.y > 0.9 || way); seen.add(f[37] >> 6)
+  }
+  assert.deepEqual([...seen], [0, 1, 2, 3]); g.inputs.apply(p, g.inputs.sample(p, new Uint8Array(40))); assert.equal(i.blind, false, 'a packet of forty bytes, as they were before, is taken as well'); await s.close()
 })

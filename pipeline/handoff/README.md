@@ -37,6 +37,8 @@ A lane goes: build, use by somebody who knows only the docs, mend; then the lead
 - **Views**: what one sees in a mirror or through a portal has no soft shade and no bounced light, g.lit leaves out what a mirror throws back, furry creatures lose their fur on the far side, only four openings at once cut whoever stands in them; the look ahead of 52in1's sessions does not foresee portals.
 - **Two together**: behind a giant hands sink up to 28 cm into him; a smith's apron stands off like a board; whoever leads somebody in first person sees no hand.
 - **Bodies from code**: in a roll a wide skirt stands open for a moment; one that is made in the middle of play holds the page up for 23 to 77 ms; a lantern lies in the fist like a club, for people of the library too.
+- **Climbing and houses**: on a rope seen from behind, up on the stick swings and does not climb; sloping edges of gables cannot be held; the view loses her for a moment when she vaults a ridge; barrels beside the houses of a village never appear, and brick blocks of a city stand half a lot back.
+- **The Playground**: "Who is playing?" costs everybody one more tap since a second player can join; a solid eave just at the height of the eye made the view jump by 0.3 m (commit 987e9a04, station `handles`; the garden avoids it).
 - **Gardens**: a `warm` field turns white under frost although nothing freezes there; on a phone a tap just above the bar picks a slot of it.
 - A list made on the card before the card was lost, and first drawn afterwards, is refused.
 - Names nobody uses are still in `engine/`: `npx tsc --noEmit --noUnusedLocals` finds about 100.

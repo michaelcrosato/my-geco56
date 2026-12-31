@@ -13,7 +13,7 @@ import { DUST } from '../../render/air'
 import { partsOf } from '../../render/batch'
 import { LOOKS } from '../../render/looks'
 import type { Eye } from '../../render/eyes'
-import { boxGeometry } from '../props'
+import { boxGeometry, TILES } from '../props'
 import type { MaterialLike } from '../../render/materials'
 import { finishSculpt, Maker } from '../../render/sculpt'
 import { SOLID, VOID } from './lattice'
@@ -32,7 +32,7 @@ import { Tracks } from './track'
 import { Twins, type LevelCrossOptions, type Years } from './twin'
 import { Vaults } from './vault'
 import { addPanels } from './panels'
-import { addPieces } from './pieces'
+import { addPieces, boundsOf } from './pieces'
 import type { TrafficOptions } from '../../kit/traffic'
 import type { Street } from '../../kit/traffic/net'
 import type { WorldMap } from '../map'
@@ -186,7 +186,7 @@ export class Level {
   /** Brightness of everything that belongs to the place: 1 is normal, 0 pitch dark. Fade it with g.tween(level, { power: 0.1 }, 2). */ power = 1
   /** How worn it is, 0 to 1. */ readonly wear: number; /** @internal */ signs?: { dispose(): void }
   /** @internal */ readonly read: Read; readonly shell: Shell; readonly stills: Stills; readonly glow: Glow; readonly skin: Skin
-  light!: Lighting; private solid: Entity[] = []; /** @internal */ lows: Low[] = []; private panes: SkyPane[] = []; /** @internal */ bulk: { shape: 'box' | 'drum'; x: number; y: number; z: number; w: number; h: number; d: number; yaw: number }[] = []; /** @internal All of its furniture that is solid. */ block?: Entity; private freed: Low[] = []; private env?: Sheet; private steps = 0; private reflections = 0.3; private roof?: Entity; private used: Set<string> = new Set(); /** @internal Milliseconds it took to build. */ ms: Record<string, number> = {}
+  light!: Lighting; private solid: Entity[] = []; /** @internal Whole buildings of the library, where thick walls were drawn. */ readonly masses: { model: string; at: Vector3; yaw: number; scale: Vector3 }[] = []; /** @internal */ lows: Low[] = []; private panes: SkyPane[] = []; /** @internal */ bulk: { shape: 'box' | 'drum'; x: number; y: number; z: number; w: number; h: number; d: number; yaw: number }[] = []; /** @internal All of its furniture that is solid. */ block?: Entity; private freed: Low[] = []; private env?: Sheet; private steps = 0; private reflections = 0.3; private roof?: Entity; private used: Set<string> = new Set(); /** @internal Milliseconds it took to build. */ ms: Record<string, number> = {}
 
   /** Under the open sky. */ readonly outdoors: boolean; /** It stands in a landscape. */ private readonly afield: boolean; /** @internal Its face to the land, and what that looks like. */ front?: Outside; private face?: Look; private faceSeed: number | string = 1; /** @internal Houses of a village that one can enter. */ homes: Home[] = []; /** @internal It has a face to a land. */ dressed = false; /** @internal The piece of land it stands on. */ on?: Ground; /** @internal Turned by so many to the left. */ readonly quarters: number; /** @internal Round windows in its outer walls, seen from their rooms: they are none of the map's. */ readonly rounds: { at: Vector3; nx: number; nz: number; room: number }[] = []; /** @internal Is it night outside its windows? */ readonly night: boolean
   /** @internal Its hatches and ladders. */ readonly climbs: Climb[] = []
@@ -379,6 +379,7 @@ export class Level {
   }
   private solids() {
     const { g } = this, R = g.physics.R, make = (what: string, surface: string) => { const list = this.shell.boxes.filter((b) => b.what === what); if (!list.length) return; const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name: what === 'ceil' ? 'ceiling' : what, data: { surface } }); e.body = new Body(g.physics, e, { body: 'static', friction: 0.8 }, list.map((b) => R.ColliderDesc.cuboid((b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2).setTranslation((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2))); this.solid.push(e); return e }
+    if (this.masses.length) { const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name: 'house', data: { surface: 'stone', steep: TILES } }); e.body = new Body(g.physics, e, { body: 'static', friction: 0.8 }, this.masses.flatMap((m) => { const { min: a, max: b } = boundsOf(g, m.model); return g.physics.pieces(g.assets.model(m.model, 'level').meta.solid ?? [[a.x, -0.5, a.z, b.x, b.y * 0.8, b.z]], m.scale, m.at, m.yaw) })); this.solid.push(e) }
     make('wall', this.style.ground); make('floor', this.style.ground); if (!this.style.rock) this.roof = make('ceil', this.style.ground)
     // Nobody walks out through a closed window, and no camera backs out through it.
     const panes = this.cells.filter((c) => c.kind === 'window').map((c) => { const w = this.shell.opening(c)!, a = w.w / 2, h = (w.h - (w.sill ?? 0)) / 2, along = c.dir % 2 === 0; return R.ColliderDesc.cuboid(along ? a : 0.05, h, along ? 0.05 : a).setTranslation(c.pos.x, c.pos.y + w.h - h, c.pos.z) })

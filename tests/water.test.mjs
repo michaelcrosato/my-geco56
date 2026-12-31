@@ -144,6 +144,27 @@ test('still water mirrors what stands on its far side, wherever that is', async 
   const [mid, side] = [await red(0), await red(4)]; assert.ok(mid > side * 1.3, `red to blue is ${mid.toFixed(2)} where the box is mirrored, ${side.toFixed(2)} beside it`); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
 })
 
+test('whoever dives keeps his colours near the eye, and no bright line runs round him, from behind, beside and further off', async () => {
+  const s = await play(`g.sky({ time: 'noon', weather: 'clear' }); g.plane({ size: 200, mat: '#6b6a5c', pos: [0, -6, 0] } as any); g.state.w = g.water({ level: 0, kind: 'lake', waves: 0 }); const h = g.state.h = g.character('villager_m_1', { pos: [0, -2.6, 0], control: true, skills: true, colors: { top: '#a01c14', legs: '#2a2420', hair: '#1c1714', skin: '#4a3020' } }); g.render.pipeline.post.grain = 0; void h`, { ...SMALL, config: `controls: ['jump', 'crouch', 'sprint']`, tool: { quality: 'high' } })
+  await s.eval((g) => { g.player.input.set({ dir: { x: 0, z: 1 }, hold: ['crouch'] }) }); await s.run(1.2)
+  const r = await s.eval(async (g) => {
+    const { h } = g.state, out = {}, rig = g.render.rigs[0], shot = async () => { const { w, h: H, data } = await g.render.pixels(); return { w, H, data: data.slice() } }, seen = (on) => h.model.traverse((o) => { if (o.isMesh) o.layers[on ? 'enable' : 'disable'](0) })
+    for (const [name, d, a] of [['behind', 3.4, 0], ['beside', 2.6, 1.2], ['far', 8, 0.9]]) {
+      g.camera.follow(h, { mode: 'third', distance: d }); rig.yaw = a; rig.pitch = 0.2; rig.cut(); await __geco.run(1 / 30); const A = await shot(); seen(false); const B = await shot(); seen(true)
+      // The same picture when the water does not know of him, and leaves out what it does for whoever dives.
+      const { w: sea } = g.state, was = sea.viewed; sea.viewed = function (eye) { was.call(this, eye); this.u.uEye.value.x = Math.min(1, this.u.uEye.value.x) }; const C = await shot(); sea.viewed = was
+      const { w, H } = A, off = (i) => Math.abs(A.data[i] - B.data[i]) + Math.abs(A.data[i + 1] - B.data[i + 1]) + Math.abs(A.data[i + 2] - B.data[i + 2]) > 24, more = (i) => (A.data[i] + A.data[i + 1] + A.data[i + 2] - C.data[i] - C.data[i + 1] - C.data[i + 2]) / 3, at = (x, y) => (y * w + x) * 4; const tops = []; let n = 0, red = 0
+      for (let x = 0; x < w; x++) for (let y = 3; y < H - 6; y++) {
+        const i = at(x, y); if (!off(i)) continue; n++; if (A.data[i] > A.data[i + 2] * 1.35 && A.data[i] > A.data[i + 1] * 1.35) red++
+        // At his upper edge: how much brighter does it make that than the water over it, and than what lies further in?
+        if (!off(at(x, y - 1)) && off(at(x, y + 4))) tops.push(Math.max(more(i), more(at(x, y + 1))) - Math.max(more(at(x, y - 3)), more(at(x, y + 4))))
+      }
+      tops.sort((a, b) => a - b); out[name] = { tops: tops.length, line: Math.round(tops[Math.floor(tops.length * 0.7)]), red: +(red / n).toFixed(3) }
+    } return { ...out, y: h.pos.y, on: h.motion.name }
+  })
+  assert.ok(r.y < -1, `he is at ${r.y}, ${r.on}`); for (const k of ['behind', 'beside', 'far']) assert.ok(r[k].tops > 8 && r[k].line < 30, `${k}: ${JSON.stringify(r)}`); assert.ok(r.beside.red > 0.08 && r.behind.red > 0.12 && r.far.red > 0.015, JSON.stringify(r)); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+})
+
 test('ink lines run round what stands in water, not round what lies under it', async () => {
   const s = await play(`g.sky({ time: 'noon', weather: 'clear' }); g.water({ level: 0, kind: 'lake', waves: 0, clear: 6 }); g.state.boxes = [0, 1, 2, 3].map((i) => g.box({ pos: [i * 1.6 - 2.4, 0, 5], size: [0.9, 1, 0.9], mat: '#e8e0d0', body: 'none' })); g.camera.look([0, 1.6, -1], [0, 0, 5], 50)`, { ...SMALL, tool: { quality: 'medium' } })
   /** Pixels that ink makes darker with the boxes at a height. */ const inked = async (y) => { await s.eval((g, y) => { for (const b of g.state.boxes) b.pos.y = y }, y); await s.run(0.1); return s.eval(async (g) => { const P = g.render.pipeline.post, shot = async (ink) => { P.ink = ink; return (await g.render.pixels()).data }, a = await shot(0), b = await shot(2); let n = 0; for (let i = 0; i < a.length; i += 4) if (b[i] + b[i + 1] + b[i + 2] < (a[i] + a[i + 1] + a[i + 2]) * 0.7) n++; return n }) }

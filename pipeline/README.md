@@ -15,6 +15,8 @@ The raw files lie in `.cache/src/<folder>/<pack>/`. They are never committed (ab
 | `misc` | 100Avatars, Mesh2Motion, MakeHuman, Unity's flipbooks, fonts, icons | GitHub, static.makehumancommunity.org, unity.com, Google Fonts, game-icons.net | by hand | `characters.mjs`, `materials.mjs`, `fonts.mjs`, `icons.mjs` |
 | `sfx`, `music` | recordings | Zenodo, Freesound, archive.org, the U.S. National Park Service, Wikimedia Commons, GitHub | by hand | `audio.mjs` |
 
+`solids.mjs` needs none of that: it reads the finished houses and writes into the catalogue what of them is solid. `models.mjs` runs it at its end; by itself it takes ten seconds.
+
 ## Rules for new sources
 - Licences: CC0, public domain, MIT, Apache-2.0, or OFL for fonts. Anything that needs a credit must show up in the credits screen of the games that use it, as the CC BY icons do.
 - From the maker's own pages, and only where programs are welcome: read `robots.txt` and the terms first. itch.io keeps robots out of its download pages; kenney.nl, opengameart.org and download.blender.org turn AI agents away. A person has to fetch from there.

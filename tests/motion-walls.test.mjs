@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { keys, lawn, seen, share } from './motion-kit.mjs'
 import { bare } from '../tools/bare.mjs'
 import { yard } from '../tools/strip.mjs'
+import { thumbs } from '../tools/thumbs.mjs'
 
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), over = (l, from = 0.2) => { const t0 = l[0]?.t ?? 0; return l.filter((x) => x.t > t0 + from) }
 /** Plays a script and gives back what came of it: the moves in their order, the steps and the pictures of one of them, and where he ended. */
@@ -333,4 +334,32 @@ test('a toy lowering over the ladder plants both hands without folding its wrist
   assert.ok(done && count >= 12 && both === count && bend < 1.65, JSON.stringify({ count, both, bend }))
   assert.deepEqual(s.errors(true), [])
   await s.close()
+})
+
+test('whoever hangs or climbs goes up with the stick up from wherever one looks at him, and aside to where left and right lie in the picture; with keys, a stick and a thumb', async () => {
+  const code = `g.plane({ size: 500, mat: 'olive' }); g.state.h = g.character('adventurer_f', { control: true, skills: true, camera: { mode: 'third' }, pos: [0, -20] }); g.box({ pos: [0, 1.7, 3], size: [14, 3.4, 4], round: 0 }); g.cylinder({ pos: [30, 1.7, 3], r: 2, h: 3.4 }); g.box({ pos: [60, 3, 3], size: [12, 6, 2], climb: true, round: 0 }); g.box({ pos: [90, 2.5, 3], size: [6, 5, 2], round: 0 }); g.ladder({ at: [90, 0, 2], rot: Math.PI, h: 5 }); g.pole({ at: [120, 0, 3], h: 6 }); g.bars([150, 2.6, -3], [150, 2.6, 6]); g.rope({ at: [180, 8, 3], h: 6.6 })`
+  const s = await bare(code, { config: `controls: ['hero']` }), { g } = s, h = g.state.h, i = g.player.input, on = () => ['hang', 'climb', 'ladder', 'pole', 'bars'].includes(h.motion.name), AT = { ledge: 0, tower: 30, ivy: 60, ladder: 90, pole: 120, bars: 150 }, bad = []
+  /** Brings him to it with the stick at rest, and turns the view so many degrees round him. */
+  const takes = async (what, view) => {
+    i.set({ yaw: 0, move: [0, 0], hold: [], press: ['crouch'] }); await s.tick(30); h.vel.set(0, 0, 0); h.pos.set(AT[what], 0.05, what === 'bars' ? -1 : what === 'pole' ? 2 : 0.2); h._snap(); h.yaw = 0; i.set({ yaw: 0, move: [0, 0], hold: [] }); await s.tick(45); i.set({ move: [0, 1], hold: ['jump'], press: ['jump'] }); for (let n = 0; n < 60 && !on(); n++) { await s.tick(1); if (n === 24) i.set({ hold: [] }) }
+    i.set({ move: [0, 0], hold: [] }); if (/ladder|ivy|pole/.test(what)) { i.set({ move: [0, 1] }); await s.tick(30); i.set({ move: [0, 0] }) } await s.tick(20); assert.ok(on(), `${what}: ${h.motion.name}`); i.set({ yaw: -view * Math.PI / 180, move: [0, 0] }); await s.tick(4)
+  }
+  for (const what of Object.keys(AT)) for (const view of [0, 50, 90, 130, 180, 230, 270, 310]) for (const [name, x, y] of [['up', 0, 1], ['up and right', 0.6, 0.75], ['up and left', -0.6, 0.75], ['right', 1, 0], ['left', -1, 0]]) {
+    await takes(what, view); const p = h.pos.clone(), a = view * Math.PI / 180; i.set({ move: [x, y] }); let up = 0; for (let n = 0; n < 36; n++) { await s.tick(1); up = Math.max(up, h.motion.name === 'pull_up' ? 9 : h.pos.y - p.y) } const right = -Math.cos(a) * (h.pos.x - p.x) - Math.sin(a) * (h.pos.z - p.z)
+    if (what === 'bars') { if (y === 1 && Math.hypot(h.pos.x - p.x, h.pos.z - p.z) < 0.3) bad.push(`${what}, view ${view}, ${name}: he stays`); continue }
+    // Along what he sees from its end no way leads to the left or right; a ladder has none at all.
+    if (y ? up < 0.25 : what !== 'ladder' && view % 180 !== 90 && what !== 'pole' && (up > 0.25 || right * x < 0.15)) bad.push(`${what}, view ${view}, ${name}: ${up > 5 ? 'pulls up' : `${up.toFixed(1)} m up`}, ${right.toFixed(1)} m to the right, ${h.motion.name}`)
+  }
+  // A rope swings to where the stick points. Looked at from the side that is left and right, and up and down climb.
+  for (const view of [70, 90, 110, 250, 270, 290]) for (const [name, x, y] of [['up', 0, 1], ['down', 0, -1], ['right', 1, 0], ['left', -1, 0]]) {
+    i.set({ yaw: 0, move: [0, 0], hold: [], press: ['crouch'] }); await s.tick(30); h.vel.set(0, 0, 0); h.pos.set(180, 0.05, 1.9); h._snap(); h.yaw = 0; i.set({ move: [0, 0], hold: [] }); await s.tick(45); i.set({ move: [0, 0.5], hold: ['jump'], press: ['jump'] }); for (let n = 0; n < 60 && h.motion.name !== 'rope'; n++) await s.tick(1); assert.equal(h.motion.name, 'rope')
+    i.set({ yaw: -Math.PI / 2, move: [0, 1], hold: ['sprint'] }); await s.tick(60); i.set({ move: [0, 0], hold: [] }); await s.tick(200); i.set({ yaw: -view * Math.PI / 180, move: [0, 0] }); await s.tick(2); const m = h.skills.by.b, held = m.mark, p = h.pos.clone(), a = view * Math.PI / 180; i.set({ move: [x, y] }); await s.tick(30)
+    const up = held - m.mark, right = -Math.cos(a) * (h.pos.x - p.x) - Math.sin(a) * (h.pos.z - p.z); if (y ? up * y < 0.5 : Math.abs(up) > 0.05 || right * x < 0.15) bad.push(`rope, view ${view}, ${name}: ${up.toFixed(1)} m up it, ${right.toFixed(1)} m to the right`)
+  }
+  assert.deepEqual(bad, []); s.close()
+  for (const by of ['keys', 'pad', 'touch']) for (const side of [1, -1, 2]) {
+    const s = await bare(code, { config: `controls: ['hero']` }), { g } = s, h = g.state.h, cam = g.player.camera, hand = await thumbs(s, by), run = async (o, n, done = () => false) => { for (; n > 0 && !done(); n--) { hand.press(o); await s.tick(1); s.frame() } }
+    h.pos.set(0, 0.05, -1.5); h._snap(); h.yaw = cam.yaw = 0; g.camera.cut(); await run(null, 20); await run({ dir: { x: 0, z: 1 } }, 12); await run({ dir: { x: 0, z: 1 }, hold: ['jump'], press: ['jump'] }, 60, () => h.motion.name === 'hang'); await run(null, 30); assert.equal(h.motion.name, 'hang', by)
+    cam.yaw = side * Math.PI / 2; g.camera.cut(); await run(null, 20); assert.equal(h.motion.name, 'hang', by); await run({ move: [0, 1] }, 60); assert.ok(h.pos.y > 3.3 && h.grounded, `${by}, seen from ${side === 2 ? 'before' : 'beside'} him: up leaves him at ${h.pos.y.toFixed(1)} m, ${h.motion.name}`); s.close()
+  }
 })

@@ -10,6 +10,7 @@ import path from 'node:path'
 import { FINISH, flatMaterial, flatTextures, flatUv } from './lib/flat.mjs'
 import { read, write } from './lib/glb.mjs'
 import { BEST } from './best.mjs'
+import { mark } from './solids.mjs'
 import { fewer } from './lib/leaves.mjs'
 import * as M from './lib/mesh.mjs'
 import { Textures } from './lib/textures.mjs'
@@ -246,6 +247,6 @@ if (process.argv[1] === import.meta.filename) {
   else {
     const flags = new Set(['--only', '--jobs']), wanted = process.argv.slice(2).filter((a, i, l) => !a.startsWith('--') && !flags.has(l[i - 1])), list = wanted.length ? wanted : packs(), jobs = +arg('jobs', Math.max(2, Math.min(10, Math.floor(os.cpus().length / 3)))), queue = list.filter((p) => !LAST.includes(p)), late = list.filter((p) => LAST.includes(p)); let failed = 0
     const run = async (from) => { while (from.length) { const id = from.shift(); await new Promise((ok) => { const c = spawn(process.execPath, [import.meta.filename, '--pack', id, ...(arg('only') ? ['--only', arg('only')] : [])], { stdio: ['ignore', 'pipe', 'pipe'] }); let t = ''; c.stdout.on('data', (d) => t += d); c.stderr.on('data', (d) => t += d); c.on('close', (code) => { process.stdout.write(t); if (code) { failed++; console.log(`   ! pack ${id} failed`) } ok() }) }) } }
-    for (const q of [queue, late]) await Promise.all(Array.from({ length: jobs }, () => run(q))); mergeCatalogs(); process.exitCode = failed ? 1 : 0
+    for (const q of [queue, late]) await Promise.all(Array.from({ length: jobs }, () => run(q))); mergeCatalogs(); await mark(); process.exitCode = failed ? 1 : 0
   }
 }

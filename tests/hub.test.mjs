@@ -122,7 +122,7 @@ game({
     const L = g.$line, { A, way } = L, first = L.seq, off = g.state.off = [], tips = new Map(), dice = (k) => { const x = Math.sin(k * 127.1 + 3) * 43758.5453; return x - Math.floor(x) }
     g.inputs.source = (local) => {
       const n = L.seq - first, k = Math.floor(n / 24), a = dice(k) * 6.28, go = dice(k + 0.5) > 0.2 && !cake ? 1 : 0; p.input.set({ dir: vec(Math.sin(a) * go, 0, Math.cos(a) * go), press: n % 24 === 5 && !cake ? [(kind === 'hook' ? ['hook', 'jump', 'hook', 'dash'] : ['jump', 'dash', 'attack', 'roll'])[Math.floor(dice(k + 0.7) * 4)]] : [], hold: kind === 'hook' && n % 48 > 4 && n % 48 < 34 ? ['hook'] : kind === 'charge' ? n % 48 > 8 && n % 48 < 34 ? ['dash'] : [] : k % 3 ? [] : ['fire', 'sprint'] })
-      const f = g.inputs.sample(p, new Uint8Array(40)); A.press(++L.seq, f); way.push(f); return [way.length > LATE ? way.shift() : new Uint8Array(40)]
+      const f = g.inputs.sample(p, new Uint8Array(41)); A.press(++L.seq, f); way.push(f); return [way.length > LATE ? way.shift() : new Uint8Array(41)]
     }
     g.on('stepped', () => { const used = Math.max(0, L.seq - LATE), then = tips.get(used), before = g.rng.state.toString() + g.entities.length; if (then) off.push(then.distanceTo(e.pos)); A.follow(used); const s = A.steps.at(-1); if (s?.there) { const w = s.there.pos.clone(); if (s.there.on) w.add(s.there.on.pos); tips.set(s.seq, w) } if (before !== g.rng.state.toString() + g.entities.length) g.state.traces = true })
   },
