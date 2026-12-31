@@ -5,7 +5,7 @@ import { clamp, THREE, type Door, type Entity, type Maker, type Prop, type PropO
 import { lid, lives, roof, timber, wall } from '../houses'
 import type { Body } from '../keys'
 import type { V3 } from '../mason'
-import { station, type Station, type Yard } from '../yard'
+import { somebody, station, type Station, type Yard } from '../yard'
 
 const BACK = Math.PI, LEFT = Math.PI / 2
 /** Shuts by itself some seconds after somebody opened it the last time, when nobody is in it. */
@@ -106,7 +106,7 @@ function handles(y: Yard) {
   // The crank hoists a flag; at the top it is let go.
   y.block('stone', [2.2, 0.67, z], [0.24, 1.1, 0.22]).block('chalk', [1.9, 2.6, z - 0.2], [0.09, 5, 0.09], { round: 0.03 }); const crank = thing(y, [2.2, 0.12, z], (m) => m.part('crank', [0, 0.95, 0.13], () => { m.paint('#d6dde4', 'paint'); m.box(0.035, 0.24, 0.03).at(0, 1.05, 0.13); m.paint('#ffc020', 'paint'); m.cylinder(0.024, 0.14).turn(Math.PI / 2).at(0, 1.15, 0.21) }), { name: 'crank', ...none })
   const flag = thing(y, [1.86, 1.4, z - 0.2], (m) => { m.paint('#e23c28', 'paint'); m.box(0.9, 0.55, 0.03).at(-0.48, 0, 0) }, { name: 'flag', far: 40, ...none }); let hoist = 0
-  use(y, crank, 'Turn', 'crank', () => { hoist = Math.min(1, hoist + 0.34); if (hoist >= 1) { ding(y, crank, 1.6); g.after(3, () => { hoist = 0 }) } }); flag.update = (dt) => { flag.pos.y += clamp(1.4 + hoist * 3.2 - flag.pos.y, -4 * dt, 1.3 * dt); flag.yaw = Math.sin(g.time * 2.1) * 0.12 }
+  use(y, crank, 'Turn', 'crank', () => { hoist = Math.min(1, hoist + 0.34); if (hoist >= 1) { ding(y, crank, 1.6); g.after(3, () => { hoist = 0 }) } }); flag.update = (dt) => { flag.pos.y += clamp(1.4 + hoist * 3.2 - flag.pos.y, -4 * dt, 1.3 * dt); if (somebody(g, flag.pos, 44)) flag.yaw = Math.sin(g.time * 2.1) * 0.12 }
   // The lever lets a ball fly.
   const arm = lever(y, [0.2, 0.12, z]); use(y, arm, 'Pull', 'lever', () => { const b = g.ball({ pos: y.to(-0.5, 0.9, z - 0.7), r: 0.15, mat: '#ffc020', body: 'dynamic', ...SMALL }); b.vel.set(0, 9.5, -1.2); g.after(7, () => { b.remove() }); g.sfx('cartoon_pop_1', { at: arm, volume: 0.7 }) })
   y.block('stone', [-1.7, 0.6, z], [0.32, 0.96, 0.26]); const button = thing(y, [-1.7, 0.12, z], (m) => m.part('button', [0, 0.95, 0], () => { m.paint('#e23c28', 'paint'); m.cylinder(0.1, 0.07).at(0, 0.985, 0) }), { name: 'button', ...none }); use(y, button, 'Press', 'button', () => { g.fx('confetti', y.to(-1.7, 1.7, z - 0.4), { amount: 0.45 }); g.sfx('cartoon_pop_1', { at: button, pitch: 1.3 }) })

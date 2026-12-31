@@ -4,7 +4,7 @@ import type { Body } from '../keys'
 import { leap } from '../leap'
 import type { V3 } from '../mason'
 import { BODY, height, lasts, rise } from '../sizes'
-import { station, type Station, type Yard } from '../yard'
+import { somebody, station, type Station, type Yard } from '../yard'
 
 const ACROSS = new THREE.Vector3(1, 0, 0), AHEAD = new THREE.Vector3(0, 0, 1), ABOUT = new THREE.Quaternion(0, 1, 0, 0)
 const LEFT = Math.PI / 2, BACK = Math.PI, RUN = 5.5, SPRINT = 8.25, MID = 0.52 * BODY.tall
@@ -118,6 +118,6 @@ function springheads(y: Yard) {
 function springhead(g: Game, e: Prop, i: number) {
   let low = 0, speed = 0, free = 0; e.on('incoming', (blow) => { blow.amount = 0; speed = -1.6; free = 0.06 }) // it does not hurt
   // Trodden on it gives way under the feet, goes flat and wide when they leave it, and comes up too high; left alone it sways.
-  e.update = (dt) => { if (free > 0 && (free -= dt) <= 0) speed -= 11; speed += (-560 * low - 9 * speed) * dt; low = Math.max(-0.62, low + speed * dt); Object.assign(e, { height: TALL * (1 + low) }); e.quat.setFromAxisAngle(AHEAD, 0.045 * Math.sin(g.time * 1.7 + i * 2) * (1 + 3 * Math.abs(low))) }
+  e.update = (dt) => { if (free > 0 && (free -= dt) <= 0) speed -= 11; speed += (-560 * low - 9 * speed) * dt; low = Math.max(-0.62, low + speed * dt); Object.assign(e, { height: TALL * (1 + low) }); if (Math.abs(low) > 1e-3 || somebody(g, e.pos)) e.quat.setFromAxisAngle(AHEAD, 0.045 * Math.sin(g.time * 1.7 + i * 2) * (1 + 3 * Math.abs(low))) }
   g.frame(() => { e._ob.scale.set(1 - low * 0.45, 1 + low, 1 - low * 0.45) })
 }

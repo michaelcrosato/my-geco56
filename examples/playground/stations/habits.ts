@@ -2,7 +2,7 @@
 import { THREE, wrapAngle, type Character } from 'geco'
 import { lives } from '../houses'
 import { SIZE } from '../sizes'
-import { station, type Station, type Yard } from '../yard'
+import { somebody, station, type Station, type Yard } from '../yard'
 import { small } from './world'
 
 const RIGHT = -Math.PI / 2
@@ -19,7 +19,7 @@ export const habits: Station[] = [
         m.paint('#8a5f38', 'wood'); m.box(w - 0.04, 0.26, long, 0.03).at(0, top - 0.27, 0); for (const z of [-1.05, 1.05]) m.box(0.16, top - 0.56, 0.16).at(0, (top - 0.24) / 2, z); m.paint('#2f86dd', 'paint'); m.box(w, 0.04, long, 0.012).at(0, top - 0.12, 0)
         m.paint('#ffb400', 'paint'); for (const z of [-1.05, 1.05]) m.cylinder(0.09, 0.24, { sides: 18 }).turn(Math.PI / 2).at(0, 0.09, z)
       }, { name: 'beam', body: 'kinematic', sculpt: { shape: 'box' }, data: { surface: 'wood' } })
-      const x0 = e.pos.x; e.update = () => { e.pos.x = x0 + 0.13 * Math.sin(y.g.time * 1.9) }
+      const x0 = e.pos.x; e.update = () => { if (somebody(y.g, e.pos)) e.pos.x = x0 + 0.13 * Math.sin(y.g.time * 1.9) }
     } }),
 
   station({ id: 'rest', at: [-38.2, -9.6], face: RIGHT, from: [3.6, 0.2], sign: 'A quiet place', post: [1.9, -1.9], say: ['Put the stick down, and wait.', 'Or [crouch], and see who comes to you.'], moves: ['idle', 'look', 'breath'], show: 'walk 2.6, stop 0.4, use, stop 9, ahead+run 0.3, stop 0.5',

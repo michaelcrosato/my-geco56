@@ -30,6 +30,8 @@ export interface Station {
 }
 /** One station. What it builds stands in the yard as soon as its file is in stations/index.ts. */
 export const station = (s: Station): Station => s
+/** Does anybody who plays stand within so many metres? What only sways, nods or flutters by itself rests while nobody does: from afar one does not see it, and it would cost as much. */
+export const somebody = (g: Game, at: { x: number; z: number }, far = 34) => g.players.some((p) => !!p.entity && Math.hypot(p.entity.pos.x - at.x, p.entity.pos.z - at.z) < far)
 
 /** Every place of the plan: middle x and z, size along x and along z. Nothing overlaps. */
 export const PLACES = {
