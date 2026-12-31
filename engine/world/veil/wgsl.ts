@@ -29,6 +29,13 @@ fn veilAt(v: u32, p: vec2f) -> vec4f {
   let q = u - t * ${SIDE}.0; let i = floor(q); let f = q - i; let at = ${COVER}u + (e - 8388608u) * ${LEAF}u + u32(i.x) + u32(i.y) * ${EDGE}u; let cool = veilRow(v, 2u).yz;
   return mix(mix(veilPoint(bookWord(at), cool), veilPoint(bookWord(at + 1u), cool), f.x), mix(veilPoint(bookWord(at + ${EDGE}u), cool), veilPoint(bookWord(at + ${EDGE + 1}u), cool), f.x), f.y);
 }
+/// How much of an edge that brings it is at a place, 0 to 1, as the rules ask it (Cells.edge): all of it where it has just come, nothing any more after so many seconds.
+fn veilEdge(v: u32, p: vec2f, long: f32) -> f32 {
+  let r = veilRow(v, 0u); let u = (p - r.xy) * r.z - 0.5; let t = floor(u / ${SIDE}.0); if (min(t.x, t.y) < 0.0 || max(t.x, t.y) >= r.w) { return 0.0; } let e = bookWord(u32(veilRow(v, 1u).x) + u32(t.x + t.y * r.w)); if (e < 8388608u) { return 0.0; }
+  let q = u - t * ${SIDE}.0; let i = floor(q); let f = q - i; let at = ${COVER}u + (e - 8388608u) * ${LEAF}u + u32(i.x) + u32(i.y) * ${EDGE}u; var h = 0.0;
+  for (var k = 0u; k < 4u; k++) { let w = bookWord(at + (k & 1u) + (k >> 1u) * ${EDGE}u); let code = f32((w >> 12u) & 255u); if (code < 0.5 || ((w >> 20u) & 1u) == 1u) { continue; } let age = bookFloat(1u) - code; h += max(0.0, 1.0 - (age - ${ROUND}.0 * floor(age / ${ROUND}.0)) / (${TICKS} * long)) * select(1.0 - f.x, f.x, (k & 1u) == 1u) * select(1.0 - f.y, f.y, k > 1u); }
+  return h;
+}
 /// The same at a height: other storeys, and what lies under or over it, have none.
 fn veilHere(v: u32, p: vec3f) -> vec4f { if (p.y < veilRow(v, 1u).w || p.y > veilRow(v, 2u).x) { return vec4f(0); } return veilAt(v, p.xz); }
 /// How far something has changed that is rooted somewhere, a tree say, from what is at its root (x): all of it together, and never faster than in a second or so, however fast an edge goes by. Else a wood would burn, and be green again, between two blinks.

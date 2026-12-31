@@ -23159,9 +23159,19 @@
      "doc": "Lays it on all of the land: ash.fill(), or slowly: snow.fill({ seconds: 20, amount: 0.6 })."
     },
     {
+     "name": "front",
+     "sig": "front(p: Place | Entity): number",
+     "doc": "How much of its moving edge is at a place just now, 0 to 1: the flames of a fire, and not the char that they leave: if (fire.front(hero) > 0.3) …. It stays there for a second or two after it has come."
+    },
+    {
      "name": "grows",
      "sig": "grows: number",
      "doc": "Metres in a second by which it spreads by itself; below 0 it draws back."
+    },
+    {
+     "name": "hurts",
+     "sig": "hurts: number",
+     "doc": "Health that it takes in a second, see the option. Change it at any time."
     },
     {
      "name": "look",
@@ -46327,6 +46337,16 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds after which it is gone by itself where nothing renews it, as scorched ground heals. With grows it passes over the land as a ring, and the land comes back behind it: g.veil('burnt', { grows: 2, lasts: 14 }). Default: it stays."
+    },
+    "hurts": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health that it takes in a second. A fire sets those alight whom its flames catch, and they burn on for a moment: they can leap over it, a roll or water puts them out. Every other look takes it from whoever stands in it. Default 0: rules of your own ask .front(hero) and .at(hero)."
+    },
+    "by": {
+     "type": "string",
+     "optional": true,
+     "doc": "Whom it hurts, by tag: 'player'. Default: everybody who has health."
     },
     "between": {
      "type": "[number, number]",

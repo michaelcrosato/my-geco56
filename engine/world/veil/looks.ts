@@ -33,8 +33,8 @@ export const LOOKS: Record<VeilLook, Look> = {
 /** Words of a row in the book of the land. */ export const ROW = 64, /** Where the first one stands. */ FIRST = 16
 const _c = new Color()
 /** Writes a look where the shaders find it. */
-export function writeLook(to: Float32Array, at: number, l: Look) {
+export function writeLook(to: Float32Array, at: number, l: Look, /** Seconds for which flames stand at a place. */ flames: number) {
   const four = (k: number, a: number, b: number, c: number, d: number) => { to[at + k * 4] = a; to[at + k * 4 + 1] = b; to[at + k * 4 + 2] = c; to[at + k * 4 + 3] = d }, hue = (k: number, [c, much]: Hue, lit = false) => { _c.set(c); const p = lit ? much : 1; four(k, _c.r * p, _c.g * p, _c.b * p, much) }
   to[at + 6] = KIND[l.kind]; to[at + 9] = l.cools; to[at + 10] = Math.min(l.cools, 1.4); to[at + 11] = l.rest
-  hue(3, l.cover); hue(4, l.dye); four(5, l.sat, l.light, l.rough, l.top); hue(6, l.edge, true); hue(7, l.gone, true); hue(8, l.grass); four(9, l.tall, l.thick, l.rime, l.leaves); hue(10, l.leaf); four(11, l.who, l.dark, 0, l.melts); to[at + 48] = +!!l.freezes
+  hue(3, l.cover); hue(4, l.dye); four(5, l.sat, l.light, l.rough, l.top); hue(6, l.edge, true); hue(7, l.gone, true); hue(8, l.grass); four(9, l.tall, l.thick, l.rime, l.leaves); hue(10, l.leaf); four(11, l.who, l.dark, 0, l.melts); to[at + 48] = +!!l.freezes; to[at + 49] = l.kind === 'char' ? flames : 0
 }
