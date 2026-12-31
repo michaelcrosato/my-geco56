@@ -826,6 +826,7 @@
 "harvest.9lq7": {"line":"Harvest","max":14,"note":"on a button: what one does with a square of a garden","of":[".field"]},
 "harvested.m0p0": {"line":"Harvested","note":"in the report of a day: how many vegetables","of":[".days"]},
 "has_acted.i1gb": {"line":"Has acted","note":"a fighter: nothing more this turn","of":[".battle",".campaign",".encounter"]},
+"has_found.u04p": {"line":"{p} has found {title}","note":"another player has come to a place","of":[".marker",".goal",".guide",".race"]},
 "has_gone_to_bed.sr41": {"line":"{p} has gone to bed.","of":[".days"]},
 "has_it.anlc": {"line":"has it","note":"a colour on a map: homes that have water, or a school","of":[".town",":town"]},
 "has_left.6n1j": {"line":"{name} has left","note":"in a room where people play over the internet","of":[":players"]},

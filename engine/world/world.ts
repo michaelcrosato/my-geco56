@@ -178,6 +178,7 @@ class Scenery { constructor(readonly plants: Plants) {} }
 /** Up to so many metres all of a land is worked out at once; a larger one in pieces: see wide.ts. */ const SMALL = 1200
 /** So many metres one sees over it. */ const FAR = 14000
 const _g = { x: 0, z: 0 }, _at = new Vector3()
+/** Metres from the floor of a house to a place, 0 on it. */ const from = (f: Floor, x: number, z: number) => { const a = Math.max(0, Math.abs(x - f.x) - f.w / 2), b = Math.max(0, Math.abs(z - f.z) - f.d / 2); return Math.sqrt(a * a + b * b) }
 /** A floor that lies on the land: its middle, how wide and deep it is, and the height of the ground under it. */
 interface Floor { x: number; z: number; w: number; d: number; y: number }
 class World extends Scenery {
@@ -346,14 +347,14 @@ class World extends Scenery {
     return this.even(p, r, height ?? Math.max(this.land.mean(p.x, p.z, r), (this.level ?? -1e9) + 0.6))
   }
   private even(p: XZ, r: number, y: number, mine?: Floor, grass?: (x: number, z: number) => number) {
-    const far = r * 1.4 + 5; this.mould([p.x - far, p.z - far, p.x + far, p.z + far], () => this.land.level(p.x, p.z, r + 0.5, far, y), mine); this.plants.clear(p.x, p.z, r); this.plants.settle(p.x, p.z, r * 1.4 + 6); if (grass) this.soil.stamp([p.x - r, p.z - r, p.x + r, p.z + r], (t) => t.each(p.x - r, p.z - r, p.x + r, p.z + r, (k, x, z) => { t.mask[k * 4 + 3] = Math.round(t.mask[k * 4 + 3] * grass(x, z)) }), []); else this.mow(p.x, p.z, r, 0); this.touch(true); return y
+    const far = r * 1.4 + 5; this.mould([p.x - far, p.z - far, p.x + far, p.z + far], () => this.land.level(p.x, p.z, r + 0.5, far, y), mine && ((x, z) => from(mine, x, z))); this.plants.clear(p.x, p.z, r); this.plants.settle(p.x, p.z, r * 1.4 + 6); if (grass) this.soil.stamp([p.x - r, p.z - r, p.x + r, p.z + r], (t) => t.each(p.x - r, p.z - r, p.x + r, p.z + r, (k, x, z) => { t.mask[k * 4 + 3] = Math.round(t.mask[k * 4 + 3] * grass(x, z)) }), []); else this.mow(p.x, p.z, r, 0); this.touch(true); return y
   }
-  /** @internal What g.pave has laid, for maps. */ readonly laid: Laid[] = []
+  /** @internal What g.pave has laid: for maps, and because the land does not change under it any more. */ readonly laid: Laid[] = []
   /** @internal Ground for something that lies on it, round or a turned rectangle: it is made level, and nothing grows there. bare: trodden earth shows. Gives back its height. */
   lay(p: XZ, r: number, half: readonly [number, number] | undefined, rot: number, bare: boolean, height?: number): number {
     const R = half ? Math.sqrt(half[0] ** 2 + half[1] ** 2) : r, spot = { x: p.x, z: p.z, r, half, rot }, far = R * 1.35 + 4, y = height ?? Math.max(this.land.mean(p.x, p.z, R), (this.level ?? -1e9) + 0.6)
     const box: Box = [p.x - far, p.z - far, p.x + far, p.z + far]
-    this.mould(box, () => this.land.level(p.x, p.z, R + 0.5, far, y)); this.plants.cut((t) => beyond(spot, t.x, t.z) < t.r * 0.6 + 0.2); this.plants.settle(p.x, p.z, R * 1.4 + 6)
+    this.mould(box, () => this.land.level(p.x, p.z, R + 0.5, far, y), (x, z) => Math.max(0, beyond(spot, x, z))); this.plants.cut((t) => beyond(spot, t.x, t.z) < t.r * 0.6 + 0.2); this.plants.settle(p.x, p.z, R * 1.4 + 6)
     this.soil.stamp(box, (t) => { const m = t.mask; t.each(...box, (k, a, b) => { const d = beyond(spot, a, b); if (d > 1.2) return; m[k * 4 + 3] = Math.round(m[k * 4 + 3] * smooth(0, 1.1, d)); if (bare) m[k * 4 + 1] = Math.max(m[k * 4 + 1], Math.round(255 * (1 - smooth(-0.9, 0.7, d + noise2(a * 0.7, b * 0.7) * 0.6)))) }) }, [])
     this.touch(true); this.plants.take({ x: p.x, z: p.z, r: half ? Math.min(...half) : r }); return y
   }
@@ -369,13 +370,16 @@ class World extends Scenery {
   }
   /** @internal Does a house stand there, or no more than a step away? */ built(x: number, z: number) { return this.floors.some((f) => Math.abs(x - f.x) < f.w / 2 + 1 && Math.abs(z - f.z) < f.d / 2 + 1) }
   /** @internal The house has gone. */ leave(f: Floor) { const i = this.floors.indexOf(f); if (i >= 0) this.floors.splice(i, 1) }
-  /** Changes the heights of the land within a box, but not under floors that stand there: earth would come up through them. mine: the floor it is done for. Between two that lie at different heights the ground goes over from one to the other. */
-  private mould(box: Box, change: () => void, mine?: Floor) {
-    const { soil } = this, edge = Math.max(1.2, soil.step * 1.5), far = 4, near = this.floors.map((f): [Floor, Box] => [f, [f.x - f.w / 2 - edge - far, f.z - f.d / 2 - edge - far, f.x + f.w / 2 + edge + far, f.z + f.d / 2 + edge + far]]).filter(([, b]) => b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1]); if (!near.length) { change(); return }
-    // The land may be in pieces, some of which are made later: each remembers how high it was before, and gives the floors that back.
-    const all: Box = [0, 1, 2, 3].map((i) => (i < 2 ? Math.min : Math.max)(...near.map(([, b]) => b[i]))) as Box, was = new WeakMap<Grid, Grid['h']>(); soil.stamp(all, (t) => { was.set(t, t.h.slice()) }, []); change()
-    const off = (f: Floor, x: number, z: number) => { const a = Math.max(0, Math.abs(x - f.x) - f.w / 2), b = Math.max(0, Math.abs(z - f.z) - f.d / 2); return Math.max(0, Math.sqrt(a * a + b * b) - edge) }
-    soil.stamp(all, (t) => { const old = was.get(t)!; was.delete(t); for (const [f, b] of near) t.each(...b, (k, x, z) => { const a = off(f, x, z), c = mine ? off(mine, x, z) : far; if (!a && !c) t.h[k] = Math.min(t.h[k], old[k]); else if (a < far && c) t.h[k] += (old[k] - t.h[k]) * (1 - smooth(0, Math.min(far, a + c), a)) }) })
+  /**
+   * Changes the heights of the land within a box, but not under floors that stand there, nor under squares and decks that lie there: earth would come up through them. mine: what it is done for, by metres from its edge. Between two that lie at
+   * different heights the ground goes over from one to the other.
+   */
+  private mould(box: Box, change: () => void, mine?: (x: number, z: number) => number) {
+    const { soil } = this, edge = Math.max(1.2, soil.step * 1.5), far = 4, near = [...this.floors.map((f) => ({ x: f.x, z: f.z, w: f.w / 2, d: f.d / 2, off: (x: number, z: number) => from(f, x, z) })), ...this.laid.map((l) => { const r = l.half ? Math.sqrt(l.half[0] ** 2 + l.half[1] ** 2) : l.r; return { x: l.x, z: l.z, w: r, d: r, off: (x: number, z: number) => Math.max(0, beyond(l, x, z)) } })]
+      .map((q) => ({ off: (x: number, z: number) => Math.max(0, q.off(x, z) - edge), box: [q.x - q.w - edge - far, q.z - q.d - edge - far, q.x + q.w + edge + far, q.z + q.d + edge + far] as Box })).filter(({ box: b }) => b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1]); if (!near.length) { change(); return }
+    // The land may be in pieces, some of which are made later: each remembers how high it was before, and gives what lies on it that back.
+    const all: Box = [0, 1, 2, 3].map((i) => (i < 2 ? Math.min : Math.max)(...near.map(({ box: b }) => b[i]))) as Box, was = new WeakMap<Grid, Grid['h']>(); soil.stamp(all, (t) => { was.set(t, t.h.slice()) }, []); change()
+    soil.stamp(all, (t) => { const old = was.get(t)!; was.delete(t); for (const { off, box: b } of near) t.each(...b, (k, x, z) => { const a = off(x, z), c = mine ? Math.max(0, mine(x, z) - edge) : far; if (!a && !c) t.h[k] = Math.min(t.h[k], old[k]); else if (a < far && c) t.h[k] += (old[k] - t.h[k]) * (1 - smooth(0, Math.min(far, a + c), a)) }) })
   }
   /** Takes away the wild trees that would hide paths, level sites and the start from a camera that looks down along yaw at the given pitch (radians). An 'iso' or 'top' camera does this by itself when the scene starts; call it for a camera you move yourself. */
   open(yaw: number, pitch = 0.7) {

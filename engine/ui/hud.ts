@@ -523,14 +523,18 @@ export class Hud {
     if (hold && !stop) for (const p of g.players) { const e: any = p.entity; if (!e || e.steers === false) continue; e.steers = false; e.move?.({ x: 0, z: 0 }); e.safe = Math.max(e.safe ?? 0, seconds); g.after(seconds, () => { e.steers = true }) }
     if (this.unread) return read; if (hold || (g as any).filming) this.large(title, text, seconds, true, stop ? told : undefined); else { const all = this.each(); for (const h of all) h.letter(title, text, seconds, all.length > 1) } return read
   }
-  /** Large for a second where nobody is in a hurry and there is room for it, else a line at once. A word for a second, as in a countdown, is meant to be large. */
-  private letter(title: string, text: string, seconds: number, part: boolean) {
-    if (this.calm) this.place(title, text, Math.max(3.4, seconds)); else if (seconds > 1.2 && (this.busy || part || this.small || this.ui.phone)) this.strip(null, title, text, Math.max(1.6, seconds)); else this.large(title, text, seconds)
+  /** @internal The name of a place that somebody has come to for the first time: large for two seconds where nobody is in a hurry, on a phone as well, and a line for four more. In a divided picture only his own part has it. All others read small who it was. */
+  arrives(title: string, line: string, p: Player) {
+    const { g } = this; if (g.demo || g.challenge?.state === 'ready') return; const all = this.each(); for (const h of all) if (p.local && !p.bot && (all.length < 2 || h.player === p)) h.letter(title, line, 6, false, 2); else h.toast(text`${p.name} has found ${title}` /* another player has come to a place */, { icon: 'map' })
+  }
+  /** Large for a second where nobody is in a hurry and there is room for it, else a line at once. A word for a second, as in a countdown, is meant to be large. big: for so many seconds, on a small screen too. */
+  private letter(title: string, text: string, seconds: number, part: boolean, big?: number) {
+    if (this.calm) this.place(title, text, Math.max(3.4, seconds)); else if (seconds > 1.2 && (this.busy || part || !big && (this.small || this.ui.phone))) this.strip(null, title, text, Math.max(1.6, seconds)); else this.large(title, text, seconds, false, undefined, big)
   }
   private lettering?: Lettering
-  /** stays: it is large to its end. told: the game stands still until then. */
-  private large(title: string, text: string, seconds: number, stays = false, told?: () => void) {
-    const { g, ui } = this, big = stays ? seconds : Math.min(seconds, text ? 1.15 : 0.95), later = told ? (s: number, fn: () => void) => void ui.later(s, fn) : (s: number, fn: () => void) => this.later(s, fn), begin = () => {
+  /** stays: it is large to its end. told: the game stands still until then. wide: seconds for which it is large, if not one. */
+  private large(title: string, text: string, seconds: number, stays = false, told?: () => void, wide = text ? 1.15 : 0.95) {
+    const { g, ui } = this, big = stays ? seconds : Math.min(seconds, wide), later = told ? (s: number, fn: () => void) => void ui.later(s, fn) : (s: number, fn: () => void) => this.later(s, fn), begin = () => {
       const go = told ? ui.hold() : undefined, t0 = this.now
       // One that is soon a line stands there at once: many themes take longer than that to write it.
       const el = div('ui-banner'), next = () => { this.banned = false; this.lettering = undefined; ui.room.turn++; this.banners.shift()?.() }, letters = (most: number, high: number) => ui.shell.letters(title, Math.min(most, 720 * this.u), Math.min(high, 112 * this.u), { rows: 2, align: 'center', arc: 0 }, stays).el
