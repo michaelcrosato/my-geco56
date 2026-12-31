@@ -409,9 +409,9 @@ export const characterPlugin: Plugin = {
       if (typeof model !== 'string') fail('g.character() needs a model name first.', model && typeof model === 'object' ? 'What g.model made plays by its own call: robot.put({ pos: [0, 0], control: true }). A creature by its description: g.creature({ … }).' : "Example: g.character('ranger_f', { pos: [0, 0], control: true }). Search names with: ./geco find --kind character")
       check(o, 'CharacterOptions', `g.character('${model}')`); return g._make(() => new Character(g, model, o))
     }
-    ;(this as Plugin).postTick = (gg) => { stepRiders(gg); stepToys(gg); stepPairs(gg); apart(gg); const list = gg.entities; for (let i = 0; i < list.length; i++) { const e = list[i]; if (e instanceof Character) e._tell() } }
+    ;(this as Plugin).postTick = (gg) => { stepRiders(gg); stepToys(gg); stepPairs(gg); apart(gg); const list = gg.entities; for (let i = 0; i < list.length; i++) { const e = list[i]; if (!e.asleep && e instanceof Character) e._tell() } }
     const apart = (gg: Game) => {
-      const list = gg.entities.filter((e) => e instanceof Character && e.alive && !e.parent) as Character[]
+      const list = gg.entities.filter((e) => !e.asleep && e instanceof Character && e.alive && !e.parent) as Character[]
       if (list.length < 2) return
       const cells = new Map<number, Character[]>()
       for (const c of list) { const k = Math.floor(c.pos.x / 2.5) * 73856093 ^ Math.floor(c.pos.z / 2.5) * 19349663; const l = cells.get(k); l ? l.push(c) : cells.set(k, [c]) }
@@ -420,7 +420,7 @@ export const characterPlugin: Plugin = {
     /** Whom the cameras see. again: one of them has jumped since. */
     const look = (gg: Game, dt: number, again: boolean) => {
       const { eyes } = gg.render
-      for (const e of gg.entities) if (e instanceof Character && !(again && (!e.unseen || !e.visible))) { const at = e.drawnAt /* also of one who sits in something */, d = eyes.far(at); _s.center.copy(at); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; const seen = e.visible && (eyes.sees(_s.center.x, _s.center.y, _s.center.z, _s.radius) || eyes.near(_s.center) < 8); if (seen || !again) e._animate(dt, d, seen, frame, again) }
+      for (const e of gg.entities) if (e instanceof Character && !(e.asleep && e.unseen) /* he rests far away, and is out of the picture already */ && !(again && (!e.unseen || !e.visible))) { const at = e.drawnAt /* also of one who sits in something */, d = eyes.far(at); _s.center.copy(at); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; const seen = e.visible && (eyes.sees(_s.center.x, _s.center.y, _s.center.z, _s.radius) || eyes.near(_s.center) < 8); if (seen || !again) e._animate(dt, d, seen, frame, again) }
     }
     ;(this as Plugin).frame = (gg, dt) => { frame++; look(gg, dt, false) }; (this as Plugin).draw = (gg) => { if (gg.render.jumped) look(gg, 0, true) }
   },

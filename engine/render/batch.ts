@@ -5,6 +5,8 @@ import { offAt, Stand, type Look } from './stand'
 import { Veil, type Left } from './veil'
 
 export interface Part { lods: BufferGeometry[]; /** How far each simpler version is from the first, in metres. */ off?: number[]; material: Material | Material[]; local: Matrix4; shadow: boolean }
+/** How far things are drawn if nobody says so. In a land of kilometres one goes by what stands on the horizon: a lighthouse is there as long as it can be made out, and the card leaves out whatever is smaller than a pixel. */
+export const farIn = (g: Game) => g.land?.soil.wide ? Infinity : 400
 /** One copy in a batch. */
 export class Slot {
   /** How often somebody has put it somewhere else. */ turn = 0
@@ -16,7 +18,7 @@ export class Batcher {
   private stands = new Map<string, Stand>(); private veil: Veil; private news: Stand[] = []
   constructor(readonly g: Game) { this.root.name = 'batches'; this.root.matrixAutoUpdate = false; this.veil = new Veil(g) }
   /** Adds a copy. key names the kind; parts() is only called the first time. far is how many metres away it may still be seen. The crown of a tree fades when it hides the player. moves: it will not stay where it is, so it is no roof either. */
-  add(key: string, parts: () => Part[], matrix: Matrix4, far = 400, tree = false, moves = false): Slot {
+  add(key: string, parts: () => Part[], matrix: Matrix4, far = farIn(this.g), tree = false, moves = false): Slot {
     if (moves) key += ' that moves'; let s = this.stands.get(key); if (!s) { this.stands.set(key, s = this.stand(key, parts(), far, tree, !moves)); this.news.push(s) } return new Slot(s, s.add(matrix), matrix.clone())
   }
   private stand(key: string, parts: Part[], far: number, tree: boolean, roof: boolean): Stand {

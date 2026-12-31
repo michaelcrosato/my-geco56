@@ -10795,7 +10795,7 @@
     {
      "name": "minimap",
      "sig": "minimap(o?: HudMinimapOptions): HTMLElement",
-     "doc": "A map around the player, with everything that has one of the given tags."
+     "doc": "A map around each player, with everything that has one of the given tags."
     },
     {
      "name": "player",
@@ -11355,6 +11355,11 @@
      "doc": ""
     },
     {
+     "name": "runway",
+     "sig": "runway(a: { x: number; z: number }, b: { x: number; z: number }, width?: number, height?: number): number",
+     "doc": "Lays an airstrip: level well beyond its ends and sides, with a trail as wide as it is. Gives its height."
+    },
+    {
      "name": "sculpt",
      "sig": "sculpt()",
      "doc": "Works out every height and mask, or takes them from the last time that the same land was wanted."
@@ -11363,6 +11368,11 @@
      "name": "sights",
      "sig": "sights: ({ x: number; z: number } & { /** The last place of the way there, before it. */ from?: { x: number; z: number } })[]",
      "doc": "Good places for something worth finding, far apart, at the ends of the trails."
+    },
+    {
+     "name": "strips",
+     "sig": "strips: { a: { x: number; z: number }; b: { x: number; z: number }; width: number; y: number }[]",
+     "doc": "Airstrips: their ends, how wide and how high they are."
     },
     {
      "name": "trail",
@@ -20416,6 +20426,11 @@
      "doc": "Height of the drawn ground, the same triangles as the picture and the collider."
     },
     {
+     "name": "lines",
+     "sig": "lines: boolean",
+     "doc": "In a land of more than about 550 m its points lie so far apart that paths would be stairs: see WAY in wide/tile.ts."
+    },
+    {
      "name": "mask",
      "sig": "mask: Uint8Array",
      "doc": "Masks per point: 0 variation, 1 path, 2 wetness, 3 grass (0..255 each)."
@@ -23599,6 +23614,11 @@
      "name": "root",
      "sig": "root: Object3D<Object3DEventMap>",
      "doc": "Objects that belong to the landscape."
+    },
+    {
+     "name": "runway",
+     "sig": "runway(from: Place, to: Place, o?: RunwayOptions): number",
+     "doc": "Lays an airstrip from one place to another and gives back its height: level ground, no trees before its ends, white boards along it, and it is on the map. A plane needs about 250 m to take off: world.runway([0, 40], [0, 340])."
     },
     {
      "name": "sea",
@@ -37881,7 +37901,7 @@
     "far": {
      "type": "number",
      "optional": true,
-     "doc": "Metres from which on it is not drawn: for small things that nobody misses from afar. Default 400."
+     "doc": "Metres from which on it is not drawn: for small things that nobody misses from afar. Default 400; in a land of over 1200 m until it is a pixel small."
     },
     "lit": {
      "type": "boolean | Tint",
@@ -40454,6 +40474,21 @@
     }
    }
   },
+  "RunwayOptions": {
+   "doc": "",
+   "props": {
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across. Default 18."
+    },
+    "height": {
+     "type": "number",
+     "optional": true,
+     "doc": "Height of the level ground. Default: the average of what was there."
+    }
+   }
+  },
   "SayOptions": {
    "doc": "",
    "props": {
@@ -41039,7 +41074,7 @@
     "far": {
      "type": "number",
      "optional": true,
-     "doc": "Metres from which on it is not drawn. Default 400."
+     "doc": "Metres from which on it is not drawn. Default 400; in a land of over 1200 m until it is a pixel small."
     },
     "size": {
      "type": "number | [number, number, number]",
@@ -44255,7 +44290,7 @@
     "far": {
      "type": "number",
      "optional": true,
-     "doc": "Metres from which on it is not drawn: for small things that nobody misses from afar. Default 400.",
+     "doc": "Metres from which on it is not drawn: for small things that nobody misses from afar. Default 400; in a land of over 1200 m until it is a pixel small.",
      "from": "PropOptions"
     },
     "lit": {
@@ -46330,14 +46365,14 @@
      "doc": "Set false to leave the sky alone, when you call g.sky yourself."
     },
     "rivers": {
-     "type": "number | false",
+     "type": "number | false | Place[][]",
      "optional": true,
-     "doc": "How many rivers run down from the heights of a land of over 1200 m. Default: about one for each kilometre, where it is not dry. false: none."
+     "doc": "How many rivers run down from the heights of a land of over 1200 m, or your own, each a list of points from its spring to its mouth: [[[300, -200], [80, 60], [-400, 500]]]. Default: about one for each kilometre, where it is not dry. false: none."
     },
     "rain": {
      "type": "number",
      "optional": true,
-     "doc": "How deep rain has cut gullies into steep slopes: 0 not at all, 1 what suits the biome, 2 wild. In a land of over 1200 m those of your own height() get them too; with 0 it stays as you say."
+     "doc": "How deep rain has cut gullies into steep slopes: 0 not at all, 1 what suits the biome, 2 wild. In a land of over 1200 m those of your own height() get them too, 0.6 deep unless you say otherwise. It only takes away, and digs nothing dry below the water; with 0 every height stays as you say."
     },
     "trees": {
      "type": "number",
@@ -46358,6 +46393,11 @@
      "type": "FlatOptions[]",
      "optional": true,
      "doc": "Places to make level, for buildings and arenas: only grass grows on them. They level your own height as well, but keep a pit or mound it makes well inside them."
+    },
+    "runways": {
+     "type": "[Place, Place][]",
+     "optional": true,
+     "doc": "Airstrips, each [from, to]: level ground without a tree before its ends, drawn, marked with white boards and on the map. A plane needs about 250 m: [[[0, 40], [0, 340]]]. world.runway() lays one later."
     },
     "paths": {
      "type": "false | Place[][]",
@@ -46387,7 +46427,7 @@
     "landmarks": {
      "type": "boolean | string[]",
      "optional": true,
-     "doc": "Set false for no landmarks, or name the ones you want: 'arch', 'ruin', 'giant_tree', 'stone_circle', 'temple' …"
+     "doc": "Set false for no landmarks, or name the ones you want: 'arch', 'ruin', 'tower', 'windmill', 'shipwreck' …"
     },
     "height": {
      "type": "(x: number, z: number, natural: number) => number",

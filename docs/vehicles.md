@@ -13,7 +13,7 @@
 | hover | floats over land and water, slides | blade pod |
 | boat | needs water (`g.world` or `g.water`): ashore it only crawls. At full speed it leaps over the wakes of others (page `wakes`) | speed fan |
 | tank | turns on the spot, turret follows the view | heavy toy |
-| plane | banks, levels itself, lands and takes off | prop jet |
+| plane | banks, levels itself, lands and takes off: 250 m of `world.runway(from, to)` (page `open-world`) | prop jet |
 | heli | stick leans it, `up` and `down` climb and sink | scout |
 | ship | flies where you look; `steerBy: 'stick'` for arcade | fighter arrow saucer |
 

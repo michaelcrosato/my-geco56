@@ -2,14 +2,14 @@
 > A `g.level` that stands on a `g.world` or a `g.plane` is a whole house by itself: walls, a roof, windows through which one sees the lit rooms, a door with a lamp that is found from fifty metres. Nothing to write; `outside: { … }` changes it.
 
 ```ts
-g.world({ biome: 'pinewood', time: 'dusk' })                     // the land first, then the house
+g.world({ biome: 'pinewood', time: 'dusk' })     // the land first
 const house = g.level(`
   ##=##==##
   #..#....#
   =.B+.L..=
   #..#....#
-  ####+#=##`, { style: 'house', at: [0, -20], outside: { walls: 'logs', roof: 'shingles', door: '#a8452f', sign: 'Gate House' } })
-const { entrance } = house                                       // outside, before its main door; its yaw looks at the door
+  ####+#=##`, { style: 'house', at: [0, -20], rooms: { B: 'bedroom', L: 'living' }, outside: { walls: 'logs', roof: 'shingles', door: '#a8452f', sign: 'Gate House' } })
+const { entrance } = house     // outside, before its main door; its yaw looks at the door
 g.character('ranger_f', { pos: entrance, rot: entrance.yaw, control: true })
 ```
 **Every style has a face**: house (boards, plaster or brick), barn, tavern (timber, thatch), manor, castle, dungeon, crypt (a chapel), temple (columns all round), asylum, hospital, office, school, lab, warehouse, plant (saw roof, tall chimney), outpost, scifi, station, spaceship, toy. Caves, mines, sewers, metros and wine cellars lie under a hill, a bunker behind earth. `seed` gives each its own: a dozen houses beside each other are a dozen different ones. `wear` ages them.

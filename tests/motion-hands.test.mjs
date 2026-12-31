@@ -73,6 +73,16 @@ test('how a thing is worked is guessed from its prompt, its name and its parts, 
   const e = g.state.make.lever([0, 0, 1.6]); await L.put(0, 0); await L.go(0.07, { press: ['interact'] }); await L.go(1, { press: ['jump'] }); assert.equal(e.data.n, 1, 'a use, and a jump at once'); await L.put(0, 0); await L.go(0.12, { press: ['interact'] }); await L.go(1.4, { press: ['interact'] }); assert.equal(e.data.n, 2, 'pressed twice in a tenth of a second'); await L.close()
 })
 
+// "Hand over the letter" once did nothing at all: the prompt stood there, one pressed, and no error came.
+test('whatever a prompt says, at a person and at a thing, what the game wants happens within a second of the press', async () => {
+  const SAY = ['Talk', 'Trade', 'Knock', 'Unlock it', 'Turn the valve', 'Wind the crank', 'Pump', 'Ring the bell', 'Pull the lever', 'Open the drawer', 'Open the chest', 'Raise the gate', 'Enter', 'Press the button', 'Lie down', 'Sit', 'Read the letter', 'Look', 'Take the letter', 'Harvest', 'Chop', 'Mine', 'Dig', 'Hammer', 'Sweep', 'Water', 'Plant', 'Give the letter', 'Hand over the letter', 'Hand him the key', 'Feed', 'Put it down', 'Open', 'Cook', 'Search', 'Heal', 'Eat', 'Drink', 'Lean on it', 'Kneel', 'Push', 'Follow me', 'Wake', 'Help him up', 'Revive']
+  const l = await lawn(`g.state.did = {}; ${JSON.stringify(SAY)}.forEach((label, i) => { for (const [k, e] of [['person', g.character('villager_f_2', { pos: [i * 4 - 90, 1.7], rot: Math.PI })], ['thing', g.box({ pos: [i * 4 - 90, 0.4, 31.7], size: [0.7, 0.8, 0.5] })]] as const) g.use(e, { label, run: () => { g.state.did[label + ', ' + k] ??= g.clock.tick } }) })`), late = []
+  for (const [i, label] of SAY.entries()) for (const [k, z] of [['person', 0.55], ['thing', 30.6]]) { await l.put(i * 4 - 90, z); const from = l.g.clock.tick; await l.go(1, { press: ['interact'] }); const at = l.g.state.did[`${label}, ${k}`]; if (!(at - from <= 60)) late.push(`${label}, ${k}`) }
+  await l.close()
+  // What takes two: each begins with somebody else, for the one before is still in his arms.
+  for (const label of ['Hug', 'High five', 'Shake hands', 'Carry him', 'Lead the way', 'Take her hand', 'Pet', 'Boost', 'Leg up', 'Tackle', 'Throw']) { const m = await lawn(`g.use(g.character('villager_f_2', { pos: [0, 1.7], rot: Math.PI }), { label: '${label}', run: () => { g.state.did ??= g.clock.tick } })`); await m.put(0, 0.55); const from = m.g.clock.tick; await m.go(1, { press: ['interact'] }); if (!(m.g.state.did - from <= 60)) late.push(`${label}, with somebody`); await m.close() }
+  assert.deepEqual(late, [])
+})
 test('the button says what the next press does: Close at a door or a drawer that is open, and whatever a game says by a function', async () => {
   const L = await lawn(`const S: any = g.state; S.said = []; g.on('usable', (_: any, u: any) => { if (u) S.said.push(u.label) }); g.door({ at: [0, 8], auto: false }); M.drawer([20, 0, 1.1], { label: 'Open' }); M.lever([40, 0, 1.1], { label: () => S.on ? 'Lights off' : 'Lights on', run: () => { S.on = !S.on } })`), { said } = L.g.state
   for (const [x, z, shut, open] of [[0, 7, 'Open', 'Close'], [20, 0, 'Open', 'Close'], [40, 0, 'Lights on', 'Lights off']]) { said.length = 0; await L.put(x, z); for (let i = 0; i < 3; i++) await L.go(1.5, { press: ['interact'] }); assert.deepEqual(said, [shut, open, shut, open]) }

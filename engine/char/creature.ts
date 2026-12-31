@@ -193,10 +193,10 @@ export class Creature extends Entity {
 
   constructor(g: Game, spec: CreatureKind | CreatureLookOptions, o: CreatureOptions) {
     // Settle what it is before it enters the world, so a mistake leaves nothing half made behind.
-    const { pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life, lasts, size, tall = size, speed, walk, sprint, jump, jumps, control, camera, strafe, fight, hold, physics, mass, bounce, hover, attack, corpse, moves, turn, skills, plane, dashes, radius, step, handling, ...rest } = o, own: CreatureLookOptions = typeof spec === 'string' ? { kind: spec } : spec
+    const { pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life, lasts, sleeps, size, tall = size, speed, walk, sprint, jump, jumps, control, camera, strafe, fight, hold, physics, mass, bounce, hover, attack, corpse, moves, turn, skills, plane, dashes, radius, step, handling, ...rest } = o, own: CreatureLookOptions = typeof spec === 'string' ? { kind: spec } : spec
     const look = both(own, rest), made = resolve(look)
     if (attack && !findMove(moveName(attack, moves) ?? attack, false, moves)) fail(`g.creature(): attack cannot be '${attack}'.`, suggest(attack, Object.keys(MOVES))); if (tall !== undefined && !(tall > 0.02 && tall < 200)) fail(`g.creature(): tall is ${tall}.`, 'It is metres from the ground to the top of the head: 1.2 is a child, 3 is a giant.')
-    super(g, standing({ pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life, lasts }))
+    super(g, standing({ pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life, lasts, sleeps }))
     this.look0 = look; this.own = moves; this.wide = radius; this.turnRate = turn; this.become(made, tall); if (!this.name) this.name = this.made.kind === 'own' ? 'creature' : this.made.kind; if (attack) this.made.attack = moveName(attack, moves)!
     const root = Math.sqrt(this.height), fast = 4.6 * root * this.made.speed * (this.made.look.plan === 'crawl' ? 0.8 : 1); this.speed = speed ?? fast; this.walkSpeed = walk ?? this.speed * 0.42; this.sprintSpeed = sprint ?? this.speed * 1.5; this.jumpHeight = jump ?? 1.1 * root; this.jumps = jumps ?? 1; this.strafe = !!strafe; this.fights = fight ?? true; this.stay = corpse ?? 1.7
     const kg = mass ?? clamp(55 * this.height ** 2 * (this.made.look.sizes.width ?? 1), 4, 900), ball = physics === 'ball'; this.weight = kg / 70; if (physics !== 'none') this.walker = new Walker(this, { radius: this.radius, height: Math.max(this.radius * 2.02, this.height), hover: hover ?? this.made.hover * this.height, dives: this.made.look.plan === 'swim', ball, mass: kg, bounce, step }); this.skills = new Skills(this, { control, camera, skills, plane, dashes, handling }, `g.creature('${typeof spec === 'string' ? spec : 'own'}')`)
@@ -509,6 +509,7 @@ export class Creature extends Entity {
   }
   /** @internal drawn once per frame */
   _show(dt: number, alpha: number, turn: number) {
+    if (this.asleep && this.unseen) return // it rests far away, and its row is empty already
     const herd = this.g.herd, ob = this._ob, P = this._pose, R = this.plant.rig, M = this.walker?.mover; if (M?.lift && !this.parent) ob.position.y += M.lift; if (this.runner) this.round.lay(this, this.runner.spun, this.height / 1.8, dt); // Moved by the game itself: it stands on what is near below it, or holds on to an edge.
     const plan = this.made.look.plan, led = !M && !this.parent && this.alive && !this.grab && plan !== 'fly' && plan !== 'float' && plan !== 'swim' && this.mime?.grounded !== false; if (led || this.perch) { const p = this.perch ??= new Perch(this, () => this.height, () => this.radius, () => this._reach); p.update(dt, led, this.acting); ob.position.add(p.off); if (p.turn) ob.quaternion.multiply(_q.setFromAxisAngle(_up, p.turn)); const on = p.kind === 'hang'; if (on !== !!this.clings) { if (on) this._pose.plays.push(this.clings = { move: findMove('hang', false)!, t: 0, speed: 1, w: 0, ending: false, upper: false, fade: 0.2, loop: true }); else { this.clings!.ending = true; this.clings = undefined } } if (this.clings) this.clings.t += dt }
     if (this.parent) ob.updateWorldMatrix(true, false); else ob.updateMatrix(); let seen = ob.visible; for (let x = ob.parent; seen && x && this.parent; x = x.parent) seen = x.visible
@@ -681,7 +682,7 @@ export const creaturePlugin: Plugin = {
   sceneStart(g) { g.scene.add(g.herd.mesh, g.herd.fur, g.herd.behind, g.herd.edges) },
   /** Creatures give way to each other. */
   postTick(g) {
-    const l = crowd; l.length = 0; for (const e of g.entities as any[]) if (e.alive && !e.parent && e.mover && e.weight && e.radius > 0 && !e.walker?.o.ball && !e._route) l.push(e)
+    const l = crowd; l.length = 0; for (const e of g.entities as any[]) if (!e.asleep && e.alive && !e.parent && e.mover && e.weight && e.radius > 0 && !e.walker?.o.ball && !e._route) l.push(e)
     for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
       const a = l[i], b = l[j]; if (!(a instanceof Creature || b instanceof Creature)) continue; const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, r = a.radius + b.radius; if (dx > r || dx < -r || dz > r || dz < -r) continue
       const d2 = dx * dx + dz * dz; if (d2 >= r * r || Math.abs(a.pos.y - b.pos.y) > (a.height + b.height) / 2) continue; const d = Math.sqrt(d2) || 0.01, k = (r - d) * 0.35 / d, s = a.weight / (a.weight + b.weight); a.pos.x -= dx * k * (1 - s); a.pos.z -= dz * k * (1 - s); b.pos.x += dx * k * s; b.pos.z += dz * k * s

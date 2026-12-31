@@ -2,7 +2,7 @@
 import { papers } from '../kit/papers'
 import { hasPlan, inPlan } from '../kit/plan'
 import type { Game } from '../game'
-import { LONG, type Action } from './actions'
+import { FEET, LONG, WHEELS, type Action } from './actions'
 import type { Devices, Mix, Pull } from './devices'
 import { rests } from './rests'
 import type { Player } from './input'
@@ -407,8 +407,6 @@ export class Touch {
     }
   }
 }
-/** What only somebody on their feet does, and what only wheels, wings and keels do. */
-const FEET = ['jump', 'dash', 'roll', 'crouch', 'sprint', 'attack', 'heavy', 'block', 'lock'], WHEELS = ['gas', 'brake', 'drift', 'boost', 'lookback', 'honk', 'item', 'up', 'down']
 /**
  * Which buttons have nothing to do just now: those of the wheel for whoever walks, those of the feet for whoever drives, and in first person what is not at hand. What the game itself asks for
  * (g.input.pressed('fire') without a gun of the engine), and abilities, are always there.
@@ -416,8 +414,8 @@ const FEET = ['jump', 'dash', 'roll', 'crouch', 'sprint', 'attack', 'heavy', 'bl
 function idleOf(g: any, p: Player, c: any): Set<string> {
   const out = new Set<string>(); if (g.inputs.devices.seat(p).strokes) for (const a of ['jump', 'slide', 'crouch', 'roll', 'up', 'down', 'rise', 'dive']) out.add(a); if (g.inputs.usesPointer) return out; const asked = p.input._asked, has = g.inputs.index as Map<string, number>, no = (a: string, idle: boolean) => { if (idle && !asked.has(a)) out.add(a) }
   for (const a of rests.get(p) ?? []) out.add(a) // what a kit has no use for just now: turning furniture with nothing in the hand
-  const drives = !!c.controls && !!c.tune, flies = /^(plane|heli|ship)$/.test(c.kind), skill = (a: string) => !!g.inputs.devices.order.find((x: Action) => x.name === a)?.skill
-  if (drives || c.actor) for (const a of drives ? FEET : WHEELS) if (has.has(a) && !skill(a)) no(a, !drives || !(flies && /^(jump|crouch|roll)$/.test(a) || a === 'jump' && !has.has('drift')))
+  const drives = !!c.controls && !!c.tune, lifts = /^(heli|ship)$/.test(c.kind), serves = (a: string) => a === 'roll' ? lifts || c.kind === 'plane' : a === 'jump' ? lifts ? !has.has('up') : c.kind !== 'plane' && !has.has('drift') : a === 'crouch' && lifts && !has.has('down') /* it stands in for what the wheel has no button for */, skill = (a: string) => !!g.inputs.devices.order.find((x: Action) => x.name === a)?.skill
+  if (drives || c.actor) for (const a of drives ? FEET : WHEELS) if (has.has(a) && !skill(a)) no(a, !drives || !serves(a))
   if (p.camera?.mode !== 'first') return out; const gun = c.gun, shoots = gun && gun.o?.kind !== 'melee'
   no('fire', !gun); no('aim', !shoots); no('reload', !shoots); for (const a of ['next', 'prev']) no(a, !((c.guns?.length ?? 0) > 1)); no('inspect', !gun); no('light', !g.torches?.get(c))
   no('journal', !papers(g).length); no('map', hasPlan(g) && inPlan(g, p) ? !Object.values((g.state.$seen ?? {}) as Record<string, number[]>).some((l) => l.length > 1) : !g._mapped)

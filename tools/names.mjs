@@ -61,11 +61,13 @@ export function namesIn(files, known = () => false, ours = () => false) {
   const add = (w, role, at) => { if (at && (!words.at.has(w) || role !== none && !sure.has(w))) { words.at.set(w, at); if (role !== none) sure.add(w) } for (const k of role ?? []) if (k === 'ambience' || k === 'sfx') words.heard.add(w); else if (k === 'weather') words.weather.add(w)
     if (role !== ANY && /^[a-z]+(_[a-z\d]+)+$/.test(w)) role = ANY; words.add(w); if (role === ANY) words.roles.set(w, ANY); else if (words.roles.get(w) !== ANY) { const r = words.roles.get(w) ?? new Set(); for (const k of role) r.add(k); words.roles.set(w, r) } }
   const stage = files.some((f) => /\.ceremony\(/.test(fs.readFileSync(f, 'utf8'))) // elsewhere who is somebody's name
+  // { who: 'monk' } is a man of the library where the game says g.character(f.who): then the code itself tells what stands in that column.
+  const handed = new Set(files.flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/\bg\.(?:character|prop|vehicle)\(\s*[\w$.[\]!]+\.([\w$]+)!?\s*(?:as \w+\s*)?[,)]/g)].map((m) => m[1])))
   // does: 'sleep' | 'walk' | 'swat' is what somebody does, not a man of the library. A list of things, 'barrel' | 'crate', or of looks and styles has only names that the library (known) or the engine (ours) knows.
   const states = new Set(files.flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/(['"])\w+\1(?:\s*\|\s*(['"])\w+\2)+/g)].map((m) => m[0].match(/\w+/g)).filter((l) => l.some((w) => !known(w) && !ours(w))).flat()))
   for (const f of files) for (const { s, before, at } of stringsIn(fs.readFileSync(f, 'utf8'))) {
     if (!s || s.length > 400) continue
-    const plain = roleOf(before), sight = SIGHT.test(before), role = plain === ANY && states.has(s) ? none : plain; if (!sight) words.tunes.add(s)
+    const column = /([\w$]+)\??\s*:\s*$/.exec(before)?.[1], plain = column && handed.has(column) ? ANY : roleOf(before), sight = SIGHT.test(before), role = plain === ANY && states.has(s) ? none : plain; if (!sight) words.tunes.add(s)
     add(s, role === GUEST && !stage || (role === GUEST || role === DRIVER) && isCreature(s) ? none : role, [f, at])
     // Lists in one string: '4 bandit_m, 2 orc' and 'oak birch rock'. A sentence is not a list.
     if (/[\s,]/.test(s) && /^[\w*/:,\s-]+$/.test(s)) { const parts = s.split(/[\s,]+/).filter(Boolean), real = parts.filter((w) => !/^\d+$/.test(w)); if (/^\s*\d+\s+\w+(\s*,\s*\d+\s+\w+)*\s*$/.test(s) || real.every((w) => w.includes('*') || known(w))) for (const w of real) { if (!sight) words.tunes.add(w); add(w, ANY, [f, at]) } }

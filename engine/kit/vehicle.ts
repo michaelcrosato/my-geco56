@@ -10,6 +10,7 @@ import { check, closest, fail, guard, pickNamed, warn } from '../core/errors'
 import { clamp, damp, lerp, smooth, toVec, wrapAngle, yawOf, type Place } from '../core/math'
 import { Body, GROUPS } from '../physics/physics'
 import { Player } from '../input/input'
+import { t } from '../ui/lines'
 import type { CameraMode, CameraOptions, CameraRig } from '../render/camera'
 import { Sculpture } from '../render/sculpt'
 import { buildVehicle, flame, type VehicleModelOptions, type VehicleRig, type WheelRig } from './garage/model'
@@ -298,6 +299,7 @@ export class Vehicle extends Entity {
     this.body?.remove()
     if (this.big) { this.body = new Body(this.g.physics, this, { body: 'kinematic' }, this.g.physics.shapesOf(model, 'mesh', this.scale, false)); return this } // a hull to fly along and between
     this.body = new Body(this.g.physics, this, { body: 'dynamic', upright: true, gravity: 0, friction: 0, bounce: 0.22, drag: 0, spinDrag: 0, mass: this.tune.weight, fast: true }, [d])
+    if (this.flies || this.kind === 'boat' && this.g.land?.soil.wide) for (const c of this.body.colliders) c.setCollisionGroups(GROUPS.wings)
     return this
   }
 
@@ -396,8 +398,10 @@ export class Vehicle extends Entity {
     // Carried along: its own walking rests, its animation goes on.
     who.body?.rb.setEnabled(false); x._move = (dt: number) => x.anim?.advance?.(dt, 0); who.pos.set(0, 0, 0); who.yaw = 0; who.vel.set(0, 0, 0); who.parent = this; if (!this.children.includes(who)) this.children.push(who)
     s.add(who._ob); who._ob.position.set(0, 0, 0); who._ob.quaternion.identity(); if (typeof x.play === 'function' && (this.rig.pose !== 'board' || x.can?.('board'))) guard('vehicle rider', () => x.play(this.rig.pose, { loop: true }))
-    if (p) this.control(p); this.emit('enter', who); return this
+    if (p) this.control(p); if (this.player && this.kind === 'plane' && this.grounded) this.teach(this.player); this.emit('enter', who); return this
   }
+  /** How one gets a plane off the ground is nothing that anybody finds out by pushing the stick. */
+  private teach(p: Player) { const has = this.g.inputs.index; if (!p.local || p.bot || !has.has('gas')) return; void p.hud?.hint(t`Hold [gas] to take off` /* to whoever has got into a plane */, { once: 'takeoff', done: () => !this.grounded || this.player !== p }).then(() => { if (this.player === p && !this.grounded && this.steerBy === 'stick') void p.hud?.hint(this.invert ? t`[move] down climbs, up sinks` /* how the stick of a plane works */ : t`[move] up climbs, down sinks` /* how the stick of a plane works */, { once: 'climb', seconds: 6 }) }) }
   /** @internal somebody gets in or out just now */ _boards?: Boarding; /** He got in by the door, and gets out by it. */ private byDoor = false
   /** Has somebody get in by the door: he goes there, opens it, sits down and shuts it, in a second and a half. Whoever sits there is dragged out; pull is called then. car.enter(who) puts him in at once. Can be awaited: true when he sits. */
   board(who: Entity, pull?: () => void): Promise<boolean> {
@@ -435,7 +439,7 @@ export class Vehicle extends Entity {
     const p = this.player; if (!p) return
     const i = p.input, c = this.controls, has = this.g.inputs.index, down = (a: string) => has.has(a) && i.down(a), val = (a: string) => has.has(a) ? i.value(a) : 0
     const { x, y } = i.move, m = Math.max(Math.abs(x), Math.abs(y)), sq = m > 0 ? Math.min(1, Math.hypot(x, y) / m) : 0, sx = clamp(x * sq, -1, 1), sy = clamp(y * sq, -1, 1)
-    c.steer = Math.sign(sx) * Math.abs(sx) ** 1.25; this.lookBack = down('lookback'); if (has.has('honk') && i.pressed('honk')) this.emit('honk'); if (this.rider && this.inside > 0.4 && has.has('interact') && (i.pressed('interact', 0.05) || this.wantsOut)) { if (this.byDoor && Math.abs(this.speed) > 1.6) { this.wantsOut = true; c.gas = 0; c.brake = 1; return } this.wantsOut = false; if (this.byDoor) void this.alight(); else this.leave(); return } c.boost = down('boost'); c.drift = down('drift') || (!has.has('drift') && down('jump'))
+    c.steer = Math.sign(sx) * Math.abs(sx) ** 1.25; this.lookBack = down('lookback'); if (has.has('honk') && i.pressed('honk')) this.emit('honk'); if (this.rider && this.inside > 0.4 && has.has('interact') && (i.pressed('interact', 0.05) || this.wantsOut)) { if (this.byDoor && Math.abs(this.speed) > 1.6) { this.wantsOut = true; c.gas = 0; c.brake = 1; return } this.wantsOut = false; if (this.byDoor) void this.alight(); else this.leave(); return } c.boost = down('boost'); c.drift = down('drift') || (!has.has('drift') && !this.flies && down('jump'))
     const flying = this.kind === 'plane' || this.kind === 'heli' || this.kind === 'ship'
     if (flying && has.has('roll') && i.pressed('roll', 0.12)) this.dodge(Math.abs(sx) > 0.15 ? Math.sign(sx) : -this.rollDir)
     // One thumb is enough: on a touch screen, and in a plane on every stick, the move stick also turns the view it flies by.
@@ -471,10 +475,19 @@ export class Vehicle extends Entity {
     if (this.track) { const n = this.track.nearest(this.pos, this._hint, this.near); this._hint = n.i; if (look) this.surface = n.dist < 6 || !this.g.terrainHeight ? this.track.surfaceAt(n) : surfaceUnder(this); if (this.grounded && this.padT <= 0 && n.cut < 0) this.pads() }
     else if (look) this.surface = surfaceUnder(this)
     if (look && this.kind !== 'hover' && this.kind !== 'boat') this.wade(dt * 4)
+    if (this.flies || this.kind === 'boat') this.homeward(dt)
     if (this.kind === 'ship') this.space(dt); else if (this.kind === 'heli') this.hoverfly(dt); else if (this.kind === 'plane' && !this.grounded) this.fly(dt); else this.roll(dt)
     this.up.copy(U); this.sent.copy(this.vel); this.hit = undefined; if (this.big) this.pos.addScaledVector(this.vel, dt)
     if (this.rig.turret) { const q = 2.4 * dt; this.turretYaw += clamp(wrapAngle(this.aimYaw - this.turretYaw), -q, q); const flat = clamp(this.aimPitch, -0.45, 0.16); this.turretPitch += clamp(flat - this.turretPitch, -q, q) }
     if (this.kind !== 'ship' && this.pos.y < (this.track?.floor ?? -60)) this.reset()
+  }
+  /** Far beyond the end of a land the wind takes the stick, the more the farther out it is, and turns the nose home. Where the hills out there are only a picture nobody flies into them. */
+  private homeward(dt: number) {
+    const rim = this.g.land?.rim; if (!rim) return; const c = this.controls, { x, z } = this.pos, k = rim.pull(x, z), low = this.flies ? rim.hills(x, z) + 1.5 : -Infinity
+    if (this.pos.y < low) { this.pos.y = low; if (this.vel.y < 0) this.vel.y *= -0.3; axes(this.quat); if (F.y < 0.3) spin(this.quat, R, 1.4 * dt) } if (!k) return
+    const off = wrapAngle(Math.atan2(-x, -z) - this.yaw), look = this.steerBy === 'look' && (this.kind === 'plane' || this.kind === 'ship'), ahead = Math.max(0, Math.cos(off))
+    if (look) { const p = this.player, to = wrapAngle(Math.atan2(-x, -z) - this.aimYaw) * k; this.aimYaw = wrapAngle(this.aimYaw + to); if (p) turnView(p, clamp(-to, -1, 1) * 1.6 * dt, 0) } else c.steer = lerp(c.steer, clamp(-off * 1.7, -1, 1), k)
+    if (this.kind === 'heli') c.pitch = lerp(c.pitch, ahead, k); else c.brake *= 1 - k
   }
   /** Slips through other vehicles until the moment is over and it is clear of them. */
   private pass(dt: number) {
@@ -612,7 +625,7 @@ export class Vehicle extends Entity {
     const boosting = this.boostT > 0, top = T.speed * this.pace * this._slow * (boosting ? 1 + this.boostP : this.throttle); let f = vel.dot(F)
     f += clamp(top - f, -T.brake * 0.5, 1.83 * T.speed / T.accel * this.pull * (boosting ? 2 : 1)) * dt * 0.8 - 20 * F.y * T.slope * dt; f = Math.max(f, T.speed * 0.2)
     const bank = Math.atan2(R.y, U.y), want = -this.steer * 1.12, rollRate = clamp(wrapAngle(want - bank) * 4.2, -3.6, 3.6), idle = Math.abs(c.pitch) < 0.05 && !lost
-    const nose = Math.asin(clamp(F.y, -1, 1)); let pitch = lost ? -0.8 : look ? clamp((clamp(-this.aimPitch, -1.25, 1.25) - nose) * 3.4, -1.5, 1.5) * hard : c.pitch * 1.35 * hard; if (idle && !look) pitch = clamp(-nose * 1.1, -0.7, 0.7); if (f < T.speed * 0.3) pitch = Math.min(pitch, -0.7)
+    const nose = Math.asin(clamp(F.y, -1, 1)); let pitch = lost ? -0.8 : look ? clamp((clamp(-this.aimPitch, -1.25, 1.25) - nose) * 3.4, -1.5, 1.5) * hard : c.pitch * 1.35 * hard; if (!idle || this.airTime > 6) this.lift = false; if (idle && !look) pitch = clamp(((this.lift ? 0.17 : 0) /* off the ground it climbs out by itself, until somebody takes the stick */ - nose) * 1.1, -0.7, 0.7); if (f < T.speed * 0.3) pitch = Math.min(pitch, -0.7)
     pitch += Math.abs(Math.sin(bank)) * 0.12 * (idle ? 1 : 0); this._accR = this.steer * 6
     spin(this.quat, R, pitch * dt); axes(this.quat); spin(this.quat, F, -rollRate * dt); spin(this.quat, Y, (T.turn * Math.sin(bank) * hard + (look ? clamp(off * 2.2, -0.45, 0.45) : 0)) * dt); axes(this.quat)
     if (drift) vel.multiplyScalar(1 - 0.16 * dt); else { vel.lerp(A.copy(F).multiplyScalar(f), 1 - Math.exp(-(this.grab > 0 ? 7 : 4.5) * dt)); vel.addScaledVector(F, (f - vel.dot(F)) * (this.grab > 0 ? 0.2 : 1)) } this.aside(dt, T.speed * 0.62); this.airTime += dt
