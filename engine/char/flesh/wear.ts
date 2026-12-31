@@ -17,7 +17,7 @@ const DEEP: V3 = [0.34, 0.27, 0.36], ease = (x: number) => { x = Math.min(1, Mat
 export class Wardrobe {
   readonly over: Over = { trunk: 0, arms: 0, legs: 0 }; /** Metres that plates stand off all of that. */ plates = 0; /** The outermost cloth round the trunk, or his skin. */ outer: Blob[]; /** The outermost round the legs. */ low: Blob[]
   readonly k: number; /** All that he has on, his skin first. */ private readonly worn: Blob[][]
-  constructor(readonly f: Figure, skin: Blob[]) { this.outer = skin; this.low = skin; this.k = f.k; this.worn = [skin] }
+  constructor(readonly f: Figure, skin: Blob[]) { this.outer = skin; this.inner = skin; this.low = skin; this.k = f.k; this.worn = [skin] }
   /** Heights: 0 the seat, 1 the waist, 2 the armpits; below 0 down to the ground at -1. */
   high(t: number) { const { f } = this, P = f.at('pelvis')[1], W = f.at('spine_01')[1] + 0.02 * f.k, A = f.at('spine_03')[1] + 0.06 * f.k; return t < 0 ? P * (1 + t) : t < 1 ? P - 0.02 * f.k + (W - P + 0.02 * f.k) * t : W + (A - W) * (t - 1) }
   /** What a cloth is for the card. */ look(o: Cloth, region: string): Stuff & { region: number } { const s = STUFF[o.stuff], p = o.pattern ? PATTERNS[o.pattern] ?? 0 : 0; return { region: this.f.region(region, o.c), c: o.c, d: o.d, rough: s.rough, metal: s.metal, glow: 0, stuff: s.id | p << 4, much: o.pattern ? 1 : 0, size: o.size } }
@@ -54,7 +54,7 @@ export class Wardrobe {
       const low = this.high(2) - (o.depth ?? 0.5) * (this.high(2) - this.high(1)), a = 0.04 * k + R * 0.6, z = f.meet(whole, [0, low, f.n.tall], [0, 0, -1])?.[2] ?? N[2] + 0.13 * k; carve(before((to) => ({ ...limb(TRUNK, [0, low, z], [0, N[1] + 0.05 * k, N[2] + 0.075 * k + to], 0.005 * k, a, 0), flat: 2.3 }), 0.026, 0.03), 0.004)
     }
     if (o.open) carve({ form: 'box', bone: TRUNK, at: [0, (y + N[1]) / 2 - 0.05 * k, N[2] + 0.19 * k], r: [o.open * k, (N[1] - y) / 2 + 0.1 * k, 0.18 * k], round: 0.004 * k })
-    f.along({ ...this.look(o, o.region ?? 'top'), blobs, h: 0.0162, even: true, covers: true, deep: DEEP, folds: this.creases(o, o.sleeves, o.hem) }, { arms: o.sleeves ? (o.sleeves > 1 ? 0.0275 : 0.041) * f.t + ga : undefined }); const sewn = f.layers.length - 1; this.outer = blobs; this.worn.push(blobs); if (!o.region) this.shirt = first; over.trunk = g; over.arms = Math.max(over.arms, o.sleeves ? ga : 0)
+    f.along({ ...this.look(o, o.region ?? 'top'), blobs, h: 0.0162, even: true, covers: true, deep: DEEP, folds: this.creases(o, o.sleeves, o.hem) }, { arms: o.sleeves ? (o.sleeves > 1 ? 0.0275 : 0.041) * f.t + ga : undefined }); const sewn = f.layers.length - 1; this.outer = blobs; this.worn.push(blobs); if (!o.region) { this.shirt = first; this.inner = blobs } over.trunk = g; over.arms = Math.max(over.arms, o.sleeves ? ga : 0)
     // Hems: a band round each sleeve, round the neck and below.
     const H = new Heap(), rim = o.trim ?? shade(o.c, 0.86), w = 0.018 * k, t = 0.005 * k; if (o.sleeves > 0) for (const i of [0, 1] as const) { const s = SIDES[i], S = f.at(`upperarm_${s}`), E = f.at(`lowerarm_${s}`), W = f.at(`hand_${s}`), fore = o.sleeves > 1, A = fore ? E : S, B = fore ? W : E, l = size(sub(B, A)); band(H, cuff(f, blobs, ARM[i], A, B, (fore ? o.sleeves - 1 : o.sleeves) - w * 0.42 / l), w, t, { closed: true }) }
     if (o.neck === 'v') { // up along one side of the wedge, round his nape and down along the other
@@ -85,7 +85,7 @@ export class Wardrobe {
     if (over.trunk < up + 0.001 && this.outer !== blobs) this.waisted = { blobs, y }
   }
   /** How far up his boots go: 1 is the knee. */ boots = 0; /** A cape down his back, as hair finds it that falls on it. */ cloak: Blob[] = []
-  /** Something is worn over his shirt, so that is tucked into his trousers. */ tucked = false; /** Or into her skirt. */ skirts = false; /** The first layer of the last thing worn on his trunk under coats and jackets. */ private shirt?: number
+  /** Something is worn over his shirt, so that is tucked into his trousers. */ tucked = false; /** Or into her skirt. */ skirts = false; /** The last thing worn on his trunk under coats and jackets, on which a tie lies, or his skin; and its first layer. */ inner: Blob[]; private shirt?: number
   /** And that has sleeves, so those of his shirt lie close to his arms. */ sleeved = false
   /** Trousers or a skirt that end at the waist, over whatever is worn above. */ waisted?: { blobs: Blob[]; y: number }
 

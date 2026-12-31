@@ -3,8 +3,8 @@
 import { lathe, orb, tube, type Blob, type Piece, type V3 } from '../creature-mesh'
 import { add, HEAD, mix, sub, unit, type Figure } from './figure'
 import { OPEN } from './frame'
+import { CORNER, type Stuff } from './knit'
 import { ball, limb } from './limbs'
-import type { Stuff } from './knit'
 
 /** The numbers of a head, as shares of the usual one. */
 export interface Skull { wide: number; high: number; deep: number; /** Width of the jaw, length of the chin, how full the cheeks are, how far brows stand out. */ jaw: number; chin: number; cheeks: number; brow: number; /** Height of the eyes and distance between them, how large they are. */ eyes: number; apart: number; eye: number; /** Height of the mouth and how wide it is. */ mouth: number; wideMouth: number; /** From 0 to 1, how much of a child is in it: a high round forehead, all of the face below it and short, full cheeks, hardly a chin. */ young: number }
@@ -16,15 +16,17 @@ export const SKULLS: Record<string, Partial<Skull>> = {
 export const skull = (kind: string, own: Partial<Skull> = {}): Skull => ({ ...USUAL, ...SKULLS[kind], ...own })
 
 /** Where the jaw turns. */ export const HINGE: V3 = [0, 0.05, 0.006]
-/** A place of the jaw as it is while the mouth is open. */
-export const jawed = ([x, y, z]: V3): V3 => { const c = Math.cos(OPEN), s = Math.sin(OPEN), dy = y - HINGE[1], dz = z - HINGE[2]; return [x, HINGE[1] + dy * c - dz * s, HINGE[2] + dy * s + dz * c] }
+/** A place of the jaw as it is while the mouth is open. share: of how far it is turned down with that. */
+export const jawed = ([x, y, z]: V3, share = 1): V3 => { const c = Math.cos(OPEN * share), s = Math.sin(OPEN * share), dy = y - HINGE[1], dz = z - HINGE[2]; return [x, HINGE[1] + dy * c - dz * s, HINGE[2] + dy * s + dz * c] }
+/** How far the lips come apart across a mouth, from -1 to 1: 1 in its middle, 0 in its corners, which begin at CORNER. */
+const apart = (t: number) => { const a = Math.min(1, Math.max(0, (Math.abs(t) - CORNER) / (1 - CORNER))); return 1 - a * a * (3 - 2 * a) }
 
 /** Places in a head, as they are in the body. */
 export class Head {
   readonly J: V3; readonly K: number; readonly blobs: Blob[] = []
   constructor(readonly f: Figure, readonly s: Skull) { this.J = f.at('head'); this.K = f.K }
   /** */ at(x: number, y: number, z: number): V3 { const { s, J, K } = this; return [J[0] + x * s.wide * K, J[1] + y * s.high * K, J[2] + z * s.deep * K] }
-  jaw(x: number, y: number, z: number) { const p = jawed([x, y, z]); return this.at(p[0], p[1], p[2]) }
+  jaw(x: number, y: number, z: number, share = 1) { const p = jawed([x, y, z], share); return this.at(p[0], p[1], p[2]) }
   /** Where the skin is before or beside a place: as far ahead as it goes there. */
   front(x: number, y: number, dir: V3 = [0, 0, -1]): V3 { const p = this.at(x, y, 0.4), q = this.f.meet(this.blobs, dir[2] ? p : this.at(x, y, 0), dir); return q ?? this.at(x, y, 0.09) }
 }
@@ -49,10 +51,10 @@ export function mouth(h: Head, o: { size: number; lips: number; curl: number; /*
   const { K, s, blobs: B } = h, w = 0.0225 * o.size * s.wideMouth, y = o.y ?? 0.0345 * s.mouth, z0 = h.front(0, y + 0.004)[2], zs = [0, 0.4, 0.75, 1].map((t) => h.front(t * w, y + 0.004)[2] - z0), to = (p: V3): V3 => [(p[0] - h.J[0]) / K / s.wide, (p[1] - h.J[1]) / K / s.high, (p[2] - h.J[2]) / K / s.deep], Z = to([0, 0, z0])[2]
   const lip = (t: number, dy: number, out: number): V3 => { const a = Math.abs(t), i = a < 0.4 ? 0 : a < 0.75 ? 1 : 2, u = [0, 0.4, 0.75, 1], q = (a - u[i]) / (u[i + 1] - u[i]), dz = (zs[i] + (zs[i + 1] - zs[i]) * q) / K / s.deep; return [t * w, y + (0.3 + o.curl) * a * a * 0.008 + dy, Z + dz + out] }
   // The hollow: as wide as the mouth, and as high as it stands open.
-  const top = h.at(...lip(0, 0.001, 0)), low = h.jaw(...lip(0, -0.001, 0)), mid = mix(top, low, 0.5), high = (top[1] - low[1]) / 2, maw = { at: [mid[0], mid[1], mid[2] - 0.016 * K] as V3, r: [w * 0.97 * K * s.wide, high + 0.001 * K, 0.034 * K] as V3 }
-  const R = 0.0052 * o.lips, seg = (f: (t: number) => V3, r: (t: number) => number, k: number) => { const t = [-1, -0.62, -0.24, 0.24, 0.62, 1]; for (let i = 0; i < 5; i++) B.push(limb(HEAD, f(t[i]), f(t[i + 1]), r(t[i]) * K, r(t[i + 1]) * K, k * K, { fine: false })) }
+  const top = h.at(...lip(0, 0.001, 0)), low = h.jaw(...lip(0, -0.001, 0)), mid = mix(top, low, 0.5), high = (top[1] - low[1]) / 2, maw = { at: [mid[0], mid[1], mid[2] - 0.016 * K] as V3, r: [w * 0.93 * K * s.wide, high + 0.001 * K, 0.034 * K] as V3 }
+  const R = 0.0052 * o.lips, seg = (f: (t: number) => V3, r: (t: number) => number, k: number) => { const t = [-1, -0.9, -0.75, -0.3, 0.3, 0.75, 0.9, 1]; for (let i = 0; i < 7; i++) B.push(limb(HEAD, f(t[i]), f(t[i + 1]), r(t[i]) * K, r(t[i + 1]) * K, k * K, { fine: false })) }
   B.push({ ...ball(HEAD, maw.at, maw.r, 0.004 * K), carve: true }); const first = B.length
-  seg((t) => h.at(...lip(t, 0.0028 * o.lips * (1 - 0.35 * t * t), -0.0022)), (t) => R * (0.95 - 0.45 * t * t), 0.009); seg((t) => h.jaw(...lip(t, -0.0038 * o.lips * (1 - 0.35 * t * t), -0.003)), (t) => R * (1.2 - 0.6 * t * t), 0.009)
+  seg((t) => h.jaw(...lip(t, 0.0028 * o.lips * (1 - 0.35 * t * t), -0.0022), 0.5 - 0.5 * apart(t)), (t) => R * (0.95 - 0.2 * t * t - 0.55 * t ** 6), 0.009); seg((t) => h.jaw(...lip(t, -0.0038 * o.lips * (1 - 0.35 * t * t), -0.003), 0.5 + 0.5 * apart(t)), (t) => R * (1.2 - 0.35 * t * t - 0.65 * t ** 6), 0.009)
   const c = to(mid), a0 = Math.atan2(HINGE[1] - c[1], c[2] - HINGE[2]); return { at: mid, wide: w * K * s.wide, from: a0, y, maw, lips: [first, B.length], bow: (t) => { const a = Math.min(1, Math.abs(t)), i = a < 0.4 ? 0 : a < 0.75 ? 1 : 2, u = [0, 0.4, 0.75, 1]; return zs[i] + (zs[i + 1] - zs[i]) * (a - u[i]) / (u[i + 1] - u[i]) } }
 }
 

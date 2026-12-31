@@ -17,8 +17,9 @@ export interface Fold { at: V3; dir: V3; r: number; n: number; deep: number; /**
 export interface Hinge { at: V3; dir: V3; r: number; bone: number; half: number; /** Who takes a part of what stays with the bone before. */ pulls?: Pull[] }
 /** Takes a share of the skin around a place along, as a brow or the corner of a mouth does. */
 export interface Pull { bone: number; at: V3; r: V3; much: number }
+/** The share of the way from the middle of a mouth to its side from which on its lips close. */ export const CORNER = 0.68
 /** The lower half of a mouth: skin that lies more than the angle from under a hinge across the head goes with the jaw, as far as it is before that. wide: how far the mouth goes to each side; beyond that the skin between the lips is whole. */
-export interface Jaw { bone: number; y: number; z: number; from: number; wide: number; /** Radians over which it goes from the one to the other between the lips, and beside them. */ near: number; far: number; /** Metres before the hinge from which on it goes along fully. */ ahead: number; /** What takes a share of what goes with the jaw: the lower lip. */ pulls?: Pull[] }
+export interface Jaw { bone: number; y: number; z: number; from: number; wide: number; /** Radians over which it goes from the one to the other between the lips, and beside them. */ near: number; far: number; /** Radians by which the lips stand apart in the middle while he is modelled; in the corners they meet. Left out: they are sewn up. */ gap?: number; /** Metres before the hinge from which on it goes along fully. */ ahead: number; /** What takes a share of what goes with the jaw: the lower lip. */ pulls?: Pull[] }
 /** A limb, the trunk or the head: which bones move what belongs to it. line: along its middle, for patterns. */
 export interface Chain { root: number; soft: number; hinges: Hinge[]; pulls?: Pull[]; jaw?: Jaw; line: V3[]; front: V3; /** Metres round it. */ girth: number; /** A skirt hides it: trunk and legs. */ hides?: boolean }
 /** A part of the space that is made in cells of its own size: within r of c, or of the line from there to e, and beyond d along n. */
@@ -92,7 +93,9 @@ class Weigher {
       const stays = h.half < 0 ? 1 - a : (1 - a) * (1 - a); this.put(bone, this.pull(h.pulls, m * stays, x, y, z)); if (h.half >= 0) this.put(h.half, 2 * m * a * (1 - a)); m *= h.half < 0 ? a : a * a; bone = h.bone; if (m < 1e-4) return
     }
     const { jaw: j } = c; if (j) { // how far under the line of the mouth, as seen from the hinge
-      const dz = z - j.z, w = j.near + (j.far - j.near) * ease((Math.abs(x) / j.wide - 0.9) / 0.5), q = m * ease(0.5 + (Math.atan2(j.y - y, Math.max(1e-4, dz)) - j.from) / (2 * w)) * ease(dz / j.ahead); this.put(j.bone, this.pull(j.pulls, q, x, y, z)); m -= q
+      const dz = z - j.z, a = Math.atan2(j.y - y, Math.max(1e-4, dz)) - j.from, u = Math.abs(x) / j.wide, s = j.gap ? ease((u - CORNER) / (1 - CORNER)) : ease((u - 0.9) / 0.5)
+      // Between open lips from the one to the other at once; in their corners, which are half way between them, and beside the mouth its skin is pushed together.
+      const sharp = ease(0.5 + a / (2 * (j.gap ? 0.01 + 0.26 * j.gap * (1 - s) : j.near + (j.far - j.near) * s))), q = m * (j.gap ? (1 - s) * sharp + s * ease(0.5 + a / (2 * j.far)) : sharp) * ease(dz / j.ahead); this.put(j.bone, this.pull(j.pulls, q, x, y, z)); m -= q
     }
     this.put(bone, this.pull(c.pulls, m, x, y, z))
   }
