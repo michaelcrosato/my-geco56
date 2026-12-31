@@ -19,9 +19,9 @@ const lawn = async (code = '', { who = 'adventurer_f', hero = 'skills: true', co
 }
 /** Plays keys (tools/strip.mjs) and writes down every picture: where the eye is and looks, where he is and what he does. */
 async function watch(s, text, { by, ahead = 0 } = {}) {
-  const { g } = s, h = g.state.hero ?? g.player.entity, i = g.player.input, rig = g.player.camera, cam = rig.three, P = g.physics, V = h.pos.constructor, hand = by ? await thumbs(s, by) : null, held = new Set(), out = [], past = [h, ...[...g.entities].filter((e) => e._soft)] /* a roof that thins out over him hides nobody */; let push = 0, way = 0, sprint = false
+  const { g } = s, h = g.state.hero ?? g.player.entity, i = g.player.input, rig = g.player.camera, cam = rig.three, P = g.physics, V = h.pos.constructor, hand = by ? await thumbs(s, by) : null, held = new Set(), out = [], past = () => [h, ...[...g.entities].filter((e) => e._soft)] /* a roof hides nobody while it has thinned out over him */; let push = 0, way = 0, sprint = false
   const shoot = () => {
-    s.frame(); cam.updateMatrixWorld(); const at = h.drawnAt, q = h.cues.now, F = cam.getWorldDirection(new V()), tall = h.height * q.tall, eye = cam.position, sees = (y) => { const d = new V(at.x, at.y + y, at.z).sub(eye), l = d.length(), hit = P.ray(eye, d, { max: l, ignore: past }); return !hit }
+    s.frame(); cam.updateMatrixWorld(); const at = h.drawnAt, q = h.cues.now, F = cam.getWorldDirection(new V()), tall = h.height * q.tall, eye = cam.position, sees = (y) => { const d = new V(at.x, at.y + y, at.z).sub(eye), l = d.length(), hit = P.ray(eye, d, { max: l, ignore: past() }); return !hit }
     const spot = new V(at.x, at.y + tall * 0.6, at.z).project(cam); out.push({ t: g.time, p: eye.toArray(), at: at.toArray(), aim: rig.aim.toArray(), yaw: Math.atan2(F.x, F.z), way: rig.yaw, pitch: -Math.asin(F.y), fov: cam.fov, far: eye.distanceTo(new V(at.x, at.y + tall * 0.55, at.z)), on: q.on, move: h.motion.name, v: h.vel.toArray(), shown: h.model.visible, seen: sees(tall * 0.9) || sees(tall * 0.5), inside: P.tight(eye, 0.06, h) /* what is small it looks past, and may brush */, framed: Math.abs(spot.x) < 1 && Math.abs(spot.y) < 1 })
   }; shoot()
   for (const p of parse(text)) {
@@ -175,9 +175,9 @@ test('in narrow places it stays with him: over the top out of a corner, round on
 })
 
 test('no wall fills the picture while he goes in and out by doors that are capped with stone, and over an edge it goes along in one calm move', async () => {
-  const { s } = await yard('door'), { g } = s, h = g.player.entity, rig = g.player.camera, V = h.pos.constructor, UP = new V(0, 1, 0), P = g.physics, past = [h, ...[...g.entities].filter((e) => e._soft)] /* the roof over the lane has thinned out by the time the eye comes through it */
+  const { s } = await yard('door'), { g } = s, h = g.player.entity, rig = g.player.camera, V = h.pos.constructor, UP = new V(0, 1, 0), P = g.physics, past = () => [h, ...[...g.entities].filter((e) => e._soft)] /* the roof over the lane has thinned out by the time the eye comes through it: until then it counts */
   /** Share of the picture in which something solid stands before the lens, near enough to touch. */
-  const walled = () => { const cam = rig.three; cam.updateMatrixWorld(); let n = 0; for (const x of [-0.8, 0, 0.8]) for (const y of [-0.8, 0, 0.8]) if (P.ray(cam.position, new V(x, y, 0.5).unproject(cam).sub(cam.position), { max: 0.6, ignore: past })) n++; return n / 9 }
+  const walled = () => { const cam = rig.three; cam.updateMatrixWorld(); let n = 0; for (const x of [-0.8, 0, 0.8]) for (const y of [-0.8, 0, 0.8]) if (P.ray(cam.position, new V(x, y, 0.5).unproject(cam).sub(cam.position), { max: 0.6, ignore: past() })) n++; return n / 9 }
   const go = async (steps, way, push, hold = [], each) => { for (let i = 0; i < steps; i++) { g.player.input.set({ dir: { x: Math.sin(way) * push, z: Math.cos(way) * push }, hold, press: i ? [] : hold.filter((k) => k === 'interact') }); await s.tick(1); s.frame(); if (each?.() === false) return } }, begin = async (pos, yaw) => { g.state.yard.begin({ id: '', pos, yaw }); await go(20, 0, 0) }
   const at = (id) => g.state.yard.stations.find((x) => x.id === id), { pos: [x, , z], yaw } = g.state.yard.start('door'), out = at('burst')
   for (const [what, from, way, push, seconds, use] of [['at a sprint', [x, 0, z], yaw, 1, 1.9, ['sprint']], ['at a run', [x, 0, z], yaw, 1, 2.6, []], ['at a walk', [x, 0, z], yaw, 0.5, 4, []], ['out of the house', [out.at[0], 0, out.at[1] - 4.5], 0, 1, 1.8, []]]) {
