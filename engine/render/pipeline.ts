@@ -98,11 +98,21 @@ function groundSeen(cam: PerspectiveCamera, w: number, h: number, height: number
 /** Does an eye see the same as before, to about a hundredth of a pixel? Cameras come to rest slowly, and never quite. */
 const same = (a: Matrix4, b: Matrix4) => a.elements.every((x, i) => Math.abs(x - b.elements[i]) < 1e-4 * (1 + Math.abs(x)))
 
-const whole = Object3D.prototype.updateMatrixWorld
+const { updateMatrixWorld: whole, updateMatrix: put } = Object3D.prototype
+type Rested = Object3D & { /** What it hung from when it was last brought to where it belongs, and in numbers how it lay there and where that was in the world. */ _hung?: Object3D | null; _lay?: Float64Array; pivot?: unknown }
+/** Does an object lie as it did for the last picture, on something that has not moved either? Of a scene hardly anything moves, and to look costs less than to put the same matrix together again. Its place in the world is looked at as well: whoever moved it for a moment and put it back may have left another one there. */
+function rests(o: Rested): boolean {
+  const l = o._lay; if (!l || o._hung !== o.parent || o.pivot || o.updateMatrix !== put) return false; const p = o.position, q = o.quaternion, s = o.scale, e = o.matrixWorld.elements
+  return l[0] === p.x && l[1] === p.y && l[2] === p.z && l[3] === q.x && l[4] === q.y && l[5] === q.z && l[6] === q.w && l[7] === s.x && l[8] === s.y && l[9] === s.z && l[10] === e[12] && l[11] === e[13] && l[12] === e[14] && l[13] === e[0] && l[14] === e[1] && l[15] === e[2] && l[16] === e[4] && l[17] === e[5] && l[18] === e[6] && l[19] === e[8] && l[20] === e[9] && l[21] === e[10]
+}
+function note(o: Rested) {
+  const l = o._lay ??= new Float64Array(22), p = o.position, q = o.quaternion, s = o.scale, e = o.matrixWorld.elements; o._hung = o.parent
+  l[0] = p.x; l[1] = p.y; l[2] = p.z; l[3] = q.x; l[4] = q.y; l[5] = q.z; l[6] = q.w; l[7] = s.x; l[8] = s.y; l[9] = s.z; l[10] = e[12]; l[11] = e[13]; l[12] = e[14]; l[13] = e[0]; l[14] = e[1]; l[15] = e[2]; l[16] = e[4]; l[17] = e[5]; l[18] = e[6]; l[19] = e[8]; l[20] = e[9]; l[21] = e[10]
+}
 /** Brings to where they belong all that may be seen, as scene.updateMatrixWorld() does with everything. Whatever hangs from something hidden waits until that shows: of a crowd most is out of sight, and everybody in it has eighty bones and things on them. A shape of its own that is hidden may be there to be hit by a ray, and a hidden bone still carries its skin. */
 function settle(o: Object3D, moved = false) {
-  if (o.matrixAutoUpdate) o.updateMatrix()
-  if (o.matrixWorldNeedsUpdate || moved) { if (o.matrixWorldAutoUpdate) if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); else o.matrixWorld.copy(o.matrix); o.matrixWorldNeedsUpdate = false; moved = true }
+  if (o.matrixAutoUpdate && (moved || !rests(o))) o.updateMatrix()
+  if (o.matrixWorldNeedsUpdate || moved) { if (o.matrixWorldAutoUpdate) if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); else o.matrixWorld.copy(o.matrix); o.matrixWorldNeedsUpdate = false; if (o.matrixAutoUpdate) note(o); moved = true }
   const all = o.children, any = !!(o as any).isLOD /* which of its levels shows is chosen later */; for (let i = 0; i < all.length; i++) { const c = all[i]; if (!c.visible && !any && !(c as any).isBone && c.children.length) { if (moved) c.matrixWorldNeedsUpdate = true } else if (c.updateMatrixWorld === whole) settle(c, moved); else c.updateMatrixWorld(moved) /* cameras and bodies with bones have more to do */ }
 }
 /** Draws one view of the scene with every effect. */

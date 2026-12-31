@@ -123,7 +123,7 @@ export class Shapes {
     let k = this.held.get(g); if (k && this.owing.size && !this.asking) this.pay(k); if (k && k.frame === this.frame) return k
     if (k) {
       if (this.whole) for (const w of k.watch) if (w.draft) (w.a as unknown as Coming).settle(true)
-      let same = k.ix === g.index && k.watch.length === Object.keys(g.attributes).length; for (const w of k.watch) { if (!same) break; const a = g.attributes[w.name] as any; if (a !== w.a) same = false; else { const v = a.isInterleavedBufferAttribute ? a.data.version : a.version; if (v !== w.version) if (this.pay(k), w.own) { w.version = v; if (w.name === 'position') this.shaken(k, g, (a.data ?? a).updateRanges, a.data ? a.data.stride : 3); if (!k.streams.includes(this.own(w.name, a).stream)) same = false } else if ((batch || w.draft || !a.isInterleavedBufferAttribute && this.live() /* in a buffer of its own it would need another shader, and be gone from the picture until that is there */) && this.add(g, k, w)) w.version = v; else { (a.data ?? a).usage = DynamicDrawUsage; same = false } } }
+      let n = 0; for (const _ in g.attributes) n++; let same = k.ix === g.index && k.watch.length === n; for (const w of k.watch) { if (!same) break; const a = g.attributes[w.name] as any; if (a !== w.a) same = false; else { const v = a.isInterleavedBufferAttribute ? a.data.version : a.version; if (v !== w.version) if (this.pay(k), w.own) { w.version = v; if (w.name === 'position') this.shaken(k, g, (a.data ?? a).updateRanges, a.data ? a.data.stride : 3); if (!k.streams.includes(this.own(w.name, a).stream)) same = false } else if ((batch || w.draft || !a.isInterleavedBufferAttribute && this.live() /* in a buffer of its own it would need another shader, and be gone from the picture until that is there */) && this.add(g, k, w)) w.version = v; else { (a.data ?? a).usage = DynamicDrawUsage; same = false } } }
       if (same) { if (g.index && g.index.version !== k.ixVersion) this.index(g, k); k.frame = this.frame; return k }
     }
     return this.build(g, k)
@@ -200,16 +200,18 @@ export class Shapes {
    */
   think(ms: number, most = Infinity, least = 0) {
     if (!canThin() || !this.able) return; const help = helped('shape'), waits = help === true || help && this.frame - (this.hoped ??= this.frame) < 600, end = performance.now() + ms; let n = 0; while (n < most && performance.now() < end) {
-      if (!this.task) { if (waits) { if (help === true) this.lend(); return } const x = this.next(least); if (!x) return; this.task = { g: x[0], run: this.make(...x) } }
+      if (!this.task) { if (waits) { if (help === true) this.lend(); return } const x = this.next(least, true); if (!x) return; this.task = { g: x[0], run: this.make(...x) } }
       const { g, run } = this.task, r = run.next(); n += (r.value ?? 0) + 50; if (r.done && this.task?.g === g) this.task = undefined
     }
   }
-  /** What costs most without simpler versions: a shape, which part of it, and what is asked. */
-  private next(least: number): [BufferGeometry, number, Asked] | undefined {
-    let best: [BufferGeometry, number, Asked] | undefined, load = 0; for (const g of this.wanted) {
-      const k = this.held.get(g); if (!k || !k.wishes.size) { this.wanted.delete(g); continue } if (this.frame - k.quiet > 90) for (const [key, w] of k.wishes) if (w.load > load && w.load >= least * w.times && !this.away.has(w) && (w.dark || !k.watch.some((x) => x.draft)) /* its colours are still to come */) { best = [g, key, w]; load = w.load }
-    } return best
+  /** What costs most without simpler versions: a shape, which part of it, and what is asked. now: nobody waits for a later picture. */
+  private next(least: number, now = false): [BufferGeometry, number, Asked] | undefined {
+    const { frame, line } = this, old = frame - this.ranked; if (!now && frame < this.rests) return; if (old > 40 || !line.length && old >= (now ? 1 : 12)) {
+      this.ranked = frame; line.length = 0; for (const g of this.wanted) { const k = this.held.get(g); if (!k || !k.wishes.size) { this.wanted.delete(g); continue } if (frame - k.quiet > 90) for (const [key, w] of k.wishes) if (w.load > 0) line.push([g, key, w]) } line.sort((a, b) => b[2].load - a[2].load)
+    }
+    for (let i = 0; i < line.length; i++) { const [g, key, w] = line[i], k = this.held.get(g); if (k?.wishes.get(key) !== w) line.splice(i--, 1); else if (w.load >= least * w.times && !this.away.has(w) && (w.dark || !k.watch.some((x) => x.draft)) /* its colours are still to come */) return line.splice(i, 1)[0] } this.rests = frame + 12
   }
+  /** The dearest first, and when that was found out: a scene has hundreds of them, and who costs most hardly changes from one picture to the next. */ private readonly line: [BufferGeometry, number, Asked][] = []; private ranked = -1e9; /** Until then nobody looks again: there was nothing to do. */ private rests = -1e9
   /** Is there anything left to do? */ get thinking() { return !!this.task || this.wanted.size > 0 }
   private able = false; private readonly made = ready.then(() => { this.able = true })
   private wish(geo: BufferGeometry, key: number, w: Asked): Wish { return { geo, ...w, facets: !!w.facets, whole: !!w.whole, ground: !!w.ground, dark: !!w.dark, joined: key >= 0 && !w.whole } }

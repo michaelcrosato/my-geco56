@@ -27,7 +27,8 @@ class Thing {
   /** How many times as large as its shape it stands in the world. */ size = 1; /** Balls round the squares of a large shape, in the world. */ private squares?: { of: Rungs; turn: number; at: Float32Array }; private turn = 0
   /** Of a batch: a ball round every copy, how much larger than its shape it is, and what it looked like when they were made. */ balls?: Float32Array; sizes?: Float32Array; /** How far a shader moves one of them out of its shape at most. */ reach = 0; readonly flock: Flock = { frame: -1, back: false, near: 0, runs: [], rungs: [], known: [0, 1].map(() => ({ turn: -1, asks: 0, rungs: [] })) }; private mv = -1; private cv = -1; private gn = -1; private rest = 0; /** Its copies in groups of neighbours. */ groups?: { order: Uint32Array; starts: Uint32Array; balls: Float32Array }
   readonly born = made++; /** Materials that do not go with its geometry, and as what both were when that was told. */ bad?: Map<Material, string>
-  constructor(readonly o: Object3D, readonly gpu: Gpu) { if ((o as any).geometry?.morphAttributes?.position?.length) warn(`"${o.name || o.type}" has morph targets, which are not drawn.`, 'Move its parts with bones, or its corners with hook(material, { vertex }).') }
+  /** What it is: one thing, copies of its own (Throng), an InstancedMesh or a BatchedMesh. */ readonly kind: 'one' | 'throng' | 'copies' | 'batch'; /** Which ways it is drawn in this picture, as bits: see BIT. What wears several materials goes every way, and each of them says for itself. */ ways = 0
+  constructor(readonly o: Object3D, readonly gpu: Gpu) { const x = o as any; this.kind = x.isThrong ? 'throng' : x.isInstancedMesh ? 'copies' : x.isBatchedMesh ? 'batch' : 'one'; if (x.geometry?.morphAttributes?.position?.length) warn(`"${o.name || o.type}" has morph targets, which are not drawn.`, 'Move its parts with bones, or its corners with hook(material, { vertex }).') }
   /** Its place, colours and bones, as they are now. Done once per picture, for whatever is drawn. */
   freshen() {
     const { gpu, o } = this; if (this.fresh === gpu.frame || this.copies) return; this.fresh = gpu.frame; const x = o as any
@@ -92,9 +93,11 @@ class Thing {
     own.forEach((l, k) => { const z = l.itemSize, d = l.array; for (const [a, b] of news(l) ?? []) for (let i = a; i < Math.min(b, n); i++) C!.row(i, k, d[i * z], z > 1 ? d[i * z + 1] : 0, z > 2 ? d[i * z + 2] : 0, z > 3 ? d[i * z + 3] : 0) })
     if (P || this.painted) { const q = [P?.tint?.x ?? 0, P?.tint?.y ?? 0, P?.tint?.z ?? 0, P?.tint?.w ?? 0, P?.flash?.x ?? 0, P?.flash?.y ?? 0, P?.flash?.z ?? 0, P?.flash?.w ?? 0, P?.fill ?? 0]; if (all || q.some((x, i) => Math.fround(x) !== this.paint[i])) { this.paint.set(q); for (let i = 0; i < n; i++) C.put(i, 16, ...q) } this.painted = q.some((x) => x !== 0) } return C
   }
-  /** A ball round it in the world. Nothing for what must always be drawn. */
-  bound(): Sphere | null {
-    const o = this.o as any; if (!o.frustumCulled) return null; const g = o.geometry as BufferGeometry, b = this.ball
+  /** A ball round it in the world. Nothing for what must always be drawn. Measured once per picture: the eye asks for it, and every map of shadows. */
+  bound(): Sphere | null { const o = this.o as any; if (!o.frustumCulled) return null; if (this.bounded === this.gpu.frame) return this.ball; this.bounded = this.gpu.frame; return this.measure(o) }
+  private bounded = -1
+  private measure(o: any): Sphere {
+    const g = o.geometry as BufferGeometry, b = this.ball
     if (o.isSkinnedMesh) { if (o.boundingSphere) return b.copy(o.boundingSphere).applyMatrix4(o.matrixWorld); if (!g.boundingSphere) g.computeBoundingSphere(); const s = o.skeleton as Skeleton, one = s.bones[0]; b.copy(g.boundingSphere!); b.radius *= 1.6; return one ? b.applyMatrix4(o.bindMatrix).applyMatrix4(s.boneInverses[0]).applyMatrix4(one.matrixWorld) : b.applyMatrix4(o.matrixWorld) }
     if (o.isSprite) { b.center.set(0, 0, 0); b.radius = 0.7072 + Math.hypot(o.center.x - 0.5, o.center.y - 0.5); b.applyMatrix4(o.matrixWorld); if (!o.material.sizeAttenuation) b.radius = 1e9 /* it is as wide as it is far away */; return b }
     let s: Sphere | null = o.boundingSphere ?? null; if (!s && o.isInstancedMesh) { o.computeBoundingSphere(); s = o.boundingSphere } if (!s) { if (!g.boundingSphere) g.computeBoundingSphere(); s = g.boundingSphere } b.copy(s!).applyMatrix4(o.matrixWorld)
@@ -124,19 +127,19 @@ export const DEPTH: Canvas = { w: 1, h: 1, colors: [], fine: [], formats: [], de
 interface On { id: number; formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }
 
 export class Drawer {
-  /** Everything in the scene that can be drawn, as found by gather(). */ readonly things: Thing[] = []; readonly lights: Light[] = []
+  /** Everything in the scene that can be drawn, as found by gather(); of these again what one looks through, and what throws a shadow. */ readonly things: Thing[] = []; private readonly lates: Thing[] = []; private readonly casters: Thing[] = []; readonly lights: Light[] = []
   private ons = new Map<string, On>(); private all = new Set<Thing>(); private turn = 0; private orders = new WeakMap<Pipe, number>()
   /** Things that have a simpler shape in shadows. */ shades?: Map<Mesh, BufferGeometry>
-  /** How many things were in sight last. */ seen = 0; private root!: Object3D
+  /** How many things were in sight in the last picture, solid or seen through. */ seen = 0; private root!: Object3D
   constructor(readonly gpu: Gpu) {}
   /** A new scene begins: everything in the one before is let go at once, not only when nobody has seen it for a while. What stays is found again. */
-  leave() { for (const t of this.all) t.drop(); this.all.clear(); this.things.length = this.lights.length = this.list.length = 0; (this as any).root = undefined; this.gpu.shapes.leave() }
+  leave() { for (const t of this.all) t.drop(); this.all.clear(); this.things.length = this.lights.length = this.lates.length = this.casters.length = this.list.length = 0; (this as any).root = undefined; this.gpu.shapes.leave() }
   /** Walks through a tree. late: all in it is drawn after what is solid. all: for making things ready, also what is hidden now but may show at any moment: levels of detail, and whatever says so itself (rests: true). */
   gather(root: Object3D, late = false, eye?: Camera, fresh = true, all = false) {
-    if (fresh) { this.root = root; this.things.length = 0; this.lights.length = 0 } const { gpu, things, lights } = this, now = gpu.frame
+    if (fresh) { this.root = root; this.seen = 0; this.things.length = this.lights.length = this.lates.length = this.casters.length = 0 } const { gpu, things, lights, lates, casters } = this, now = gpu.frame
     const walk = (o: Object3D) => {
       const x = o as any; if (!o.visible && !(all && (o === root || x.rests || (o.parent as any)?.isLOD))) return
-      if (x.isBatchedMesh && !x._matricesTexture) gone(x); else if (x.isMesh || x.isLine || x.isPoints || x.isSprite) { let t = x._thing as Thing | undefined; if (!t) { t = new Thing(o, gpu); if (x.isThrong) { t.copies = x.copies; t.part = x.part } Object.defineProperty(x, '_thing', { value: t, enumerable: false, configurable: true, writable: true }) } t.seen = now; t.late = late; this.all.add(t); things.push(t) }
+      if (x.isThrong && !x.copies.there && !all) { if (x._thing) x._thing.seen = now } /* none of them is there */ else if (x.isBatchedMesh && !x._matricesTexture) gone(x); else if (x.isMesh || x.isLine || x.isPoints || x.isSprite) { let t = x._thing as Thing | undefined; if (!t) { t = new Thing(o, gpu); if (x.isThrong) { t.copies = x.copies; t.part = x.part } Object.defineProperty(x, '_thing', { value: t, enumerable: false, configurable: true, writable: true }) } t.seen = now; t.late = late; this.all.add(t); things.push(t); if (t.ways = waysOf(t, x)) { if (t.ways & BIT.late) lates.push(t); if (t.ways & BIT.shadow && x.castShadow) casters.push(t) } }
       else if (x.isLight) lights.push(x); else if (x.isLOD && x.autoUpdate && eye) x.update(eye)
       const c = o.children; for (let i = 0; i < c.length; i++) walk(c[i])
     }
@@ -195,19 +198,19 @@ export class Drawer {
   private list: Rec[] = []
   /** Everything of one way that an eye sees, in the order in which it is best drawn. */
   pick(way: Way, sight: Sight, on: On, want?: (o: Object3D) => boolean, all = false): Rec[] {
-    const { gpu, list } = this; list.length = 0; const { at, dir } = sight; this.seen = 0
-    for (const t of this.things) {
-      const o = t.o as any, ms = o.material; if (!(o.layers.mask & sight.mask) || way === 'shadow' && !all && !o.castShadow || want && !want(o) || empty(o.geometry)) continue
-      if (o.isBatchedMesh) { if (goes(t, ms, way)) { const f = this.flock(t, o, sight, way); if (f.runs.length) { this.seen++; this.tell(o, way, sight); this.add(t, ms, -1, way, on, f.near) } } continue }
-      const C = o.isThrong ? t.copies : o.isInstancedMesh ? t.many(o, t.late) : undefined; if (C) {
-        if (Array.isArray(ms) || !goes(t, ms, way)) continue; const d = o.isInstancedMesh ? gpu.wear(ms) : undefined, free = !!d && !d.simple && (d.stirs || !o.frustumCulled) /* its shader may move copies far from where they stand: all of them, or none */, b = free ? t.bound() : null; if (b && !sight.sees(b.center.x, b.center.y, b.center.z, b.radius)) continue; const c = C.choose(sight, way === 'shadow', free); if (c.hi < c.lo) continue; this.seen++; this.tell(o, way, sight)
+    const { gpu, list } = this; list.length = 0; const { at, dir } = sight; let seen = 0
+    const bit = BIT[way]; for (const t of way === 'late' ? this.lates : way === 'shadow' && !all ? this.casters : this.things) {
+      const o = t.o as any, ms = o.material, lone = !Array.isArray(ms), { kind } = t; if (!(t.ways & bit) || !(o.layers.mask & sight.mask) || want && !want(o)) continue
+      if (kind === 'batch') { if (lone) { const f = this.flock(t, o, sight, way); if (f.runs.length) { seen++; this.tell(o, way, sight); this.add(t, ms, -1, way, on, f.near) } } continue }
+      const C = kind === 'throng' ? t.copies : kind === 'copies' ? t.many(o, t.late) : undefined; if (C) {
+        if (!lone) continue; const d = kind === 'copies' ? gpu.wear(ms) : undefined, free = !!d && !d.simple && (d.stirs || !o.frustumCulled) /* its shader may move copies far from where they stand: all of them, or none */, b = free ? t.bound() : null; if (b && !sight.sees(b.center.x, b.center.y, b.center.z, b.radius)) continue; const c = C.choose(sight, way === 'shadow', free); if (c.hi < c.lo) continue; seen++; this.tell(o, way, sight)
         const { steps } = C.grades[+(way === 'shadow')]; for (let v = c.lo; v <= c.hi; v++) { const f = steps[v][t.part]; if (f && (c.card ? c.to[v] === v : c.many[v])) this.add(t, ms, -1, way, on, c.near[v], 0, v, f, c) } continue
       }
-      const b = t.bound(), c = b?.center, fall = b && sight.falls ? sight.fall(c!.x, c!.y, c!.z, b.radius) : 0; if (b && (fall < 0 || !sight.falls && !sight.sees(c!.x, c!.y, c!.z, b.radius))) continue; const may = b ? sight.may(sight.lens ? c!.distanceTo(at) - b.radius : fall) : sight.lens ? 0 : sight.loose; if (b && b.radius < may * SPECK && o.isMesh && b.radius > 0 /* points, lines and sprites are as large as their material says, and what has no size gets one from its shader */) continue; this.tell(o, way, sight); if (none(o)) continue; this.seen++
+      const b = t.bound(), c = b?.center, fall = b && sight.falls ? sight.fall(c!.x, c!.y, c!.z, b.radius) : 0; if (b && (fall < 0 || !sight.falls && !sight.sees(c!.x, c!.y, c!.z, b.radius))) continue; const may = b ? sight.may(sight.lens ? c!.distanceTo(at) - b.radius : fall) : sight.lens ? 0 : sight.loose; if (b && b.radius < may * SPECK && o.isMesh && b.radius > 0 /* points, lines and sprites are as large as their material says, and what has no size gets one from its shader */) continue; this.tell(o, way, sight); if (none(o)) continue; seen++
       const far = b ? (b.center.x - at.x) * dir.x + (b.center.y - at.y) * dir.y + (b.center.z - at.z) * dir.z - (way === 'late' ? 0 : b.radius) : 0
-      if (Array.isArray(ms)) { const G = o.geometry.groups; for (let i = 0; i < G.length; i++) { const m = ms[G[i].materialIndex]; if (m) this.add(t, m, i, way, on, far, may) } } else if (ms) this.add(t, ms, -1, way, on, far, may)
+      if (!lone) { const G = o.geometry.groups; for (let i = 0; i < G.length; i++) { const m = ms[G[i].materialIndex]; if (m) this.add(t, m, i, way, on, far, may) } } else this.add(t, ms, -1, way, on, far, may)
     }
-    if (this.news.length) this.touch(this.news.splice(0), on)
+    if (way === 'solid' || way === 'late') this.seen += seen; if (this.news.length) this.touch(this.news.splice(0), on)
     if (way === 'late') list.sort((a, b) => a.of.o.renderOrder - b.of.o.renderOrder || b.far - a.far || a.of.born - b.of.born)
     else if (way === 'shadow') list.sort((a, b) => a.order - b.order)
     // near things first, so that they hide what is behind them; within a distance whatever shares its shader stays together
@@ -307,6 +310,8 @@ export class Drawer {
 const insideOut = (o: any) => !o.isInstancedMesh && !o.isBatchedMesh && (o.isSkinnedMesh ? (o.bindMode === 'attached' ? o.bindMatrix : o.matrixWorld).determinant() * o.skeleton.bones[0].matrixWorld.determinant() * o.skeleton.boneInverses[0].determinant() : o.matrixWorld.determinant()) < 0
 /** Is it drawn this way? What one looks through throws a shadow if its mesh was told to (g.add() and models leave glass without); the panes of something solid let the light in. */
 const goes = (t: Thing, m: Material, way: Way) => { const late = t.late || m.transparent || !!m.userData.late; return m.visible && (way === 'shadow' ? !late || !!m.userData.casts || !t.late && t.o.castShadow && !Array.isArray((t.o as any).material) : way === 'skin' ? late && !!m.userData.skin : late === (way === 'late')) }
+/** All of these ways as bits; nothing for what cannot be drawn at all. */
+const BIT: Record<Way, number> = { solid: 1, late: 2, shadow: 4, skin: 8 }, waysOf = (t: Thing, { material: m, geometry: g }: any) => !m || empty(g) ? 0 : Array.isArray(m) ? 15 : +goes(t, m, 'solid') | +goes(t, m, 'late') << 1 | +goes(t, m, 'shadow') << 2 | +goes(t, m, 'skin') << 3
 /** What one looks through from both sides is drawn twice if it writes depth, as three.js does it: first its far side, then its near one. So both are seen, and in the right order. */
 const TWICE: (GPUCullMode | undefined)[] = ['front', 'back'], ONCE: typeof TWICE = [undefined], sides = (m: Material, way: Way) => way === 'late' && m.side === DoubleSide && m.transparent && writes(m) && !m.forceSinglePass && !(m as any).isShader ? TWICE : ONCE
 /** Does it hide what is drawn behind it later? The materials of three.js do until somebody says depthWrite: false; glows and dust do not. */

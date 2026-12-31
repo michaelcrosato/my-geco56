@@ -54,7 +54,7 @@ export class Gpu {
    * What the engine gives a shader beside its own things: to effects over the whole picture and to compute shaders; and to things in a scene (thingLayouts). Solid ones and their shadows cannot read the
    * depth they are drawn into, so they do not get it: some cards allow a shader no more than 16 pictures in all, and a rich ground needs half of them for itself.
    */
-  layout0!: GPUBindGroupLayout; private thingLayouts!: Record<Way, GPUBindGroupLayout>; private groups0 = new Map<string, GPUBindGroup>(); private blanks = new Map<string, Pic>(); private viewIds = new WeakMap<object, number>()
+  layout0!: GPUBindGroupLayout; private thingLayouts!: Record<Way, GPUBindGroupLayout>; private groups0 = new Map<string, GPUBindGroup>(); /** The last few of them, by all that they hold: every pass asks for one. */ private readonly lately: { of: unknown[]; group: GPUBindGroup }[] = []; private blanks = new Map<string, Pic>(); private viewIds = new WeakMap<object, number>()
   private queries?: { set: GPUQuerySet; out: GPUBuffer; read: GPUBuffer; busy: boolean }; private timed = false
   constructor(readonly card: Card) { this.pictures = new Pictures(card.device, card.kind === 'webgl2'); this.shapes = new Shapes(card.device, (x) => this.pictures.later(x), (b) => this.here(b), () => this.gentle && !this.hurry); this.chooser = new Chooser(this); this.start() }
   /** Begins on the card's device: at first, and again when the old one was lost and another took its place. Then whatever only the card had is gone. Geometries, pictures of materials and shaders are sent when they are next needed. */
@@ -168,14 +168,16 @@ export class Gpu {
   private id(o: object) { let n = this.viewIds.get(o); if (!n) this.viewIds.set(o, n = this.next()); return n }
   /** Bind group 0. way: for things that are drawn that way; for effects and compute shaders without. */
   group0(s: Shared = {}, /** None of the pictures of the world: while one of them may be what is painted. */ blind = false, way?: Way): GPUBindGroup {
-    const P = blind ? NOTHING : PICTURES, pic = { env: this.picture(P.envMap.value, 'texture_cube<f32>'), air: this.picture(P.airMap.value), cloud: this.picture(P.cloudMap.value), roof: this.picture(P.roofMap.value) }
-    const views: Record<number, GPUTextureView> = { 5: s.sunMap ?? this.blank('texture_depth_2d_array').view, 7: s.lampMap ?? this.blank('texture_depth_2d_array').view, 8: pic.env.view, 12: pic.air.view, 13: pic.cloud.view, 14: pic.roof.view, 15: s.sceneColor ?? this.blank('texture_2d<f32>').view }, layout = way ? this.thingLayouts[way] : this.layout0
-    if (!way || way === 'late') views[16] = s.sceneDepth ?? this.blank('texture_depth_2d').view; if (way && this.card.kind === 'webgpu') views[18] = s.airGrid ?? this.blank('texture_3d<f32>').view
-    const key = this.id(layout) + ' ' + Object.values(views).map((v) => this.id(v)).join()
-    let g = this.groups0.get(key); if (g) return g; if (this.groups0.size > 48) this.groups0.clear()
+    const P = blind ? NOTHING : PICTURES, env = this.picture(P.envMap.value, 'texture_cube<f32>').view, air = this.picture(P.airMap.value).view, cloud = this.picture(P.cloudMap.value).view, roof = this.picture(P.roofMap.value).view, layout = way ? this.thingLayouts[way] : this.layout0
+    const sun = s.sunMap ?? this.blank('texture_depth_2d_array').view, lamp = s.lampMap ?? this.blank('texture_depth_2d_array').view, color = s.sceneColor ?? this.blank('texture_2d<f32>').view, depth = !way || way === 'late' ? s.sceneDepth ?? this.blank('texture_depth_2d').view : undefined, grid = way && this.card.kind === 'webgpu' ? s.airGrid ?? this.blank('texture_3d<f32>').view : undefined
+    const { lately } = this; if (!this.groups0.size) lately.length = 0 /* what they held is another one now */; for (let i = 0; i < lately.length; i++) { const { of: o, group } = lately[i]; if (o[0] === layout && o[1] === sun && o[2] === lamp && o[3] === env && o[4] === air && o[5] === cloud && o[6] === roof && o[7] === color && o[8] === depth && o[9] === grid) return group }
+    const views: Record<number, GPUTextureView> = { 5: sun, 7: lamp, 8: env, 12: air, 13: cloud, 14: roof, 15: color }; if (depth) views[16] = depth; if (grid) views[18] = grid
+    const key = this.id(layout) + ' ' + Object.values(views).map((v) => this.id(v)).join(), group = this.groups0.get(key) ?? this.bindAll(layout, views); if (this.groups0.size > 48) this.groups0.clear(); this.groups0.set(key, group)
+    if (lately.length > 11) lately.shift(); lately.push({ of: [layout, sun, lamp, env, air, cloud, roof, color, depth, grid], group }); return group
+  }
+  private bindAll(layout: GPUBindGroupLayout, views: Record<number, GPUTextureView>): GPUBindGroup {
     const gl = this.card.kind === 'webgl2', smp = (wrap: number) => this.pictures.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: 1006, minFilter: 1008 }), buffers: GPUBindGroupEntry[] = [this.thingsOn, this.bonesOn, this.lampList, ...(gl ? [] : [this.lampGrid])].map((buffer, i) => ({ binding: 1 + i, resource: { buffer } }))
-    g = this.device.createBindGroup({ label: 'globals', layout, entries: [{ binding: 0, resource: { buffer: this.eyes, size: this.eyeBlock.size * 4 } }, ...buffers, { binding: 6, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1006, minFilter: 1006, compareFunction: 515 }) }, { binding: 10, resource: smp(1001) }, { binding: 11, resource: smp(1000) }, { binding: 17, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1003, minFilter: 1003 }) }, ...Object.entries(views).map(([k, resource]) => ({ binding: +k, resource }))] })
-    this.groups0.set(key, g); return g
+    return this.device.createBindGroup({ label: 'globals', layout, entries: [{ binding: 0, resource: { buffer: this.eyes, size: this.eyeBlock.size * 4 } }, ...buffers, { binding: 6, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1006, minFilter: 1006, compareFunction: 515 }) }, { binding: 10, resource: smp(1001) }, { binding: 11, resource: smp(1000) }, { binding: 17, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1003, minFilter: 1003 }) }, ...Object.entries(views).map(([k, resource]) => ({ binding: +k, resource }))] })
   }
   /** @internal What is painted just now: whoever wears it is seen without, as a screen is that stands in its own picture. */ painted?: Texture[]
   /** A picture on the card, or a blank of the kind the shader expects while it is not there. */
