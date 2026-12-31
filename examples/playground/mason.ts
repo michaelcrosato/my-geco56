@@ -1,34 +1,56 @@
 // Builds what stands still: blocks, round towers, walls with windows in them, all out of a few surfaces. Whatever has the same surface is one
 // draw for the whole garden, for the colours lie in the corners of the shapes; it is cut into squares, of which nobody draws those out of
 // sight. Every block has an exact body of its own to stand on, run along and hang from.
-import { boxGeometry, Rng, smooth, THREE, type Entity, type Game } from 'geco'
+import { boxGeometry, damp, fail, Rng, smooth, THREE, type Entity, type Game } from 'geco'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { Lights } from './lights'
 
 interface Look { /** A surface of the library: ./geco find --kind material stone */ base: string; color: string; /** How much lighter than its picture. */ light?: number; /** Metres of one repeat. */ tile: number; /** How a step on it sounds. */ sound: string; /** Old walls are darker and greener at their foot, and no two stones alike. */ old?: boolean }
 /** What the yard is made of. Yellow takes hands, blue is run on, red pushes back: nothing else has these colours. */
 export const MAT = {
   stone: { base: 'stone_blocks', color: '#fff0d6', light: 1.22, tile: 3.2, sound: 'stone', old: true }, rubble: { base: 'stone_wall', color: '#fff4e2', light: 1.12, tile: 2.6, sound: 'stone', old: true }, paving: { base: 'sandstone_blocks', color: '#fff3dc', tile: 3, sound: 'stone' },
-  oak: { base: 'planks_oak', color: '#ffffff', tile: 2, sound: 'wood' }, slate: { base: 'roof_dark', color: '#c3a4d8', tile: 2.4, sound: 'stone' }, tiles: { base: 'roof_dark', color: '#ff9364', light: 2.5, tile: 2.6, sound: 'stone' }, hedge: { base: 'hedge', color: '#ffffff', tile: 2, sound: 'leaves' },
-  trim: { base: 'stucco', color: '#f3e8d0', tile: 1.4, sound: 'stone' }, plaster: { base: 'stucco', color: '#ffeccb', tile: 1.4, sound: 'stone' }, dark: { base: 'stucco', color: '#2c2723', tile: 1.4, sound: 'stone' }, chalk: { base: 'stucco', color: '#f6f3ea', tile: 1.4, sound: 'grass' }, cloth: { base: 'stucco', color: '#7d5bb5', tile: 1.4, sound: 'cloth' }, glass: { base: 'stucco', color: '#53697a', tile: 1.4, sound: 'glass' }, leaf: { base: 'stucco', color: '#6f9468', tile: 1.4, sound: 'wood' },
-  run: { base: 'stucco', color: '#2f86dd', tile: 1.4, sound: 'dirt' }, hands: { base: 'stucco', color: '#ffc020', tile: 1.4, sound: 'wood' }, push: { base: 'stucco', color: '#e23c28', tile: 1.4, sound: 'wood' },
+  oak: { base: 'planks_oak', color: '#ffffff', tile: 2, sound: 'wood' }, slate: { base: 'roof_dark', color: '#c3a4d8', tile: 2.4, sound: 'stone' }, tiles: { base: 'roof_dark', color: '#ff9364', light: 2.5, tile: 2.6, sound: 'stone' },
+  trim: { base: 'stucco', color: '#f3e8d0', tile: 1.4, sound: 'stone' }, plaster: { base: 'stucco', color: '#ffeccb', tile: 1.4, sound: 'stone' }, dark: { base: 'stucco', color: '#2c2723', tile: 1.4, sound: 'stone' }, chalk: { base: 'stucco', color: '#f6f3ea', tile: 1.4, sound: 'grass' }, cloth: { base: 'stucco', color: '#7d5bb5', tile: 1.4, sound: 'cloth' }, glass: { base: 'stucco', color: '#53697a', tile: 1.4, sound: 'glass' }, leaf: { base: 'stucco', color: '#6f9468', tile: 1.4, sound: 'leaves' },
+  flag: { base: 'stucco', color: '#b3a68c', tile: 1.4, sound: 'stone' }, run: { base: 'stucco', color: '#2f86dd', tile: 1.4, sound: 'dirt' }, hands: { base: 'stucco', color: '#ffc020', tile: 1.4, sound: 'wood' }, push: { base: 'stucco', color: '#e23c28', tile: 1.4, sound: 'wood' },
 } satisfies Record<string, Look>
 export type Mat = keyof typeof MAT
+/** Glass that shines from dusk on (lights.ts). */ const LIT = 'lit'
 
 export type V3 = readonly [number, number, number]
+/** Somebody whom a view follows. */ type Who = Entity & { height: number }
 export interface BlockOptions { /** Turned to the left, and tipped so that its far end (+Z) is lower. */ turn?: number; tip?: number; /** Metres its edges are rounded: 0.02 if not said. Weak phones leave out what is less than 0.05. */ round?: number; /** Only to be seen. */ air?: boolean; /** Only to stand on and run into: for what is drawn as another shape. */ bare?: boolean }
 /** Metres of a square that is drawn as a whole. */ const SQUARE = 22
 const all = (v: THREE.BufferGeometry) => new Float32Array(v.attributes.position.array), _c = new THREE.Color()
 
-/** Tells a batch how much is there of each of its shapes, but only while one of them comes or goes: else it would be looked at anew for every picture. */
-export function thinning(g: Game, all: THREE.BatchedMesh, looks: readonly ({ paint: { there: number } } | undefined)[]) {
-  const own = Object.assign(all as THREE.Object3D, { paint: { there: 1 }, each: undefined as unknown }); let left = 3; all.userData.looks = looks
-  g.frame(() => { left = looks.some((l) => l && l.paint.there < 1) ? 3 : left - 1; own.each = left > 0 ? looks : undefined })
+/** Whoever builds says when all of it stands, for only then it is drawn: an error tells if nobody did. */
+export const finished = (g: Game, what: string, is: () => boolean) => { g.after(0.02, () => { if (!is()) fail(`${what} of a site were built and never drawn.`, 'Call done() once, when all of it stands: const y = site(g, { at: [0, 40] }); tower(y); y.done().') }) }
+
+// ---- what makes way for the eye ----
+/** Something that thins out before an eye from which it hides whom that looks at: the roof over her, a wall before her, a sign. */
+export interface Way { /** Is it between the two? */ hides(eye: THREE.Vector3, who: Who): boolean; /** Cameras look past it, as if it were not solid, for as long. Default: while it hides her. */ past?(eye: THREE.Vector3, who: Who): boolean; /** How much of it always stays, 0 to 1. */ least?: number }
+interface Seen extends Way { /** How much of it there is in the picture that is being made. */ paint: { there: number }; open: boolean }
+/** All of them, each for every eye by itself: nobody's roof opens because somebody else has gone in. */
+export class Ways {
+  private readonly all: Seen[] = []; /** Counts every change of what is to be seen. */ private turn = 0
+  constructor(private readonly g: Game) {}
+  add(way: Way): Seen { const x: Seen = { ...way, paint: { there: 1 }, open: false }; if (this.all.push(x) === 1) this.begin(); return x }
+  private begin() {
+    const { g, all } = this, known = new WeakMap<object, { t: number; there: number[] }>(), whom = (rig: { target?: unknown }) => { const e = [rig.target].flat()[0] as Who | undefined; return e?.pos ? e : undefined }
+    g.frame(() => { for (const w of all) w.open = g.render.rigs.some((r) => { const who = whom(r); return !!who && (w.past ?? w.hides)(r.three.position, who) }) })
+    g.on('view', (rig: { target?: unknown }, eye: { at: THREE.Vector3 }) => {
+      const who = whom(rig); let k = known.get(eye); if (!k) known.set(eye, k = { t: -9, there: [] }); const dt = Math.min(1, Math.max(0, g.time - k.t)); k.t = g.time
+      for (let i = 0; i < all.length; i++) { const w = all[i], to = who && w.hides(eye.at, who) ? w.least ?? 0 : 1, was = k.there[i] ?? 1, v = damp(was, to, to < was ? 10 : 5, dt), there = Math.abs(v - to) < 0.02 ? to : v; k.there[i] = there; if (w.paint.there !== there) { w.paint.there = there; this.turn++ } }
+    })
+  }
+  /** The shapes of a batch are such things, by their numbers. The card hears of them only when something has changed. */
+  dress(batch: THREE.BatchedMesh, which: readonly (Seen | undefined)[]) { let told = 0; batch.userData.looks = which; Object.assign(batch, { paint: { there: 1 } } /* its shader can thin things out */); Object.defineProperty(batch, 'each', { get: () => { if (told === this.turn) return; told = this.turn; return which } }) }
+  /** The batch has changed by itself, and has to be told again. */ again() { this.turn++ }
 }
 
 export class Mason {
-  private heaps = new Map<string, Map<string, THREE.BufferGeometry[]>>(); private owners = new Map<string, Entity>(); private dice = new Rng('stones'); private lids: { paint: { there: number } }[] = []; private lid = -1
+  private heaps = new Map<string, Map<string, THREE.BufferGeometry[]>>(); private owners = new Map<string, Entity>(); private dice = new Rng('stones'); private readonly ways: Ways; private readonly made: Seen[] = []; private way = -1; private drawn = false; /** Windows and lanterns. */ readonly lights: Lights; /** What it has covered of the ground, for the land to grow no grass there: x0, z0, x1, z1. */ readonly floors: [number, number, number, number][] = []
   /** Weak phones get rounder things with fewer corners. */ private readonly low: boolean
-  constructor(readonly g: Game) { this.low = g.render.quality.name === 'low' }
+  constructor(readonly g: Game) { this.low = g.render.quality.name === 'low'; this.ways = new Ways(g); this.lights = new Lights(g); finished(g, 'The stones', () => !this.heaps.size) }
   /** A block, by its middle and its size. */
   block(mat: Mat, [x, y, z]: V3, [w, h, d]: V3, o: BlockOptions = {}) {
     const fine = o.round ?? 0.02, round = fine < 0.05 && this.low ? 0 : fine, turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.tip ?? 0, o.turn ?? 0, 0, 'YXZ')), R = this.g.physics.R
@@ -52,28 +74,47 @@ export class Mason {
     return this.shape(mat, this.pull(mat, s, deep).translate(0, 0, -deep / 2).rotateY(turn).translate(x, y, z), o)
   }
   private pull(mat: Mat, s: THREE.Shape, deep: number) { const geo = new THREE.ExtrudeGeometry(s, { depth: deep, bevelEnabled: false }), { uv } = geo.attributes, { tile } = MAT[mat]; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / tile, uv.getY(i) / tile); return geo }
-  /** A shape of your own, in the places of the world. */
+  /** A shape of your own, in the places of the world. Colours at its corners are shades of that of the surface. */
   shape(mat: Mat, geo: THREE.BufferGeometry, o: { air?: boolean } = {}) {
     const R = this.g.physics.R; this.heap(mat, geo); if (!o.air) this.body(mat, R.ColliderDesc.trimesh(all(geo), geo.index ? new Uint32Array(geo.index.array) : Uint32Array.from({ length: geo.attributes.position.count }, (_, k) => k), R.TriMeshFlags.FIX_INTERNAL_EDGES)); return this
   }
-  /** What build() makes can thin out: a roof over whoever comes in. Cameras look past it. there: how much of it is to be seen, 0 to 1. */
-  over(build: () => void) { const look = { paint: { there: 1 } }; this.lid = this.lids.push(look) - 1; build(); this.lid = -1; return look.paint }
+  /** A window that is lit in the evening: a flat outline before the wall, by the middle of its foot, and the way it looks. */
+  pane(outline: readonly (readonly [number, number])[], [x, y, z]: V3, face: number) {
+    const s = new THREE.ShapeGeometry(new THREE.Shape(outline.map(([a, b]) => new THREE.Vector2(a, b)))).rotateY(face).translate(x, y, z); s.setAttribute('color', new THREE.BufferAttribute(this.lights.tint(s.attributes.position.count), 3)); this.lay(LIT, s, x, z)
+  }
+  /** A flag that waves in the wind, by the top of its pole. */
+  flag(at: V3) { this.poles.push(at) }
+  private readonly poles: V3[] = []
+  /** What build() makes is one thing that makes way for the eye. */
+  over(way: Way, build: () => void) { const outer = this.way; this.way = this.made.push(this.ways.add(way)) - 1; build(); this.way = outer }
   /** Solid, and it sounds like that. */
   private body(mat: Mat, desc: Parameters<Game['physics']['addWorld']>[0]) {
-    const { sound } = MAT[mat], soft = this.lid >= 0, key = `${sound}${soft}`; let e = this.owners.get(key); if (!e) this.owners.set(key, e = Object.defineProperty(this.g.add(new THREE.Object3D(), { name: sound, data: { surface: sound } }), '_soft', { value: soft })); this.g.physics.owners.set(this.g.physics.addWorld(desc).handle, e)
+    const { sound } = MAT[mat], way = this.made[this.way], key = `${sound}${this.way}`; let e = this.owners.get(key); if (!e) { this.owners.set(key, e = this.g.add(new THREE.Object3D(), { name: sound, data: { surface: sound } })); if (way) Object.defineProperty(e, '_soft', { get: () => way.open }) } this.g.physics.owners.set(this.g.physics.addWorld(desc).handle, e)
   }
-  /** Puts a shape to those of its surface and its square: every corner by itself, in the colour of its stone, darker and greener where that has long stood in the grass. */
+  /** Puts a shape to those of its surface: every corner by itself, in the colour of its stone, darker and greener where that has long stood in the grass. */
   private heap(mat: Mat, geo: THREE.BufferGeometry) {
-    const { base, color, light = 1, old }: Look = MAT[mat], f = geo.clone(), { x, z } = new THREE.Box3().setFromBufferAttribute(f.attributes.position as THREE.BufferAttribute).getCenter(new THREE.Vector3()), n = f.attributes.position.count, tint = new Float32Array(n * 3), own = light * (1 + (this.dice.next() - 0.5) * (old ? 0.12 : 0.05)); _c.set(color)
-    for (let i = 0; i < n; i++) { const y = f.attributes.position.getY(i), k = old ? 1 - 0.34 * smooth(1.5, -0.3, y) : 1; tint[i * 3] = _c.r * own * k; tint[i * 3 + 1] = _c.g * own * (0.25 + 0.75 * k); tint[i * 3 + 2] = _c.b * own * k * (0.3 + 0.7 * k) }
-    for (const name of Object.keys(f.attributes)) if (!['position', 'normal', 'uv'].includes(name)) f.deleteAttribute(name); f.setAttribute('color', new THREE.BufferAttribute(tint, 3))
-    if (!f.index) f.setIndex(Array.from({ length: n }, (_, k) => k)); let h = this.heaps.get(base); if (!h) this.heaps.set(base, h = new Map()); const key = this.lid >= 0 ? `lid ${this.lid}` : `${Math.floor(x / SQUARE)}|${Math.floor(z / SQUARE)}`, l = h.get(key); if (l) l.push(f); else h.set(key, [f])
+    const { base, color, light = 1, old }: Look = MAT[mat], f = geo.clone(), box = new THREE.Box3().setFromBufferAttribute(f.attributes.position as THREE.BufferAttribute), { x, z } = box.getCenter(new THREE.Vector3()), n = f.attributes.position.count, tint = new Float32Array(n * 3), own = light * (1 + (this.dice.next() - 0.5) * (old ? 0.12 : 0.05)); _c.set(color)
+    const foot = this.g.terrainHeight?.(x, z) ?? 0, shade = f.attributes.color as THREE.BufferAttribute | undefined /* a shape may bring shades of its own */
+    for (let i = 0; i < n; i++) { const k = old ? 1 - 0.34 * smooth(1.5, -0.3, f.attributes.position.getY(i) - foot) : 1; tint[i * 3] = _c.r * own * k * (shade?.getX(i) ?? 1); tint[i * 3 + 1] = _c.g * own * (0.25 + 0.75 * k) * (shade?.getY(i) ?? 1); tint[i * 3 + 2] = _c.b * own * k * (0.3 + 0.7 * k) * (shade?.getZ(i) ?? 1) } if (box.min.y < foot + 0.25 && mat !== 'flag' /* they lie on ways */) this.floors.push([box.min.x, box.min.z, box.max.x, box.max.z])
+    for (const name of Object.keys(f.attributes)) if (!['position', 'normal', 'uv'].includes(name)) f.deleteAttribute(name); f.setAttribute('color', new THREE.BufferAttribute(tint, 3)); if (!f.index) f.setIndex(Array.from({ length: n }, (_, k) => k)); this.lay(base, f, x, z)
+  }
+  /** To those of its square, or of what makes way together. */
+  private lay(base: string, f: THREE.BufferGeometry, x: number, z: number) {
+    if (this.drawn) fail('Something was built on a site that is done.', 'Build all of it first, then call done().'); let h = this.heaps.get(base); if (!h) this.heaps.set(base, h = new Map())
+    const key = this.way >= 0 ? `way ${this.way}` : `${Math.floor(x / SQUARE)}|${Math.floor(z / SQUARE)}`, l = h.get(key); if (l) l.push(f); else h.set(key, [f])
   }
   /** Draws what lies ready. */
   done() {
     for (const [base, squares] of this.heaps) {
-      const mat = this.g.mat({ base }).clone(), shapes = [...squares.values()].map((l) => mergeGeometries(l)), all = new THREE.BatchedMesh(shapes.length, shapes.reduce((n, s) => n + s.attributes.position.count, 0), shapes.reduce((n, s) => n + s.index!.count, 0), mat)
-      mat.vertexColors = true; for (const s of shapes) all.addInstance(all.addGeometry(s)); const each = [...squares.keys()].map((k) => k.startsWith('lid') ? this.lids[+k.slice(4)] : undefined); if (each.some(Boolean)) thinning(this.g, all, each); all.castShadow = all.receiveShadow = true; all.name = base; this.g.scene.add(all)
-    } this.heaps.clear()
+      const shapes = [...squares.values()].map((l) => mergeGeometries(l)), sum = (n: (s: THREE.BufferGeometry) => number) => shapes.reduce((a, s) => a + n(s), 0), which = [...squares.keys()].map((k) => k.startsWith('way') ? this.made[+k.slice(4)] : undefined)
+      const draw = (mat: THREE.Material) => { const all = new THREE.BatchedMesh(shapes.length, sum((s) => s.attributes.position.count), sum((s) => s.index!.count), mat); for (const s of shapes) all.addInstance(all.addGeometry(s)); if (which.some(Boolean)) this.ways.dress(all, which); all.name = base; this.g.scene.add(all); return all }
+      if (base === LIT) this.lights.shines(draw); else { const mat = this.g.mat({ base }).clone(); mat.vertexColors = true; const all = draw(mat); all.castShadow = all.receiveShadow = true }
+    } this.heaps.clear(); this.drawn = true; if (this.poles.length) this.wave()
+  }
+  /** All flags are one thing to draw. */
+  private wave() {
+    const { g, poles } = this, N = 9, W = N * poles.length, geo = new THREE.PlaneGeometry(1, 1, W - 1, 1), at = geo.attributes.position as THREE.BufferAttribute, idx: number[] = []; poles.forEach((_, f) => { for (let i = 0; i + 1 < N; i++) { const a = f * N + i; idx.push(a, a + W, a + 1, a + W, a + W + 1, a + 1) } }); geo.setIndex(idx)
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: MAT.cloth.color, side: THREE.DoubleSide, roughness: 0.9 })); mesh.frustumCulled = false; mesh.castShadow = false; g.scene.add(mesh)
+    g.frame(() => { if (at.version && !poles.some(([x, y, z]) => g.render.eyes.sees(x + 0.75, y - 0.5, z, 1.6))) return /* nobody looks at any of them */; poles.forEach(([x, y, z], f) => { for (let i = 0; i < N; i++) { const u = i / (N - 1), w = Math.sin(g.time * 5 - u * 5 + f * 2) * 0.22 * u; for (const k of [0, 1]) at.setXYZ(k * W + f * N + i, x + u * 1.5, y - 0.05 - k * 0.8 * (1 - u * 0.55) - u * 0.22 + w * 0.25, z + w) } }); at.needsUpdate = true; geo.computeVertexNormals() })
   }
 }

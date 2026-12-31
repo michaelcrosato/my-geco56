@@ -1,5 +1,6 @@
 // The land: a walled garden on the shore of a lake, a small town on a hill, mountains behind. Everything outside the wall is only to be
-// looked at (and to be walked on, for whoever climbs over). Inside, the old meadow stays long where nobody runs, and is mown elsewhere.
+// looked at (and to be walked on, for whoever climbs over). Inside, the old meadow stays long where nobody runs; elsewhere it is a lawn,
+// bare where feet have gone for years.
 import { noise2, smooth, THREE, type Game } from 'geco'
 import { chute, climb, HILL, SEA } from './sizes'
 
@@ -34,34 +35,44 @@ const heights = (pits: readonly Pit[]) => (x: number, z: number, natural: number
   return meadow + (water - meadow) * lake
 }
 export interface Pit { at: Plot; /** Metres. */ deep: number }
+/** A way that feet have trodden: places along it, and half its width. */
+export interface Trail { line: readonly { x: number; z: number }[]; wide: number }
 export interface LandOptions {
-  /** Metres to what is mown, below 0 within. */ mown(x: number, z: number): number
-  /** Metres to the trodden way. */ way(x: number, z: number): number
+  /** Metres to where the lawn is mown, below 0 within. */ mown(x: number, z: number): number
+  trails: readonly Trail[]
+  /** Places where many have stood, run up and landed: middle x and z, metres to the edge. */ worn: readonly (readonly [number, number, number])[]
   pits: readonly Pit[]
 }
 /** The middle of the town beyond the gate, to which the way leads. */
 export const TOWN = [-22, 80] as const
-export function land(g: Game, o: LandOptions) {
-  const world = g.world({ biome: 'meadow', seed: 3, sky: false, water: false, paths: false, landmarks: false, trees: 0.6, height: heights(o.pits), edge: 'cliffs', rain: 0.25 })
+/** How much grows, 0 to 255, where it is mown, and where it is let alone. */ const LAWN = 76, MEADOW = 235
+/** Makes it. What it gives back keeps the grass from what stands or lies on it: rectangles x0, z0, x1, z1. */
+export function land(g: Game, o: LandOptions): (floors: readonly (readonly [number, number, number, number])[]) => void {
+  const world = g.world({ biome: 'meadow', seed: 3, sky: false, water: false, paths: false, landmarks: false, trees: 0.85, details: 1.2, height: heights(o.pits), edge: 'cliffs', rain: 0.25, lawn: 0.13 })
   g.sky({ time: 15, sunYaw: 3.75, weather: 'fair', clouds: 0.34, motes: 'pollen', moteAmount: 0.4, ground: '#6d8a4a' })
   g.water({ level: SEA, kind: 'lake', clear: 4, area: { at: [-15, -27], size: [186, 152] }, dig: false, plants: false })
   world.flatten([...TOWN], 19)
-  const t = world.terrain, yard: Plot = [0, 0, HALF[0] * 2, HALF[1] * 2]
-  world.plants.cut((p) => beyond(yard, p.x, p.z) < 1.6 || world.height(p.x, p.z) < SEA + 0.35 || o.way(p.x, p.z) < 1.5)
-  // What the ground is painted with: 0 which of two greens, 1 path, 2 shingle, 3 long grass and flowers.
+  const t = world.terrain, m = t.mask, yard: Plot = [0, 0, HALF[0] * 2, HALF[1] * 2], way = new Float32Array(m.length / 4).fill(9), ragged = (x: number, z: number) => noise2(x / 1.7, z / 1.7, 4) * 0.45
+  // Metres to the edge of what is trodden, below 0 on it. Where many have only stood it is half bare and half green.
+  for (const { line, wide } of o.trails) t.along([...line], wide + 2, (k, d, _s, x, z) => { way[k] = Math.min(way[k], d - wide + ragged(x, z)) })
+  for (const [x0, z0, r] of o.worn) t.each(x0 - r - 2, z0 - r - 2, x0 + r + 2, z0 + r + 2, (k, x, z) => { way[k] = Math.min(way[k], Math.hypot(x - x0, z - z0) - r + 0.28 + ragged(x, z)) })
+  // Of plants there are few kinds, and few shapes of each: every one is two to four draws, however many of it stand there.
+  world.plants.cut((p) => /^(log|bush_white|rock_flat|rock_big|stones|fern\w*|shroom\w*)\/|^(oak|birch|poplar)\/2|^(bush|bush_flower|reeds|rock)\/[1-9]/.test(p.item?.group.name ?? '') || beyond(yard, p.x, p.z) < 1.6 || world.height(p.x, p.z) < SEA + 0.35 || p.z > HALF[1] && o.trails.some(({ line, wide }) => line.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < wide + 1.6)))
+  // What the ground is painted with: 0 which of two greens, 1 path, 2 shingle, 3 grass and flowers.
   t.each(-140, -140, 140, 140, (k, x, z) => {
-    const m = t.mask, y = t.h[k], up = y - SEA, inside = beyond(yard, x, z) < 1, way = o.way(x, z); if (up < 2) t.sea[k] = SEA
-    m[k * 4 + 1] = 255 * (1 - smooth(-0.2, 0.5, way)); m[k * 4 + 2] = 255 * (inside ? smooth(-0.12, -0.45, y) : 0.9 * (1 - smooth(0.1, 0.8, up)))
-    if (!inside) { m[k * 4 + 3] *= smooth(0.15, 0.7, up) * smooth(0, 1.2, way); return }
-    const cut = Math.min(o.mown(x, z), way); m[k * 4] *= 0.75 + 0.25 * smooth(0, 2, cut)
-    m[k * 4 + 3] = 235 * smooth(0, 1.2, cut) * smooth(-0.3, -0.05, y)
+    const y = t.h[k], up = y - SEA, inside = beyond(yard, x, z) < 1, d = way[k]; if (up < 2) t.sea[k] = SEA
+    m[k * 4 + 1] = 255 * (1 - smooth(-0.35, 0.45, d)); m[k * 4 + 2] = 255 * (inside ? smooth(-0.12, -0.45, y) : 0.9 * (1 - smooth(0.1, 0.8, up)))
+    if (!inside) { m[k * 4 + 3] = Math.max(m[k * 4 + 3] * smooth(0.15, 0.7, up) * smooth(0, 1.2, d), LAWN * smooth(-0.25, 0.5, d) * smooth(21, 19.5, Math.hypot(x - TOWN[0], z - TOWN[1])) /* round the houses, too */); return }
+    const cut = Math.min(o.mown(x, z), d); m[k * 4] *= 0.75 + 0.25 * smooth(0, 2, cut)
+    m[k * 4 + 3] = (LAWN * smooth(-0.25, 0.5, d) + (MEADOW - LAWN) * smooth(0, 1.2, cut)) * smooth(-0.3, -0.05, y)
   })
-  world.ground.wet(0.03); world.clear([0, 0], 1); gulls(g);
+  world.ground.wet(0.03); gulls(g)
+  return (floors) => { for (const [x0, z0, x1, z1] of floors) t.each(x0 - 0.3, z0 - 0.3, x1 + 0.3, z1 + 0.3, (k, x, z) => { if (x > x0 - 0.3 && x < x1 + 0.3 && z > z0 - 0.3 && z < z1 + 0.3) m[k * 4 + 3] = 0 }); world.clear([0, 0], 0.5) }
 }
 /** Gulls over the shore. They glide in wide rings, lean into the turn, and beat their wings now and then. */
 function gulls(g: Game) {
   const N = 6, half = [[0, 0, 0.36], [0, 0.07, 0], [0.07, 0.01, 0.02], [0, 0.01, -0.34], [0.04, 0.03, 0.14], [0.04, 0.03, -0.09], [0.4, 0.15, 0.2], [0.4, 0.14, 0.01], [1, 0.03, -0.12]], tris = [0, 1, 2, 3, 2, 1, 4, 5, 7, 4, 7, 6, 6, 7, 8]
   const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([1, -1].flatMap((s) => tris.flatMap((i) => [half[i][0] * s, half[i][1], half[i][2]])), 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute([1, -1].flatMap(() => tris.flatMap((i) => i === 8 ? [0.1, 0.12, 0.15] : i > 3 ? [0.72, 0.76, 0.8] : [0.95, 0.96, 0.97])), 3))
   geo.computeVertexNormals(); const all = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), N), o = new THREE.Object3D(); o.rotation.order = 'YXZ'; all.frustumCulled = false; g.scene.add(all)
-  g.frame(() => { for (let i = 0; i < N; i++) { const t = g.time + i * 37, r = 11 + (i * 7) % 12, a = t * 3.4 / r + i * 2.1, beat = Math.max(0, Math.sin(t * 0.7) - 0.6) * 2.5; o.position.set(-24 + (i % 3) * 11 + Math.cos(a) * r, 8 + (i * 5) % 7 + Math.sin(t * 0.3) * 1.5, -36 + Math.sin(a) * r); o.rotation.set(0, -a, 0.35); o.scale.set(1.3, 1.3 + beat * 4 * Math.sin(t * 11), 1.3); o.updateMatrix(); all.setMatrixAt(i, o.matrix) } all.instanceMatrix.needsUpdate = true })
+  g.frame(() => { if (all.instanceMatrix.version && !g.render.eyes.sees(-13, 11, -36, 41)) return /* nobody looks that way */; for (let i = 0; i < N; i++) { const t = g.time + i * 37, r = 11 + (i * 7) % 12, a = t * 3.4 / r + i * 2.1, beat = Math.max(0, Math.sin(t * 0.7) - 0.6) * 2.5; o.position.set(-24 + (i % 3) * 11 + Math.cos(a) * r, 8 + (i * 5) % 7 + Math.sin(t * 0.3) * 1.5, -36 + Math.sin(a) * r); o.rotation.set(0, -a, 0.35); o.scale.set(1.3, 1.3 + beat * 4 * Math.sin(t * 11), 1.3); o.updateMatrix(); all.setMatrixAt(i, o.matrix) } all.instanceMatrix.needsUpdate = true })
 }

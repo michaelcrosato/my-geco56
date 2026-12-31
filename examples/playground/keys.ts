@@ -59,7 +59,7 @@ export const showing = (g: Game, s: { show: string; face?: number; ready?(g: Gam
 }
 /** A player of the computer who does what a driver says: the double, and she who plays behind the title, where the menu has everybody else's buttons. */
 export function bot(g: Game, driver: Driver): Player {
-  const n = g.players.length; g.inputs.setPlayers(n + 1); g.onEnd(() => g.inputs.setPlayers(1)); const p = g.players[n]; p.bot = true; p.device = 'bot'
+  const n = g.players.length; g.inputs.setPlayers(n + 1); g.onEnd(() => { if (g.players.length > n) g.inputs.setPlayers(n) }); const p = g.players[n]; p.bot = true; p.device = 'bot'
   p.think = () => { const o = p.entity?.alive ? driver(p.entity as Body) : null; p.input.set({ hold: [], dir: null, ...o }); if (!o) p.think = undefined }; return p
 }
 /** Gives a player his buttons back. */
