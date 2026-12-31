@@ -85,8 +85,9 @@ export class View {
   }
 
   // ---- every drawn frame ----
+  /** Counts the pictures. */ private picture = 0
   frame(dt: number) {
-    const d = this.d; this.flush(); if (!this.turned && d.g.player && this.turns(d.g.player)) this.turned = true
+    const d = this.d; this.picture++; this.flush(); if (!this.turned && d.g.player && this.turns(d.g.player)) this.turned = true
     for (const p of d.g.players) {
       if (!p.local || p.bot) continue
       const s = d.seat(p), rig = p.camera, r = d.rectOf(p); s.rect.x = r[0]; s.rect.y = d.box.height - r[1] - r[3]; s.rect.w = r[2]; s.rect.h = r[3]
@@ -202,7 +203,10 @@ export class View {
       }
     } else point.active = on && (s.kind === 'keyboard' ? k.inside && (d.inputs.usesPointer || now - k.movedAt < 6000 || point.down) : s.kind === 'touch' ? point.down : !d.inputs.stepping)
     const { aims } = s, pull = aims && !aims.winds ? this.mark(p, s, turns, now) : undefined; s.swing = 0; point.write(v, at); if (aims) v.setUint8(37, v.getUint8(37) | (aims.winds ? 0 : 8) | (s.go ? 16 : 0) | (s.off ? 32 : 0)); s.go = s.off = false; if (!on) return
-    const over = pull ? this.out(p, s, pull) : look(d.g, rig, at.x, at.y, { aim: turns, slack: turns && !at.moved ? 0 : s.kind === 'touch' ? 26 : point.slack, self: d.inputs.usesPointer ? undefined : this.self(p), high: s.rect.h }, _g)
+    // Between two pictures neither the eye moves nor what one sees: a slow device, which goes several steps for each of them, looks once.
+    const { saw } = s, again = !pull && !at.moved && saw.picture === this.picture && saw.steps < 5 && saw.x === at.x && saw.y === at.y && saw.over?.alive !== false; if (again) { saw.steps++; _g.copy(saw.at) }
+    const over = pull ? this.out(p, s, pull) : again ? saw.over : look(d.g, rig, at.x, at.y, { aim: turns, slack: turns && !at.moved ? 0 : s.kind === 'touch' ? 26 : point.slack, self: d.inputs.usesPointer ? undefined : this.self(p), high: s.rect.h }, _g)
+    if (!pull && !again) { Object.assign(saw, { picture: at.moved ? -1 : this.picture, x: at.x, y: at.y, steps: 0, over }); saw.at.copy(_g) }
     s.overThing = !!over && (over.maxHp > 0 || over._has('click') || over._has('interact'))
     v.setFloat32(24, _g.x, true); v.setFloat32(28, _g.y, true); v.setFloat32(32, _g.z, true); v.setUint16(22, d.inputs.refOf(over), true)
     const put = (o: number, value: number) => { const n = Math.round(clamp(value * 200, -127, 127)); v.setInt8(o, n); return value - n / 200 }

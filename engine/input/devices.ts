@@ -50,6 +50,7 @@ export class Seat {
   readonly fling = new Vector3(); flungAt = 0; slideX = 0; slideY = 0; pushX = 0; pushY = 0; ramp = 0; slow = 1
   /** The cursor of a controller in games made for pointing: its picture, whether this press became a drag, the page's button it pressed and the one it is on. */
   cursor?: HTMLElement; cursorFar = false; cursorHtml: HTMLElement | null = null; under: HTMLElement | null = null; overThing = false
+  /** What it pointed at when that was looked for last: for which picture and place of the screen, and for how many steps that has done. */ readonly saw = { picture: -1, x: 0, y: 0, steps: 0, at: new Vector3(), over: undefined as Entity | undefined }
   /** They set a mark just now; by which buttons they can; how far a finger pulls it: x to the right, y away from the eye, 0..1; and what they said since the last step: do it, never mind. */
   aims?: Aims; readonly pulls = new Map<string, Pull>(); pull?: { x: number; y: number }; go = false; off = false; /** The finger is back on its button: letting go means never mind. */ back = false
   /** Pulled to the rim of a view that turns, a mark takes it along: to the right above 0. */ swing = 0
