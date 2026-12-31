@@ -456,7 +456,9 @@ test('a short cape follows a sprint and clears the wall after a change of outfit
       })
       return count
     }
-    assert.equal(dressed(), 6)
+    // In the garden he goes without it until somebody puts it on him.
+    assert.equal(dressed(), 0)
+    h.wear('cape', true); assert.equal(dressed(), 6)
     h.wear('cape', false); assert.equal(dressed(), 0)
     h.wear('cape', true); assert.equal(dressed(), 6)
 
