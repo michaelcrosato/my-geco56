@@ -11,7 +11,7 @@ import { station, type Station, type Yard } from '../yard'
 const RIGHT = -Math.PI / 2, LEFT = Math.PI / 2, BACK = Math.PI
 const { roof: ROOF, hang: HANG, two: TWO, scramble: LOW } = SIZE
 /** A block whose rim says what it is for: yellow takes hands. One stands on stone. */
-const stack = (y: Yard, x: number, z: number, w: number, d: number, top: number, mat: Mat = 'stone') => y.block(mat, [x, (top - 0.2) / 2 - 0.2, z], [w, top + 0.2, d]).block('hands', [x, top - 0.11, z], [w + 0.05, 0.2, d + 0.05], { round: 0.03 }).block('paving', [x, top - 0.02, z], [w - 0.3, 0.04, d - 0.3], { round: 0.004 })
+const stack = (y: Yard, x: number, z: number, w: number, d: number, top: number, mat: Mat = 'stone') => y.block(mat, [x, (top - 0.2) / 2 - 0.2, z], [w, top + 0.2, d]).block('hands', [x, top - 0.1, z], [w + 0.05, 0.2, d + 0.05], { round: 0.03 }).block('paving', [x, top - 0.01, z], [w - 0.3, 0.04, d - 0.3], { round: 0.004 }) /* the stone lies a little above the rim, and the rim as high as it says: from a finger's breadth less the tallest of them leaps down in another way */
 /** The top of this one sits loose: it gives way under whoever takes hold of it or stands on it, grinds and dusts, and holds all the same. */
 function loose(y: Yard, x: number, z: number) {
   const { g } = y, w = 1.2, d = 1.88, high = 0.42; y.block('stone', [x, (HANG - high - 0.16) / 2, z], [w, HANG - high - 0.16, d])
