@@ -368,6 +368,11 @@ test('steps are bytes: the same bytes play the same for someone else, and code c
   assert.deepEqual(a, b); near(a[2], 1, 1e-3); near(a[0], 0.5, 0.01); assert.equal(await s.eval((g) => g.inputs.sample(g.player).length), 40); await fine(s)
 })
 
+test('over a shoulder nobody looks for what the middle of the picture is on before a rule asks; whoever asks hears it at once, and from then on it is always known', async () => {
+  const s = await play(`g.plane({ size: 60 }); g.box({ name: 'wall', pos: [0, 10, 9], size: [40, 20, 1], body: 'static' }); g.character('knight_m', { control: true, camera: { mode: 'third', pitch: 0 } })`, { config: `controls: ['jump']` }); await s.run(0.3)
+  const r = await s.eval(async (g) => { let n = 0; const P = g.physics, { ray } = P, i = g.input; P.ray = function (from, dir, o) { if (o?.max === 600) n++; return ray.call(this, from, dir, o) }; await __geco.run(0.2); const before = n, first = i.pointer.over?.name, z = i.pointer.ground.z, asked = n; await __geco.run(0.2); return { before, first, z, asked, after: n, now: i.pointer.over?.name } })
+  assert.equal(r.before, 0); assert.equal(r.first, 'wall'); assert.ok(Math.abs(r.z - 8.5) < 0.05, `${r.z}`); assert.equal(r.asked, 1, 'once for both'); assert.ok(r.after > 4, `${r.after}`); assert.equal(r.now, 'wall'); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('mistakes in the controls say how to fix them', async () => {
   const { resolveActions } = await load('input/actions.ts'), t = (o, uses = { move: true, pointer: false }) => { try { return resolveActions(o, uses) } catch (e) { return e.message } }, names = (l) => Object.fromEntries(l.map((a) => [a.name, `${a.pads.join('+')} ${a.keys.join('+')}`]))
   assert.match(t({ jump: { key: 'Spce' } }), /no key called "Spce"[\s\S]*Did you mean "Space"/); assert.match(t({ jump: { key: 'Escape' } }), /pause menu/); assert.match(t({ jump: { pad: 'cross' } }), /"pad" cannot be "cross"|no controller button/); assert.match(t({ jump: { icn: 'x' } }), /unknown option "icn"[\s\S]*icon/)

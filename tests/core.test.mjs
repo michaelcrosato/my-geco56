@@ -89,6 +89,12 @@ game({ title: 'Stays', plugins: [mine], play(g) { g.on('ring', () => { heard.pus
   await s.eval(async (g) => { g.emit('ring'); await g._enter('play', {}); g.emit('ring'); window.steps = 0 }); await s.run(0.5)
   assert.deepEqual(await s.eval(() => window.heard), ['plugin', 'scene', 'plugin', 'scene']); assert.equal(await s.eval(() => window.steps), 30); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('a part that a game brings itself may get something to do later, also at a moment at which it had nothing', async () => {
+  const s = await play(`import { game, type Plugin } from 'geco'
+const mine: Plugin = { name: 'mine' }; (window as any).mine = mine
+game({ title: 'Later', plugins: [mine], play() {} })`)
+  await s.run(0.2); await s.eval(() => { window.n = 0; window.mine.postTick = () => { window.n++ } }); await s.run(0.5); assert.equal(await s.eval(() => window.n), 30); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('what stands on something looks, points and turns as the world sees it, wherever that goes', async () => {
   const s = await play(`const boat = g.box({ size: [3, 1, 6], pos: [40, 0.5, 40], rot: Math.PI / 2, body: 'none' }), gun = g.state.gun = g.box({ size: 0.5, body: 'none' }); boat.attach(gun, [0, 1, 2])`)
   const r = await s.eval((g) => { const { gun } = g.state, l = (v) => [v.x, v.y, v.z].map((n) => Math.round(n * 100) / 100 + 0), out = [l(gun.place), l(gun.local(0, 0, 1)), l(gun.forward), l(gun.right), gun.sees([50, 40]), gun.sees([40, 50])]; gun.face([42, 60]); return [...out, l(gun.forward), l(gun.dirTo([42, 60]))] })
