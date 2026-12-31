@@ -14,7 +14,7 @@ export class Lights {
       for (const { of, power, from } of this.lamps) { const on = smooth(from, from + 0.12, dusk.value); of.enabled = on > 0; of.power = power * on }
     })
   }
-  lamp(at: [number, number, number], { power = 1.2, range = 9, flicker = 0.12, color = '#ffb35c' }: LampOptions = {}) { const of = this.g.light({ pos: at, power: 0, range, flicker, color }); of.enabled = false; this.lamps.push({ of, power, from: this.dice.next() }) }
+  lamp(at: [number, number, number], { power = 1.2, range = 9, flicker = 0.12, color = '#ffbd70' }: LampOptions = {}) { const of = this.g.light({ pos: at, power: 0, range, flicker, color }); of.enabled = false; this.lamps.push({ of, power, from: this.dice.next() }) }
   /** What the colour of a window says: when it goes on, and how bright it is then. */
   tint(n: number) { const own = [this.dice.next(), this.dice.next(), 0]; return Float32Array.from({ length: n * 3 }, (_, i) => own[i % 3]) }
   /** Glass that shines, and what is made of it. */

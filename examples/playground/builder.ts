@@ -61,10 +61,10 @@ export class Yard {
   hint({ at, look, yaw, ...o }: Hint) { return this.g.camera.hint({ ...o, at: this.to(...at), ...(look && { look: this.to(...look) }), ...(o.size && { rot: (o.rot ?? 0) + this.turn }), ...(yaw !== undefined && { yaw: Array.isArray(yaw) ? yaw.map((a) => a + this.turn) : yaw + this.turn }) }) }
   /** A bush, a tree: something that grows, on a trellis too. All of a kind have one shape, which is one draw. */
   plant(name: string, [x, y, z]: V3, scale = 1, solid = true) { const [a, b, c] = this.to(x, y, z); return this.g.land!.plants.put(name, a, c, this.g.rng, { scale, variant: 0, ...(solid ? {} : { solid, y: b }) }) }
-  /** A sculpted thing (docs: models) at a place. */
-  model([x, y, z]: V3, make: (m: Maker) => void, o: PropOptions & { sculpt?: SculptOptions } = {}): Prop { const { sculpt, ...put } = o; return this.g.model(make, sculpt).put({ ...put, pos: this.to(x, y, z), rot: (typeof put.rot === 'number' ? put.rot : 0) + this.turn, ...(this.g.render.quality.name === 'low' && { shadow: false }) }) }
+  /** A sculpted thing (docs: models) at a place. On a weak device it casts no shadow, and from 60 m on, where it is a few points of the picture, nobody draws it. */
+  model([x, y, z]: V3, make: (m: Maker) => void, o: PropOptions & { sculpt?: SculptOptions } = {}): Prop { const { sculpt, ...put } = o, weak = this.g.render.quality.name === 'low' && { far: Math.min(put.far ?? 60, 60), shadow: false }; return this.g.model(make, sculpt).put({ ...put, pos: this.to(x, y, z), rot: (typeof put.rot === 'number' ? put.rot : 0) + this.turn, ...weak }) }
 
-  /** What stands or lies on the ground, as rectangles x0, z0, x1, z1 in the world: no grass grows there. */ get floors() { return this.tools.mason.floors }
+  /** A line round each thing that stands or lies on the ground: no grass grows there. */ get floors() { return this.tools.mason.floors }
   /** All of it stands: now it is drawn. Call it once, at the end; an error tells whoever forgets. */
   done() { const { mason, letters, notes } = this.tools; mason.done(); letters.done(); notes.done() }
 }

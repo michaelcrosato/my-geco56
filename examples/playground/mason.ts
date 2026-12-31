@@ -47,8 +47,15 @@ export class Ways {
   /** The batch has changed by itself, and has to be told again. */ again() { this.turn++ }
 }
 
+/** A line round something on the ground: its corners, x and z. */
+export type Outline = readonly (readonly [number, number])[]
+/** The line round these points. */
+const hull = (points: [number, number][]): Outline => {
+  points.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const side = (l: Outline) => { const h: (readonly [number, number])[] = []; for (const p of l) { while (h.length > 1) { const [a, b] = h.slice(-2); if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 1e-6) break; h.pop() } h.push(p) } return h.slice(0, -1) }
+  return [...side(points), ...side(points.toReversed())]
+}
 export class Mason {
-  private heaps = new Map<string, Map<string, THREE.BufferGeometry[]>>(); private owners = new Map<string, Entity>(); private dice = new Rng('stones'); private readonly ways: Ways; private readonly made: Seen[] = []; private way = -1; private drawn = false; /** Windows and lanterns. */ readonly lights: Lights; /** What it has covered of the ground, for the land to grow no grass there: x0, z0, x1, z1. */ readonly floors: [number, number, number, number][] = []
+  private heaps = new Map<string, Map<string, THREE.BufferGeometry[]>>(); private owners = new Map<string, Entity>(); private dice = new Rng('stones'); private readonly ways: Ways; private readonly made: Seen[] = []; private way = -1; private drawn = false; /** Windows and lanterns. */ readonly lights: Lights; /** What it has covered of the ground, for the land to grow no grass there. */ readonly floors: Outline[] = []
   /** Weak phones get rounder things with fewer corners. */ private readonly low: boolean
   constructor(readonly g: Game) { this.low = g.render.quality.name === 'low'; this.ways = new Ways(g); this.lights = new Lights(g); finished(g, 'The stones', () => !this.heaps.size) }
   /** A block, by its middle and its size. */
@@ -95,7 +102,8 @@ export class Mason {
   private heap(mat: Mat, geo: THREE.BufferGeometry) {
     const { base, color, light = 1, old }: Look = MAT[mat], f = geo.clone(), box = new THREE.Box3().setFromBufferAttribute(f.attributes.position as THREE.BufferAttribute), { x, z } = box.getCenter(new THREE.Vector3()), n = f.attributes.position.count, tint = new Float32Array(n * 3), own = light * (1 + (this.dice.next() - 0.5) * (old ? 0.12 : 0.05)); _c.set(color)
     const foot = this.g.terrainHeight?.(x, z) ?? 0, shade = f.attributes.color as THREE.BufferAttribute | undefined /* a shape may bring shades of its own */
-    for (let i = 0; i < n; i++) { const k = old ? 1 - 0.34 * smooth(1.5, -0.3, f.attributes.position.getY(i) - foot) : 1; tint[i * 3] = _c.r * own * k * (shade?.getX(i) ?? 1); tint[i * 3 + 1] = _c.g * own * (0.25 + 0.75 * k) * (shade?.getY(i) ?? 1); tint[i * 3 + 2] = _c.b * own * k * (0.3 + 0.7 * k) * (shade?.getZ(i) ?? 1) } if (box.min.y < foot + 0.25 && mat !== 'flag' /* they lie on ways */) this.floors.push([box.min.x, box.min.z, box.max.x, box.max.z])
+    for (let i = 0; i < n; i++) { const k = old ? 1 - 0.34 * smooth(1.5, -0.3, f.attributes.position.getY(i) - foot) : 1; tint[i * 3] = _c.r * own * k * (shade?.getX(i) ?? 1); tint[i * 3 + 1] = _c.g * own * (0.25 + 0.75 * k) * (shade?.getY(i) ?? 1); tint[i * 3 + 2] = _c.b * own * k * (0.3 + 0.7 * k) * (shade?.getZ(i) ?? 1) }
+    if (box.min.y < foot + 0.25 && mat !== 'flag' /* they lie on ways */) { const at = f.attributes.position, low: [number, number][] = []; for (let i = 0; i < n; i++) if (at.getY(i) < foot + 0.4) low.push([at.getX(i), at.getZ(i)]); if (low.length > 2) this.floors.push(hull(low)) }
     for (const name of Object.keys(f.attributes)) if (!['position', 'normal', 'uv'].includes(name)) f.deleteAttribute(name); f.setAttribute('color', new THREE.BufferAttribute(tint, 3)); if (!f.index) f.setIndex(Array.from({ length: n }, (_, k) => k)); this.lay(base, f, x, z)
   }
   /** To those of its square, or of what makes way together. */

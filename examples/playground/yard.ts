@@ -10,7 +10,7 @@ import { evening } from './hours'
 import { drive, release, showing, type Body } from './keys'
 import { beyond, HARBOUR, land, type Pit, type Plot } from './land'
 import { LAP, LINE, run, WAYS } from './lap'
-import type { V3 } from './mason'
+import type { Outline, V3 } from './mason'
 import { signs } from './signs'
 import { town } from './town'
 export type { Yard } from './builder'
@@ -70,8 +70,7 @@ export function yard(g: Game, stations: readonly Station[]): Place {
   const show = (id: string) => { const s = stations.find((x) => x.id === id) ?? fail(`There is no station "${id}".`, `Stations: ${stations.map((x) => x.id).join(', ')}.`); begin(start(id)); return drive(g, showing(g, s)) }
   const lap = (back = false) => { const [a, b] = back ? [LAP.at(-1)!.to, LAP.at(-2)!.to] : [LINE, LAP[0].to]; begin({ id: '', pos: [a[0], g.groundAt(a[0], a[1]), a[1]], yaw: Math.atan2(b[0] - a[0], b[1] - a[1]) }); return drive(g, run(LAP, back ? 'back' : 'once')) }
   const way = (name: keyof typeof WAYS) => { begin(WAYS[name].from); return drive(g, run(WAYS[name].legs)) }, place: Place = { stations, start, begin, show, lap, way }
-  signs(all, place); evening(all); all.done(); grass([...all.floors, ...[PLACES.beds, PLACES.belt, HARBOUR].map(([x, z, w, d]): V4 => [x - w / 2, z - d / 2, x + w / 2, z + d / 2])])
+  signs(all, place); evening(all); all.done(); grass([...all.floors, ...[PLACES.beds, PLACES.belt, HARBOUR].map(([x, z, w, d]): Outline => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + a * w / 2, z + b * d / 2] as const))])
   // The address can change while one plays: #hill brings him there.
   const hear = () => begin(start()); addEventListener('hashchange', hear); g.onEnd(() => removeEventListener('hashchange', hear)); return g.state.yard = place
 }
-type V4 = [number, number, number, number]

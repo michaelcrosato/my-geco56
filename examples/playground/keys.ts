@@ -1,5 +1,5 @@
 // Presses in words: 'sprint 1, jump 0.2, until land, left+run 0.5, stop 0.4'. A station's show is written like this; the test, the film
-// and the double all play it. The engine's own tests know the same words (tests/motion-kit.mjs).
+// and the double all play it.
 import { fail, type Entity, type Game, type InputSetOptions, type Player } from 'geco'
 
 /** Whoever has legs: somebody of the library, a creature, a model of one's own. */

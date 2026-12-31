@@ -46,7 +46,7 @@ export const TRAILS: readonly Trail[] = [
 ]
 
 /** Lanterns beside the ways, for whoever is still about in the evening. */
-const LANTERNS = [[-12.4, -11.3], [2.4, -3], [-12.7, 21.6], [6.4, 20.9], [31.8, -18.4], [-34.6, -7.6], [32.2, 21.6], [11.2, -18.6]] as const
+const LANTERNS = [[-14.4, -9.5], [3.3, 1], [-12.7, 21.6], [6.4, 20.9], [31.8, -18.4], [-34.6, -7.6], [32.2, 21.6], [11.2, -18.6]] as const
 export function garden(y: Yard) { paving(y); wall(y); pier(y); trees(y); sundial(y); for (const [x, z] of LANTERNS) lantern(y, [x, 0, z]) }
 /** Flagstones, worn round, no two alike. Weak phones get them plain. draw() lays them. */
 function flagstones(y: Yard, seed: string) {
@@ -83,10 +83,10 @@ function pier(y: Yard) {
 /** A lantern on a post, by its foot. */
 export function lantern(y: Yard, [x, up, z]: V3, high = 2) {
   const w = 0.085, tall = 0.24, top = up + high - tall - 0.16, wood = up + high - 0.45; y.block('oak', [x, up + wood / 2 - up / 2, z], [0.1, wood - up, 0.1]).block('dark', [x, top - 0.02, z], [0.21, 0.04, 0.21]).block('glass', [x, top + tall / 2, z], [w * 2 - 0.02, tall, w * 2 - 0.02], { air: true, round: 0 }).drum('dark', [x, top + tall, z], 0.17, 0.14, { top: 0.02, sides: 4 })
-  for (const a of [0, 1, 2, 3]) { const t = a * Math.PI / 2; y.lit([[-w, 0], [w, 0], [w, tall], [-w, tall]], [x + Math.sin(t) * w, top, z + Math.cos(t) * w], t) } y.lamp([x, top + tall / 2, z])
+  for (const a of [0, 1, 2, 3]) { const t = a * Math.PI / 2; y.lit([[-w, 0], [w, 0], [w, tall], [-w, tall]], [x + Math.sin(t) * w, top, z + Math.cos(t) * w], t) } y.lamp([x, top + tall + 0.45 /* over the heads of those who stand beside it, or they are all gold */, z], { power: 1.35 })
 }
 /** In the middle of the green, where the ways meet: hours.ts turns it. */
-function sundial(y: Yard) { y.drum('stone', [0, -0.1, 0], 0.62, 0.24, { sides: 8 }).drum('stone', [0, 0.14, 0], 0.27, 0.66, { top: 0.2, sides: 8 }).drum('trim', [0, 0.8, 0], 0.46, 0.09, { sides: 24 }) }
+function sundial(y: Yard) { y.drum('stone', [0, -0.1, 0], 0.62, 0.24, { sides: 8 }).drum('stone', [0, 0.14, 0], 0.27, 0.84, { top: 0.2, sides: 8 }).drum('trim', [0, 0.98, 0], 0.46, 0.09, { sides: 24 }) }
 /** Old rubble with slabs on top: high towards the meadows, low towards the lake, so that one sees the water. */
 function wall(y: Yard) {
   const [W, D] = HALF, T = 0.7, high = 2.2, low = 0.95, n = D + T / 2, e = W + T / 2

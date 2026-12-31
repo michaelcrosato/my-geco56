@@ -2,6 +2,7 @@
 // looked at (and to be walked on, for whoever climbs over). Inside, the old meadow stays long where nobody runs; elsewhere it is a lawn,
 // bare where feet have gone for years.
 import { noise2, smooth, THREE, type Game } from 'geco'
+import type { Outline } from './mason'
 import { chute, climb, HILL, SEA } from './sizes'
 
 /** Half the width and half the depth of the garden, inside its wall. */
@@ -46,8 +47,8 @@ export interface LandOptions {
 /** The middle of the town beyond the gate, to which the way leads. */
 export const TOWN = [-22, 80] as const
 /** How much grows, 0 to 255, where it is mown, and where it is let alone. */ const LAWN = 76, MEADOW = 235
-/** Makes it. What it gives back keeps the grass from what stands or lies on it: rectangles x0, z0, x1, z1. */
-export function land(g: Game, o: LandOptions): (floors: readonly (readonly [number, number, number, number])[]) => void {
+/** Makes it. What it gives back keeps the grass from what stands or lies on it, by the lines round that. */
+export function land(g: Game, o: LandOptions): (floors: readonly Outline[]) => void {
   const world = g.world({ biome: 'meadow', seed: 3, sky: false, water: false, paths: false, landmarks: false, trees: 0.85, details: 1.2, height: heights(o.pits), edge: 'cliffs', rain: 0.25, lawn: 0.13 })
   g.sky({ time: 15, sunYaw: 3.75, weather: 'fair', clouds: 0.34, motes: 'pollen', moteAmount: 0.4, ground: '#6d8a4a' })
   g.water({ level: SEA, kind: 'lake', clear: 4, area: { at: [-15, -27], size: [186, 152] }, dig: false, plants: false })
@@ -67,7 +68,12 @@ export function land(g: Game, o: LandOptions): (floors: readonly (readonly [numb
     m[k * 4 + 3] = (LAWN * smooth(-0.25, 0.5, d) + (MEADOW - LAWN) * smooth(0, 1.2, cut)) * smooth(-0.3, -0.05, y)
   })
   world.ground.wet(0.03); gulls(g)
-  return (floors) => { for (const [x0, z0, x1, z1] of floors) t.each(x0 - 0.3, z0 - 0.3, x1 + 0.3, z1 + 0.3, (k, x, z) => { if (x > x0 - 0.3 && x < x1 + 0.3 && z > z0 - 0.3 && z < z1 + 0.3) m[k * 4 + 3] = 0 }); world.clear([0, 0], 0.5) }
+  return (floors) => {
+    const near = 0.3; for (const l of floors) {
+      const xs = l.map((p) => p[0]), zs = l.map((p) => p[1]), edges = l.map(([a, b], i) => { const [c, d] = l[(i + 1) % l.length], long = Math.hypot(c - a, d - b) || 1; return [a, b, (d - b) / long, (a - c) / long] as const })
+      t.each(Math.min(...xs) - near, Math.min(...zs) - near, Math.max(...xs) + near, Math.max(...zs) + near, (k, x, z) => { if (edges.every(([a, b, nx, nz]) => (x - a) * nx + (z - b) * nz < near)) m[k * 4 + 3] = 0 })
+    } world.clear([0, 0], 0.5)
+  }
 }
 /** Gulls over the shore. They glide in wide rings, lean into the turn, and beat their wings now and then. */
 function gulls(g: Game) {
