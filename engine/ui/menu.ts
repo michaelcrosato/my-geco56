@@ -3,7 +3,7 @@ import type { CreatureLookOptions } from '../char/creature-kinds'
 import type { Sculpture } from '../render/sculpt'
 import type { Player } from '../input/input'
 import type { Layer } from './nav'
-import { bars, lobby, SeatCard, Strip, type LobbyOptions } from './seats'
+import { alone, bars, lobby, SeatCard, Strip, type LobbyOptions } from './seats'
 import { entries } from './shell'
 import type { Ui } from './ui'
 import type { Shot } from './studio'
@@ -175,6 +175,7 @@ export class MenuBox {
   /** @internal a seat and the strip of faces, for the lobby of the net module */
   seat(i: number) { return new SeatCard(this.ui, i) }
   /** @internal */ strip(pick: (i: number) => void) { return new Strip(this.ui, pick) }
+  /** @internal For one who plays alone and has nothing to choose, instead of the lobby. */ alone() { alone(this.ui) }
   /** Everyone joins with their own device, chooses, and says when they are ready. */
   lobby(o: LobbyOptions, go: () => void) { const over = (then?: () => void) => () => { this.seatsLive = undefined; then?.() }; this.seatsLive = lobby(this.ui, { ...o, back: over(o.back) }, over(go)) }
 }

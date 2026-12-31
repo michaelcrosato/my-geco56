@@ -67,7 +67,7 @@ game({ title: 'Couch', controls: ['jump'], players: { min: 1, max: 4, bots: true
   g.camera.follow(g.all('ball'), 'group')
 } })
 ```
-The lobby hands out controllers, halves of the keyboard (J joins) and of a touch screen (tap a free seat). From a menu of your own: `await g.ui.seats()`. With `split: true` everyone has their own view, `p.camera`. `g.input` is only the first player's.
+The lobby hands out controllers, halves of the keyboard (J joins) and of a touch screen (tap a free seat). On a phone Play begins at once where one may play alone and nothing is to be chosen; a button of the title leads to the seats. From a menu of your own: `await g.ui.seats()`. With `split: true` everyone has their own view, `p.camera`. `g.input` is only the first player's.
 
 ## Touch buttons
 
