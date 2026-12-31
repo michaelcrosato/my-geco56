@@ -52,7 +52,7 @@ const ALWAYS = () => true, NEVER = () => false
 const needs = (down: number, on: number, far: number, k: number) => { const a = down - k * on, b = on + k * down, c = k * far / Math.sqrt(a * a + b * b); return c < 1 ? Math.acos(c) - Math.atan2(b, a) : -9 }
 /** Metres a second to go so many metres in so many seconds, or as fast as it can still brake. */
 const hurry = (far: number, time: number, brake: number) => far > 0 ? Math.max(far / time, Math.sqrt(2 * brake * far)) : 0
-const _a = new Vector3(), _b = new Vector3(), _d = new Vector3(), _e = new Vector3(), _k = new Vector3(), _p = new Vector3(), _q = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0)
+const _a = new Vector3(), _b = new Vector3(), _d = new Vector3(), _e = new Vector3(), _k = new Vector3(), _o = new Vector3(), _p = new Vector3(), _q = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0)
 
 /** A spring that does not swing: goes to a place that may move itself, by so much a second, and is as fast as that when it is there. */
 export class Ease {
@@ -111,7 +111,7 @@ export class Behind {
     const { rig, previous, stood } = this, turned = wrapAngle(rig.yaw - this.looked), along = _a.copy(previous).sub(stood).applyAxisAngle(UP, turned).add(him)
     if (along.distanceToSquared(p) < previous.distanceToSquared(p)) {
       // On his side of a wall that he has at his back.
-      if (Math.abs(turned) > 0.02 && !this.open_(along, p) && this.open_(this.chest, p)) { const l = _k.subVectors(along, this.chest).length(), free = l > 0.01 ? rig.g.physics.room(this.chest, _k.divideScalar(l), 0.12, l, this.who) : l; if (free < l - 0.01) along.copy(this.chest).addScaledVector(_k, Math.max(0, free - 0.05)) }
+      if (Math.abs(turned) > 0.02 && !this.open_(along, p) && this.open_(this.chest, p)) { const l = _k.subVectors(along, this.chest).length(), free = l > 0.01 ? this.free_(this.chest, _k.divideScalar(l), 0.12, l) : l; if (free < l - 0.01) along.copy(this.chest).addScaledVector(_k, Math.max(0, free - 0.05)) }
       if (!this.within(along, 0.1)) previous.copy(along)
     }
     stood.copy(him); this.looked = rig.yaw
@@ -204,13 +204,13 @@ export class Behind {
         else last.copy(f)
       } else last.copy(f)
     }
-    if (o.collide !== false && !foe) this.stays(dt, at, T.height ?? 1.8, fresh, way, pitch + lift); rig.focus = d; return fov
+    if (o.collide !== false && !foe) this.stays(dt, at, T.height ?? 1.8, fresh, way, pitch + lift); this.lo.x = Infinity /* until the next picture anything may come */; rig.focus = d; return fov
   }
 
   /** Small things may pass before the lens, but not stay there: what has hidden him for a while is in the way like a wall, until he has gone on or somebody has turned the view. */
   private stays(dt: number, at: Vector3, tall: number, fresh: boolean, way: number, base: number) {
     const { g, yaw, three: { position: e } } = this.rig, { stays } = g.physics, { late } = this, [long, room] = OPERATOR.small
-    const hides = (eye: Vector3, far: number) => g.physics.hides(eye, _a.set(at.x, at.y + 0.62 * tall, at.z), far, this.who)
+    const hides = (eye: Vector3, far: number) => this.inOpen(_a.set(at.x, at.y + 0.62 * tall, at.z), 0) && this.inOpen(eye, 0) ? undefined : g.physics.hides(eye, _a, far, this.who)
     // It has its place back when he has gone on and it would no longer stand between the two.
     if (late.on && (fresh || at.distanceToSquared(late.at) > 4 || Math.abs(wrapAngle(yaw - late.yaw)) > 0.7) && (fresh || hides(_b.copy(this.seat).addScaledVector(this.towards(way, base), this.dist), 0.3) !== late.on)) { stays.delete(late.on); late.on = undefined }
     const c = late.on ? undefined : hides(e, 0.3); late.t = c && !fresh ? late.t + (this.moves ? dt : 2 * dt /* whoever stands there will not come out by himself */) : Math.max(0, late.t - 2 * dt)
@@ -241,7 +241,8 @@ export class Behind {
   // ---- how high it looks ----
   /** Right at the surface one sees neither what is over the water nor what is under it. The eye is well above or well below, and goes from the one to the other at once. */
   private surface(p: Vector3, dt: number) {
-    const W = this.rig.g.water, depth = W?.depth(p.x, p.z) ?? 0, u = depth > 0 ? p.y - W.height(p.x, p.z) : 9; if (this.under && depth > 0.8) this.above = -1; else if (this.rig.fresh) this.above = u < 0 ? -1 : 1; else if (u * this.above < -0.12) this.above = -this.above
+    // Well above the surface nothing comes of it whether there is water at all, which takes a line through all that stands there to find out.
+    const W = this.rig.g.water, over = p.y - (W?.height(p.x, p.z) ?? -Infinity), far = over > 0.3 && !this.under, depth = far ? 0 : W?.depth(p.x, p.z) ?? 0, u = far || depth > 0 ? Math.min(9, over) : 9; if (this.under && depth > 0.8) this.above = -1; else if (this.rig.fresh) this.above = u < 0 ? -1 : 1; else if (u * this.above < -0.12) this.above = -this.above
     const to = this.above * Math.max(0.3, u * this.above) - u; this.off = this.rig.fresh || dt <= 0 ? to : damp(this.off, Math.abs(u) < 9 ? to : 0, 14, dt); p.y += this.off
   }
   private rise(dt: number, T: Walks, h: number) {
@@ -331,17 +332,29 @@ export class Behind {
   private own(T: Walks): number { const p = T.player, [keys, glass] = OPERATOR.turn; if (!p || !p.local || p.bot) return keys; return p.device === 'touch' ? glass : p.device === 'keyboard' && performance.now() - this.rig.g.inputs.devices.keys.movedAt < OPERATOR.after[2] * 1000 ? 0 : keys }
 
   // ---- room ----
+  /** Two corners of a box about him in which nothing stands that could be in its way, for as long as this picture is made: as far as the eye goes, or only close by; or no box at all. */ private readonly lo = new Vector3(Infinity, 0, 0); private readonly hi = new Vector3()
+  /** Finds that box. Out in the open one question for all of it does instead of a dozen lines. low: whatever hides him from there up. */
+  private about(own: Vector3, v: Vector3, way: number, base: number, low: number) {
+    const { lo, hi, seat: S, past, dist } = this, P = this.rig.g.physics, wide = OPERATOR.past + past.length() + 0.3; _k.copy(own).addScaledVector(v, 0.3); lo.copy(own).min(S).min(_k); hi.copy(own).max(S).max(_k); lo.x -= wide; lo.z -= wide; lo.y = Math.min(lo.y - 0.3, low - 0.05); hi.x += wide; hi.z += wide; hi.y += 0.3
+    if (this.calm > 0) {
+      const { x: x0, y: y0, z: z0 } = lo, { x: x1, y: y1, z: z1 } = hi; for (let i = 0; i < 4; i++) { this.towards(way + (i & 1) * 0.3 * this.spin, Math.min(STEEP, base + (i & 2 ? this.over.x : 0))).multiplyScalar(dist); lo.min(_e.addVectors(S, _d).subScalar(0.3)).min(_e.addVectors(_k, _d).subScalar(0.3)); hi.max(_e.addVectors(S, _d).addScalar(0.3)).max(_e.addVectors(_k, _d).addScalar(0.3)) }
+      if (P.bare(lo, hi, this.who)) return; lo.set(x0, y0, z0); hi.set(x1, y1, z1)
+    } if (!P.bare(lo, hi, this.who)) lo.x = Infinity
+  }
+  /** Does a ball lie in it? */ private inOpen(p: Vector3, r: number) { const { lo, hi } = this; r += 0.01; return p.x - r > lo.x && p.x + r < hi.x && p.z - r > lo.z && p.z + r < hi.z && p.y - r > lo.y && p.y + r < hi.y }
+  /** Metres that a ball can go along a line. */
+  private free_(from: Vector3, dir: Vector3, thin: number, max: number): number { return this.inOpen(from, thin) && this.inOpen(_o.copy(from).addScaledVector(dir, max), thin) ? max : this.rig.g.physics.room(from, dir, thin, max, this.who) }
   /** Metres that the eye can go away from a place, round to a yaw and up by so many radians. */
-  private clear(from: Vector3, way: number, up: number): number { const c = Math.cos(up); return this.rig.g.physics.room(from, _d.set(-Math.sin(way) * c, Math.sin(up), -Math.cos(way) * c), this.thin, this.dist, this.who) }
+  private clear(from: Vector3, way: number, up: number): number { return this.free_(from, this.towards(way, up), this.thin, this.dist) }
   /** The same, if from there it shall see him too: what it looks at may lie before him, and a wall between the two. */
   private sees(from: Vector3, him: Vector3, way: number, up: number): number {
     const f = this.clear(from, way, up), x = from.x - him.x, z = from.z - him.z; if (x * x + z * z < 1e-3) return f
     const p = this.towards(way, up); if (this.shown(from, him, p, f)) return f; let near = 0, far = f; for (let i = 0; i < 5; i++) { const mid = (near + far) / 2; if (this.shown(from, him, p, mid)) near = mid; else far = mid } return near
   }
   /** Is he to be seen from so far along a line? */
-  private shown(from: Vector3, him: Vector3, p: Vector3, f: number): boolean { const l = _k.copy(from).addScaledVector(p, f).sub(him).length(); return l < 0.2 || this.rig.g.physics.room(him, _k.divideScalar(l), 0.06, l, this.who) > l - 0.03 }
+  private shown(from: Vector3, him: Vector3, p: Vector3, f: number): boolean { const l = _k.copy(from).addScaledVector(p, f).sub(him).length(); return l < 0.2 || this.free_(him, _k.divideScalar(l), 0.06, l) > l - 0.03 }
   /** Metres that something may go from a place, and still stand clear there: what touches a wall cannot be moved away from it. */
-  private reach(from: Vector3, dir: Vector3, max: number): number { return max > 0 ? Math.min(max, Math.max(0, this.rig.g.physics.room(from, dir, this.thin, max + 0.04, this.who) - 0.04)) : 0 }
+  private reach(from: Vector3, dir: Vector3, max: number): number { return max > 0 ? Math.min(max, Math.max(0, this.free_(from, dir, this.thin, max + 0.04) - 0.04)) : 0 }
   /** What it lacks behind a place, straight and to both sides, as a way out of there: the eye has to stand somewhere, so it looks a little past him, and he is seen low in the picture or at its side. */
   private short(at: Vector3, way: number, out: Vector3) {
     const { past } = OPERATOR; out.set(0, 0, 0); for (let i = -1; i < 2; i++) { const x = Math.sin(way + i * 0.8), z = Math.cos(way + i * 0.8), lack = (past - this.reach(at, _k.set(-x, 0, -z), past)) * (i ? 0.5 : 1); out.x += x * lack; out.z += z * lack } const l = out.length(); if (l > past) out.multiplyScalar(past / l); return out
@@ -367,7 +380,7 @@ export class Behind {
     const { first, second, seat: S } = this, rise = this.on === 'air' ? 0 /* a hop is over soon */ : clamp(this.feet.v, -3, 3), all = d - 0.01, near = Math.min(f0, first, second); if (near > 0.7 * d /* a little closer up will do */) return Infinity
     // Looks ahead, a seventh of a second apart: hidden from which on, and until which?
     const from = f0 < all ? 0 : first < all ? 1 : 2, most = OPERATOR.blink[near < 1.5 ? 1 : 0], out = _e.copy(this.towards(way, up)).multiplyScalar(d), eye = _p.copy(S).add(out)
-    const fast = Math.hypot(v.x, v.z), far = fast * 0.6, on = this.reach(own, _k.set(v.x / fast, 0, v.z / fast), far), walled = on < far - 0.05 && ![0.9, -0.9].some((k) => this.rig.g.physics.room(_q.set(own.x + v.z / fast * k, own.y, own.z - v.x / fast * k), _k.set(v.x / fast, 0, v.z / fast), this.thin, far, this.who) >= far - 0.01)
+    const fast = Math.hypot(v.x, v.z), far = fast * 0.6, on = this.reach(own, _k.set(v.x / fast, 0, v.z / fast), far), walled = on < far - 0.05 && ![0.9, -0.9].some((k) => this.free_(_q.set(own.x + v.z / fast * k, own.y, own.z - v.x / fast * k), _k.set(v.x / fast, 0, v.z / fast), this.thin, far) >= far - 0.01)
     for (let i = 1, t = 0.15; this.wait + (i - from) * 0.15 < most + 0.01; i++, t += 0.15) {
       const m = walled ? Math.min(t, on / fast) : t, him = _b.set(own.x + v.x * m, own.y + rise * m, own.z + v.z * m), seat = _a.copy(S).sub(own).add(him), by = Math.sign(round) * Math.min(Math.abs(round), OPERATOR.wide * Math.max(0, t - 0.07)); if (round) out.copy(this.towards(way + by, up)).multiplyScalar(d); if (!this.open_(eye, _q.copy(seat).add(out))) return Infinity; eye.copy(_q)
       if (i > from && (!round && (i === 1 && first >= all || i === 2 && second >= all) || this.sees(seat, him, way + by, up) >= all)) return i - from
@@ -381,7 +394,7 @@ export class Behind {
   private room(dt: number, T: Walks, way: number, base: number, dist: number): number {
     const { rig, seat: S, over } = this, { fresh, o } = rig, P = rig.g.physics, v = T.vel, p = T.drawnAt; this.who = T; this.thin = Math.min(0.18, (T.radius ?? 0.4) * 0.8); this.dist = dist
     // What it looks at may lag behind him or lie beside him: it must not be on the other side of a wall, nor so close to one that the eye cannot leave it.
-    const own = this.chest.set(p.x, this.y + Math.min(this.head.x, Math.max(0.2, (T.height ?? 1.8) * this.tall - 0.2)), p.z); if (P.room(own, _k.set(0, 1, 0), this.thin, 0.02, T) < 0.02) this.thin = 0.07 /* in a crack */
+    const own = this.chest.set(p.x, this.y + Math.min(this.head.x, Math.max(0.2, (T.height ?? 1.8) * this.tall - 0.2)), p.z); this.about(own, v, way, base, p.y + 0.62 * (T.height ?? 1.8)); if (this.free_(own, _k.set(0, 1, 0), this.thin, 0.02) < 0.02) this.thin = 0.07 /* in a crack */
     const x0 = S.x - own.x, y0 = S.y - own.y, z0 = S.z - own.z, gap = Math.hypot(x0, z0); S.copy(own); if (gap > 1e-4) { const k = this.reach(own, _k.set(x0 / gap, 0, z0 / gap), gap) / gap; this.kept = fresh || k < this.kept ? k : damp(this.kept, k, 5, dt); S.addScaledVector(_k.set(x0, 0, z0), this.kept) }
     S.y += Math.sign(y0) * this.reach(S, _k.set(0, Math.sign(y0), 0), Math.abs(y0))
     this.short(S, way, _s); if (fresh) this.past.copy(_s); else this.past.lerp(_s, 1 - Math.exp(-(_s.lengthSq() > this.past.lengthSq() ? 12 : 5) * dt)); this.shift(S, this.past)
@@ -435,8 +448,8 @@ export class Behind {
     if (!brief && !rises && d > f0 - 0.05 && d < f0 + 0.35) d = Math.max(0.12, f0 - 0.05); else if (f0 < d && this.within(_k.copy(S).addScaledVector(this.towards(way, up), d))) { d = Math.max(0.12, f0 - 0.05); this.pull = 0 }
     this.share = d / dist; return d
   }
-  private readonly within = (p: Vector3, r = 0.12): boolean => this.rig.g.physics.tight(p, r, this.who)
-  private readonly open_ = (from: Vector3, to: Vector3) => { const l = _d.copy(to).sub(from).length(); return l < 1e-4 || this.rig.g.physics.room(from, _d.divideScalar(l), this.thin * 0.8, l, this.who) >= l - 0.01 }
+  private readonly within = (p: Vector3, r = 0.12): boolean => !this.inOpen(p, r) && this.rig.g.physics.tight(p, r, this.who)
+  private readonly open_ = (from: Vector3, to: Vector3) => { const l = _d.copy(to).sub(from).length(); return l < 1e-4 || this.free_(from, _d.divideScalar(l), this.thin * 0.8, l) >= l - 0.01 }
   private towards(way: number, up: number) { const c = Math.cos(up); return _d.set(-Math.sin(way) * c, Math.sin(up), -Math.cos(way) * c) }
   /** How far the eye can go at each height. */
   private look(from: Vector3, him: Vector3, way: number, base: number, out: Float64Array) { for (let i = 0; i < N; i++) { const p = base + RISE[i]; out[i] = p > -0.5 && p < STEEP + 0.1 ? this.sees(from, him, way, Math.min(STEEP, p)) : 0 } }

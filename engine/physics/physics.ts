@@ -274,7 +274,7 @@ export class Physics {
   private stand(desc: RAPIER.ColliderDesc, slim: boolean) { this.built++; desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; const c = this.world.createCollider(desc); slim ? this.slim.add(c.handle) : this.slim.delete(c.handle); return c }
   /** @internal The same for what is there only while somebody is near. */ visit(desc: RAPIER.ColliderDesc, slim: boolean) { const c = this.stand(desc, slim); this.brief.add(c.handle); return c }
   /** @internal wake: whatever lies on it notices. */ leave(c: RAPIER.Collider, wake = false) { this.built++; this.brief.delete(c.handle); this.slim.delete(c.handle); this.world.removeCollider(c, wake) }
-  private slim = new Set<number>(); /** @internal Is this the trunk of a tree, or a mast? */ trunk(handle: number) { return this.slim.has(handle) } private bulk = new WeakMap<RAPIER.Collider, boolean | number>(); private lens = new RAPIER.Ball(0.18); private hero?: Entity
+  private slim = new Set<number>(); /** @internal Is this the trunk of a tree, or a mast? */ trunk(handle: number) { return this.slim.has(handle) } private bulk = new WeakMap<RAPIER.Collider, boolean | number>(); private lens = new RAPIER.Ball(0.18); private crate = new RAPIER.Cuboid(1, 1, 1); private hero?: Entity
   /** What is big enough to be in somebody's way: the level, landscapes, and whatever is as big as a gate, also while it moves; a roof however thin, with its long rims, and the floor he stands on, but not a deck beside which he falls or swims. Not people and creatures, trees, posts and loose things. */
   private bars = (c: RAPIER.Collider) => {
     const e = this.owners.get(c.handle); if (!e) return !this.slim.has(c.handle); if (e === this.hero || e.actor || e._soft || (e as any).tree || e.body?.kind === 'sensor' || e.body?.kind === 'dynamic') return false; if (e.tags.has('level')) return true
@@ -304,6 +304,11 @@ export class Physics {
     const G = this.gates; if (!G?.all.length) return this.clearance(from, dir, thin, max, hero); const on = hero && this.beyondFrom(hero, from); if (on) return this.room(on.place(from.clone()), on.way(dir.clone()), thin, max) // where he will be in a moment
     const x = G.cross(from, dir, max); if (x) return this.past(x.gate, from, dir, x.d, thin, max, hero)
     const held = hero && G.held.get(hero), c = held?.open ? G.inside(held, from, _s.copy(from).addScaledVector(dir, max), new Vector3()) : undefined; if (!c) return this.clearance(from, dir, thin, max, hero); const d = c.sub(from).length(); return this.past(held!, from, c.divideScalar(d), d, thin, max, hero)
+  }
+  /** @internal Is there nothing at all in a level box, from one corner to the other, that could stop a camera? Then every line in it has room, and none of them has to be asked for. */
+  bare(lo: Vector3, hi: Vector3, hero?: Entity): boolean {
+    if (this.gates?.all.length) return false; this.flush(); this.hero = hero; const h = this.crate.halfExtents; h.x = (hi.x - lo.x) / 2; h.y = (hi.y - lo.y) / 2; h.z = (hi.z - lo.z) / 2
+    return !this.world.intersectionWithShape(_v.addVectors(lo, hi).multiplyScalar(0.5), NO_TURN, this.crate, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.eyeQuery, undefined, undefined, this.bars)
   }
   /** The opening that lies between somebody and a place, as he sees it: then that place is elsewhere. */
   private beyondFrom(hero: Entity, at: Vector3): Gate | undefined { const from = _w.copy(hero.pos); from.y += ((hero as { height?: number }).height ?? 1) * 0.55; const l = from.distanceTo(at); return l > 0.01 ? this.gates!.cross(from, _s.subVectors(at, from).divideScalar(l), l)?.gate : undefined }
@@ -384,14 +389,14 @@ export class Physics {
     const land = this.land?.wide ? this.land.cast!(_v.set(x, fromY, z), DOWN, h?.timeOfImpact ?? 2000, _n) : -1; if (land >= 0) return { y: fromY - land, normal: _n.clone() }
     if (h) return { y: fromY - h.timeOfImpact, normal: new Vector3(h.normal.x, h.normal.y, h.normal.z), entity: this.owners.get(h.collider.handle) }
   }
+  /** What bears somebody who stands on it: all but loose things and people. */ private bears = (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); return !e || (e.body?.kind !== 'dynamic' && !e.is('player')) }
+  /** @internal Is there anything solid under a place, however deep, that floor() would find as well? */
+  under(x: number, y: number, z: number): boolean { this.flush(); return !!this.world.castRay(new RAPIER.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 1000, false, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, this.bears) }
   /** The lowest surface at x, z where somebody could stand: the floor of a room rather than its roof, the top of a rock rather than its inside. A g.floor is there to be stood on, whatever lies below it: its top storey comes first. */
   floor(x: number, z: number, room = 1.2): number | undefined {
     this.flush(); const tops: number[] = [], bottoms: number[] = [], R = RAPIER, skip = this.bears
     const land = this.land?.wide ? this.land.height(x, z) : undefined, top = land === undefined ? 500 : land + 400; for (let y = top, i = 0; i < 24 && y > top - 1000; i++) { const h = this.world.castRayAndGetNormal(new R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 1000, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, skip); if (!h) break; const at = y - h.timeOfImpact; if (h.normal.y > 0.02 && typeof (this.owners.get(h.collider.handle) as { firm?: unknown } | undefined)?.firm === 'function') return at; (h.normal.y > 0.02 && !h.collider.containsPoint({ x, y: at + 0.003, z }) ? tops : bottoms).push(at); y = at - 0.004 } // leaving a thick thing at its underside is no floor
     if (land !== undefined && !tops.some((t) => Math.abs(t - land) < 0.01)) tops.push(land)
-  /** What bears somebody who stands on it: all but loose things and people. */ private bears = (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); return !e || (e.body?.kind !== 'dynamic' && !e.is('player')) }
-  /** @internal Is there anything solid under a place, however deep, that floor() would find as well? */
-  under(x: number, y: number, z: number): boolean { this.flush(); return !!this.world.castRay(new RAPIER.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 1000, false, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, this.bears) }
     // A surface counts when nothing hangs too low above it.
     const buried = (y: number) => { let on = false; this.world.intersectionsWithPoint({ x, y: y + 0.25, z }, () => { on = true; return false }, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, undefined, skip); return on }
     for (const t of [...tops].sort((a, b) => a - b)) if (!buried(t) && !tops.some((o) => o > t + 0.01 && o < t + room) && !bottoms.some((o) => o > t + 0.01 && o < t + room)) return t
