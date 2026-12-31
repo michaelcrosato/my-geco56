@@ -153,6 +153,9 @@ const PAT: RecipeOptions = { volume: 0.3, layers: [{ wave: 'noise', seconds: 0.0
 const GRASP: RecipeOptions = { volume: 0.3, layers: [{ wave: 'noise', seconds: 0.05, attack: 0.001, filter: 'band', cutoff: 1100, cutoffTo: 600, q: 0.8, fade: 4, volume: 1 }] }
 const sound = (b: Body, r: RecipeOptions | string, volume: number, pitch = 1) => b.e.g.sfx?.(r, { at: b.e, volume, pitch, vary: 0.06 })
 
+/** Hand in hand, the button lets go again, if nothing else lies near that it is for. */
+const opens = (b: Body) => { if (!b.steered || b.t < 0.4 || !b.pad.waits('use') || (b.e.player?.data as { $use?: unknown } | undefined)?.$use) return false; b.pad.eat('use'); return true }, letsGo = () => text`Let go` /* button: of the hand of a friend whom one leads, max 14 */
+
 export const two: MoveSet = {
   // ---- hands that meet ----
   high_five: meets(text`[use] beside a friend.`, { when: upright, where: facing(armsApart(0.735)), then: both('fives', 'fived') }),
@@ -227,16 +230,16 @@ export const two: MoveSet = {
   lead: meets(text`[use] beside a friend, and again to let go.`, { when: upright, where: facing((b, m) => Math.max(0.2 * (b.full + m.full), room(b, m, false) + 0.05 * b.full)), then: both('leads', 'led') }),
   leads: { of: 'go', like: 'stand', legs: 1, hands: 1, say: text`Hand in hand: he goes ahead, the other one comes along.`, beats: { on: Infinity }, cut: { world: 0, hit: 0, dash: 0, roll: 0, attack: 0 },
     step: (b: Body) => {
-      const P = b.pair; if (!P || b !== P.lead || strays(b, P.mate)) return ''; const { mate: m, meet } = P, y = b.yaw, s = Math.sin(y), c = Math.cos(y), half = 0.1 * b.full, own = 0.1 * m.full
+      const P = b.pair; if (!P || b !== P.lead || strays(b, P.mate) || opens(b)) return ''; const { mate: m, meet } = P, y = b.yaw, s = Math.sin(y), c = Math.cos(y), half = 0.1 * b.full, own = 0.1 * m.full
       // Whoever has no player of his own, or lets go of the stick, comes along on the left, half a step behind.
       if (m.on === 'ground' && !(m.steered && m.pad.push > 0.15)) { const aside = Math.max(0.15 * (b.full + m.full), 0.85 * (b.r + m.r), b.skull + m.skull + 0.03 * b.full), back = 0.1 * b.full + 0.05 * b.speed, x = b.pos.x + c * aside - s * back, z = b.pos.z - s * aside - c * back; if (b.speed > 0.2 || Math.hypot(x - m.pos.x, z - m.pos.z) > 0.12) m.lead = { x, z, yaw: y, t: 0.2, along: b }; else m.yaw += clamp(wrapAngle(y - m.yaw), -4 * STEP, 4 * STEP) }
       if (b.vel.y > 2 && !b.m.grounded && m.m.grounded) m.becomes('jump')
       // Between their shoulders, as far down as both arms let it hang, or as the longer one gets without going down for it: a child holds up its hand. And it swings a little with their steps.
       const a = _a.set(b.pos.x + c * half, b.pos.y + b.shoulder, b.pos.z - s * half), o = _b.set(m.pos.x - Math.cos(m.yaw) * own, m.pos.y + m.shoulder, m.pos.z + Math.sin(m.yaw) * own), long = 0.5 * (0.27 * b.full + 0.27 * m.full), d = Math.hypot(a.x - o.x, a.z - o.z) / 2, w = 0.05 * Math.sin(2 * Math.PI * b.phase) * Math.min(1, b.speed / 1.5)
       meet.out.set(a.x - o.x, 0, a.z - o.z); if (meet.out.lengthSq() < 1e-4) meet.out.set(-c, 0, s); meet.out.normalize(); meet.rod.set(s, 0, c); const [up, down, tall, small] = a.y > o.y ? [a.y, o.y, b, m] : [o.y, a.y, m, b], hang = down - Math.sqrt(Math.max(0.0004, long * long - d * d)) * 0.97, least = up - Math.sqrt(Math.max(0, (0.95 * tall.arm) ** 2 - d * d)); meet.goes((a.x + o.x) / 2 + s * w, Math.min(Math.max(hang, least), down + 0.75 * small.arm), (a.z + o.z) / 2 + c * w); if (!b.holds.handL) clasps(b, 'handL', 'clasp', 0.25); if (P.does) { const { does } = P; P.does = undefined; does() }
-    }, end: (b: Body) => parts(b), look: {} } as HeroJob,
+    }, end: (b: Body) => parts(b), button: letsGo, look: {} } as HeroJob,
   led: { of: 'go', like: 'stand', legs: 1, hands: 1, say: text`Hand in hand: whoever lets go of the stick is taken along.`, beats: { on: Infinity }, cut: { world: 0, hit: 0, dash: 0, roll: 0, attack: 0 },
-    step: (b: Body) => { const P = b.pair; if (!P) return ''; if (P.meet.now.lengthSq() && !b.holds.handR) clasps(b, 'handR', 'clasp', 0.25) }, end: (b: Body) => { if (b.lead?.along) { b.lead = undefined; if (!b.steered) b.e.wish.set(0, 0, 0) } parts(b) }, look: {} } as HeroJob,
+    step: (b: Body) => { const P = b.pair; if (!P || opens(b)) return ''; if (P.meet.now.lengthSq() && !b.holds.handR) clasps(b, 'handR', 'clasp', 0.25) }, end: (b: Body) => { if (b.lead?.along) { b.lead = undefined; if (!b.steered) b.e.wish.set(0, 0, 0) } parts(b) }, button: letsGo, look: {} } as HeroJob,
   // ---- from hand to hand ----
   // His hands are where it comes, and close on it (carry.ts throws it at whoever can).
   catch: { of: 'go', like: 'stand', say: text`Stand free when a friend throws something to you: you catch it. hero.do('catch', ball).`, hands: 2, legs: 0.4, beats: { wait: 1.6 }, cut: { world: 0, hit: 0, dash: 0, roll: 0, use: false, attack: 0 }, when: (b: Body) => b.load ? 'his hands are full' : b.target?.body?.kind === 'dynamic' ? undefined : 'nothing comes that he could catch',

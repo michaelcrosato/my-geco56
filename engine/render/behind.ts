@@ -178,7 +178,7 @@ export class Behind {
 
     const locked = rig.locked?.alive ? rig.locked : undefined, foe = (locked ?? (rig.rival?.alive ? rig.rival : undefined)) as Walks | undefined; this.brawl = damp(this.brawl, locked ? 1 : rig.duel, 2.6, dt)
     // Whoever runs towards the view needs more room before them, and so does whoever is fast.
-    const way = rig.yaw + A.swing + this.aside(dt, T, A.firm), [off, down] = OPERATOR.towards, tilt = A.tilt + (this.tilt.x + this.afloat + down * this.toward) * (1 - A.firm), pitch = clamp(rig.pitch + tilt + 0.11 * this.brawl, -1.4, 1.3); this.facesUs(dt, v, way, this.swings ? 0 : speed, run, !!foe)
+    const way = rig.yaw + A.swing + this.aside(dt, T, foe ? 1 : A.firm), [off, down] = OPERATOR.towards, tilt = A.tilt + (this.tilt.x + this.afloat + down * this.toward) * (1 - A.firm), pitch = clamp(rig.pitch + tilt + 0.11 * this.brawl, -1.4, 1.3); this.facesUs(dt, v, way, this.swings ? 0 : speed, run, !!foe)
     // Of a swimmer one sees little, and of a diver less: it comes nearer.
     const near = this.dives ? 1 : this.on === 'water' ? 0.45 : 0; this.near = fresh ? near : damp(this.near, near, 2.4, dt); this.afloat = fresh ? 0 : damp(this.afloat, this.on === 'water' && !this.dives ? 0.16 : 0, 3, dt)
     let dist = rig.distance * (1 - 0.36 * this.near) * (1 - OPERATOR.beside[1] * Math.abs(this.beside.x)) * A.far * (1 + sway[2] * still) * (1 + off * this.toward) * (1 + OPERATOR.sprint[1] * this.quick * (1 - this.brawl)) * (locked ? 1.2 : 1 + 0.14 * this.brawl), side = o.shoulder ?? 0, lift = 0
@@ -215,7 +215,7 @@ export class Behind {
     if (o.collide !== false && !foe) this.stays(dt, at, T.height ?? 1.8, fresh, way, pitch + lift); rig.focus = d; return fov
   }
 
-  /** Two who have hold of each other are seen from the side on which there is more room, rather from the one of their right hands. It goes there while he walks up to the other one, and back when they part; the stick means the same ways all the time, and a hand on the view has it back at once. Where the game asks for a view of its own it stays with that. */
+  /** Two who have hold of each other are seen from the side on which there is more room, rather from the one of their right hands. It goes there while he walks up to the other one, and back when they part; the stick means the same ways all the time, and a hand on the view has it back at once. Where the game asks for a view of its own it stays with that, and in a fight with the foe. */
   private aside(dt: number, T: Walks, firm: number): number {
     const [far, , there, back] = OPERATOR.beside, q = T.cues?.now, { rig } = this, on = !!q && rig.idle > 0.4 && firm < 0.3 && (FACED.has(q.body.name) || !!q.job && FACED.has(q.job.name)); if (rig.fresh || !far || !on && !this.besides) return this.beside.set(this.besides = 0)
     if (on && !this.besides) { const room = (s: number) => this.clear(this.chest, rig.yaw + s * far, this.usual), r = room(1), l = room(-1); this.besides = Math.max(l, r) < 0.6 * this.dist ? 0 : l > r + 0.4 ? -1 : 1 }

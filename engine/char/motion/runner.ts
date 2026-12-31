@@ -431,6 +431,7 @@ export class Runner implements Rules, Maker {
   /** Went through an opening, not put somewhere by hand. */ private gone = false; through() { this.gone = true }
   /** Somebody else has moved him until now: from here on he goes by himself. */ private arrives() { copy(this.at, this.c.pos); this.b.m.grounded = true; this.b.m.air = 0; this.sort() }
   get made() { return !!this.b.pair }
+  get taken() { return !!this.b.pair || !!this.b.rider }
   get bound() { const { pair, rider, load, work, body } = this.b; return !!pair || !!rider || !!bodyOf(load?.e) || !!work && (!!bodyOf(work.e) || !!toyOf(this.b, work.e)) || body.name === 'cups' || body.name === 'reaches_down' }
   with(e: Entity) { const { pair, load, rider, work, lead } = this.b; return pair?.other(this.b).e === e || load?.e === e || rider?.b.e === e || !!lead && work?.e === e }
   get work() { return this.b.work }

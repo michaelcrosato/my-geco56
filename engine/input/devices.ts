@@ -57,12 +57,12 @@ export class Seat {
   /** What aiming is helped towards, and where it was. */ assisted?: Entity; assistYaw = 0; assistPitch = 0
   /** 0..1: from tiptoe to a walk, with the key for walking held. */ gone = 0
   /** Fingers stroke over the picture instead of pushing a stick: from lane to lane, to any place with a finger that stays down, or a tap is all there is. */ strokes?: 'lanes' | 'free' | 'tap'
-  /** Can a crouch that was only tapped go on? Not off the ground or in the water, nor once a slide is over. */ low = true; private slid = false; private up = 0
+  /** Can a crouch that was only tapped go on? Not off the ground or in the water, nor once a slide is over, nor with something in his arms, which it sets down. */ low = true; private slid = false; private up = 0
   constructor(kind: InputDevice) { this.kind = kind }
   /** @internal once a step: how whoever is played stands */
   stands(e: Entity | undefined) {
     const c = e as any, S: string = c?.skills?.state ?? '', slides = S === 'slide'; this.up = c?.mover && (!c.mover.grounded || c.swimming) || S && !slides ? this.up + STEP : 0
-    this.low = this.up < 0.12 && (slides || !this.slid); this.slid = slides
+    this.low = this.up < 0.12 && (slides || !this.slid) && !c?.skills?.by?.carries; this.slid = slides
   }
 }
 const KEY_MENU: Record<string, MenuKey> = {

@@ -16,7 +16,7 @@ import { Character } from '../char/character'
 import { heldObject, type Held } from '../char/held'
 import { ajar, guess, seenOf, type How, WHOLE } from '../char/motion/knobs'
 import type { Use } from '../char/motion/work'
-import type { Maker } from '../char/skills'
+import type { Maker, Nimble } from '../char/skills'
 import { installStatus, leave, type Leaves } from './status'
 import { locks } from './lock'
 import { openAt } from '../ai/body'
@@ -468,6 +468,7 @@ export const combatPlugin: Plugin = {
       // What he has in his hands comes first: then the button is for that, but for something right before him, if he has a hand left for it.
       const load = w.skills?.by?.carries as { readonly limbs: readonly unknown[] } | undefined
       for (const u of usable) {
+        if (u.e.actor && ((u.e as unknown as Nimble).skills?.by as Maker | undefined)?.taken && WHOLE.has(howOf(u, w))) continue // somebody has hold of him already: he, or the other player
         if (u.done || !u.e.alive || seated && !u.o.riding || load && !(p.data.$want === u.e || w.forward.dot(w.dirTo(u.e)) > 0.7 && (load.limbs.length < 2 || u.o.how === false || EITHER.has(howOf(u, w))) && gapTo(w, u.e) < 1.7) || u.o.when && !u.o.when(w)) continue; const d = gapTo(w, u.e), low = standing(w).y - standing(u.e).y; if (d > (u.o.r ?? 2.2) || !(u.e.actor && Math.abs(low) > 1 && Math.abs(low) < 6 && howOf(u, w) === (low > 0 ? 'hand_up' : 'take_hand') /* these go over the edge */) && (Math.abs(low) > 2.4 || walled(g, w, u.e))) continue
         const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u }
       }
