@@ -42,7 +42,7 @@ export function turret(y: Yard, [x, z]: readonly [number, number], r: number, h:
 function flags(g: Game, tops: readonly V3[]) {
   const N = 9, geo = new THREE.PlaneGeometry(1, 1, N * tops.length - 1, 1), at = geo.attributes.position as THREE.BufferAttribute, idx: number[] = [], W = N * tops.length; tops.forEach((_, f) => { for (let i = 0; i + 1 < N; i++) { const a = f * N + i; idx.push(a, a + W, a + 1, a + W, a + W + 1, a + 1) } }); geo.setIndex(idx)
   const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: VIOLET, side: THREE.DoubleSide, roughness: 0.9 })); mesh.frustumCulled = false; mesh.castShadow = false; g.scene.add(mesh)
-  g.frame(() => { tops.forEach(([x, y, z], f) => { for (let i = 0; i < N; i++) { const u = i / (N - 1), w = Math.sin(g.time * 5 - u * 5 + f * 2) * 0.22 * u; for (const k of [0, 1]) at.setXYZ(k * W + f * N + i, x + u * 1.5, y - 0.05 - k * 0.8 * (1 - u * 0.55) - u * 0.22 + w * 0.25, z + w) } }); at.needsUpdate = true; geo.computeVertexNormals() })
+  g.frame(() => { if (at.version && !tops.some(([x, y, z]) => g.render.eyes.sees(x + 0.75, y - 0.5, z, 1.6))) return /* nobody looks at any of them */; tops.forEach(([x, y, z], f) => { for (let i = 0; i < N; i++) { const u = i / (N - 1), w = Math.sin(g.time * 5 - u * 5 + f * 2) * 0.22 * u; for (const k of [0, 1]) at.setXYZ(k * W + f * N + i, x + u * 1.5, y - 0.05 - k * 0.8 * (1 - u * 0.55) - u * 0.22 + w * 0.25, z + w) } }); at.needsUpdate = true; geo.computeVertexNormals() })
 }
 
 // ---- the castle ----

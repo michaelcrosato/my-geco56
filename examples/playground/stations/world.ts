@@ -162,7 +162,7 @@ function blower(y: Yard) {
 }
 /** A golden ring under water. Whoever swims through it rings it, and it comes back after a while. */
 function ring(y: Yard, at: Place) {
-  const e = y.model(at, (m) => { m.part('ring', [0, 0, 0], () => { m.paint('gold'); m.ring(0.55, 0.06).turn(LEFT); m.paint(GOLD, 'glow'); for (let i = 0; i < 8; i++) m.ball(0.035).at(Math.cos(i * 0.785) * 0.55, Math.sin(i * 0.785) * 0.55, 0.055) }) }, { name: 'ring', shadow: false, sculpt: { shape: 'none' } }), part = e.part('ring'); let rest = 0; small(y, e); small(y, e)
+  const e = y.model(at, (m) => { m.part('ring', [0, 0, 0], () => { m.paint('gold'); m.ring(0.55, 0.06).turn(LEFT); m.paint(GOLD, 'glow'); for (let i = 0; i < 8; i++) m.ball(0.035).at(Math.cos(i * 0.785) * 0.55, Math.sin(i * 0.785) * 0.55, 0.055) }) }, { name: 'ring', shadow: false, sculpt: { shape: 'none' } }), part = e.part('ring'); let rest = 0; small(y, e)
   y.g.update((dt) => { rest -= dt; const h = near(y, at); if (rest > 0 || !h || Math.hypot(h.x, h.y, h.z) > 0.9) return; rest = 6; y.g.sfx('bell_ding', { at: e }); y.g.fx('sparkle', y.to(...at)); y.g.emit('bell', at) })
   y.g.frame((dt) => { part.rotation.y += dt * 1.4; part.scale.setScalar(rest > 0 ? 0.001 : 1) })
 }
