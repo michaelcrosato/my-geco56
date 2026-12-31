@@ -32,7 +32,7 @@ export class Toy {
   /** Radians that he leans into a curve, and how low he crouches on it, 0..1: for the picture, written by the rules. */ lean = 0; tuck = 0
   /** Of a rod: where its float is by the rules, on this step and the one before; until it is thrown it hangs from the tip. */ readonly float = new Vector3(); readonly drift = new Vector3(); out = false; /** Something hangs on it. */ hooked = false
   /** Two skates or two sticks, and where they belong while nobody has them. */ private readonly pairs = new Map<string, Vector3>()
-  constructor(readonly e: Entity, readonly kind: Ride | Plays, /** What is heard of an instrument, on every half beat. */ readonly sounds?: (by: Entity, n: number) => void) { if (kind === 'rod') this.own() /* its fish is not seen */ }
+  constructor(readonly e: Entity, readonly kind: Ride | Plays, /** What is heard of an instrument, on every half beat; and of a rod, when something bites. */ readonly sounds?: (by: Entity, n: number) => void) { if (kind === 'rod') this.own() /* its fish is not seen */ }
   /** From here on it is drawn by itself. As long as nobody has touched it, it is one of many. */
   private own() { if (this.pairs.size) return; void (this.e as Prop).object; for (const name of PARTS[this.kind] ?? []) { const at = (this.e as Prop).part(name)?.position; if (at) this.pairs.set(name, at.clone()) } }
   /** By which numbers it rolls. An instrument has none. */ get n(): Numbers | undefined { return RIDES[this.kind as Ride] }

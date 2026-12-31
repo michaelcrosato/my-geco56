@@ -3145,6 +3145,11 @@
      "doc": ""
     },
     {
+     "name": "heavy",
+     "sig": "heavy: number",
+     "doc": "Of somebody: how heavy he is for him, 1 is his own weight, and the share of a leap that is left to him."
+    },
+    {
      "name": "hold",
      "sig": "hold: string",
      "doc": ""
@@ -3180,6 +3185,11 @@
      "doc": ""
     },
     {
+     "name": "springs",
+     "sig": "springs: number",
+     "doc": ""
+    },
+    {
      "name": "step",
      "sig": "step()",
      "doc": ""
@@ -3188,6 +3198,11 @@
      "name": "swings",
      "sig": "swings(seconds: number)",
      "doc": ""
+    },
+    {
+     "name": "takes",
+     "sig": "takes: number",
+     "doc": "Seconds that it takes to set it down, if that is no matter of a moment."
     },
     {
      "name": "throwable",
@@ -4124,7 +4139,7 @@
     {
      "name": "can",
      "sig": "can(move: string): boolean",
-     "doc": "Can it do this move?"
+     "doc": "Has it this move, for play() or do()?"
     },
     {
      "name": "center",
@@ -4374,7 +4389,7 @@
     {
      "name": "stop",
      "sig": "stop(move?: string | number, fade?: number)",
-     "doc": "Ends what play() shows, or only that move."
+     "doc": "Ends what play() shows and a dance of do(), or only that move."
     },
     {
      "name": "strafe",
@@ -5016,7 +5031,7 @@
     {
      "name": "can",
      "sig": "can(move: string): boolean",
-     "doc": "Can it do this move?"
+     "doc": "Has it this move, for play() or do()?"
     },
     {
      "name": "center",
@@ -6470,7 +6485,7 @@
     {
      "name": "afflict",
      "sig": "afflict(what: StatusName, o?: AfflictOptions): boolean",
-     "doc": "Leaves something behind on it, with look, sound and damage. False when it is immune. Fire and ice undo each other; bosses shake off freeze and stun soon."
+     "doc": "Leaves something on it, with look, sound and damage. False when it is immune, or has no health for 'burn' and 'poison'. Fire and ice undo each other; bosses shake off freeze and stun soon."
     },
     {
      "name": "afflicted",
@@ -8122,7 +8137,7 @@
     {
      "name": "carry",
      "sig": "carry(e: Entity, o?: CarryOptions)",
-     "doc": "Makes a loose thing one that can be lifted with interact, carried and thrown.",
+     "doc": "Makes a loose thing one that can be lifted with interact, carried and thrown: interact again throws it, or puts it down with throw: 0, and crouch always puts it down.",
      "file": "engine/char/hero.ts"
     },
     {
@@ -10430,6 +10445,11 @@
      "name": "begin",
      "sig": "begin(b: Moving)",
      "doc": ""
+    },
+    {
+     "name": "button",
+     "sig": "button(b: Moving): string | void",
+     "doc": "What [use] does while it lasts, for the button and the prompt: 'Get off'. Nothing: that is for whatever lies near."
     },
     {
      "name": "cut",
@@ -12758,11 +12778,16 @@
   },
   "Mate": {
    "file": "engine/char/motion/pairs.ts",
-   "doc": "How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, how far away, and how much higher he stands, in metres.",
+   "doc": "How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, and how high the shoulders of the other one are, in those of his own; how far away, and how much higher he stands, in metres.",
    "members": [
     {
      "name": "h",
      "sig": "h: number",
+     "doc": ""
+    },
+    {
+     "name": "low",
+     "sig": "low: number",
      "doc": ""
     },
     {
@@ -13306,8 +13331,8 @@
     },
     {
      "name": "side",
-     "sig": "side: 'foot' | 'hand' | 'wall' | 'turn' | 'way'",
-     "doc": "Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn; way: 1 when he goes backwards."
+     "sig": "side: 'foot' | 'hand' | 'wall' | 'turn' | 'way' | 'own'",
+     "doc": "Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn; way: 1 when he goes backwards; own: as the move itself has set it."
     },
     {
      "name": "stance",
@@ -17249,6 +17274,11 @@
      "doc": ""
     },
     {
+     "name": "cradled",
+     "sig": "cradled: boolean",
+     "doc": "An animal that goes upright: it lies on its back."
+    },
+    {
      "name": "down",
      "sig": "down(seconds: number)",
      "doc": "Sets him on his feet, or lays him down."
@@ -17262,6 +17292,11 @@
      "name": "half",
      "sig": "half: number",
      "doc": ""
+    },
+    {
+     "name": "heavy",
+     "sig": "heavy: number",
+     "doc": "How heavy he is for his bearer, and the share of a leap that this leaves to him."
     },
     {
      "name": "holds",
@@ -17314,14 +17349,29 @@
      "doc": ""
     },
     {
+     "name": "springs",
+     "sig": "springs: number",
+     "doc": ""
+    },
+    {
      "name": "step",
      "sig": "step()",
      "doc": "One step, when both have gone their way."
     },
     {
+     "name": "sunk",
+     "sig": "sunk: number",
+     "doc": "How far down somebody is who hangs in the arms: 1 he lies on the ground, 0 he is up; his pose goes by it, so his hips and the hands under them arrive together."
+    },
+    {
      "name": "swings",
      "sig": "swings(seconds: number)",
      "doc": ""
+    },
+    {
+     "name": "takes",
+     "sig": "takes: 0.72 | 0.42",
+     "doc": "Seconds in which he is laid down, or stands on his feet again."
     },
     {
      "name": "throwable",
@@ -21601,7 +21651,7 @@
     {
      "name": "sounds",
      "sig": "sounds: (by: Entity, n: number) => void",
-     "doc": "What is heard of an instrument, on every half beat."
+     "doc": "What is heard of an instrument, on every half beat; and of a rod, when something bites."
     },
     {
      "name": "step",
@@ -26097,7 +26147,7 @@
     "near": {
      "type": "number",
      "optional": true,
-     "doc": "Metres that he keeps then. Default 1.8."
+     "doc": "Metres that he keeps then, at the other one's side. Default 1.3."
     },
     "greets": {
      "type": "string[]",
@@ -26107,7 +26157,7 @@
     "run": {
      "type": "(what: string, who: any, friend: any) => void",
      "optional": true,
-     "doc": "Runs when one has done something with the other: what it was, by its word on the button."
+     "doc": "Runs each time one has done something with the other, with a button or by himself: 'High five', 'Hug', 'Leg up', 'Pull up', 'Help up', 'Carry' …, who did it (who went up, for a leg up), and with whom."
     }
    }
   },
@@ -46708,7 +46758,7 @@
    "doc": ""
   },
   "Both": {
-   "is": "'throw' | 'shoulder' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'pet' | 'tackle'",
+   "is": "'throw' | 'shoulder' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'take_hand' | 'pet' | 'tackle'",
    "doc": "What takes two: each is a move of that name with somebody (sets/two.ts), and these words on a prompt speak of it."
   },
   "BrainKind": {
@@ -46988,7 +47038,7 @@
    "doc": "So many hours have passed in this weather."
   },
   "How": {
-   "is": "'saw' | 'plate' | 'key' | 'throw' | 'shoulder' | 'fish' | 'button' | 'lie' | 'touch' | 'look' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'pet' | 'tackle' | 'ride' | 'guitar' | 'drums'",
+   "is": "'saw' | 'plate' | 'key' | 'throw' | 'shoulder' | 'fish' | 'button' | 'lie' | 'touch' | 'look' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'take_hand' | 'pet' | 'tackle' | 'ride' | 'guitar' | 'drums'",
    "doc": "How hands work a thing; each is a move of that name (sets/hands.ts). What a game does not say is guessed from the thing and from the words on its prompt."
   },
   "HubGenre": {

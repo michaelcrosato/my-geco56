@@ -25,7 +25,7 @@ export const GLOBALS = {
   /** toon bands (0 = smooth), rim strength, rim power, how much stronger the rim of people is */ gStyle: v4(0, 0, 3, 1),
   gRim: v3(1, 1, 1),
   /** Sun shadows: samples per pixel, how fast they soften with distance from what casts them, widest edge in metres, size of the scene (1 for people, 0.2 for a table) */ gSoft: v4(12, 0.045, 0.7, 1),
-  /** People and creatures between the eye and the hero of this view open there: the middle of the hero, and how wide a gap (0: none). */ gGap: v4(),
+  /** People and creatures between the eye and the hero of this view open there: the middle of the hero, and how wide a gap (0: none). Below 0 nobody opens: whoever is of the hero's size and stands on that line goes as a whole, by so much. */ gGap: v4(),
   /** Leaves on the line from the eye of this view to its hero make way there: the middle of the hero, and how wide a tunnel (0: whole crowns go, as the views from above and from the side want it). */ gHole: v4(),
   /** Fighters who must stay in sight: middle and size (0: nobody). Effects between them and the eye thin out. */ gClear: { value: Array.from({ length: 8 }, () => new Vector4(0, 0, 0, 0)) },
   /** Openings in which somebody stands (kit/portal.ts): the way each looks, and less its distance from the middle of the world. Of whoever says so (Obj.more.w) nothing is drawn behind them. */ gCut: { value: Array.from({ length: 8 }, () => new Vector4()) },

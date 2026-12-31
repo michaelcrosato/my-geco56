@@ -94,7 +94,7 @@ export const hands: MoveSet = {
   lift: { of: 'go', like: 'stand', say: text`[use] at something loose: small things in one hand, big ones over the head.`, hands: 1, legs: 1, beats: { reach: 0.2, up: 0.1 }, cut: { ...LIGHT, use: false }, when: finds('lift'), begin: (b: Body) => { takes(b); if (b.flows) b.work!.spares(b) },
     step: (b: Body) => { const w = b.work; if (w && b.flows && !w.over) { w.slows(b); w.stops(b) } const there = onIt(b, 'up'); if (there === '') return ''; if (w && b.flows) w.legs = b.lead || there ? 1 : w.out < 0 ? 0.35 : 0 }, end: (b: Body) => { b.work?.past?.(); leaves(b) }, look: {} },
   set_down: { of: 'go', like: 'stand', say: text`[crouch] while you carry something.`, starts: { crouch: 'ground' }, legs: 0.2, beats: { down: 0.34, rest: 0.08 }, when: (b: Body) => b.load ? undefined : 'he carries nothing',
-    begin: (b: Body) => { b.load!.down(0.34); heave(b, 'press', 0.4) }, step: (b: Body) => { if (!b.load) return ''; if (b.at('rest')) b.load.lets() }, look: {} },
+    begin: (b: Body) => { const seconds = b.load!.takes ?? 0.34; b.now.stretch = seconds / 0.34; b.load!.down(seconds); heave(b, 'press', 0.4) }, step: (b: Body) => { if (!b.load) return ''; if (b.at('rest')) b.load.lets() }, look: {} },
   toss: { of: 'go', like: 'stand', say: text`[use] again: it is thrown.`, legs: 0.9, beats: { wind: 0.12, go: 0.08, rest: 0.16 }, when: (b: Body) => b.load ? undefined : 'he carries nothing',
     begin: (b: Body) => { b.load!.winds(0.12); heave(b, 'back', 1) },
     step: (b: Body) => {

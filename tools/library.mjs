@@ -50,6 +50,7 @@ function iconsFor(q) {
 export function find(text, flags) {
   const style = flags.style && String(flags.style), kit = flags.kit && String(flags.kit), many = text.includes(','); let kind = flags.kind ? LEAD[flags.kind] ?? String(flags.kind) : undefined
   if (!text.trim() && !kind && !kit) { const c = loadCatalog(), n = {}; for (const [k, m] of c.map) { const x = m.type && m.type !== 'prop' ? m.type : k.split(':')[0]; if (x !== 'texture') n[x] = (n[x] ?? 0) + 1 } console.log(`The library has ${Object.entries(n).map(([k, v]) => `${v} ${k}`).join(', ')}, ${Object.keys(c.icons).length} icons.\nSearch: ./geco find wooden barrel`); return }
+  if (/^(effects?|fx|particles?)$/.test(kind ?? '')) throw new UsageError('Effects are not in the library: the engine makes them.', 'All their names: ./geco docs fx. One is played with g.fx(name, at).')
   // The first word sets the kind for all that follow, until another one does.
   const asks = text.split(',').map((x) => x.trim()).filter(Boolean).map((q) => { const [first, ...rest] = q.split(/\s+/), lead = !flags.kind && rest.length ? LEAD[first.toLowerCase()] : undefined; if (lead) { kind = lead; q = rest.join(' ').replace(/^of /, '') } return { q, kind } }); if (!asks.length) asks.push({ q: '', kind })
   const hitsOf = ({ q, kind }) => kind === 'icon' ? [] : foldVariants(searchLibrary(q, { kind, style, kit }))

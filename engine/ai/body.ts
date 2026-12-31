@@ -41,13 +41,15 @@ export function gaze(e: any, at?: Place) { if (typeof e.look === 'function' && '
 export function act(e: any, name: string, o: { seconds?: number; speed?: number; upper?: number; fade?: number } = {}): number {
   if (typeof e.play !== 'function') return 0
   if (beast(e)) {
-    if (!e.can(name)) return 0; const whole = e.timing(name).seconds
+    if (!plays(e, name)) return 0; const whole = e.timing(name).seconds
     e.play(name, { upper: !!o.upper, ...(o.fade === undefined ? {} : { fade: o.fade }), ...(o.speed === undefined ? {} : { speed: o.speed }) }); if (o.seconds) e.g.clock.after(o.seconds, () => { if (e.alive) e.stop(name) }); return o.seconds ?? whole
   }
-  if (e.can && !e.can(name)) return 0
+  if (!plays(e, name)) return 0
   e.play(name, o); return o.seconds ?? (e.timing ? e.timing(name).seconds / (o.speed ?? 1) : 0.6)
 }
 export interface Swing { move: string; lands: number; rest: number; damage: number; range: number; push: number; arc: number; more: Record<string, any>; later: (seconds: number, fn: () => void) => void; target: Entity }
+/** Is there something that play() shows by this name? A name may come from the game, and be one of a move that is done and not played. */
+const plays = (e: any, name: string): boolean => e._plays ? e._plays(name) : !e.can || e.can(name)
 /** Swings with the body's own strike() so that it lands after some seconds. Returns when it really will, or 0 when it cannot. */
 export function swing(e: any, o: Swing): number {
   if (beast(e)) {
@@ -73,13 +75,13 @@ export function shamble(e: any) { if (e.opts && e.clipOf && !e.opts.moves) { e.o
 export function ready(e: any, move: string, lands: number, rest = 0.4): boolean {
   const later = (s: number, fn: () => void) => e.g.after(Math.max(0, s), () => { if (e.alive) fn() })
   if (beast(e)) {
-    if (e.can && !e.can(move)) return false; const hit = Math.max(0.05, e.timing(move).hit), n = e._broke ?? 0; e.charge?.(1)
+    if (!plays(e, move)) return false; const hit = Math.max(0.05, e.timing(move).hit), n = e._broke ?? 0; e.charge?.(1)
     later(lands - hit, () => { if ((e._broke ?? 0) !== n || !(e.charging > 0)) return; e.charge(0); e.play(move) }); return true
   }
   if (typeof e.play !== 'function') { // a plain thing crouches, stretches and settles
     const s = e.scale.clone(), g = e.g; g.tween(e.scale, { x: s.x * 1.14, y: s.y * 0.8, z: s.z * 1.14 }, lands * 0.8, { ease: 'out' }); later(lands * 0.85, () => g.tween(e.scale, { x: s.x * 0.92, y: s.y * 1.14, z: s.z * 0.92 }, 0.1)); later(lands * 0.85 + 0.12, () => g.tween(e.scale, { x: s.x, y: s.y, z: s.z }, 0.2, { ease: 'back' })); return true
   }
-  if (!e.can(move)) return false; const t = e.timing(move), back = t.hit * 0.5, a = e.play(move, { speed: Math.min(1.6, back / (lands * 0.45)), fade: 0.12 }).action
+  if (!plays(e, move)) return false; const t = e.timing(move), back = t.hit * 0.5, a = e.play(move, { speed: Math.min(1.6, back / (lands * 0.45)), fade: 0.12 }).action
   later(lands * 0.45, () => { if (!a.ending) a.speed = Math.max(0.05, t.hit * 0.14 / Math.max(0.05, lands * 0.55 - 0.13)) }); later(lands - 0.13, () => { if (!a.ending) a.speed = (t.hit - a.t) / 0.13 }); later(lands, () => { if (!a.ending) a.speed = Math.max(0.7, Math.min(1.6, (t.seconds - t.hit) / Math.max(0.3, rest + 0.15))) }); return true
 }
 /** Steps forward some metres at once, without a move of its own. */

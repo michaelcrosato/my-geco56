@@ -1,5 +1,8 @@
 {
  "words": {
+  ".use|.do|.buddies|.toy|.carry+first": [
+   "model:first_person_hands"
+  ],
   ".arm|.torch|.sleeves|.reach+first": [
    "model:first_person_hands",
    "icon:ammo_box"

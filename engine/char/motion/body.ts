@@ -165,7 +165,7 @@ export class Body implements Moving {
   /** He has gone his way on this step, on his own feet or in free flight, and met a wall at so many m/s. */ moved = false; carried = false; met = 0; /** Why he left the ground: what on('jump') hears. */ how = ''
   /** Leaves the ground by a move of his own, not because somebody asks for it from outside. */ leaping = false
   leap(rise: number, speed?: number, yaw?: number) {
-    this.leaping = true; this.e.jumpUp(this.e.jumpHeight * rise, this.how || 'ground'); this.leaping = false
+    this.leaping = true; this.e.jumpUp(this.e.jumpHeight * rise * (this.load?.springs ?? 1), this.how || 'ground'); this.leaping = false
     if (speed !== undefined) { const a = yaw ?? this.course, v = this.e.vel; v.x = Math.sin(a) * speed; v.z = Math.cos(a) * speed }
   }
   go(share = 1) { travel(this, share, 1) }
