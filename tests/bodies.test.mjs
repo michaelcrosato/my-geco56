@@ -21,6 +21,8 @@ test('every head, part, garment and hat is knitted whole', () => {
   const all = [], wear = [...F.WEARS], take = (l, i) => l[i % l.length]
   for (let i = 0; wear.length; i++) { const on = [wear.shift(), wear.splice(Math.floor(wear.length / 2), 1)[0], wear.pop()].filter(Boolean); all.push([on.join(' and '), { build: take(['person', 'hero', 'child', 'toy', 'elder', 'dwarf', 'giant', 'ghost'], i) }, (b) => { b.hair(take(F.HAIRS, i)).beard(take(F.BEARDS, i)).nose(take(F.NOSES, i)).mouth(take(F.MOUTHS, i)).brows(take(F.BROWS, i)); for (const w of on) b.wear(w) }]) }
   for (const [i, h] of F.HEADS.entries()) all.push([h, {}, (b) => { b.head(h).eyes(take(F.EYES, i), { count: 1 + i % 4 }).ears(take(F.EARS, i)).hands(take(F.HANDS, i)).feet(take(F.FEET, i)).tail(take(F.TAILS, i)).wings(take(F.WINGS, i)).horns(take(F.HORNS, i)) }])
+  for (const w of ['cape', 'bag', 'satchel', 'belt', 'sash', 'scarf', 'coat']) all.push([`${w} on an invisible man`, {}, (b) => { b.without('trunk', 'arms', 'legs').bare('top', 'legs', 'feet').wear(w) }]) // there is nothing under it on which it could lie
+  for (const none of ['brow', 'cheeks', 'chin']) all.push([`no ${none}`, {}, (b) => { b.head({ [none]: 0 }).mouth({ lips: 0 }).hair('long') }])
   for (const [name, o, tell] of all) { const { f } = body(name, o, tell), plan = f.plan(); assert.ok(f.frame.list.length < 256, `${name}: ${f.frame.list.length} bones`); sound(name, F.knit(plan, 2), plan, f.frame.list.length); assert.ok(F.outline(plan).pos.length > 300, name) }
 })
 test('no garment has a hole: at the nape, round the upper arm and between lapel and collar neither skin nor what is worn beneath comes through', () => {

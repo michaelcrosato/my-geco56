@@ -64,7 +64,7 @@ class Drape {
           let far = 0; for (let j = i; j < p.length; j += cols) far += long[j]; if (o.back) { s.rears(out[c], down, r / (rows - 1)); s.stays(x, out[c]) } else if (o.legs) s.press(x, from, out[c], wide); else s.rears(out[c], down, 0); this.held(x, from, l)
           const d = _t.copy(x).sub(from), D = down, O = out[c], S = _y.crossVectors(D, O), A = d.dot(D), B = d.dot(O), flat = Math.hypot(A, B), angle = Math.atan2(B, A), more = pegs.lift(from, D, O, S, angle, far * big, wide, gap[rows - 1] * big, o.legs ? 0.4 * o.deep * big : 0, !!o.legs, o.legs ? 2.2 : 1.35); if (more) { const e = d.dot(S); _u.copy(x); x.copy(from).addScaledVector(D, flat * Math.cos(angle + more)).addScaledVector(O, flat * Math.sin(angle + more)).addScaledVector(S, e); push = 1; _u.subVectors(x, _u) }
         } else if (o.on !== 'pelvis') s.off(x)
-        if (x.y < floor) this.lays(x, from, out[c], l, floor); if (tuck && !(globalThis as any).NOTUCK) x.lerp(aim[i], tuck); if (fresh) continue
+        if (x.y < floor) this.lays(x, from, out[c], l, floor); if (tuck) x.lerp(aim[i], tuck); if (fresh) continue
         v[i].copy(x).sub(was[i]); if (push) v[i].addScaledVector(_u, -0.7) /* it does not fly on as fast as a heel kicks it */; v[i].divideScalar(dt).clampLength(0, 40)
       }
     }

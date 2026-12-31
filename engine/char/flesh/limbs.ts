@@ -4,7 +4,8 @@ import { add, ARM, FINGER, LEG, mix, sign, SIDES, size, sub, TRUNK, unit, type F
 import { STANCE, type Stance } from './frame'
 import type { Zone } from './knit'
 
-const ball = (bone: number, at: V3, r: V3, k: number, o: Partial<Blob> = {}): Blob => ({ form: 'ball', at, r, k, bone, ...o }), limb = (bone: number, at: V3, to: V3, a: number, b: number, k: number, o: Partial<Blob> = {}): Blob => ({ form: 'limb', at, to, r: [a, b], k, bone, ...o })
+/** Cheeks of 0 are a shape without an outside, and hair laid over them would lie nowhere: so there is always a little of it. */ const LEAST = 1e-4
+const ball = (bone: number, at: V3, r: V3, k: number, o: Partial<Blob> = {}): Blob => ({ form: 'ball', at, r: r.map((x) => Math.max(LEAST, x)) as V3, k, bone, ...o }), limb = (bone: number, at: V3, to: V3, a: number, b: number, k: number, o: Partial<Blob> = {}): Blob => ({ form: 'limb', at, to, r: [Math.max(LEAST, a), Math.max(LEAST, b)], k, bone, ...o })
 export { ball, limb }
 
 /** The trunk from the seat to the neck. grow: metres that something worn over it is wider; loose: how far cloth spans from one hill to the next. */
