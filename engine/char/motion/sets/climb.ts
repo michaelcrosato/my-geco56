@@ -88,7 +88,7 @@ const pumps = (at: number, v: number, w: number) => w * v < -0.1 ? w * 0.15 : at
 /** Hangs before it, turned with it, and pushes with the swing. Whoever stays calm and holds the stick up or down climbs; with [sprint], or looked at from the side, where the swing goes left and right, he does so at once, and with [sprint] he slides down. */
 function swings(b: Body): string | void {
   const { e, m, pad, pos: p, grasp: G } = b, S = e.skills, v = e.vel, c = b.climbs!, w = c.swing!, wish = e.wish; if (!c.e.alive) return ''; const fast = Math.hypot(w.vx, w.vz) * b.mark, my = pad.y; G.s = fast < 1.1 && Math.abs(my) > 0.5 ? G.s + STEP : fast > 1.6 || Math.abs(my) < 0.3 ? 0 : G.s
-  const beside = !!e.player && Math.abs(my) > Math.max(0.5, Math.abs(pad.x)) && Math.abs(Math.cos(e.player.input.yaw - b.yaw)) < 0.6; if ((pad.sprint > 0.3 || beside) && Math.abs(my) > 0.5) G.s = Math.max(G.s, 0.4) + STEP
+  const beside = !pad.blind && Math.abs(my) > Math.max(0.5, Math.abs(pad.x)) && Math.abs(Math.cos(e.player!.input.yaw - b.yaw)) < 0.6; if ((pad.sprint > 0.3 || beside) && Math.abs(my) > 0.5) G.s = Math.max(G.s, 0.4) + STEP
   const climbs = G.s > 0.35, slides = climbs && my < -0.5 && pad.sprint > 0.3; S.rate = climbs ? Math.sign(my) * (my > 0 ? 2.2 : slides ? 6.4 : 3.2) * Math.min(1, (G.s - 0.35) * 6) : 0;
   // It runs through his hands, and that is hot.
   if (slides && b.mark < c.h - 0.2 && e.g.clock.tick % 5 === 0) { const h = p.y + armsOf(b, 0.7); e.g.fx?.('smoke', [p.x, h, p.z], { amount: 0.35, scale: 0.22, sfx: false }); if (e.g.clock.tick % 20 === 0) e.g.sfx?.('skid', { at: e, volume: 0.3, pitch: 1.5 }) }
@@ -200,7 +200,7 @@ const placeUnder = (b: Body, r: Bar) => { const to = _a.set(b.stick, r.rise * b.
 function goesUnder(b: Body): string | void {
   const { e, pad, pos: p, bar } = b, r = bar!, S = e.skills; if (!r.e.alive) return ''; const way = _t.set(0, 0, 1).applyQuaternion(r.e.quat), G = b.grasp; let on = b.plane || pad.push > 0.3 ? e.wish.dot(way) : 0
   // Whoever is looked at from the side goes on the way he looks with the stick up, and back with it down.
-  if (b.flows && Math.abs(on) <= 0.35 && Math.abs(pad.y) > 0.5) on = Math.abs(pad.y) * (G.goes ||= b.credit * Math.sign(pad.y)); else G.goes = 0; const go = Math.abs(on) > 0.35 ? on : 0
+  if (b.flows && !pad.blind && Math.abs(on) <= 0.35 && Math.abs(pad.y) > 0.5) on = Math.abs(pad.y) * (G.goes ||= b.credit * Math.sign(pad.y)); else G.goes = 0; const go = Math.abs(on) > 0.35 ? on : 0
   // He looks where he goes; over his shoulder he only glances.
   const was = b.span, want = go * 2; b.span = was + clamp(want - was, -9 * STEP, 9 * STEP); let z = b.mark + b.span * STEP; if (z < 0 || z > r.long) { z = clamp(z, 0, r.long); b.span = 0 } b.mark = z; b.stick *= Math.exp(-6 * STEP); S.rate = b.span; if (Math.abs(go) > 0.3) b.credit = Math.sign(go)
   const x = p.x, y = p.y, Z = p.z; p.copy(comes(b, placeUnder(b, r))); e.vel.set(p.x - x, p.y - y, p.z - Z).divideScalar(STEP); b.clings(); b.m.lift *= Math.exp(-14 * STEP); if (b.credit) b.face(way.x * b.credit, way.z * b.credit, 7)
@@ -254,7 +254,7 @@ const armOf = (b: Body) => b.h * (b.e._reach - 0.075 - MID), SWING = 0.55
 const placeAbout = (b: Body, r: Bar) => { const l = armOf(b), to = _a.set(b.stick, 0, 0).applyQuaternion(r.e.quat).add(r.e.pos).addScaledVector(b.along, Math.sin(b.mark) * l); to.y -= Math.cos(b.mark) * l + MID * b.h; return to }
 /** Round it like a pendulum: the stick pushes with the swing, never much against it, and whoever keeps it there goes all the way round after a while. b.mark: radians from hanging straight down, ahead of him above 0; b.span: how fast. */
 function goesRound(b: Body): string | void {
-  const { e, pad, pos: p, along: d, bar } = b, r = bar!; if (!r.e.alive || !rides(b)) return ''; const L = Math.max(armOf(b), SWING * b.h); let push = pad.push > 0.3 ? pad.way.x * d.x + pad.way.z * d.z : 0; if (b.flows && Math.abs(push) < 0.3 && Math.abs(pad.y) > 0.5) push = pad.y /* seen from the side, up is ahead */; let w = b.span, a = b.mark
+  const { e, pad, pos: p, along: d, bar } = b, r = bar!; if (!r.e.alive || !rides(b)) return ''; const L = Math.max(armOf(b), SWING * b.h); let push = pad.push > 0.3 ? pad.way.x * d.x + pad.way.z * d.z : 0; if (b.flows && !pad.blind && Math.abs(push) < 0.3 && Math.abs(pad.y) > 0.5) push = pad.y /* seen from the side, up is ahead */; let w = b.span, a = b.mark
   w += (-e.g.physics.gravity / L * Math.sin(a) + push * (push * w >= -0.3 ? 9.5 : 1.5) * Math.max(0.25, Math.cos(a))) * STEP; w = clamp(w * Math.exp(-(push ? 0.16 : 0.6) * STEP), -10.4, 10.4); a += w * STEP; b.span = w; b.mark = a
   const x = p.x, y = p.y, z = p.z; b.stick *= Math.exp(-3 * STEP); p.copy(comes(b, placeAbout(b, r)))
   const g = b.grip!.out; g.y = -Math.cos(a); g.z = Math.sin(a) * b.grasp.way /* his hands take it from where he is */; e.vel.set(p.x - x, p.y - y, p.z - z).divideScalar(STEP); b.clings(); b.m.lift *= Math.exp(-14 * STEP); b.yaw = yawOf(d.x, d.z); if (b.flows) ripens(b, RIPE.bar, Math.atan2(Math.sin(a), Math.cos(a)) * Math.sign(w), Math.abs(w) * L); if (Math.floor((a / Math.PI + 1) / 2) !== Math.floor(((a - w * STEP) / Math.PI + 1) / 2)) e.g.sfx?.('whoosh', { at: e, volume: 0.3 })

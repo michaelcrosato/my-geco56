@@ -118,7 +118,7 @@ function rises(b: Body): string | void {
   }
   if (b.at('stand')) b.drop('hands'); if (k < 1) return
   // Up on the stick has brought him here from wherever one looks at him: held on, it leads on over the edge, and not back into the depth.
-  m.free = 0; if (runs) { if (away(b) > -0.5) b.pad.bends(-b.out.x, -b.out.z); e.vel.copy(e.wish).multiplyScalar(b.top * 0.65) } return ''
+  m.free = 0; if (runs) { if (away(b) > -0.5 && !b.pad.blind) b.pad.bends(-b.out.x, -b.out.z); e.vel.copy(e.wish).multiplyScalar(b.top * 0.65) } return ''
 }
 /** The same by the numbers of before. */
 function rose(b: Body): string | void {
@@ -138,7 +138,7 @@ export function lowTop(b: Body): number | undefined {
 /** Metres that he leaps along a wall, the nearest first; how much lower and higher than his the next edge may be, and how far up he leaps, in his heights; metres behind an edge at which a wall leaves no room to stand on it. */
 const LEAPS = [1.5, 1.9, 2.3, 2.7], ACROSS = [-0.55, 0.42], UP_TO = 0.95, STANDS = 0.5
 /** To which side he would leap along the wall: 1 is his right, 0 is up. */
-const aims = (b: Body) => { const { side, lift } = asks(b); return b.plane || Math.abs(side) <= 0.5 || Math.abs(lift) >= 0.8 * Math.abs(side) ? 0 : Math.sign(side) }
+const aims = (b: Body) => { const { side, lift } = asks(b); return b.plane || b.pad.blind && away(b) > 0.4 || Math.abs(side) <= 0.5 || Math.abs(lift) >= 0.8 * Math.abs(side) ? 0 : Math.sign(side) }
 /** The next edge: to one side of him, 1 is his right, over a gap or further along his own; or over him, 0, if he could not stand on his. His place under it goes to _a, out of its face to _b, its owner to b.found. */
 function nextEdge(b: Body, way: number): number | undefined {
   const { pos: p, out: n, around: a, grasp: { edge: q } } = b, x = n.z * way, z = -n.x * way, y = p.y + 0.5 * b.h; if (!way && !a.cast(q.x + n.x * 0.05, b.brim + 0.4, q.z + n.z * 0.05, -n.x, 0, -n.z, STANDS)) return

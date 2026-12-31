@@ -66,9 +66,9 @@ const EDGEWISE = Math.sin(0.26)
  */
 export function asks(b: Body, n: V3 = b.out): Grasp {
   const { grasp: G, pad, e } = b, { x: X, y: Y } = pad, as = meant(b); G.side = G.into = 0; if (as !== undefined) { G.lift = as * pad.push; return G }
-  if (b.plane || !X && !Y || !e.player) { const w = e.wish; G.into = -(w.x * n.x + w.z * n.z); G.side = b.plane ? 0 : asideOf(b); G.lift = Math.abs(Y) > 0.3 ? Y : G.side && G.way ? 0 : Math.abs(G.into) > Math.max(0.4, 0.6 * Math.abs(G.side)) ? G.into : 0; return G }
+  if (b.plane || pad.blind || !X && !Y) { const w = e.wish; G.into = -(w.x * n.x + w.z * n.z); G.side = b.plane ? 0 : asideOf(b); G.lift = (b.plane || !pad.blind) && Math.abs(Y) > 0.3 ? Y : G.side && G.way ? 0 : Math.abs(G.into) > Math.max(0.4, 0.6 * Math.abs(G.side)) ? G.into : 0; return G }
   if (G.way) { const { x, z } = e.wish, l = Math.sqrt(x * x + z * z); if (l > 0.3 && (x * G.x + z * G.z) / l > 0.75) { G.side = G.way * Math.min(1, l); G.lift = 0; return G } G.way = 0 }
-  const { yaw } = e.player.input, s = Math.sin(yaw), c = Math.cos(yaw), right = -c * n.z - s * n.x, up = Math.abs(Y) >= 0.8 * Math.abs(X); G.into = X * (c * n.x - s * n.z)
+  const { yaw } = e.player!.input, s = Math.sin(yaw), c = Math.cos(yaw), right = -c * n.z - s * n.x, up = Math.abs(Y) >= 0.8 * Math.abs(X); G.into = X * (c * n.x - s * n.z)
   if (!(X * G.goesBy > 0.3) || up) { G.goes = Math.abs(right) > EDGEWISE ? Math.sign(right * X) : 0; G.goesBy = Math.sign(X) } if (Math.abs(X) > 0.4) G.side = G.goes * Math.abs(X)
   G.lift = Math.abs(Y) > 0.3 ? Y : 0; if (!up && !G.side) G.lift = G.into; return G
 }

@@ -22,6 +22,7 @@ const UP = new Vector3(0, 1, 0), never = (): Record<Act, number> => ({ dash: LON
 export class Pad implements Wishes {
   push = 0; readonly way: V3 = { x: 0, y: 0, z: 1 }; sprint = 0; fresh = false
   /** The stick as the hand holds it: to the right and ahead. */ x = 0; y = 0; /** Where it points in the world, before a leap bends it. */ readonly plain = new Vector3()
+  /** Whoever moves him knows only the world and sees no picture of him: his code, a script or the computer. */ blind = true
   /** hero.do asks: as if everything were pressed just now. */ willing = false
   private input?: Input; private low = false; private ducked = LONG_AGO; private readonly own = never(); private readonly shut = never()
   /** Turns of the last steps in a ring, and the angle before. */ private readonly turns = new Float64Array(ROUND); private at = 0; private last = NaN; private rested = false
@@ -29,7 +30,7 @@ export class Pad implements Wishes {
 
   /** Takes in this step: stick and buttons of a player, or only where his code wants him to go. */
   read(i?: Input) {
-    const { b } = this, w = b.e.wish; this.input = i; let low = false
+    const { b } = this, w = b.e.wish; this.input = i; this.blind = !i || i.blind; let low = false
     if (i) {
       this.x = i.move.x; this.y = i.move.y; w.copy(i.dir); if (this.bent) if (w.dot(this.pointed) < 0.75 * w.length() || w.lengthSq() < 0.09) this.bent = 0; else w.applyAxisAngle(UP, this.bent)
       // Side views know only to and fro, and there a little is enough.
