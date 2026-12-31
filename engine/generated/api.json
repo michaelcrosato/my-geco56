@@ -46346,7 +46346,7 @@
     "clears": {
      "type": "Veil[]",
      "optional": true,
-     "doc": "Regions that go where this one comes: g.veil('burnt', { grows: 2, clears: [rot, snow] }) is a fire that eats rot and melts snow. Default: none; regions lie on each other, the youngest on top."
+     "doc": "Regions that go where this one comes, and do not grow on over it: g.veil('burnt', { grows: 2, clears: [rot, snow] }) is a fire that eats rot and melts snow, g.veil({ tint: '#2c4a44', light: 0.6, clears: [fire] }) wet ground that stops one. Default: none; regions lie on each other, the youngest on top."
     },
     "by": {
      "type": "string",

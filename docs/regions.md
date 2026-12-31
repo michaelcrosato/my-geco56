@@ -24,19 +24,19 @@ A whole game: `./geco new x --from thaw`.
 | `burnt` | flames, smoke and light at its edge; char, bare trees, sooty houses, lamps out. Stops at water, stone, sand, paths: a paved square is a fire-break |
 | `dry` | cracked earth, yellow grass, few leaves; keeps prints |
 | `corrupt` | black, with veins that glow, as do prints |
-| `grown` | moss, high grass, flowers, on paving too |
+| `grown` | moss, high grass, flowers, even on paving |
 | `night` | dark but for lamps; `g.lit` knows |
 | your own | `g.veil({ cover: '#ffb7d0', tint: '#ffe0ea', glow: '#ff7ab8', leaves: 0.3, grass: 1.2 })`; these options change any look, also `saturation light dark grip freezes` |
 
-Boards and lands of eight kilometres take it too. People keep their colours, except at night.
+Boards and lands of eight kilometres take it too. People keep their colours but at night.
 
 - **Where**: a place with `r`; `size: [w, d], rot`; a list of places with `width`; somebody, with whom it goes along; a room, `level.roomAt(hero)!`. `seconds` until its edge is there, `amount`, `edge` (a colour, or false). `await` it, or `.stop()` it. All of the land: `fill({ seconds: 20 })`, `clear({ seconds: 8 })`.
 - **The last word counts**: what is cleared stays clear though an older edge or a slow `fill` still runs.
 - **Growing**: `grows` metres a second, at any time another number; below 0 it draws back. `stops: ['path']` keeps it off a ground; walls stop it, doors do not. `lasts: 20` heals by itself; with `grows` it passes, a ring.
-- **Several** in one place: the youngest lies on top; `clears: [rot]` eats others.
+- **Several** in one place: the youngest lies on top. `clears: [rot]` eats rot and keeps it off; wet ground, `clears: [fire]`, stops a fire.
 - **Asking**: `rot.at(hero) > 0.5`: what is seen is what counts. `fire.front(hero) > 0.3`: flames just now, not the char they leave. `rot.share()` of the land, `share(village, 30)`, `share(room)`. `g.surfaceAt(hero)`. Maps show it.
 - **Hurting**: `hurts` a second. Fire sets alight whom its flames catch, unless they leap over; others hurt whoever stands in them. `by: 'player'`: nobody else.
-- `between: [3, 6]` keeps to one storey. What lies on the land keeps out of cellars, what is first spread in one stays there. Snow lies under a roof only where a room was given. `rot.remove(3)` ends it. Seven at once, in any number of places.
+- `between: [3, 6]` keeps to one storey. What lies on the land keeps out of cellars, what is first spread in one stays there. Snow lies under a roof only where a room was given. `rot.remove(3)` ends it. Seven at once, each in many places.
 
 ## Prints
 Feet, paws, hooves, wheels, belts and sledges leave their own in snow, ash, sand, mud, dry and rotten ground, and in earth when it rains; wet soles on hard floors for 20 seconds. Snow that falls fills them within a minute, wind and rain more slowly.
@@ -46,13 +46,13 @@ g.prints.lay([[0, 0], [10, 14], [30, 30]], { kind: 'paw', who: wolf })   // a tr
 const [last] = g.prints.near([10, 14], 8)   // the newest first: { who, kind, foot, place, yaw, age, surface, left }
 g.fx('sparkle', last.place); g.prints.of(wolf); g.prints.next(last)   // a vector; all of somebody's; the one after it
 ```
-`g.guard` follows prints of its foes by sight, where there is light; beasts by their nose, with `tracks: true`. Where it ends they search. `e.on('notice', (n) => n.what === 'print')`. Thawed ground, rock, water and falling snow hide somebody.
+`g.guard` follows prints of its foes by sight, where there is light; beasts by their nose, with `tracks: true`. Where it ends they search. `e.on('notice', (n) => n.what === 'print')`. Thawed ground, rock, water, falling snow hide somebody.
 
 ## Switches
 `edge: false`: no light at an edge. `g.world({ prints: false })`, `g.prints.on = false`. `tracks: false`: a guard reads no prints. `withers: false`: a field neither burns nor freezes.
 
 ## Pitfalls
 - Make one veil for each look, once; then `spread` and `clear` when something happens, not on every step.
-- Fire that nobody stops takes the whole land: give it a square, a path, or a player who can `clear`.
-- Who stands on ice that thaws falls in: a trap, or an accident.
+- Fire that nobody stops takes the whole land: give it squares, paths, or players who can `clear`.
+- Who stands on ice that thaws falls in.
 - A checkpoint and `g.days` keep regions. Only what goes along with somebody is yours to lay again: `if (s.lit) winter.clear(basket, { r: 9 })`.

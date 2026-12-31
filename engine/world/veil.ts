@@ -30,7 +30,7 @@ export interface VeilOptions {
   lasts?: number
   /** Health that it takes in a second. A fire sets those alight whom its flames catch, and they burn on for a moment: they can leap over it, a roll or water puts them out. Every other look takes it from whoever stands in it. Default 0: rules of your own ask .front(hero) and .at(hero). */
   hurts?: number
-  /** Regions that go where this one comes: g.veil('burnt', { grows: 2, clears: [rot, snow] }) is a fire that eats rot and melts snow. Default: none; regions lie on each other, the youngest on top. */
+  /** Regions that go where this one comes, and do not grow on over it: g.veil('burnt', { grows: 2, clears: [rot, snow] }) is a fire that eats rot and melts snow, g.veil({ tint: '#2c4a44', light: 0.6, clears: [fire] }) wet ground that stops one. Default: none; regions lie on each other, the youngest on top. */
   clears?: Veil[]
   /** Whom it hurts, by tag: 'player'. Default: everybody who has health. */
   by?: string
