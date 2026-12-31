@@ -56,7 +56,7 @@ test('signs are few and low: none near the track or near another, each with a ca
       if (i % 6) continue; g.player.input.set({ move: [0, 1], hold: ['sprint'] }); let most = 0; for (let k = 0; k < 24; k++) { await window.__geco.tick(1); window.__geco.draw(); most = Math.max(most, leans(i)) } g.player.input.free(); await window.__geco.run(2); window.__geco.draw(); const left = leans(i); if (most < 0.3 || left > 0.03) bad.push(`${s.sign} leans ${most.toFixed(2)} as she runs into it, and ${left.toFixed(2)} later`)
     }
     // Between the eye and her it is hardly there.
-    const { x, z, a } = signs[0], thin = async (d) => { g.state.yard.begin({ id: '', pos: [x + Math.sin(a) * d, g.groundAt(x, z), z + Math.cos(a) * d], yaw: a }); for (let i = 0; i < 40; i++) { await window.__geco.tick(1); window.__geco.draw() } return all.userData.looks[0].paint.there }; const before = await thin(2.4), beside = await thin(-1.5); if (!(before < 0.2 && beside > 0.95)) bad.push(`a sign before her is there by ${before}, one behind her by ${beside}`)
+    const { x, z, a } = signs[0], thin = async (d) => { g.state.yard.begin({ id: '', pos: [x + Math.sin(a) * d, g.groundAt(x, z), z + Math.cos(a) * d], yaw: a }); for (let i = 0; i < 90 /* what has made way stays away a moment longer */; i++) { await window.__geco.tick(1); window.__geco.draw() } return all.userData.looks[0].paint.there }; const before = await thin(2.4), beside = await thin(-1.5); if (!(before < 0.2 && beside > 0.95)) bad.push(`a sign before her is there by ${before}, one behind her by ${beside}`)
     return bad
   }); assert.deepEqual(r, []); await fine(s)
 })

@@ -1,6 +1,6 @@
 // Houses with timber in their walls: house(y, { size: [6.4, 5.2], walls: ['wxdxw', '/w\\', 'x.w.x', '/w\\'], rise: 2.3 }), and lanes with doors in them.
 // One goes into them. What stands between whoever is inside and their view makes way, the roof as a whole and each wall down to its foot, and
-// is there again behind them.
+// is there again behind them. For everybody outside a house is solid, for their view as well.
 import type { DoorOptions, Entity, THREE } from 'geco'
 import type { Yard } from './builder'
 import type { V3, Way } from './mason'
@@ -11,31 +11,29 @@ type XZ = readonly [number, number]; type Who = Entity & { height: number }
 
 /** A room round the middle of y, so wide and so deep, its ridge so many metres over its walls: says of its roof and walls when they make way. */
 export class Room {
+  /** Where one goes in: the middle of a doorway, half as wide as it is, and which way out is, 0 along +z. */ readonly doors: (readonly [x: number, z: number, wide: number, out: number])[] = []
   constructor(private readonly y: Yard, private readonly w: number, private readonly d: number, private readonly rise = 0) {}
   /** Whoever is farther off than this is asked nothing more. */
   private far({ pos: { x, z } }: Who) { return Math.abs(x - this.y.at[0]) + Math.abs(z - this.y.at[1]) > 34 }
   /** Between its walls and under its slopes? more: metres that count as well all round. */
-  private under(x: number, up: number, z: number, more: number) { return Math.abs(x) < this.w / 2 + more && Math.abs(z) < this.d / 2 + more && up > -1 && up < HIGH + 0.2 + this.rise * Math.max(0, 1 - 2 * Math.abs(x) / this.w) }
-  /** Is somebody in there, on its floor? */
-  has(p: THREE.Vector3) { const [x, up, z] = this.y.from(p); return up < HIGH - 0.3 && this.under(x, up, z, 0) }
-  /** Is somebody on top of it, or over it? The eaves count, and a porch. */
-  private above(p: THREE.Vector3) { const [x, up, z] = this.y.from(p); return up > HIGH - 0.3 && Math.abs(x) < this.w / 2 + 2.2 && Math.abs(z) < this.d / 2 + 1 }
-  /** The roof goes for whoever is under it, and stays away for as long as the eye is under it, or it lies between the two. Who stands on top of it stands on a roof; for everybody else a view goes through it, or it would hang on the eaves. */
-  readonly roof: Way = { past: (_eye, who) => !this.above(who.pos), hides: (eye, who) => {
-    if (this.far(who)) return false; const [x, up, z] = this.y.from(who.pos), [a, b, c] = this.y.from(eye); if (up > HIGH - 0.3) return false; if (this.under(x, up, z, 0) || this.under(a, b, c, 0.4)) return true
-    for (let i = 1; i < 8; i++) { const u = i / 8, h = b + (up + 1 - b) * u; if (h > HIGH && this.under(a + (x - a) * u, h, c + (z - c) * u, 0.4)) return true } return false
-  } }
+  private under(p: THREE.Vector3, more = 0) { const [x, up, z] = this.y.from(p); return Math.abs(x) < this.w / 2 + more && Math.abs(z) < this.d / 2 + more && up > -1 && up < HIGH + 0.2 + this.rise * Math.max(0, 1 - 2 * Math.abs(x) / this.w) + more }
+  /** Is somebody in there, on its floor, or on a threshold: a step before a door, and two once it is open? */
+  private lets(p: THREE.Vector3, open: boolean) { const [x, up, z] = this.y.from(p); return up < HIGH - 0.3 && (this.under(p) || up > -1 && this.doors.some(([a, b, wide, out]) => { const s = Math.sin(out), c = Math.cos(out), far = (x - a) * s + (z - b) * c; return far > -0.1 && far < (open ? 1.9 : 0.9) && Math.abs((x - a) * c - (z - b) * s) < wide + (open ? 0.7 : 0.2) })) }
+  /** The view of somebody who has just gone out is still in there. It comes after them; for whoever stands still outside all of it is solid again. */
+  private leaves(eye: THREE.Vector3, who: Who, open: boolean) { return open && this.under(eye, 0.3) && Math.hypot(who.vel.x, who.vel.z) > 1 }
+  private readonly past = (eye: THREE.Vector3, who: Who, open: boolean) => !this.far(who) && (this.lets(who.pos, open) || this.leaves(eye, who, open))
+  /** The roof goes for whoever is under it, and stays away for as long as their eye is. */
+  readonly roof: Way = { past: this.past, hides: (eye, who, open) => !this.far(who) && (this.lets(who.pos, open) || this.under(eye, open ? 0.4 : 0.1)) }
   /** A wall of it, along x and so long, by the middle of its foot: it goes while it stands before whoever is in the room, or has just gone out. */
   wall(at: Yard, long: number, high = HIGH): Way {
-    const past = (eye: THREE.Vector3, who: Who) => !this.far(who) && (this.has(who.pos) || this.has(eye))
-    return { past, hides: (eye, who) => {
-      if (!past(eye, who)) return false; const [x, up, z] = at.from(who.pos), [a, b, c] = at.from(eye); if (z > 0 === c > 0) return false; const u = c / (c - z); if (Math.abs(a + (x - a) * u) > long / 2 + 0.4) return false
-      return b + (up + 0.5 * who.height - b) * u < high + 0.2 || b + (up + 0.95 * who.height - b) * u < high + 0.2
+    return { past: this.past, hides: (eye, who, open) => {
+      if (this.far(who) || !this.lets(who.pos, open) && !this.under(eye, open ? 0.4 : 0.1)) return false; const more = open ? 0.5 : 0.2, [x, up, z] = at.from(who.pos), [a, b, c] = at.from(eye); if (z > 0 === c > 0) return false; const u = c / (c - z); if (Math.abs(a + (x - a) * u) > long / 2 + 0.2 + more) return false
+      return b + (up + 0.5 * who.height - b) * u < high + more || b + (up + 0.95 * who.height - b) * u < high + more
     } }
   }
 }
 /** A wall between two rooms goes for whoever is in either. */
-export const either = (...ways: readonly Way[]): Way => ({ hides: (eye, who) => ways.some((w) => w.hides(eye, who)), past: (eye, who) => ways.some((w) => (w.past ?? w.hides)(eye, who)) })
+export const either = (...ways: readonly Way[]): Way => ({ hides: (...of) => ways.some((w) => w.hides(...of)), past: (...of) => ways.some((w) => (w.past ?? w.hides)(...of)) })
 /** A wall along x or z between two places, with holes for doors: where along it, how wide, how high. way: when all but its foot makes way, and dress what hangs on it and goes along. */
 export function wall(y: Yard, [x0, z0]: XZ, [x1, z1]: XZ, holes: readonly (readonly [at: number, wide: number, high?: number])[] = [], { high = HIGH, way, dress }: { high?: number; way?: Way; dress?(): void } = {}) {
   const along = Math.abs(x1 - x0) > Math.abs(z1 - z0), a = along ? Math.min(x0, x1) : Math.min(z0, z1), b = along ? Math.max(x0, x1) : Math.max(z0, z1), doors = [...holes].sort((p, q) => p[0] - q[0])
@@ -85,14 +83,14 @@ export interface HouseOptions {
 export function house(y: Yard, { size: [w, d], walls, rise, ...more }: HouseOptions): Room {
   const room = new Room(y, w, d, rise); y.block('oak', [0, 0.015, 0], [w - 0.2, 0.03, d - 0.2], { round: 0 })
   walls.forEach((letters, k) => {
-    if (!letters) return; const a = k * ACROSS, deep = (k % 2 ? w : d) / 2, long = k % 2 ? d : w, at = y.turned([Math.sin(a) * deep, 0, Math.cos(a) * deep], a), n = letters.length
-    wall(at, [-long / 2, 0], [long / 2, 0], [...letters].flatMap((c, i) => c === 'd' ? [[((i + 0.5) / n - 0.5) * long, 1.2] as const] : []), { way: room.wall(at, long), dress: () => timber(at.turned([0, 0, 0.13]), long, letters) })
+    if (!letters) return; const a = k * ACROSS, deep = (k % 2 ? w : d) / 2, long = k % 2 ? d : w, at = y.turned([Math.sin(a) * deep, 0, Math.cos(a) * deep], a), n = letters.length, doors = [...letters].flatMap((c, i) => c === 'd' ? [((i + 0.5) / n - 0.5) * long] : []); for (const x of doors) room.doors.push([Math.sin(a) * deep + Math.cos(a) * x, Math.cos(a) * deep - Math.sin(a) * x, 0.6, a])
+    wall(at, [-long / 2, 0], [long / 2, 0], doors.map((x) => [x, 1.2] as const), { way: room.wall(at, long), dress: () => timber(at.turned([0, 0, 0.13]), long, letters) })
   })
   y.over(room.roof, () => roof(y, [w, d], rise, more)); return room
 }
 /** A lane under a roof, so long, along z, with doors right across it: where along it, how each looks, how wide it is. Whoever sprints does not slow down for any of them. walls: as those of a house; '' where another wall stands already. */
 export function lane(y: Yard, long: number, doors: readonly (readonly [at: number, look: DoorOptions['look'], wide: number])[], walls: HouseOptions['walls'] = ['', '........', '', '........']): Room {
-  const w = 4.4, room = house(y, { size: [w, long], walls, rise: 1.7, over: 0.4 })
+  const w = 4.4, room = house(y, { size: [w, long], walls, rise: 1.7, over: 0.4 }); for (const s of [1, -1]) room.doors.push([0, s * long / 2, w / 2, s > 0 ? 0 : Math.PI])
   for (const [z, look, wide] of doors) { wall(y, [0.15 - w / 2, z], [w / 2 - 0.15, z], [[0, wide]], { way: room.wall(y.turned([0, 0, z]), w - 0.2) }); y.door({ at: [0, 0, z], look, size: [wide, 2.2] }) }
   y.hint({ at: [0, 1, 0], size: [w + 0.6, 4, long + 2], pitch: 0.42, distance: 5.4 }) /* over the walls, so that one sees the next door */; return room
 }
