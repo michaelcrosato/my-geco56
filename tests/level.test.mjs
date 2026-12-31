@@ -97,6 +97,10 @@ test('a course carries, throws and hurts', async () => {
   })
   assert.ok(r.carried < 1.2 && r.rode > 3, `rode the lift to ${r.rode}, ${r.carried} from its middle`); assert.ok(r.top > 4 && r.top < 7, `thrown to ${r.top}`); assert.ok(r.hp < 100, 'spikes hurt'); assert.ok(r.fell < 0.5, 'the weak platform broke'); assert.ok(Math.abs(r.back - 3) < 0.01, 'and came back'); assert.ok(r.bridge[0] > 1.7 && r.bridge[1] > 10.5, `over the bridge to ${r.bridge}`); assert.ok(r.stairs > 2.9, `up the stairs to ${r.stairs}`); assert.ok(r.fence > 70.2, `the fence stops at ${r.fence}`); assert.ok(r.inside); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('the windows of a village are dark by day and lit from dusk on', async () => {
+  const s = await play(`g.sky({ time: 14 }); g.plane({ size: [120, 0, 120], mat: 'olive' }); g.village({ houses: 3, seed: 3 })`), shine = () => s.eval((g) => { window.__geco.draw(); return Math.min(...g.scene.children.filter((o) => /^pool:/.test(o.name) && o.material.emissiveMap).map((o) => o.material.emissiveIntensity)) })
+  assert.equal(await shine(), 0); await s.eval((g) => { g.sky.set({ time: 21 }) }); await s.run(0.1); assert.ok(await shine() > 1); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('cities, villages and houses stand where they should', async () => {
   const s = await play(`g.sky(); const c = g.city({ blocks: [2, 2], seed: 1, cars: 5 }); (g as any).c = c`), r = await s.eval(async (g) => { const { c } = g, off = []; const { cars } = c.traffic, a = cars.map((t) => [t.x, t.z]); for (let i = 0; i < 12; i++) { await __geco.run(0.5); for (const t of cars) { const q = c.under([t.x, t.y, t.z]); if (!q || q.kind !== 'floor') off.push([t.x, t.y, t.z].map((v) => +v.toFixed(1))) } } return { off, moved: cars.filter((t, i) => Math.hypot(t.x - a[i][0], t.z - a[i][1]) > 3).length, streets: c.streets.length, calls: (__geco.draw(), g.render.info.calls) } })
   assert.deepEqual(r.off, [], 'cars stay on the road'); assert.ok(r.moved >= 3, `${r.moved} of 5 cars drove`); assert.equal(r.streets, 8); assert.deepEqual(await s.errors(true), []); await s.close()

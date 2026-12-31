@@ -92,6 +92,8 @@ export interface WorldOptions {
   trees?: number
   /** How dense the grass is: 0 none, 1 normal. */
   grass?: number
+  /** Metres that mown grass is high, 0.12 say: then the edges of paths and what world.lawn() has gone over are a lawn, short and thick, instead of a few tufts. Default: nothing is mown. */
+  lawn?: number
   /** How many small things: flowers, ferns, pebbles, logs. */
   details?: number
   /** Places to make level, for buildings and arenas: only grass grows on them. They level your own height as well, but keep a pit or mound it makes well inside them. */
@@ -199,7 +201,7 @@ class World extends Scenery {
   /** @internal Where it ends, for feet and for wings. */ readonly rim: Rim
   /** Objects that belong to the landscape. */ readonly root = new Object3D()
   /** Milliseconds each part took to make. */ readonly timing: Record<string, number> = {}
-  /** Did all that can be seen of a land of kilometres stand once? */ private grown = false; private dirty = false; private grassAmount: number; private details: number; private quality = ''; private image?: WorldMap; private mapped = false; private levels: number | null; /** Made of scanned things? */ readonly real: boolean = false; /** @internal has said that somebody fell under it */ told = false
+  /** Did all that can be seen of a land of kilometres stand once? */ private grown = false; private dirty = false; private grassAmount: number; private details: number; private readonly lawns: number; private quality = ''; private image?: WorldMap; private mapped = false; private levels: number | null; /** Made of scanned things? */ readonly real: boolean = false; /** @internal has said that somebody fell under it */ told = false
 
   constructor(readonly g: Game, o: WorldOptions) {
     const real = o.style === 'real', name = o.biome ?? (real ? 'forest' : 'meadow'), painted = pickNamed(BIOMES, name, 'biome', 'g.world'), b = real ? scanned(g, name, painted) : painted, clock = () => performance.now(); let t = clock(); const lap = (n: string, k: Record<string, number>) => { const u = clock(); k[n] = Math.round((u - t) * 10) / 10; t = u }, timing: Record<string, number> = {}
@@ -212,7 +214,7 @@ class World extends Scenery {
     land.sculpt(); lap('land', timing); g.terrainHeight = (x, z) => terrain.height(x, z)
     const toy = o.style === 'toy', spec = wide ? topped(b) : b.ground, ground = new Ground(g, terrain, o.materials ? dressed(g, spec, o.materials) : spec, level ?? -1e4, toy, b.leaf); lap('ground', timing)
     super(new Plants(g, terrain, ground, { crystals: b.crystals, mossy: b.mossy, glow: b.glow, toy }))
-    this.timing = timing; this.real = real; this.biome = name; this.def = b; this.size = size; this.seed = seed; this.soil = terrain; this.terrain = terrain as Terrain; this.land = land; this.ground = ground; this.levels = level; this.quality = g.render.quality.name; this.grassAmount = o.grass ?? 1; this.details = o.details ?? 1
+    this.timing = timing; this.real = real; this.biome = name; this.def = b; this.size = size; this.seed = seed; this.soil = terrain; this.terrain = terrain as Terrain; this.land = land; this.ground = ground; this.levels = level; this.quality = g.render.quality.name; this.grassAmount = o.grass ?? 1; this.details = o.details ?? 1; this.lawns = o.lawn ?? 0
     this.root.name = 'world'; g.scene.add(this.root); this.root.add(terrain.build(ground.material))
     if (land.bridges.length) { const rng = new Rng(`bridges/${seed}`); for (const c of land.bridges) bridge(g, this.root, this.plants.flora, c, rng) }
     if (o.landmarks !== false) this.raise(Array.isArray(o.landmarks) ? o.landmarks : b.sights, Array.isArray(o.landmarks)); for (const f of land.o.flat ?? []) this.plants.take({ x: f.x, z: f.z, r: f.r + 0.5, site: true }); for (const s of land.strips) { marks(this.root, this.plants.flora, s); for (const q of clearings(s)) this.plants.take({ ...q, site: true }) } lap('landmarks', timing)
@@ -242,7 +244,7 @@ class World extends Scenery {
   /** Grass and flowers. */
   private sow() {
     const own = this.def.grass, more = this.greening ? BIOMES.meadow.grass.filter((l) => !own.some((q) => q.kind === l.kind && (q.density ?? 62) > 40)).map((l) => ({ ...l, where: 'region' as const })) : []
-    for (const l of [...own, ...more]) { const region = l.where === 'region', much = region ? Math.max(0.8, this.grassAmount) : this.grassAmount, k = l.kind === 'grass' || l.kind === 'wheat' ? much : much * this.details; if (k <= 0) continue; const toy = this.plants.toy, blade = l.kind === 'grass' || l.kind === 'wheat', f = new GrassField(this.g, this.source, { ...l, cover: region ? 1 : this.def.cover, density: (l.density ?? (l.kind === 'grass' ? 62 : 2)) * k * (toy && blade ? 0.3 : 1), ...(toy ? { width: (l.width ?? 0.017) * (blade ? 2.6 : 1.7), tall: (l.tall ?? 0.42) * (blade ? 0.75 : 1) } : {}) }); this.fields.push(f); this.root.add(f.root) }
+    for (const l of [...own, ...more]) { const region = l.where === 'region', much = region ? Math.max(0.8, this.grassAmount) : this.grassAmount, k = l.kind === 'grass' || l.kind === 'wheat' ? much : much * this.details; if (k <= 0) continue; const toy = this.plants.toy, blade = l.kind === 'grass' || l.kind === 'wheat', f = new GrassField(this.g, this.source, { ...l, cover: region ? 1 : this.def.cover, ...(this.lawns && !region ? { mown: this.lawns } : {}), density: (l.density ?? (l.kind === 'grass' ? 62 : 2)) * k * (toy && blade ? 0.3 : 1), ...(toy ? { width: (l.width ?? 0.017) * (blade ? 2.6 : 1.7), tall: (l.tall ?? 0.42) * (blade ? 0.75 : 1) } : {}) }); this.fields.push(f); this.root.add(f.root) }
     const u = this.ground.uniforms.uFade.value, far = this.fields[0]?.far ?? 1; u.z = far * 0.62; u.w = far * 0.95
   }
   private get source(): GroundSource { return { uniforms: this.ground.uniforms, height: this.height, half: this.terrain.half + 30, flags: this.soil.flags } }
@@ -340,6 +342,8 @@ class World extends Scenery {
   // ---- changes ----
   /** Takes away the plants, rocks and grass in a circle. */
   clear(at: Place, r: number) { const p = toVec(at, new Vector3(), undefined, 'world.clear at'); this.plants.clear(p.x, p.z, r); this.mow(p.x, p.z, r, 0); this.touch(false); return this }
+  /** Mows a circle: grass as short as g.world({ lawn: 0.12 }) says, and as thick as before. */
+  lawn(at: Place, r: number) { if (!this.lawns) fail('world.lawn() does not know how high to leave the grass.', 'Say it when you make the land: g.world({ lawn: 0.12 }).'); const p = toVec(at, new Vector3(), undefined, 'world.lawn at'); this.mow(p.x, p.z, r, 0.3); this.touch(false); return this }
   /** @internal The grass goes from squares of ground, half a side each, until what this gives is called: then it comes back. The shape of the land stays as it is, so it may be done while somebody plays. */
   bare(places: Iterable<XZ>, half: number): () => void {
     const { terrain: t, bald } = this, r = half + t.step * 0.3, mine = new Set<number>(); for (const p of places) t.each(p.x - r, p.z - r, p.x + r, p.z + r, (k, x, z) => { if (Math.abs(x - p.x) <= r && Math.abs(z - p.z) <= r) mine.add(k) })

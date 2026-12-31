@@ -75,6 +75,8 @@ export interface CameraHintOptions {
   r?: number
   /** Or [width, height, depth] of it. */
   size?: [number, number, number]
+  /** Turns that box, in radians. */
+  rot?: number
   /** Moves the view towards this: a door, a boss, a view. An entity or a place. */
   look?: Place
   /** How far towards it, 0 to 1. Default 0.4. */
@@ -112,6 +114,8 @@ const RIM = Math.PI / 2
 const heads = new WeakMap<object, any>()
 /** What the chase view reads from the thing it follows, if it is there. */
 interface Hint { o: CameraHintOptions; at: Vector3; /** Taken away: every camera only glides back from it. */ gone: boolean }
+/** Is a place over or under the box of a hint? */
+function within({ at, o: { size, rot } }: Hint, p: Vector3) { const x = p.x - at.x, z = p.z - at.z, c = rot ? Math.cos(rot) : 1, s = rot ? Math.sin(rot) : 0; return Math.abs(x * c - z * s) < size![0] / 2 && Math.abs(x * s + z * c) < size![2] / 2 }
 interface ChaseTarget { kind?: string; steer?: number; boosting?: number; airTime?: number; spinning?: number; lookBack?: boolean; tune?: { speed: number } }
 /** A camera that knows how to follow, frame, shake and cut. */
 export class CameraRig {
@@ -318,8 +322,8 @@ export class CameraRig {
     const first = this.g.render.rigs[0].hints, { heed } = this; for (const l of this.hints === first ? [first] : [first, this.hints]) for (const x of l) if (!heed.has(x)) heed.set(x, { k: 0, there: false }) // a place asks everybody who comes to it
     for (const [x, m] of heed) {
       // From behind somebody it holds until the eye has left the place as well: else that sinks into the wall over which it has just looked. It has left it once and for all, for without that view it may be inside again.
-      const q = x.o, s = q.size, e = this.three.position, stays = m.there && !x.gone && this.mode === 'third' && !this.fresh && q.look === undefined && q.yaw === undefined && m.k > 0.5 && (s ? Math.abs(e.x - x.at.x) < s[0] / 2 && Math.abs(e.z - x.at.z) < s[2] / 2 : Math.hypot(e.x - x.at.x, e.z - x.at.z) < q.r!)
-      const inside = stays || (!x.gone && (s ? Math.abs(p.x - x.at.x) < s[0] / 2 && Math.abs(p.y - x.at.y) < s[1] / 2 && Math.abs(p.z - x.at.z) < s[2] / 2 : p.distanceTo(x.at) < q.r!)), comes = inside && !m.there; m.k = this.fresh ? +inside : damp(m.k, +inside, 2.3, dt); const k = m.k * m.k * (3 - 2 * m.k); if (k < 0.001) { m.there = false; if (x.gone) heed.delete(x); continue } m.there = inside
+      const q = x.o, s = q.size, e = this.three.position, stays = m.there && !x.gone && this.mode === 'third' && !this.fresh && q.look === undefined && q.yaw === undefined && m.k > 0.5 && (s ? within(x, e) : Math.hypot(e.x - x.at.x, e.z - x.at.z) < q.r!)
+      const inside = stays || (!x.gone && (s ? Math.abs(p.y - x.at.y) < s[1] / 2 && within(x, p) : p.distanceTo(x.at) < q.r!)), comes = inside && !m.there; m.k = this.fresh ? +inside : damp(m.k, +inside, 2.3, dt); const k = m.k * m.k * (3 - 2 * m.k); if (k < 0.001) { m.there = false; if (x.gone) heed.delete(x); continue } m.there = inside
       if (q.look !== undefined) { toVec(q.look, _k, (a, b) => this.g.groundAt(a, b)); if ((q.look as any).pos) _k.y += ((q.look as any).height ?? 1) * 0.5; at.lerp(_k, (q.share ?? 0.4) * k) } if (q.height) at.y += q.height * k; if (q.distance) A.far += (q.distance / Math.max(0.1, this.distance) - A.far) * k /* where two places overlap the later one counts */; if (q.pitch !== undefined) { A.tilt += (q.pitch - this.pitch - A.tilt) * k; A.firm = Math.max(A.firm, k) } if (q.fov) A.fov += (q.fov - A.fov) * k
       if (q.yaw === undefined) continue; const to = typeof q.yaw === 'number' ? q.yaw : q.yaw.reduce((a, b) => Math.abs(angleTo(this.yaw, b)) < Math.abs(angleTo(this.yaw, a)) ? b : a)
       // From behind somebody his own way of looking comes round, for the stick goes by that. Whoever runs through with the stick held has the old one back afterwards.
