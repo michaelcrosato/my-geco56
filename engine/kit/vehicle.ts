@@ -439,7 +439,7 @@ export class Vehicle extends Entity {
     const p = this.player; if (!p) return
     const i = p.input, c = this.controls, has = this.g.inputs.index, down = (a: string) => has.has(a) && i.down(a), val = (a: string) => has.has(a) ? i.value(a) : 0
     const { x, y } = i.move, m = Math.max(Math.abs(x), Math.abs(y)), sq = m > 0 ? Math.min(1, Math.hypot(x, y) / m) : 0, sx = clamp(x * sq, -1, 1), sy = clamp(y * sq, -1, 1)
-    c.steer = Math.sign(sx) * Math.abs(sx) ** 1.25; this.lookBack = down('lookback'); if (has.has('honk') && i.pressed('honk')) this.emit('honk'); if (this.rider && this.inside > 0.4 && has.has('interact') && (i.pressed('interact', 0.05) || this.wantsOut)) { if (this.byDoor && Math.abs(this.speed) > 1.6) { this.wantsOut = true; c.gas = 0; c.brake = 1; return } this.wantsOut = false; if (this.byDoor) void this.alight(); else this.leave(); return } c.boost = down('boost'); c.drift = down('drift') || (!has.has('drift') && !this.flies && down('jump'))
+    c.steer = Math.sign(sx) * Math.abs(sx) ** 1.25; this.lookBack = down('lookback'); if (has.has('honk') && i.pressed('honk')) this.emit('honk'); if (this.rider && this.inside > 0.4 && has.has('interact') && (i.pressed('interact', 0.05) || this.wantsOut)) { if (this.byDoor && Math.abs(this.speed) > 1.6) { this.wantsOut = true; c.gas = 0; c.brake = 1; return } this.wantsOut = false; if (this.byDoor) void this.alight(); else this.leave(); return } c.boost = down('boost'); c.drift = this.kind !== 'heli' && down('drift') || (!has.has('drift') && !this.flies && this.tune.drift > 0 && down('jump'))
     const flying = this.kind === 'plane' || this.kind === 'heli' || this.kind === 'ship'
     if (flying && has.has('roll') && i.pressed('roll', 0.12)) this.dodge(Math.abs(sx) > 0.15 ? Math.sign(sx) : -this.rollDir)
     // One thumb is enough: on a touch screen, and in a plane on every stick, the move stick also turns the view it flies by.
@@ -448,7 +448,7 @@ export class Vehicle extends Entity {
       if (turns) { turnView(p, Math.sign(sx) * sx * sx * k, Math.sign(sy) * sy * sy * k * (this.invert ? 1 : -1) * 0.8); c.steer = c.pitch = c.lift = 0; c.gas = val('gas'); c.brake = val('brake'); this.aimYaw = i.yaw; this.aimPitch = i.pitch; return }
       if (this.kind === 'plane') { turnView(p, c.steer * k, 0); c.steer = 0; c.pitch = 0; c.gas = Math.max(val('gas'), sy); c.brake = Math.max(val('brake'), -sy); this.aimYaw = i.yaw; this.aimPitch = i.pitch; return }
     }
-    if (flying) { c.pitch = sy * (this.invert && this.kind !== 'heli' ? -1 : 1); c.lift = Math.max(val('up'), val('jump')) - Math.max(val('down'), val('crouch')); c.gas = val('gas'); c.brake = val('brake') }
+    if (flying) { c.pitch = sy * (this.invert && this.kind !== 'heli' ? -1 : 1); c.lift = this.kind === 'plane' ? 0 : val(has.has('up') ? 'up' : 'jump') - val(has.has('down') ? 'down' : 'crouch') /* what feet do only stands in for what the wheel has no button for: idleOf in touch.ts */; c.gas = val('gas'); c.brake = val('brake') }
     else {
       const stick = !!this.rig.turret, touch = p.device === 'touch'; c.gas = Math.max(val('gas'), stick || !has.has('gas') ? sy : p.device === 'gamepad' && sy > 0.75 && val('brake') < 0.1 || touch && !this.automatic && sy > -0.4 && Math.hypot(sx, sy) > 0.12 ? 1 : 0); /* whoever pushes the stick ahead wants to go */ c.brake = Math.max(val('brake'), stick || !has.has('brake') ? -sy : touch && sy < -0.6 ? 1 : 0)
       if (this.automatic && c.brake < 0.1) c.gas = 1

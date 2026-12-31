@@ -8,8 +8,8 @@ game({
   tagline: 'Thirteen ways to get about',
   look: 'storybook',
   controls: {
-    gas: true, brake: true, lookback: true, fire: true, drift: { key: 'Space', pad: 'a' }, boost: { key: 'ShiftLeft', pad: 'x' },
-    up: { key: 'Space', pad: 'a', label: 'Climb' }, down: { key: 'KeyC', pad: 'b', label: 'Sink' }, next: { key: 'KeyN', pad: 'y', label: 'Next vehicle' }, reset: { key: 'KeyR', pad: 'select', label: 'Back on the road' },
+    gas: true, brake: true, lookback: true, fire: true, drift: { key: 'Space', pad: 'rb' }, boost: { key: 'ShiftLeft', pad: 'x' },
+    up: { key: 'KeyE', pad: 'a', label: 'Climb' }, down: { key: 'KeyQ', pad: 'b', label: 'Sink' }, next: { key: 'KeyN', pad: 'y', label: 'Next vehicle' }, reset: { key: 'KeyR', pad: 'select', label: 'Back on the road' },
   },
   play(g, params) {
     const track = g.track({ style: 'beach', seed: 4, width: 16, ramps: 2, boxes: 0, pads: 4 }), water = waterOf(g)

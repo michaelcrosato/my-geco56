@@ -52,7 +52,7 @@ export class Pad implements Wishes {
   private has(a: string) { return this.b.e.g.inputs.index.has(a) }
   private index(a: Act) { return this.b.e.g.inputs.index.get(KEYS[a]) ?? -1 }
   /** When it was pressed last, if nobody has used that up. */
-  pressed(a: Act) { return Math.max(this.own[a], !this.input ? LONG_AGO : a === 'crouch' ? this.ducked : this.input._last[this.index(a)] ?? LONG_AGO) }
+  pressed(a: Act) { return Math.max(this.own[a], !this.input ? LONG_AGO : a === 'crouch' ? this.ducked : this.has(KEYS[a]) ? this.input._when(KEYS[a]) : LONG_AGO) }
 
   get turn() { return wrapAngle(Math.atan2(this.way.x, this.way.z) - this.b.course) }
   /** Turns of the stick in the last .55 s, to the right above 0. */ get round() { let n = 0; for (let i = 0; i < ROUND; i++) n += this.turns[i]; return n / (Math.PI * 2) }

@@ -161,6 +161,8 @@ export class Input {
     if (this.g.time - (this._last[i] ?? -1e9) > within) return false
     this._last[i] = -1e9; return true
   }
+  /** @internal The time at which it was pressed last, if nobody has used that up: a body lets a press wait until its move lets it in. */
+  _when(action: string) { return this._last[this.bit(action, 'when')] ?? -1e9 }
   /** Let go on this step? */
   released(action: string) { return ((~this._now & this._was) >>> this.bit(action, 'released') & 1) === 1 }
   /** Seconds it has been held, 0 if it is not. */
@@ -322,6 +324,14 @@ export class Inputs {
   private resolve() {
     const mine: Bindings | undefined = this.g.save.$controls, skills = this.actions.filter((a) => a.skill).map((a) => a.name); this.actions = resolveActions(this.wanted, { move: this.usesMove, pointer: this.usesPointer, taps: this.taps, free: this.g.config.menu === false }, mine); for (const a of this.actions) a.skill = skills.includes(a.name)
     this.actions.forEach((a, i) => this.index.set(a.name, i)); this.slow = this.actions.findIndex((a) => a.slow)
+    this.beside = this.actions.map((a) => this.actions.reduce((bits, b, i) => b !== a && [...a.keys, ...a.pads].some((k) => b.keys.includes(k) || b.pads.includes(k as PadButton)) ? bits | 1 << i : bits, 0))
+  }
+  /** For each action the bits of those that have a button in common with it. */ private beside: number[] = []; private readonly held: number[] = []; private readonly mute: number[] = []
+  /** Where a game has two actions on one button and one of them uses what is offered just now, a press does that and nothing else until it is let go: a chest before him is opened, not struck. It is settled here, before the step travels, so every machine hears the same. */
+  private first(p: Player, v: DataView) {
+    const k = p.index, now = v.getUint32(0, true), fresh = now & ~this.held[k]; this.held[k] = now; const use = p.data.$use as { o?: { action?: string } } | undefined, i = use ? this.index.get(use.o?.action ?? 'interact') ?? -1 : -1
+    if (i >= 0 && fresh >>> i & 1) this.mute[k] = this.beside[i]; else if (!(now & this.mute[k])) this.mute[k] = 0; const m = this.mute[k]; if (!m) return
+    v.setUint32(0, (now & ~m) >>> 0, true); this.analog.forEach((a, j) => { if (j < 4 && m >>> this.index.get(a)! & 1) v.setUint8(4 + j, 0) })
   }
   /** Changes who plays. Usually the lobby does this. */
   setPlayers(n: number) {
@@ -385,7 +395,7 @@ export class Inputs {
   /** What a player at this machine does on this step, as bytes. */
   sample(p: Player, into: Uint8Array = new Uint8Array(FRAME_BYTES)): Uint8Array {
     const v = new DataView(into.buffer, into.byteOffset, into.byteLength); into.fill(0)
-    if (p.bot) v.setUint8(14, KINDS.indexOf('bot') + 1 << 5); else if (p.local) this.g._apart(() => { this.devices.sample(p, v); this.fine?.(p, v) })
+    if (p.bot) v.setUint8(14, KINDS.indexOf('bot') + 1 << 5); else if (p.local) this.g._apart(() => { this.devices.sample(p, v); this.first(p, v); this.fine?.(p, v) })
     p.input._force(v); const at = p.bot ? 0 : VIEWS.indexOf(p.camera.plays ?? p.camera.mode); v.setUint8(37, v.getUint8(37) & 57 | Math.max(0, at) << 1 | p.input.turns << 6); return into
   }
   /** Plays a player's bytes for this step. */
