@@ -6,9 +6,8 @@ import { Entity } from '../core/entity'
 import { check, fail, pickNamed, warn } from '../core/errors'
 import { clamp, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS, PICTURES } from '../gpu/globals'
-import { BEAT, Cells, SIDE, type Stroke } from './veil/cells'
+import { BEAT, Cells, ROUND, SIDE, type Bounds, type Stroke } from './veil/cells'
 import { LOOKS, type Look, type VeilLook } from './veil/looks'
-import { ROUND } from './veil/wgsl'
 import { Shown } from './veil/shown'
 import { Ice } from './veil/ice'
 import { Front } from './veil/front'
@@ -59,7 +58,7 @@ export interface VeilStrokeOptions {
   rot?: number
   /** Metres across, along a list of places. Default 3. */
   width?: number
-  /** Seconds until it has got that far. Default: some ten metres in a second; 0 at once. */
+  /** Seconds until it has got that far: it runs as fast all the way, and is there when they are over. Default: some ten metres in a second; 0 at once. */
   seconds?: number
   /** How much there will be of it, 0 to 1. Default 1. */
   amount?: number
@@ -79,25 +78,33 @@ interface Roomy { min: { x: number; z: number }; max: { x: number; z: number } }
 const _v = new Vector3(), _p = new Vector3(), ALL: readonly [number, number] = [-1e6, 1e6], levels = (g: Game) => ((g as any)._levels?.() ?? []) as Level[]
 /** An edge on its way: await it, or stop it where it is. Around somebody it goes along until it is stopped or they are gone. */
 export class VeilStroke implements PromiseLike<void> {
-  /** Has it got as far as it was asked to? */ done = false; private was = -1e9; /** @internal */ _k = 0
-  /** @internal */ constructor(readonly veil: Veil, /** @internal */ readonly o: Stroke, /** @internal */ readonly ticks: number, readonly on?: Entity) {}
+  /** Has it got as far as it was asked to? */ done = false; private was = -1e9; /** @internal */ _k = 0; /** How far its edge runs until all of it is there. */ private readonly to: number; /** @internal Metres around its middle that it can reach. */ readonly _wide: number
+  /** @internal n: the how manieth thing it is that its veil was told. */ constructor(readonly veil: Veil, /** @internal */ readonly o: Stroke, /** @internal */ readonly ticks: number, readonly on: Entity | undefined, /** @internal */ readonly _n: number) {
+    const { half, line, r, soft, torn } = o, far = half ? Math.sqrt(half[0] ** 2 + half[1] ** 2) : line ? long(line) + r : r; this.to = half || line ? far + soft / 2 + torn : r; this._wide = far + soft + torn
+  }
   /** It stops where it is. What it has done stays. */
   stop() { const l = this.veil._strokes, i = l.indexOf(this); if (i >= 0) l.splice(i, 1); this.done = true }
   then<A = void, B = never>(ok?: ((v: void) => A | PromiseLike<A>) | null, bad?: ((e: any) => B | PromiseLike<B>) | null) { return this.veil.g.until(() => this.done || this.on && this._k >= 1).then(() => ok ? ok() : undefined as any, bad) as Promise<A | B> }
-  /** @internal One step further. */
-  _go(c: Cells) {
-    const { o, on } = this, far = (o.half ? Math.sqrt(o.half[0] ** 2 + o.half[1] ** 2) : o.line ? long(o.line) + o.r : o.r) + o.soft + o.torn; if (on) {
-      if (!on.alive) { this.stop(); return } const p = on.place; if (!this.veil._spans(p.y)) return /* down in a cellar, or up on another storey */; if (this._k >= 1 && (c.now + on.id) % BEAT && (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < c.cell * c.cell / 4) return // it is there, and what grows back does so in every sixth step
-      o.x = p.x; o.z = p.z; this.was = -1e9
-    }
-    this._k = this.ticks > 0 ? Math.min(1, this._k + 1 / this.ticks) : 1; o.reach = this._k >= 1 ? on ? far : 1e6 : far * this._k * (2 - this._k) ; c.press(o, this.was); this.was = o.reach === 1e6 ? far : o.reach; if (this._k >= 1 && !on) this.stop()
+  /** @internal One step further. False if there was nothing to do. */
+  _go(c: Cells): boolean {
+    const { o, on } = this; if (on) { if (!on.alive) { this.stop(); return false } const p = on.place; if (this._k >= 1 && (c.now + on.id) % BEAT && (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < c.cell * c.cell / 4) return false /* it is there, and what grows back does so in every sixth step */ }
+    this._k = this.ticks > 0 ? Math.min(1, this._k + 1 / this.ticks) : 1; const went = this._lay(c); if (this._k >= 1 && !on) this.stop(); return went
   }
+  /** @internal Lays it as far as it has got: around somebody all of it, wherever they are now. */
+  _lay(c: Cells): boolean {
+    const { o, on } = this; if (on) { const p = on.place; if (!this.veil._spans(p.y)) return false /* down in a cellar, or up on another storey */; o.x = p.x; o.z = p.z; this.was = -1e9 }
+    // Evenly, but for the first quarter of a second, in which it comes up out of nothing.
+    o.reach = this._k >= 1 ? 1e6 : this.to * this._k - o.soft / 2 * (1 - Math.min(1, this._k * Math.max(1, this.ticks / 15))); c.press(o, this.was, this.veil._under(this)); this.was = o.reach; return true
+  }
+  /** @internal Do both want something else where they may meet? */ _against(x: VeilStroke) { const { o } = this, q = x.o; return q.on !== o.on && (q.x - o.x) ** 2 + (q.z - o.z) ** 2 < (x._wide + this._wide) ** 2 }
 }
 const long = (l: readonly number[]) => { let s = 0; for (let i = 2; i < l.length; i += 2) s += Math.sqrt((l[i] - l[i - 2]) ** 2 + (l[i + 1] - l[i - 1]) ** 2); return s }
+/** All of the land, on its way. n: the how manieth thing it is that its veil was told; later: what has been said since. */ interface Flood { on: boolean; amount: number; ticks: number; k: number; n: number; later: Bounds }
+/** Lists that are filled anew each time. */ const UNDER: Bounds[] = [], WENT: VeilStroke[] = []
 
 export class Veil {
   /** What it looks like, by the name it was made with. */ readonly look?: VeilLook; readonly alive: boolean = true
-  /** @internal */ readonly _o: Look; /** @internal The ice on the water under it, if it freezes any. */ readonly _ice?: Ice; /** @internal */ _strokes: VeilStroke[] = []; private flood?: { on: boolean; amount: number; ticks: number; k: number }; private made?: Cells; private shown?: Shown; private speed: number; private readonly stops: ReadonlySet<string>; private readonly lasts: number
+  /** @internal */ readonly _o: Look; /** @internal The ice on the water under it, if it freezes any. */ readonly _ice?: Ice; /** @internal */ _strokes: VeilStroke[] = []; private flood?: Flood; /** How many things it was told. */ private told = 0; /** Something new is on its way: it has to hear what is held. */ private anew = false; private made?: Cells; private shown?: Shown; private speed: number; private readonly stops: ReadonlySet<string>; private readonly lasts: number
   /** Between which heights it lies, given or found out. */ private between = ALL; private readonly said: boolean; /** In a level under another one, on the land with all its houses, or everywhere. Nobody has said as long as there is none. */ private home?: Level | 'above' | 'all'; private deep?: number
   /** @internal */ constructor(readonly g: Game, o: VeilOptions) {
     const base: Look = o.look ? pickNamed(LOOKS, o.look, 'look', 'g.veil') : { ...LOOKS.dry, kind: 'plain', surface: undefined, cover: ['#ffffff', 0], dye: ['#ffffff', 0], sat: 1, light: 1, grass: ['#ffffff', 0], tall: 1, thick: 1, leaf: ['#ffffff', 0], leaves: 1 }, l = this._o = structuredClone(base), hex = (t: Tint) => `#${toColor(t).getHexString()}`; this.look = o.look
@@ -136,17 +143,23 @@ export class Veil {
   spread(at: Place | Entity | Roomy | Place[], o?: VeilStrokeOptions): VeilStroke { return this.stroke(true, at, o, 'spread') }
   private all(on: boolean, o: VeilFillOptions, name: string): this {
     this.lives(name); check(o, 'VeilFillOptions', `veil.${name}`); if (on) this.sorts(this.g.land ? 'above' : 'all'); const c = this._cells, amount = clamp(o.amount ?? 1); for (const s of [...this._strokes]) if (!s.on) s.stop() /* what somebody holds clear stays so */
-    if (o.seconds) this.flood = { on, amount, ticks: Math.max(1, Math.round(o.seconds * 60)), k: 0 }; else { this.flood = undefined; c.now = this.g.clock.tick; c.flood(on, amount, 1); if (on && amount >= 1) for (const t of c.tiles) if (t) t.hot = 0 } return this
+    if (o.seconds) { this.flood = { on, amount, ticks: Math.max(1, Math.round(o.seconds * 60)), k: 0, n: ++this.told, later: new Map() }; this.anew = true } else { this.flood = undefined; c.now = this.g.clock.tick; c.flood(on, amount, 1); if (on && amount >= 1) for (const t of c.tiles) if (t) t.hot = 0; this.held(c) } return this
+  }
+  /** What goes along with somebody has the last word: it says once more what it holds. */
+  private held(c: Cells) { for (const s of this._strokes) if (s.on) s._lay(c) }
+  /** @internal What else is on its way, was told before this one, and wants something else where both of them come: this one writes into its list. Whatever goes along with somebody comes after all that does not. */
+  _under(s: VeilStroke): readonly Bounds[] {
+    const { flood: f } = this; UNDER.length = 0; if (f && f.on !== s.o.on && (s.on || f.n < s._n)) UNDER.push(f.later); for (const x of this._strokes) if (!x.on && (s.on || x._n < s._n) && x._against(s)) UNDER.push(x.o.later ??= new Map()); return UNDER
   }
   private stroke(on: boolean, at: Place | Entity | Roomy | Place[], o: VeilStrokeOptions = {}, name: string): VeilStroke {
     this.lives(name); check(o, 'VeilStrokeOptions', `veil.${name}`); const c = this._cells, who = at instanceof Entity ? at : undefined, room = !who && typeof (at as Roomy)?.min === 'object' /* a vector has a method of that name */ ? at as Roomy : undefined, many = Array.isArray(at) && at.length > 0 && typeof at[0] !== 'number' ? at as Place[] : undefined, where = `veil.${name}`
     if (at === undefined || at === null) fail(`${where}() was not told where.`, `Example: ash.${name}([0, 40], { r: 12 }).`); let line: number[] | undefined, half: [number, number] | undefined
     if (many) { line = many.flatMap((p) => { toVec(p, _v, undefined, where); return [_v.x, _v.z] }); if (line.length < 4) fail(`${where}() was given a list of one place.`, `A list is a line with a width: ash.${name}([[0, 0], [20, 10]], { width: 4 }). One place stands alone: ash.${name}([0, 0], { r: 6 }).`); _v.set(line[0], _v.y, line[1]) } else if (room) { half = [(room.max.x - room.min.x) / 2 + 0.8, (room.max.z - room.min.z) / 2 + 0.8]; _v.set((room.min.x + room.max.x) / 2, 0, (room.min.z + room.max.z) / 2) } else toVec(at as Place, _v, undefined, where)
     if (o.size) half = [o.size[0] / 2, o.size[1] / 2]; const high = _v.y, r = line ? (o.width ?? 3) / 2 : o.r ?? (half ? Math.min(1.5, Math.min(...half) * 0.4) : 8); if (!(r > 0)) fail(`${where}(): r is ${r}.`, 'Give the metres from the middle to the edge: { r: 12 }.'); const big = half ? Math.sqrt(half[0] ** 2 + half[1] ** 2) : line ? long(line) : r, wide = half ? Math.min(...half) : r
-    const seconds = o.seconds ?? clamp(big / PACE, 0.5, 6), s = Math.sin(o.rot ?? 0), co = Math.cos(o.rot ?? 0), stroke: Stroke = { on, x: _v.x, z: _v.z, r, half, c: Math.round(co * 1e6) / 1e6, s: Math.round(s * 1e6) / 1e6, line, amount: clamp(o.amount ?? 1), soft: clamp(wide * 0.45, c.cell * 1.6, 5), torn: room ? 0 : Math.min(wide * 0.2, 6 + wide * 0.1), reach: 0 }, all = levels(this.g), home = room && all.find((l) => l.rooms.includes(room as LevelRoom))
+    const seconds = o.seconds ?? clamp(big / PACE, 0.5, 6), s = Math.sin(o.rot ?? 0), co = Math.cos(o.rot ?? 0), stroke: Stroke = { on, x: _v.x, z: _v.z, r, half, c: Math.round(co * 1e6) / 1e6, s: Math.round(s * 1e6) / 1e6, line, amount: clamp(o.amount ?? 1), soft: clamp(wide * 0.45, c.cell * 1.6, 5), torn: room ? 0 : Math.min(wide * 0.2, 6 + wide * 0.1), reach: 0, brief: on && this.lasts > 0 }, all = levels(this.g), home = room && all.find((l) => l.rooms.includes(room as LevelRoom))
     if (on) this.sorts(all.find((l) => l.o.under && (room ? l === home : high > l.origin.y - 3 && high < l.origin.y + l.size.h)) ?? 'above', where); if (home) { const y = home.origin.y + ((room as LevelRoom).cells?.[0]?.floor ?? 0) * home.shell.rise + 0.5; stroke.soft = Math.max(1, c.cell * 1.6); stroke.r = 0.3; stroke.only = (x, z) => { const at = home.roomAt([x, y, z]); return at ? at === room : home.walled([x, y, z]) } }
     if (o.edge !== undefined) { const l = this._o, hue: [string, number] = o.edge === false ? ['#000000', 0] : [`#${toColor(o.edge).getHexString()}`, 3]; if (on) l.edge = hue; else l.gone = hue }
-    const x = new VeilStroke(this, stroke, Math.round(seconds * 60), who); this._strokes.push(x); if (!seconds) { c.now = this.g.clock.tick; x._go(c) } return x
+    const x = new VeilStroke(this, stroke, Math.round(seconds * 60), who, ++this.told); this._strokes.push(x); this.anew = true; if (!seconds) { c.now = this.g.clock.tick; if (!who) this.held(c); x._go(c) } return x
   }
   private lives(name: string) { if (!this.alive) fail(`veil.${name}() was called on one that has been removed.`, 'Make another: g.veil(\'ash\').') }
 
@@ -164,15 +177,17 @@ export class Veil {
   }
   private sum?: { turn: number; at: number; is: number }
   /** Takes all of it away for good, over some seconds. */
-  remove(seconds = 0) { for (const s of [...this._strokes]) s.stop(); if (seconds > 0) { this.clear(); this.all(false, { seconds }, 'clear'); this.going = true; return } (this as { alive: boolean }).alive = false; this.shown?.end(); this._drop(); const l = this.g._veils, i = l.indexOf(this); if (i >= 0) l.splice(i, 1) }
+  remove(seconds = 0) { for (const s of [...this._strokes]) s.stop(); if (seconds > 0) { this.all(false, { seconds }, 'clear'); this.going = true; return } (this as { alive: boolean }).alive = false; this.shown?.end(); this._drop(); const l = this.g._veils, i = l.indexOf(this); if (i >= 0) l.splice(i, 1) }
   private going = false
 
   // ---- inside ----
   /** @internal */ _tick() {
     const { g, speed, lasts, flood: f } = this; if (!this.made && !f && !this._strokes.length && !(this.look === 'snow' && this.g.sky.now.white > 0)) return; const c = this._cells, { tick } = g.clock; c.now = tick; if (this.home === 'above' && (tick < 3 || tick % 60 === 0)) this.sorts()
-    if (f) { f.k = Math.min(1, f.k + 1 / f.ticks); c.flood(f.on, f.amount, f.k); if (f.k >= 1) { this.flood = undefined; if (this.going) { this.remove(); return } } }
-    if (this.look === 'snow') this.weather(c); if (lasts) c.fade(BEAT / 60 / lasts); for (const s of [...this._strokes]) s._go(c); if (speed) c.grow(speed); if (tick % 120 === 0) { c.cool(1440); if (speed < 0 && !c.growing && !c.many && c.even[0] > 0 && c.even.every((v) => v === c.even[0])) warn(`A veil of ${this.look ?? 'your own'} has to draw back (grows: ${speed}), but it lies everywhere alike: there is no edge for it to draw back from.`, 'Clear a place first: ash.clear([0, 0], { r: 4 }). Or let all of it go: ash.clear({ seconds: 20 }).') }
+    if (this.anew) { this.anew = false; this.held(c) } if (f) { f.k = Math.min(1, f.k + 1 / f.ticks); c.flood(f.on, f.amount, f.k, f.later); if (f.k >= 1) { this.flood = undefined; if (this.going) { this.remove(); return } if (speed && f.later.size) c.stir() } }
+    if (this.look === 'snow') this.weather(c); if (lasts) c.fade(BEAT / 60 / lasts); for (const s of [...this._strokes]) if (!s.on) s._go(c); this.holds(c); if (speed && !this.flood /* all of the land gets it, or loses it: nothing runs ahead */) c.grow(speed); if (tick % 120 === 0) { c.cool(1440, !this.flood && !this._strokes.length); if (speed < 0 && !c.growing && !c.many && c.even[0] > 0 && c.even.every((v) => v === c.even[0])) warn(`A veil of ${this.look ?? 'your own'} has to draw back (grows: ${speed}), but it lies everywhere alike: there is no edge for it to draw back from.`, 'Clear a place first: ash.clear([0, 0], { r: 4 }). Or let all of it go: ash.clear({ seconds: 20 }).') }
   }
+  /** What goes along with somebody comes last. Where two of them want something else at one place the younger one has it: so it lays it once more whenever the other has. */
+  private holds(c: Cells) { WENT.length = 0; for (const s of [...this._strokes]) if (s.on && (s._go(c) || s.on && s.on.alive && WENT.some((x) => x._against(s)) && s._lay(c))) WENT.push(s) }
   /** What the weather has laid on the land, as it is: a veil of snow stands for it, so that one can clear a yard. What falls fills up again what was cleared, and in the thaw all of it goes. */
   private weather(c: Cells) { const { white, snow } = this.g.sky.now; if (white !== this.white) { if (white < this.white) c.flood(false, 1 - white, 1); else if (this.white < 0) c.flood(true, white, 1); this.white = white } if (white > 0 && this.g.clock.tick % BEAT === 0) c.rise(BEAT / 60 * (this.white < 1 ? 0.2 : Math.max(0.1, snow) * snow / FILLS), white) } private white = -1
   /** @internal Tells the card what has changed; i: which of all it is. */

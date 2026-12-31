@@ -12,12 +12,15 @@ const LEAF: Hook = {
   surface: /* wgsl */`
     let t = textureSample(map, mapS, uv); let q = uv * vec2f(textureDimensions(map)); let dx = dpdx(q); let dy = dpdy(q); let lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); var a = t.a * (1.0 + lod * 0.07); // far leaves are thinner in the picture than they look
 #if VEIL
-    let left = leavesLeft(v.id, v.at); a *= left.a; s.glow += left.rgb;
+    let left = leavesLeft(v.id, v.at); a *= left.a * (1.0 - 0.55 * bud); s.glow += left.rgb; // young leaves are thin, and pale
 #endif
 #if A2C
     a = clamp((a - 0.42) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0); if (a < 0.02) { discard; }
 #endif
     s.albedo *= t.rgb; s.alpha *= a;
+#if VEIL
+    s.albedo = mix(s.albedo, tinted(s.albedo, vec3f(0.42, 0.52, 0.12)), 0.7 * bud);
+#endif
 #if SEASON
     s.albedo = seasoned(s.albedo, fract(f32(v.id) * 0.61803));
 #endif
@@ -25,7 +28,7 @@ const LEAF: Hook = {
     spot.shadeAt += (g.sunDir * 0.35 + spot.flat * 0.35) * v.lift; // leaves would throw stripes of shadow on the card they lie on, so they look for shade a little nearer to the sun`,
   holes: `
 #if VEIL
-    s.alpha *= leavesLeft(v.id, v.at).a;
+    s.alpha *= leavesLeft(v.id, v.at).a * (1.0 - bud);
 #endif`,
 }
 /** Leaves cut out of a picture, as in the kits of models: one lies close behind the other, and all but the first would be in the shade. So they look for it a hand's breadth further out, on the side of the sun. */

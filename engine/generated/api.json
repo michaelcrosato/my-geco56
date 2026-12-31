@@ -46406,7 +46406,7 @@
     "seconds": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds until it has got that far. Default: some ten metres in a second; 0 at once."
+     "doc": "Seconds until it has got that far: it runs as fast all the way, and is there when they are over. Default: some ten metres in a second; 0 at once."
     },
     "amount": {
      "type": "number",
