@@ -54,18 +54,18 @@ fn look(i: vec2i, size: vec2i, p: vec3f, n: vec3f) -> vec4f {
       let way = select(1.0, -1.0, side == 1); let go = dir * way; let h = Half(lean * way, on, -lean * way, 0.5 * (on + lean * way * (PI * 0.5 + way * angle))); whole += pl * h.all;
       let out = select((vec2f(size) - 1.0 - vec2f(i)) / max(go, vec2f(1e-6)), vec2f(i) / max(-go, vec2f(1e-6)), go < vec2f(0)); let far = min(most, min(out.x, out.y)); var rise = -1.0; var was = h.rim; var zWas = z; var dWas = 0.0; var taken = 0u; let wide = max(far / near, 1.0); let last = select($CLOSE - 1, $CLOSE + $WIDE - 1, wide > 1.1);
       for (var k = select(0, last + 1, far < least || h.all < 1e-3); k <= last; k++) { // five looks where things touch, and three farther and farther away
-        let t = f32(k) + luck.y; let d = select(near * pow(wide, (t - $CLOSE.0) / $WIDE.0), mix(least, min(near, far), t * t / ($CLOSE.0 * $CLOSE.0)), k < $CLOSE); let q = i + vec2i(round(go * d)); let hit = textureLoad(depth, q, 0).rg; let zq = hit.r; let to = smallAt(q, zq) - p; let len = max(length(to), 1e-5); let tv = dot(to, v); let c = tv / len; rise = max(rise, mix(-1.0, c, clamp((close - len) / (close * 0.6), 0.0, 1.0)));
+        let t = f32(k) + luck.y; let d = select(near * pow(wide, (t - $CLOSE.0) / $WIDE.0), mix(least, min(near, far), t * t / ($CLOSE.0 * $CLOSE.0)), k < $CLOSE); let q = i + vec2i(round(go * d)); let hit = textureLoad(depth, q, 0).rg; let zq = hit.r; let to = smallAt(q, zq) - p; let len = max(length(to), 1e-5); let tv = dot(to, v); let c = tv / len; let hole = hit.g < -1.5; if (!hole) { rise = max(rise, mix(-1.0, c, clamp((close - len) / (close * 0.6), 0.0, 1.0))); } // nothing is dark because there is a door or a mirror beside it
 #if LIGHT
         // a thing covers the angles from where it is seen to a little behind that; a wall or a floor, where this look and the last one met the same surface, all in between
         let thick = m.thick + 0.2 * len; var front = c; var back = (tv - thick) * inverseSqrt(max(len * len - 2.0 * thick * tv + thick * thick, 1e-9)); if (abs(zq - zWas) < (d - dWas) / perMetre * 5.0 + 0.04) { back = min(back, was); } was = front; zWas = zq; dWas = d;
         if (k == last) { let e = i + vec2i(round(go * far)); let ze = textureLoad(depth, e, 0).r; let end = smallAt(e, ze) - p; if (abs(ze - zq) < (far - d) / perMetre * 5.0 + 0.04) { front = max(front, dot(end, v) / max(length(end), 1e-5)); } } // the last one speaks for the rest of the way
-        let fades = saturate((1.0 - len / m.reach) * 3.0); if (fades <= 0.0 || hit.g < 0.0) { continue; }
+        let fades = saturate((1.0 - len / m.reach) * 3.0); if (fades <= 0.0 || hit.g == -1.0) { continue; }
         let lo = u32(upTo(h, front) / h.all * 32.0 + chance); let hi = min(u32(upTo(h, back) / h.all * 32.0 + chance), 32u); var bits = 0u; if (hi > lo) { bits = (0xffffffffu >> (32u - (hi - lo))) << lo; } let more = bits & ~taken; taken |= bits;
         if (more == 0u) { continue; }
         // the farther away, the larger the square it takes the colour from: a few looks have to do for all there is
         var color: vec3f; if (d > 8.0) { let all = vec2f(textureDimensions(picture)); let level = 2.0 + log2(clamp(d * 0.0375, 1.0, 8.0)); let c = textureSampleLevel(picture, pictureS, vec2f(f32(q.x) + 0.5, min(f32(q.y) + 0.5, all.y * 0.5 - 16.0)) / all, level); color = c.rgb / max(c.a, 0.02); } else { color = textureLoad(picture, q, 0).rgb; } color *= min(1.0, m.top / max(max3(color), 1e-3));
         let edge = vec2f(min(q, size - 1 - q)); let w = f32(countOneBits(more)) / 32.0 * pl * h.all * fades * saturate(min(edge.x, edge.y) / (0.02 * f32(size.y)));
-        light += color * w * mix(0.25, 1.0, smoothstep(-0.05, 0.3, -dot(facing(hit.g), to) / len)); shut += w; toward += to * (w / len); // a thing whose lit side one cannot see from here: some light, by its colour
+        light += color * w * mix(0.25, 1.0, smoothstep(-0.05, 0.3, -dot(facing(select(hit.g, -2.0 - hit.g, hole)), to) / len)); shut += w; toward += to * (w / len); // a thing whose lit side one cannot see from here: some light, by its colour
 #endif
       }
       open += pl * upTo(h, clamp(rise, -1.0, 1.0));

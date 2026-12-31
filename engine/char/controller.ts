@@ -128,7 +128,7 @@ export class Mover {
       }
     }
     if (flat) { if (flat === 'x') e.pos.z = pz; else e.pos.x = px } else if (fresh && e.pos.y < y0 - 0.3 && e.vel.y > -9) this.beside(px, y0, pz, own, skip)
-    this.stand(was, own, dt, skip); if (this.wall && this.grounded && !flat) this.round(dt, own, skip); else if (this.aside > 0) this.aside -= dt; this.note()
+    if (gates?.all.length) gate = gates.round(e, r, s.height, _d.copy(e.vel).multiplyScalar(dt)) /* looking for a floor reaches as far as the next step: there may be a hole in it */; this.stand(was, own, dt, skip); if (this.wall && this.grounded && !flat) this.round(dt, own, skip); else if (this.aside > 0) this.aside -= dt; this.note()
     this.air = this.grounded ? 0 : this.air + dt
     // A step up or down moves the body at once and the picture smoothly.
     if (this.grounded && was && !(plat && (plat.body?.kind ?? 'static') !== 'static')) { const dy = e.pos.y - y0 - e.vel.y * dt; if (Math.abs(dy) > 0.06) this.lift = clamp(this.lift - dy, -s.step * 1.2, s.step * 1.2) }

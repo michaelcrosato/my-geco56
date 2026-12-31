@@ -47,7 +47,7 @@ export interface BodyOptions {
   /** Passes through characters. */
   ghost?: boolean
 }
-export interface RayHit { point: Vector3; normal: Vector3; dist: number; entity?: Entity; /** Openings it went through on its way: see through. */ via?: Gate[] }
+export interface RayHit { point: Vector3; normal: Vector3; dist: number; entity?: Entity; /** The way the ray went, with length 1. */ way?: { x: number; y: number; z: number }; /** Openings it went through on its way: see through. */ via?: Gate[] }
 export interface RayOptions {
   /** How far to look, in metres. Default 200. */
   max?: number
@@ -357,8 +357,8 @@ export class Physics {
     if (!(len > 1e-9)) fail('g.ray() needs a direction with some length.', 'Pass a vector such as hero.forward, or b.pos.clone().sub(a.pos).')
     const d = { x: dir.x / len, y: dir.y / len, z: dir.z / len }; if (o.through && this.gates?.all.length) return this.beyond(p, _w.set(d.x, d.y, d.z).clone(), o)
     const h = this.world.castRayAndGetNormal(new RAPIER.Ray(p, d), o.max ?? 200, true, undefined, GROUPS.anyQuery, undefined, undefined, this.filter(o) as any), land = this.land?.wide && o.solid !== false ? this.land.cast!(p, d, h?.timeOfImpact ?? o.max ?? 200, _n) : -1
-    if (land >= 0) return { dist: land, point: new Vector3(p.x + d.x * land, p.y + d.y * land, p.z + d.z * land), normal: _n.clone() }; if (!h) return
-    return { dist: h.timeOfImpact, point: new Vector3(p.x + d.x * h.timeOfImpact, p.y + d.y * h.timeOfImpact, p.z + d.z * h.timeOfImpact), normal: new Vector3(h.normal.x, h.normal.y, h.normal.z), entity: this.owners.get(h.collider.handle) }
+    if (land >= 0) return { dist: land, point: new Vector3(p.x + d.x * land, p.y + d.y * land, p.z + d.z * land), normal: _n.clone(), way: d }; if (!h) return
+    return { dist: h.timeOfImpact, point: new Vector3(p.x + d.x * h.timeOfImpact, p.y + d.y * h.timeOfImpact, p.z + d.z * h.timeOfImpact), normal: new Vector3(h.normal.x, h.normal.y, h.normal.z), entity: this.owners.get(h.collider.handle), way: d }
   }
   /** A ray that goes on where an opening leads it. */
   private beyond(p: Vector3, d: Vector3, o: RayOptions, via: Gate[] = []): RayHit | undefined {

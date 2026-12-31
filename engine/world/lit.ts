@@ -7,13 +7,14 @@ import { clamp, lerp, smooth, toColor, toVec, type Place } from '../core/math'
 import { CORE } from '../kit/torch'
 import type { Lamp } from '../render/renderer'
 import type { Effect } from '../fx/effects'
+import type { Gate } from '../physics/gates'
 import type { Level } from './level/level'
 import { HOODS } from './level/hoods'
 
 declare module '../render/renderer' { interface Lamp { /** @internal Only for the picture, as the light of an effect: no rule counts it. */ _looks?: boolean } }
 declare module '../game' {
   interface Game {
-    /** How much light falls on a place or on somebody, 0 dark to 1 bright, for rules: 1 in the sun, 0.55 in the shade by day, 0.6 under a lamp, 0.15 in moonlight, under 0.05 in a dark room. Counts sun and moon, lamps of a level and of g.light that burn, fires, flares, torches and headlamps; nothing shines through walls. The same on every machine. */
+    /** How much light falls on a place or on somebody, 0 dark to 1 bright, for rules: 1 in the sun, 0.55 in the shade by day, 0.6 under a lamp, 0.15 in moonlight, under 0.05 in a dark room. Counts sun and moon, lamps of a level and of g.light that burn, fires, flares, torches and headlamps; nothing shines through walls, but through portals. The same on every machine. */
     lit(at: Place): number
   }
 }
@@ -62,8 +63,22 @@ export class Light {
       if (inside && !l.outdoors && !c.room?.outside) roofed = true; if (inside || l.outdoors) sum += this.lamps(l, at, c?.floor ?? 0, c?.room?.id ?? -1, inside)
     }
     if (!roofed) sky = this.sky(at); if (sky > 0) for (const v of g._veils) if (v._o.dark) sky *= 1 - 0.93 * v._o.dark * v._at(at.x, at.z, at.y) /* the night of a region: lamps shine in it as ever */; if (sky < 0.97) for (const s of this.sources()) { const v = this.gives(s, at); if (v > 0.012 && this.free(at, s.at, 0.45, s.on)) sum += v }
+    for (const x of g.physics.gates?.all ?? []) if (x.open && x.before(at) > 0.02 && at.distanceToSquared(x.at) < 400) sum += this.beyond(x, at)
     const v = clamp(1 - (1 - sky) * (1 - curve(sum))); if (e && now) this.memo.set(e, { tick: g.clock.tick, at, v }); return v
   }
+  /** What comes through a portal: whatever shines before its other end, as far as it is seen from here through the opening; and the day, if that end stands in it and this one does not (render/images.ts). */
+  private beyond(x: Gate, p: Vector3): number {
+    const o = x.other, q = x.place(p.clone()), deep = -o.before(q), c = new Vector3(); let sum = 0
+    const add = (at: Vector3, v: () => number, on?: Entity) => {
+      const d = o.before(at); if (d < 0.02 || !o.holds(c.lerpVectors(at, q, d / (d + deep)))) return; const w = v(); if (w > 0.012 && this.free(c.addScaledVector(o.front, 0.05).clone(), at, 0.45, on) && this.free(p, x.at.clone().addScaledVector(x.right, -o.across(c)).addScaledVector(x.up, o.above(c)), 0.1)) sum += w
+    }
+    for (const s of this.sources()) add(s.at, () => this.gives(s, q), s.on)
+    for (const l of ((this.g as any)._levels?.() ?? []) as Level[]) if (l.light?.p) for (const m of l.lamps) if (m.pos.distanceToSquared(o.at) < 200) add(m.pos, () => { const d2 = m.pos.distanceToSquared(q); return 14 * m.power * this.burns(l, m) * worth(m.color) * fade(d2, m.range) / (d2 + 1) })
+    const open = (g: Gate) => _to.copy(g.at).addScaledVector(g.front, 0.8), roofed = (v: Vector3) => ((this.g as any)._levels?.() as Level[] ?? []).some((l) => l.inside(v)); if (roofed(open(x)) && !roofed(open(o))) { const day = this.sky(open(o).clone()), at = o.at.clone().addScaledVector(o.front, 1.6).addScaledVector(o.up, 0.8), d2 = at.distanceToSquared(q); add(at, () => 84 * day * fade(d2, 14) / (d2 + 1)) }
+    return sum
+  }
+  /** How much of its light a lamp of a level gives now, 0 to 1. */
+  private burns(l: Level, q: Level['lamps'][0]): number { const on = Math.max(0, l.power), out = l.light!.p!.blackout && on < 0.45, night = l.outdoors ? this.g.sky.now.dark : 1; return !q.on || !(q.power > 0) ? 0 : (q.always ? 1 : out ? q.backup ? clamp(1 - on * 1.7) : 0 : q.backup ? 0 : on) * (q.outside ? night : 1) }
   /** Sun, moon and sky, as far as roofs, walls and hills let them through. */
   private sky(p: Vector3): number {
     const S = this.g.sky as any, night = S?.now?.dark ?? 0 /* a sky of the game's own may not say what falls from it */, F: { direct: number; round: number } = S?.falls?.(_to) ?? (_to.set(0.35, 0.9, 0.26), { direct: lerp(0.45, 0.09, night), round: lerp(0.55, 0.06, night) }), P = this.g.physics, open = (d: { x: number; y: number; z: number }, max: number) => !P.ray(p, d, { max, tag: NONE })
@@ -73,10 +88,10 @@ export class Light {
 
   // ---- lamps of a level ----
   private lamps(l: Level, p: Vector3, floor: number, room: number, inside: boolean): number {
-    const L = l.light?.p; if (!L) return 0; const on = Math.max(0, l.power), out = L.blackout && on < 0.45, night = l.outdoors ? this.g.sky.now.dark : 1; let sum = 0, all = 0
+    const L = l.light?.p; if (!L) return 0; let sum = 0, all = 0
     for (const q of l.lamps) {
-      const burns = !q.on || !(q.power > 0) ? 0 : q.always ? 1 : out ? q.backup ? clamp(1 - on * 1.7) : 0 : q.backup ? 0 : on; if (burns <= 0.01 || q.floor !== floor && !q.outside) continue
-      const P = 14 * q.power * burns * (q.outside ? night : 1) * worth(q.color); if (q.room === room && room >= 0) all += P * (q.down ? 6.3 : 12.6)
+      const burns = this.burns(l, q); if (burns <= 0.01 || q.floor !== floor && !q.outside) continue
+      const P = 14 * q.power * burns * worth(q.color); if (q.room === room && room >= 0) all += P * (q.down ? 6.3 : 12.6)
       const d2 = q.pos.distanceToSquared(p), f = fade(d2, q.range); if (!f) continue; const v = P * f / (d2 + 1) * (q.down ? hooded((q.pos.y - p.y) / Math.sqrt(d2 + 1e-6), q.hood) : 1); if (v > 0.012 && this.free(p, q.pos)) sum += v
     }
     if (!inside) return sum

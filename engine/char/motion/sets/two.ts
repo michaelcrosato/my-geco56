@@ -37,7 +37,7 @@ const facing = (apart: (b: Body, m: Body) => number, before = false) => (b: Body
   let x = b.pos.x - m.pos.x, z = b.pos.z - m.pos.z, far = Math.hypot(x, z) || 1; if (before && Math.abs(wrapAngle(yawOf(x, z) - m.yaw)) > 0.9) { x = Math.sin(m.yaw); z = Math.cos(m.yaw); far = 1 }
   const d = Math.max(apart(b, m), b.r + m.r /* nearer he would push a giant along before him and never be there */) / far; to.set(m.pos.x + x * d, m.pos.y, m.pos.z + z * d); return yawOf(-x, -z)
 }
-const _at = new Vector3(), _a = new Vector3(), _b = new Vector3()
+const _at = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3()
 /** Somebody sits between him and where he wants to stand: then he goes round him, and to is a place on that way. */
 function round(b: Body, m: Body, to: Vector3): boolean {
   const x = to.x - b.pos.x, z = to.z - b.pos.z, l = Math.hypot(x, z) || 1, X = m.pos.x - b.pos.x, Z = m.pos.z - b.pos.z, k = (X * x + Z * z) / (l * l), side = (X * z - Z * x) / l, wide = 0.25 * (b.full + m.full); if (k < 0.05 || k > 1 || Math.abs(side) > 0.8 * wide) return false
@@ -88,8 +88,10 @@ function rim(b: Body, m: Body): boolean {
     if (Math.abs(o) < 3 && a.floor(X - _b.x * 0.2, p.y, Z - _b.z * 0.2) !== undefined) { _a.x = X; _a.z = Z } return true
   } return false
 }
+/** In an opening he has no place nearer to its posts than he is wide: there he would push against them. x: he is about to go through that one. */
+function beside(b: Body, p: Vector3, x = b.e.g.physics.gates?.round(b.e as Entity, b.r, b.h, _b.set(0, 0, 0))) { if (x) { const k = x.across(p), most = Math.max(0, x.half[0] - b.r); p.addScaledVector(x.right, clamp(k, -most, most) - k) } return p }
 /** Too far from each other to hold on, or one of them does something for which he needs his hands. */
-const strays = (b: Body, m: Body) => Math.hypot(b.pos.x - m.pos.x, b.pos.z - m.pos.z) > 0.42 * (b.full + m.full) || Math.abs(b.pos.y - m.pos.y) > 0.6 * b.full || b.on === 'hold' || m.on === 'hold' || b.on === 'water' || m.on === 'down' || b.on === 'down' || (b.body.x.m.tall ?? 1) < 0.7 || (m.body.x.m.tall ?? 1) < 0.7
+const strays = (b: Body, m: Body, at = m.pos) => Math.hypot(b.pos.x - at.x, b.pos.z - at.z) > 0.42 * (b.full + m.full) || Math.abs(b.pos.y - at.y) > 0.6 * b.full || b.on === 'hold' || m.on === 'hold' || b.on === 'water' || m.on === 'down' || b.on === 'down' || (b.body.x.m.tall ?? 1) < 0.7 || (m.body.x.m.tall ?? 1) < 0.7
 /** What the two halves of such a move share. */
 const half = (say: string, more: Partial<HeroMove> & Pick<HeroMove, 'beats' | 'look'>, each: (b: Body, lead: boolean) => string | void): HeroMove => ({ of: 'go', like: 'stand', say, cut: BOTH, then: { left: 'fall' }, ...more,
   step: (b: Body) => { if (!b.pair && more.open && b.body.past(more.open)) { b.glide(20); return } if (!b.pair) return more.then?.time ?? ''; if (b.steered && b.t > 0.2 && b.pad.fresh && b.pad.push > 0.3) return ''; return each(b, b === b.pair.lead) }, end: (b: Body) => { more.end?.(b); parts(b) } })
@@ -191,13 +193,14 @@ export const two: MoveSet = {
   lead: meets(text`[use] beside a friend, and again to let go.`, { when: upright, where: facing((b, m) => 0.2 * (b.full + m.full)), then: both('leads', 'led') }),
   leads: { of: 'go', like: 'stand', legs: 1, hands: 1, say: text`Hand in hand: he goes ahead, the other one comes along.`, beats: { on: Infinity }, cut: { world: 0, hit: 0, dash: 0, roll: 0, attack: 0 },
     step: (b: Body) => {
-      const P = b.pair; if (!P || b !== P.lead || strays(b, P.mate)) return ''; const { mate: m, meet } = P, y = b.yaw, s = Math.sin(y), c = Math.cos(y), half = 0.1 * b.full, own = 0.1 * m.full
+      const P = b.pair; if (!P || b !== P.lead || strays(b, P.mate, P.seen(b, _c.copy(P.mate.pos as Vector3))) || P.gate?.open === false) return ''; const { mate: m, meet, gate } = P, far = P.far ??= new Meet(b.e), y = b.yaw, s = Math.sin(y), c = Math.cos(y), half = 0.1 * b.full, own = 0.1 * m.full
       // Whoever has no player of his own, or lets go of the stick, comes along on the left, half a step behind.
-      if (m.on === 'ground' && !(m.steered && m.pad.push > 0.15)) { const aside = 0.15 * (b.full + m.full), back = 0.1 * b.full + 0.05 * b.speed, x = b.pos.x + c * aside - s * back, z = b.pos.z - s * aside - c * back; if (b.speed > 0.2 || Math.hypot(x - m.pos.x, z - m.pos.z) > 0.12) m.lead = { x, z, yaw: y, t: 0.2, along: b }; else m.yaw += clamp(wrapAngle(y - m.yaw), -4 * STEP, 4 * STEP) }
+      if (m.on === 'ground' && !(m.steered && m.pad.push > 0.15 && !m.lead?.along /* else that is no stick, but how he is led */)) { const aside = 0.15 * (b.full + m.full), back = 0.1 * b.full + 0.05 * b.speed, { x, z } = beside(m, P.seen(m, _a.set(b.pos.x + c * aside - s * back, b.pos.y, b.pos.z - s * aside - c * back)), gate), way = _b.set(s, 0, c), yaw = gate ? yawOf(gate.other.way(way).x, way.z) : y; if (b.speed > 0.2 || Math.hypot(x - m.pos.x, z - m.pos.z) > 0.12) m.lead = { x, z, yaw, t: 0.2, along: gate ? { vel: gate.other.way(new Vector3().copy(b.vel as Vector3)) } : b }; else m.yaw += clamp(wrapAngle(yaw - m.yaw), -4 * STEP, 4 * STEP) }
       if (b.vel.y > 2 && !b.m.grounded && m.m.grounded) m.becomes('jump')
       // Between their shoulders, as far down as both arms let it hang; and it swings a little with their steps.
-      const a = _a.set(b.pos.x + c * half, b.pos.y + b.shoulder, b.pos.z - s * half), o = _b.set(m.pos.x - Math.cos(m.yaw) * own, m.pos.y + m.shoulder, m.pos.z + Math.sin(m.yaw) * own), long = 0.5 * (0.27 * b.full + 0.27 * m.full), d = Math.hypot(a.x - o.x, a.z - o.z) / 2, w = 0.05 * Math.sin(2 * Math.PI * b.phase) * Math.min(1, b.speed / 1.5)
-      meet.out.set(a.x - o.x, 0, a.z - o.z); if (meet.out.lengthSq() < 1e-4) meet.out.set(-c, 0, s); meet.out.normalize(); meet.rod.set(s, 0, c); meet.goes((a.x + o.x) / 2 + s * w, Math.min(a.y, o.y) - Math.sqrt(Math.max(0.0004, long * long - d * d)) * 0.97, (a.z + o.z) / 2 + c * w); if (!b.holds.handL) clasps(b, 'handL', 'clasp', 0.25); if (P.does) { const { does } = P; P.does = undefined; does() }
+      const a = _a.set(b.pos.x + c * half, b.pos.y + b.shoulder, b.pos.z - s * half), o = P.seen(b, _b.set(m.pos.x - Math.cos(m.yaw) * own, m.pos.y + m.shoulder, m.pos.z + Math.sin(m.yaw) * own)), long = 0.5 * (0.27 * b.full + 0.27 * m.full), d = Math.hypot(a.x - o.x, a.z - o.z) / 2, w = 0.05 * Math.sin(2 * Math.PI * b.phase) * Math.min(1, b.speed / 1.5)
+      meet.out.set(a.x - o.x, 0, a.z - o.z); if (meet.out.lengthSq() < 1e-4) meet.out.set(-c, 0, s); meet.out.normalize(); meet.rod.set(s, 0, c); const at = _at.set((a.x + o.x) / 2 + s * w, Math.min(a.y, o.y) - Math.sqrt(Math.max(0.0004, long * long - d * d)) * 0.97, (a.z + o.z) / 2 + c * w), hers = P.seen(m, _c.copy(at))
+      far.out.copy(meet.out); far.rod.copy(meet.rod); if (gate) { gate.other.way(far.out); gate.other.way(far.rod) } far.goes(hers.x, hers.y, hers.z); meet.goes(at.x, at.y, at.z); if (!b.holds.handL) clasps(b, 'handL', 'clasp', 0.25); if (P.does) { const { does } = P; P.does = undefined; does() }
     }, end: (b: Body) => parts(b), look: {} } as HeroJob,
   led: { of: 'go', like: 'stand', legs: 1, hands: 1, say: text`Hand in hand: whoever lets go of the stick is taken along.`, beats: { on: Infinity }, cut: { world: 0, hit: 0, dash: 0, roll: 0, attack: 0 },
     step: (b: Body) => { const P = b.pair; if (!P) return ''; if (P.meet.now.lengthSq() && !b.holds.handR) clasps(b, 'handR', 'clasp', 0.25) }, end: (b: Body) => { if (b.lead?.along) { b.lead = undefined; if (!b.steered) b.e.wish.set(0, 0, 0) } parts(b) }, look: {} } as HeroJob,

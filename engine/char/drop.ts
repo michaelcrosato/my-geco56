@@ -21,7 +21,7 @@ export function dropShadows(g: Game) {
     let d = list.get(e); if (!air || !near) { if (d) { d.remove(0.12); list.delete(e) } continue } if (!hero) others++
     const at = e._ob.position, floor = g.physics.dirty ? undefined : g.physics.ground(at.x, at.z, at.y + 0.3, e), land = g.terrainHeight?.(at.x, at.z), sea = (g as any).water?.height?.(at.x, at.z) as number | undefined, y = Math.max(floor?.y ?? -Infinity, land !== undefined && land < at.y + 0.5 ? land : -Infinity, sea ?? -Infinity /* nobody comes down to the sea floor */), up = at.y - y, k = 1 - clamp(up / HIGH)
     if (g.physics.dirty && d) continue
-    if (!(k > 0) || up < 0.04) { if (d) { d.remove(0.12); list.delete(e) } continue }
+    if (!(k > 0) || up < 0.04 || g.physics.gates?.lies(at.x, y, at.z)) { if (d) { d.remove(0.12); list.delete(e) } continue }
     if (!d) { list.set(e, d = g.decal('drop', [at.x, y, at.z], { seconds: 0, normal: [0, 1, 0], color: '#000000', glow: 1, rot: 0 })); d._age = 1 }
     if (floor && floor.y >= y - 0.01 && floor.normal.y > 0.5) d.normal.copy(floor.normal); else d.normal.set(0, 1, 0)
     d.pos.set(at.x, y, at.z); d.w = d.l = Math.max(0.24, (e.radius ?? 0.35) * 1.5) * (0.6 + 0.4 * k * k) * flat; d.opacity = Math.min(0.9, (0.44 + 0.4 * k * k) * flat) * Math.min(1, k * 5) * smooth(0.04, 0.4, up)
