@@ -138,12 +138,19 @@ export class Drawer {
   gather(root: Object3D, late = false, eye?: Camera, fresh = true, all = false) {
     if (fresh) { this.root = root; this.seen = 0; this.things.length = this.lights.length = this.lates.length = this.casters.length = 0 } const { gpu, things, lights, lates, casters } = this, now = gpu.frame
     const walk = (o: Object3D) => {
-      const x = o as any; if (!o.visible && !(all && (o === root || x.rests || (o.parent as any)?.isLOD))) return
-      if (x.isThrong && !x.copies.there && !all) { if (x._thing) x._thing.seen = now } /* none of them is there */ else if (x.isBatchedMesh && !x._matricesTexture) gone(x); else if (x.isMesh || x.isLine || x.isPoints || x.isSprite) { let t = x._thing as Thing | undefined; if (!t) { t = new Thing(o, gpu); if (x.isThrong) { t.copies = x.copies; t.part = x.part } Object.defineProperty(x, '_thing', { value: t, enumerable: false, configurable: true, writable: true }) } t.seen = now; t.late = late; this.all.add(t); things.push(t); if (t.ways = waysOf(t, x)) { if (t.ways & BIT.late) lates.push(t); if (t.ways & BIT.shadow && x.castShadow) casters.push(t) } }
-      else if (x.isLight) lights.push(x); else if (x.isLOD && x.autoUpdate && eye) x.update(eye)
+      const x = o as any; if (!o.visible && !(all && (o === root || x.rests || (o.parent as any)?.isLOD))) return; let t = x._thing as Thing | null | undefined; if (t === undefined) t = this.meet(x)
+      if (t) {
+        t.seen = now; const { kind } = t; if (kind === 'throng' && !t.copies!.there && !all) { /* none of them is there */ } else if (kind === 'batch' && !x._matricesTexture) gone(x)
+        else { t.late = late; things.push(t); if (t.ways = waysOf(t, x)) { if (t.ways & BIT.late) lates.push(t); if (t.ways & BIT.shadow && x.castShadow) casters.push(t) } }
+      } else if (t === undefined) if (x.isLight) lights.push(x); else if (x.isLOD && x.autoUpdate && eye) x.update(eye)
       const c = o.children; for (let i = 0; i < c.length; i++) walk(c[i])
     }
     walk(root); if (++this.turn % 150 === 0) for (const t of this.all) if (now - t.seen > 600) { t.drop(); this.all.delete(t) }
+  }
+  /** What an object is, found out when it is met for the first time: a thing; null if there is never anything to draw of it, as of a group or a bone; and nothing for what has to be looked at each time, a light or levels of detail. */
+  private meet(x: any): Thing | null | undefined {
+    let t: Thing | null = null; if (x.isMesh || x.isLine || x.isPoints || x.isSprite) { this.all.add(t = new Thing(x, this.gpu)); if (x.isThrong) { t.copies = x.copies; t.part = x.part } } else if (x.isLight || x.isLOD) return
+    Object.defineProperty(x, '_thing', { value: t, enumerable: false, configurable: true, writable: true }); return t
   }
   on(c: Canvas): On { const key = `${c.formats.join()}|${c.depthFormat}|${c.samples}|${this.gpu.turned}`; let o = this.ons.get(key); if (!o) this.ons.set(key, o = { id: this.ons.size + 1, formats: c.formats, depthFormat: c.depthFormat, samples: c.samples }); return o }
 
@@ -311,7 +318,9 @@ const insideOut = (o: any) => !o.isInstancedMesh && !o.isBatchedMesh && (o.isSki
 /** Is it drawn this way? What one looks through throws a shadow if its mesh was told to (g.add() and models leave glass without); the panes of something solid let the light in. */
 const goes = (t: Thing, m: Material, way: Way) => { const late = t.late || m.transparent || !!m.userData.late; return m.visible && (way === 'shadow' ? !late || !!m.userData.casts || !t.late && t.o.castShadow && !Array.isArray((t.o as any).material) : way === 'skin' ? late && !!m.userData.skin : late === (way === 'late')) }
 /** All of these ways as bits; nothing for what cannot be drawn at all. */
-const BIT: Record<Way, number> = { solid: 1, late: 2, shadow: 4, skin: 8 }, waysOf = (t: Thing, { material: m, geometry: g }: any) => !m || empty(g) ? 0 : Array.isArray(m) ? 15 : +goes(t, m, 'solid') | +goes(t, m, 'late') << 1 | +goes(t, m, 'shadow') << 2 | +goes(t, m, 'skin') << 3
+const BIT: Record<Way, number> = { solid: 1, late: 2, shadow: 4, skin: 8 }, waysOf = (t: Thing, { material: m, geometry: g, castShadow }: any) => { // what goes() says of each of them, all at once
+  if (!m || empty(g)) return 0; if (Array.isArray(m)) return 15; if (!m.visible) return 0; const { userData: u } = m; return t.late || m.transparent || u.late ? BIT.late | (u.skin ? BIT.skin : 0) | (u.casts || !t.late && castShadow ? BIT.shadow : 0) : BIT.solid | BIT.shadow
+}
 /** What one looks through from both sides is drawn twice if it writes depth, as three.js does it: first its far side, then its near one. So both are seen, and in the right order. */
 const TWICE: (GPUCullMode | undefined)[] = ['front', 'back'], ONCE: typeof TWICE = [undefined], sides = (m: Material, way: Way) => way === 'late' && m.side === DoubleSide && m.transparent && writes(m) && !m.forceSinglePass && !(m as any).isShader ? TWICE : ONCE
 /** Does it hide what is drawn behind it later? The materials of three.js do until somebody says depthWrite: false; glows and dust do not. */
