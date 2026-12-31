@@ -1,9 +1,9 @@
 // Where one builds: const y = site(g, { at: [0, 40], turn: 0.6 }); tower(y); y.done(). Everything is given by its place as it is seen from the
 // middle of the site, in metres: x to the left of whoever looks along its front, y up from its floor, z ahead; and all of it turns along.
-import { type Game, type Maker, type Prop, type PropOptions, type SculptOptions, type THREE } from 'geco'
+import { type Entity, type Game, type Maker, type Prop, type PropOptions, type SculptOptions, type THREE } from 'geco'
 import type { LampOptions } from './lights'
 import { Letters, type Board } from './letters'
-import { Mason, type BlockOptions, type Mat, type V3, type Way } from './mason'
+import { Mason, type BlockOptions, type Mat, type Outline, type V3, type Way } from './mason'
 import { Notes } from './notes'
 
 /** Options of g with a place as it is seen from here. */
@@ -64,10 +64,21 @@ export class Yard {
   /** A sculpted thing (docs: models) at a place. On a weak device it casts no shadow, and from 60 m on, where it is a few points of the picture, nobody draws it. */
   model([x, y, z]: V3, make: (m: Maker) => void, o: PropOptions & { sculpt?: SculptOptions } = {}): Prop { const { sculpt, ...put } = o, weak = this.g.render.quality.name === 'low' && { far: Math.min(put.far ?? 60, 60), shadow: false }; return this.g.model(make, sculpt).put({ ...put, pos: this.to(x, y, z), rot: (typeof put.rot === 'number' ? put.rot : 0) + this.turn, ...weak }) }
 
-  /** A line round each thing that stands or lies on the ground: no grass grows there. */ get floors() { return this.tools.mason.floors }
-  /** All of it stands: now it is drawn. Call it once, at the end; an error tells whoever forgets. */
-  done() { const { mason, letters, notes } = this.tools; mason.done(); letters.done(); notes.done() }
+  /** All of it stands: now it is drawn, and no grass grows through it. Call it once, at the end; an error tells whoever forgets. */
+  done() { const { mason, letters, notes } = this.tools; mason.done(); letters.done(); notes.done(); bare(this.g, mason.floors) }
 }
 
 /** A place to build on: its middle, how far it is turned to the left, and how high its floor lies (that of the ground there). The land has to be level so far round as one builds: g.world({ flat: [{ at: [0, 40], r: 12 }] }). */
 export function site(g: Game, { at = [0, 0], turn = 0, up = g.groundAt(at[0], at[1]) }: { at?: readonly [number, number]; turn?: number; up?: number } = {}): Yard { return new Yard(g, { mason: new Mason(g), letters: new Letters(g), notes: new Notes(g) }, at, up, turn) }
+/** The grass goes from within these lines, and from a hand's breadth beside them. */
+export function bare({ land }: Game, lines: readonly Outline[]) {
+  if (!land || !lines.length) return; const { terrain: t } = land, near = 0.3
+  for (const l of lines) {
+    const xs = l.map((p) => p[0]), zs = l.map((p) => p[1]), edges = l.map(([a, b], i) => { const [c, d] = l[(i + 1) % l.length], long = Math.hypot(c - a, d - b) || 1; return [a, b, (d - b) / long, (a - c) / long] as const })
+    t.each(Math.min(...xs) - near, Math.min(...zs) - near, Math.max(...xs) + near, Math.max(...zs) + near, (k, x, z) => { if (edges.every(([a, b, nx, nz]) => (x - a) * nx + (z - b) * nz < near)) t.mask[k * 4 + 3] = 0 })
+  } land.clear([...lines[0][0]], 0.1) // the land looks at its map again
+}
+/** Does anybody who plays stand within so many metres? What only sways, nods or flutters by itself rests while nobody does: from afar one does not see it, and it would cost as much. */
+export const somebody = (g: Game, at: { x: number; z: number }, far = 34) => g.players.some((p) => !!p.entity && Math.hypot(p.entity.pos.x - at.x, p.entity.pos.z - at.z) < far)
+/** Whoever of those who play is nearest to a place. */
+export const nearest = (g: Game, [x, z]: readonly [number, number]) => { let best: Entity | undefined, d = Infinity; for (const { entity: e } of g.players) if (e?.alive) { const far = Math.hypot(e.pos.x - x, e.pos.z - z); if (far < d) { d = far; best = e } } return best }

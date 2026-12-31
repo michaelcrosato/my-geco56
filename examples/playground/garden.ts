@@ -47,16 +47,16 @@ export const TRAILS: readonly Trail[] = [
 
 /** Lanterns beside the ways, for whoever is still about in the evening. */
 const LANTERNS = [[-14.4, -9.5], [3.3, 1], [-12.7, 21.6], [6.4, 20.9], [31.8, -18.4], [-34.6, -7.6], [32.2, 21.6], [11.2, -18.6]] as const
-export function garden(y: Yard) { paving(y); wall(y); pier(y); trees(y); sundial(y); for (const [x, z] of LANTERNS) lantern(y, [x, 0, z]) }
+export function garden(y: Yard) { paving(y); wall(y); pier(y); trees(y); for (const [x, z] of LANTERNS) lantern(y, [x, 0, z]) }
 /** Flagstones, worn round, no two alike. Weak phones get them plain. draw() lays them. */
 function flagstones(y: Yard, seed: string) {
-  const dice = new Rng(seed), plain = y.g.render.quality.name === 'low', tones = Array.from({ length: 6 }, () => ({ pos: [] as number[], tint: [] as number[], idx: [] as number[] })), up = 0.016, laid: [number, number, number][] = []
+  const dice = new Rng(seed), plain = y.g.render.quality.name === 'low', tones = Array.from({ length: 6 }, () => ({ pos: [] as number[], tint: [] as number[], idx: [] as number[] })), laid: [number, number, number][] = []
   return {
     dice,
     /** One, by its middle, how far it reaches along and across, and the way it lies. Its middle is worn light, its rim is dark and a little mossy. */
     stone(x: number, z: number, long: number, wide: number, a: number) {
       if (laid.some(([u, v, r]) => Math.hypot(u - x, v - z) < r + 0.46 * Math.min(long, wide))) return /* where two ways cross one does for both */; laid.push([x, z, 0.46 * Math.min(long, wide)]); const { pos, tint, idx } = dice.pick(tones), c = Math.cos(a), s = Math.sin(a), l = long / 2, w = wide / 2, cut = [1, 1, 1, 1].map(() => Math.min(l, w) * dice.range(0.15, 0.55)), rim: [number, number][] = plain ? [[-l, -w], [l, -w], [l, w], [-l, w]] : [[-l + cut[0], -w], [l - cut[1], -w], [l, -w + cut[1]], [l, w - cut[2]], [l - cut[2], w], [-l + cut[3], w], [-l, w - cut[3]], [-l, -w + cut[0]]]
-      const tone = dice.range(0.82, 1.12), moss = dice.next() ** 2 * 0.3, put = (u: number, v: number, h: number, k: number) => { pos.push(x + u * s + v * c, h, z + u * c - v * s); tint.push(tone * k, tone * (k + moss * (1.1 - k)), tone * k * (1 - moss * 0.5)) }, n = rim.length, at = rim.map(([u, v]): [number, number] => [u + dice.range(-0.03, 0.03), v + dice.range(-0.03, 0.03)]), first = pos.length / 3
+      const up = 0.014 + 0.006 * dice.next() /* where one lies on the edge of another they do not flicker */, tone = dice.range(0.82, 1.12), moss = dice.next() ** 2 * 0.3, put = (u: number, v: number, h: number, k: number) => { pos.push(x + u * s + v * c, h, z + u * c - v * s); tint.push(tone * k, tone * (k + moss * (1.1 - k)), tone * k * (1 - moss * 0.5)) }, n = rim.length, at = rim.map(([u, v]): [number, number] => [u + dice.range(-0.03, 0.03), v + dice.range(-0.03, 0.03)]), first = pos.length / 3
       put(0, 0, up, 1.12); for (const [u, v] of at) put(u * 0.86, v * 0.86, up, 1); for (const [u, v] of at) put(u, v, up - 0.008, 0.62); if (!plain) for (const [u, v] of at) put(u * 1.03, v * 1.03, -0.02, 0.4)
       for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(first, first + 1 + i, first + 1 + j); for (let r = 0; r < (plain ? 1 : 2); r++) { const o = first + 1 + r * n; idx.push(o + i, o + n + i, o + j, o + j, o + n + i, o + n + j) } }
     },
@@ -85,8 +85,6 @@ export function lantern(y: Yard, [x, up, z]: V3, high = 2) {
   const w = 0.085, tall = 0.24, top = up + high - tall - 0.16, wood = up + high - 0.45; y.block('oak', [x, up + wood / 2 - up / 2, z], [0.1, wood - up, 0.1]).block('dark', [x, top - 0.02, z], [0.21, 0.04, 0.21]).block('glass', [x, top + tall / 2, z], [w * 2 - 0.02, tall, w * 2 - 0.02], { air: true, round: 0 }).drum('dark', [x, top + tall, z], 0.17, 0.14, { top: 0.02, sides: 4 })
   for (const a of [0, 1, 2, 3]) { const t = a * Math.PI / 2; y.lit([[-w, 0], [w, 0], [w, tall], [-w, tall]], [x + Math.sin(t) * w, top, z + Math.cos(t) * w], t) } y.lamp([x, top + tall + 0.45 /* over the heads of those who stand beside it, or they are all gold */, z], { power: 1.35 })
 }
-/** In the middle of the green, where the ways meet: hours.ts turns it. */
-function sundial(y: Yard) { y.drum('stone', [0, -0.1, 0], 0.62, 0.24, { sides: 8 }).drum('stone', [0, 0.14, 0], 0.27, 0.84, { top: 0.2, sides: 8 }).drum('trim', [0, 0.98, 0], 0.46, 0.09, { sides: 24 }) }
 /** Old rubble with slabs on top: high towards the meadows, low towards the lake, so that one sees the water. */
 function wall(y: Yard) {
   const [W, D] = HALF, T = 0.7, high = 2.2, low = 0.95, n = D + T / 2, e = W + T / 2

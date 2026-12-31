@@ -20,12 +20,12 @@ export function ruin(y: Yard, [x, z]: readonly [number, number], long: number, t
   const n = tops.length, at = (i: number) => (i / n - 0.5) * long, line: [number, number][] = [[-long / 2, -0.3], [long / 2, -0.3]], sill = o.sill ?? 1.2, thick = o.thick ?? 0.5; for (let i = n - 1; i >= 0; i--) line.push([at(i + 1), tops[i]], [at(i), tops[i] - (i % 2) * 0.12])
   const hole = (u: number, a: number): [number, number][] => [[u - a, sill - (a - 0.42)], [u - a, sill + 1.1], [u - a * 0.7, sill + 1.1 + a * 0.8], [u, sill + 1.1 + a * 1.5], [u + a * 0.7, sill + 1.1 + a * 0.8], [u + a, sill + 1.1], [u + a, sill - (a - 0.42)]], holes = (o.windows ?? []).map((u) => hole(u, 0.42))
   const { turn = 0 } = o, c = Math.cos(turn), v = Math.sin(turn); tops.forEach((h, i) => { const u = at(i + 0.5); y.block('stone', [x + u * c, h / 2 - 0.15, z - u * v], [long / n, h + 0.3, thick], { turn, bare: true }) }) // solid, for a shell is a gap to whoever squeezes through gaps
-  y.prism('stone', line, thick, [x, 0, z], turn, { air: true, holes }); for (const u of o.windows ?? []) y.prism('trim', hole(u, 0.56), thick + 0.12, [x, 0, z], turn, { air: true, holes: [hole(u, 0.42)] })
+  y.prism('stone', line, thick, [x, 0, z], turn, { air: true, holes }); for (const u of o.windows ?? []) y.prism('trim', hole(u, 0.56), thick + 0.12, [x, 0, z], turn, { air: true, holes: [hole(u, 0.405)] })
 }
 /** A window with a pointed arch, by the middle of its sill on the wall, and the way it looks out. In the evening somebody has a light there, or not. */
 export function pane(y: Yard, [x, up, z]: V3, face: number, w = 0.7, h = 1.1, lit = true) {
   const arch = (a: number, b: number): [number, number][] => [[-a, -b], [a, -b], [a, h], [a * 0.72, h + a * 0.75], [0, h + a * 1.5], [-a * 0.72, h + a * 0.75], [-a, h]], out = (d: number): V3 => [x + Math.sin(face) * d, up, z + Math.cos(face) * d]
-  y.prism('dark', arch(w / 2, 0), 0.05, out(0.005), face, { air: true }).prism('trim', arch(w / 2 + 0.13, 0), 0.12, out(0.03), face, { air: true, holes: [arch(w / 2, 0)] }).block('trim', [out(0.08)[0], up - 0.07, out(0.08)[2]], [w + 0.5, 0.14, 0.22], { turn: face, air: true })
+  y.prism('dark', arch(w / 2, 0), 0.05, out(0.005), face, { air: true }).prism('trim', arch(w / 2 + 0.13, 0), 0.12, out(0.03), face, { air: true, holes: [arch(w / 2, 0)] }).block('trim', [out(0.08)[0], up - 0.066, out(0.08)[2]], [w + 0.5, 0.14, 0.22], { turn: face, air: true })
   if (lit) y.lit(arch(w / 2, 0), out(0.04), face)
 }
 /** A long cloth in the colours of the house. */
@@ -49,7 +49,7 @@ export function castle(y: Yard) {
   // Between the towers and the roof all is filled up, as high as the wall there: whoever falls off the first gallery walks back over it.
   y.block('stone', [27, ROOF / 2, 37.25], [4.2, ROOF + 1.3, 2.5]).block('paving', [27, ROOF + 0.68, 37.25], [4.1, 0.1, 2.44])
   chapel(y); chimney(y); gate(y); const [x, tz] = TOWER.at, from = ([a, up, b]: V3): V3 => [a - x, up, b - tz]; tower(y.turned([x, 0, tz]), { foot: ROOF, line: [from([4, 11, 4.6]), from([-27, 4.2, -25])] })
-  y.block('stone', [18.4, ROOF - 0.4, 36.4], [2.2, 0.8, 0.8]).block('paving', [18.4, ROOF - 0.05, 36.4], [2.2, 0.1, 0.8]) // on to its ivy
+  y.block('stone', [18.4, ROOF - 0.4, 36.4], [2.2, 0.8, 0.8]).block('paving', [18.4, ROOF - 0.05, 36.4], [2.22, 0.1, 0.82]) // on to its ivy
   y.drum('oak', [-27, -4, -25.4], 0.12, 10.2, { sides: 10 }).block('oak', [-27, 4.3, -25.2], [0.12, 0.12, 0.6], { air: true }) // where its line ends, in the lake
   for (const u of [1.9, -10]) pane(y, [u, 1.5, front], BACK); banner(y, [7.9, 4.4, 34.09], BACK); banner(y, [12.1, 4.4, 34.09], BACK)
   y.flag([-11.6, 9.9, 38.4]).flag([-17.4, 9.9, 38.4]).flag([40.6, 14.9, 37.6])
@@ -59,7 +59,7 @@ function chapel(y: Yard) {
   const round = (r: number, up: number) => Array.from({ length: 20 }, (_, i): [number, number] => [Math.sin(i / 10 * Math.PI) * r, up + Math.cos(i / 10 * Math.PI) * r])
   y.block('stone', [10, 4.2, 34.4], [8.8, 8.4, 0.6]).block('run', [10, 6.6, 34.08], [8.2, 1.3, 0.04], { air: true, round: 0.006 }).block('trim', [10, 7.32, 34.06], [8.6, 0.14, 0.12], { air: true }).block('trim', [10, 5.88, 34.06], [8.6, 0.14, 0.12], { air: true }).block('stone', [1, ROOF + 0.1, 32.5], [0.3, 0.2, 6.9], { round: 0.03 })
   y.prism('stone', [[-4.4, 0], [4.4, 0], [4.4, 0.9], [0.3, 4.9], [-0.5, 4.2], [-1.3, 4.1], [-1.7, 3.1], [-2.6, 2.6], [-2.9, 1.5], [-4.4, 0.7]], 0.6, [10, 8.4, 34.4], 0, { holes: [round(1.25, 2)] }).prism('trim', round(1.5, 2), 0.72, [10, 8.4, 34.4], 0, { air: true, holes: [round(1.22, 2)] })
-  for (const a of [0, 1, 2]) y.block('trim', [10, 10.4, 34.4], [0.1, 2.5, 0.14], { air: true }).prism('trim', [[-1.25, -0.05], [1.25, -0.05], [1.25, 0.05], [-1.25, 0.05]].map(([u, v]): [number, number] => { const c = Math.cos(a * Math.PI / 3), s = Math.sin(a * Math.PI / 3); return [u * c - v * s, 2 + u * s + v * c] }), 0.14, [10, 8.4, 34.4], 0, { air: true })
+  for (const a of [0, 1, 2, 3]) y.prism('trim', [[-1.25, -0.05], [1.25, -0.05], [1.25, 0.05], [-1.25, 0.05]].map(([u, v]): [number, number] => { const c = Math.cos(a * Math.PI / 4), s = Math.sin(a * Math.PI / 4); return [u * c - v * s, 2 + u * s + v * c] }), 0.14 + 0.01 * a, [10, 8.4, 34.4], 0, { air: true })
 }
 /** The shaft is the hearth of a great kitchen that has lost its roof; above it stands the chimney. */
 function chimney(y: Yard) {

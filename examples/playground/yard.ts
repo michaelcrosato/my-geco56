@@ -1,9 +1,9 @@
 // What a station is, and how the yard is put together from them. One record is five things: a place, a line for players, an address (#flips), a
 // test, and a double who shows how it is done. The yard is 88 x 76 m, walled; the castle stands in the north (+Z), the lake in the south-west,
 // and east is +X. No move lives here: the engine brings them.
-import { fail, type Entity, type Game, type Player } from 'geco'
+import { fail, type Game, type Player } from 'geco'
 import { bell } from './bells'
-import { site, type Yard } from './builder'
+import { bare, site, type Yard } from './builder'
 import { castle } from './castle'
 import { garden, onPier, PIER, TRAILS } from './garden'
 import { evening } from './hours'
@@ -13,7 +13,7 @@ import { LAP, LINE, run, WAYS } from './lap'
 import type { Outline, V3 } from './mason'
 import { signs } from './signs'
 import { town } from './town'
-export type { Yard } from './builder'
+export { nearest, somebody, type Yard } from './builder'
 
 export interface Station {
   /** Also its address: #flips. */ id: string
@@ -31,11 +31,6 @@ export interface Station {
 }
 /** One station. What it builds stands in the yard as soon as its file is in stations/index.ts. */
 export const station = (s: Station): Station => s
-/** Does anybody who plays stand within so many metres? What only sways, nods or flutters by itself rests while nobody does: from afar one does not see it, and it would cost as much. */
-export const somebody = (g: Game, at: { x: number; z: number }, far = 34) => g.players.some((p) => !!p.entity && Math.hypot(p.entity.pos.x - at.x, p.entity.pos.z - at.z) < far)
-
-/** Whoever of those who play is nearest to a place. */
-export const nearest = (g: Game, [x, z]: readonly [number, number]) => { let best: Entity | undefined, d = Infinity; for (const { entity: e } of g.players) if (e?.alive) { const far = Math.hypot(e.pos.x - x, e.pos.z - z); if (far < d) { d = far; best = e } } return best }
 
 /** Every place of the plan: middle x and z, size along x and along z. Nothing overlaps. */
 export const PLACES = {
@@ -63,14 +58,18 @@ export function yard(g: Game, stations: readonly Station[]): Place {
   const green: Plot = PLACES.green, clear: Plot[] = [green, [-6.5, -19.6, 13, 5.4], [-20.8, 24.4, 9.6, 4.6], ...stations.map(placeOf).filter((p) => p !== undefined)], round = TRAILS[0].line, starts = stations.map((s): [number, number] => [s.at[0] + s.from[0], s.at[1] + s.from[1]])
   // The lawn is mown on the green, before the raft and the steps, along the round and where stations stand; everywhere else the meadow grows.
   const mown = (x: number, z: number) => { let q = 1e4; for (const p of round) { const a = p.x - x, b = p.z - z; q = Math.min(q, a * a + b * b) } let d = Math.sqrt(q) - 2.7; for (const p of clear) d = Math.min(d, beyond(p, x, z) - 0.4); for (const [a, b] of starts) d = Math.min(d, Math.hypot(a - x, b - z) - 3); return d }
-  const grass = land(g, { mown, trails: TRAILS, worn: starts.map(([x, z]) => [x, z, 0.9] as const), pits: stations.flatMap((s) => (s.pits ?? []).map((p) => ({ deep: p.deep, at: [p.at[0] + s.at[0], p.at[1] + s.at[1], p.at[2], p.at[3]] as Plot }))) })
+  land(g, { mown, trails: TRAILS, worn: starts.map(([x, z]) => [x, z, 0.9] as const), pits: stations.flatMap((s) => (s.pits ?? []).map((p) => ({ deep: p.deep, at: [p.at[0] + s.at[0], p.at[1] + s.at[1], p.at[2], p.at[3]] as Plot }))) })
   const all = site(g, { up: 0 }); garden(all); castle(all); town(all); for (const s of stations) { const y = all.turned([s.at[0], 0, s.at[1]]); s.build?.(y); if (s.bell) bell(y, s.bell, s.face) }
   const start = (id = location.hash.slice(1)): Start => { const s = stations.find((x) => x.id === id); if (!s) return HOME; const x = s.at[0] + s.from[0], z = s.at[1] + s.from[1]; return { id, pos: [x, g.groundAt(x, z), z], yaw: s.face ?? 0, look: s.look } }
   const begin = ({ pos, yaw, look = yaw, pitch = 0.15 }: Start, p = g.player) => { const e = p.entity as Body, cam = p.camera; release(p); e.pos.set(...pos); e.vel.set(0, 0, 0); e.yaw = yaw; e._snap(); cam.yaw = look; cam.pitch = pitch; cam.cut() }
   const show = (id: string) => { const s = stations.find((x) => x.id === id) ?? fail(`There is no station "${id}".`, `Stations: ${stations.map((x) => x.id).join(', ')}.`); begin(start(id)); return drive(g, showing(g, s)) }
   const lap = (back = false) => { const [a, b] = back ? [LAP.at(-1)!.to, LAP.at(-2)!.to] : [LINE, LAP[0].to]; begin({ id: '', pos: [a[0], g.groundAt(a[0], a[1]), a[1]], yaw: Math.atan2(b[0] - a[0], b[1] - a[1]) }); return drive(g, run(LAP, back ? 'back' : 'once')) }
-  const way = (name: keyof typeof WAYS) => { begin(WAYS[name].from); return drive(g, run(WAYS[name].legs)) }, place: Place = { stations, start, begin, show, lap, way }
-  signs(all, place); evening(all); all.done(); grass([...all.floors, ...[PLACES.beds, PLACES.belt, HARBOUR].map(([x, z, w, d]): Outline => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + a * w / 2, z + b * d / 2] as const))])
+  const way = (name: keyof typeof WAYS) => {
+    const { from, legs, over = [] } = WAYS[name], gone = over.filter((id) => !stations.some((s) => s.id === id)); if (gone.length) fail(`The way "${name}" leads over stations that are not there: ${gone.join(', ')}.`, 'Put them back (stations/index.ts), or take the clip that shows it out of attract in main.ts.')
+    begin(from); return drive(g, run(legs))
+  }
+  const place: Place = { stations, start, begin, show, lap, way }
+  signs(all, place); evening(all); all.done(); bare(g, [PLACES.beds, PLACES.belt, HARBOUR].map(([x, z, w, d]): Outline => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + a * w / 2, z + b * d / 2] as const)))
   // The address can change while one plays: #hill brings him there.
   const hear = () => begin(start()); addEventListener('hashchange', hear); g.onEnd(() => removeEventListener('hashchange', hear)); return g.state.yard = place
 }

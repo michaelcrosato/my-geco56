@@ -1,6 +1,7 @@
-// Houses with timber in their walls: house(y, { size: [6.4, 5.2], walls: ['wxdxw', '/w\\', 'x.w.x', '/w\\'], rise: 2.3 }). One goes into them. What
-// stands between whoever is inside and their view makes way, the roof as a whole and each wall down to its foot, and is there again behind them.
-import type { Entity, THREE } from 'geco'
+// Houses with timber in their walls: house(y, { size: [6.4, 5.2], walls: ['wxdxw', '/w\\', 'x.w.x', '/w\\'], rise: 2.3 }), and lanes with doors in them.
+// One goes into them. What stands between whoever is inside and their view makes way, the roof as a whole and each wall down to its foot, and
+// is there again behind them.
+import type { DoorOptions, Entity, THREE } from 'geco'
 import type { Yard } from './builder'
 import type { V3, Way } from './mason'
 
@@ -41,7 +42,7 @@ export function wall(y: Yard, [x0, z0]: XZ, [x1, z1]: XZ, holes: readonly (reado
   between((from, to) => put('rubble', from, to, 0, FOOT, 0.34)); const rest = () => { between((from, to) => put('plaster', from, to, FOOT - 0.04, high, 0.26)); for (const [p, w, h = 2.2] of doors) put('plaster', p - w / 2, p + w / 2, h, high, 0.26); put('stone', a - 0.1, b + 0.1, high, high + 0.1, 0.42); dress?.() }
   if (way) y.over(way, rest); else rest()
 }
-/** A beam on a wall that looks along +z, from one place on it to another. */
+/** A beam on a wall that looks along +z, from one place on it to another. z: how far it stands out; where two cross they differ in that, or they would flicker. */
 const beam = (y: Yard, x0: number, y0: number, x1: number, y1: number, wide = 0.16, z = 0.02) => { y.block('oak', [(x0 + x1) / 2, (y0 + y1) / 2, z], [0.09, wide, Math.hypot(x1 - x0, y1 - y0) + wide], { ...AIR, round: 0, turn: ACROSS, tip: -Math.atan2(y1 - y0, x1 - x0) }) }
 /** A window with shutters on such a wall, by its middle. */
 export function casement(y: Yard, [x, up, z]: V3, w = 0.84, h = 0.92, shutters = false) {
@@ -50,9 +51,9 @@ export function casement(y: Yard, [x, up, z]: V3, w = 0.84, h = 0.92, shutters =
 }
 /** The timber of a wall that looks along +z, by the middle of its foot. A letter for each field from left to right, as one sees it: w window, / and \ and x braces, d the place of a door, . nothing. */
 export function timber(y: Yard, w: number, fields: string, low = FOOT, high = HIGH) {
-  const n = fields.length, at = (i: number) => (i / n - 0.5) * w; beam(y, -w / 2, high - 0.09, w / 2, high - 0.09); for (let i = 0; i <= n; i++) beam(y, at(i), low, at(i), high - 0.1)
+  const n = fields.length, at = (i: number) => (i / n - 0.5) * w; beam(y, -w / 2, high - 0.09, w / 2, high - 0.09, 0.16, 0.026); for (let i = 0; i <= n; i++) beam(y, at(i), low, at(i), high - 0.1)
   ;[...fields].forEach((c, i) => {
-    const l = at(i), r = at(i + 1); if (c !== 'd') beam(y, l, low + 0.04, r, low + 0.04); if (c === '/' || c === 'x') beam(y, l, low, r, high - 0.1, 0.13, 0.012); if (c === '\\' || c === 'x') beam(y, l, high - 0.1, r, low, 0.13, 0.015); if (c === 'w') casement(y, [(l + r) / 2, 1.5, 0.02], Math.min(0.84, w / n - 0.36), 0.92, w / n > 1.75)
+    const l = at(i), r = at(i + 1); if (c !== 'd') beam(y, l, low + 0.04, r, low + 0.04, 0.16, 0.017 - 0.001 * (i % 2)); if (c === '/' || c === 'x') beam(y, l, low, r, high - 0.1, 0.13, 0.012); if (c === '\\' || c === 'x') beam(y, l, high - 0.1, r, low, 0.13, 0.015); if (c === 'w') casement(y, [(l + r) / 2, 1.5, 0.02], Math.min(0.84, w / n - 0.36), 0.92, w / n > 1.75)
   })
 }
 /** A roof whose ridge runs along z, over a house by its middle, so wide and so deep; rise: metres from its walls to the ridge. porch: the side, 1 or -1 along x, on which its eaves go on as a flat roof on posts; from there one gets up. */
@@ -67,7 +68,7 @@ export function roof(y: Yard, [w, d]: readonly [number, number], rise: number, o
   y.block('tiles', [0, slope(0) + 0.14, 0], [0.3, 0.12, deep + 0.04], AIR); if (o.chimney) { const [x, up, z] = o.chimney; y.block('stone', [x, up - 0.9, z], [0.9, 2.6, 0.9]).block('trim', [x, up + 0.42, z], [1.1, 0.14, 1.1]).block('dark', [x, up + 0.5, z], [0.6, 0.04, 0.6], AIR) }
   for (const e of [0, 1]) {
     const f = y.turned([0, HIGH + 0.1, e ? -d / 2 : d / 2], e * Math.PI), h = rise - 0.16; f.prism('plaster', [[-w / 2, 0], [w / 2, 0], [0, rise]], 0.24, [0, 0, -0.02]); const g = f.turned([0, 0, 0.1], 0), k = w / 2
-    beam(g, -k, 0.08, k, 0.08); beam(g, 0, 0, 0, h); if (w > 7) { beam(g, -k / 2, h / 2, k / 2, h / 2); for (const s of [-1, 1]) { beam(g, s * k / 2, 0, s * k / 2, h / 2); beam(g, s * k / 2, 0.1, s * 0.1, h / 2 - 0.1, 0.13, 0.012); casement(g, [s * k / 4, h * 0.27 + 0.12, 0.05], 0.66, 0.72) } } else for (const s of [-1, 1]) beam(g, s * k / 2, 0, 0, h * 0.62, 0.13, 0.012)
+    beam(g, -k, 0.08, k, 0.08, 0.16, 0.026); beam(g, 0, 0, 0, h); if (w > 7) { beam(g, -k / 2, h / 2, k / 2, h / 2, 0.16, 0.023); for (const s of [-1, 1]) { beam(g, s * k / 2, 0, s * k / 2, h / 2); beam(g, s * k / 2, 0.1, s * 0.1, h / 2 - 0.1, 0.13, 0.012); casement(g, [s * k / 4, h * 0.27 + 0.12, 0.05], 0.66, 0.72) } } else for (const s of [-1, 1]) beam(g, s * k / 2, 0, 0, h * 0.62, 0.13, 0.012)
   }
 }
 export interface HouseOptions {
@@ -86,6 +87,12 @@ export function house(y: Yard, { size: [w, d], walls, rise, ...more }: HouseOpti
     wall(at, [-long / 2, 0], [long / 2, 0], [...letters].flatMap((c, i) => c === 'd' ? [[((i + 0.5) / n - 0.5) * long, 1.2] as const] : []), { way: room.wall(at, long), dress: () => timber(at.turned([0, 0, 0.13]), long, letters) })
   })
   y.over(room.roof, () => roof(y, [w, d], rise, more)); return room
+}
+/** A lane under a roof, so long, along z, with doors right across it: where along it, how each looks, how wide it is. Whoever sprints does not slow down for any of them. walls: as those of a house; '' where another wall stands already. */
+export function lane(y: Yard, long: number, doors: readonly (readonly [at: number, look: DoorOptions['look'], wide: number])[], walls: HouseOptions['walls'] = ['', '........', '', '........']): Room {
+  const w = 4.4, room = house(y, { size: [w, long], walls, rise: 1.7, over: 0.4 })
+  for (const [z, look, wide] of doors) { wall(y, [0.15 - w / 2, z], [w / 2 - 0.15, z], [[0, wide]], { way: room.wall(y.turned([0, 0, z]), w - 0.2) }); y.door({ at: [0, 0, z], look, size: [wide, 2.2] }) }
+  y.hint({ at: [0, 1, 0], size: [w + 0.6, 4, long + 2], pitch: 0.42, distance: 5.4 }) /* over the walls, so that one sees the next door */; return room
 }
 /** Somebody who is there while anybody is near enough to see him, and costs nothing else. */
 export function lives(y: Yard, at: V3, make: () => Entity, far = 30) {
