@@ -63,6 +63,14 @@ test('a fire that grows and lasts passes over the land as a ring: it comes back 
   assert.ok(r.early[0] > 10 && r.early[1] > 0.4, JSON.stringify(r)); assert.ok(r.later[0] > r.early[0] + 15 && r.later[1] < 0.05, JSON.stringify(r)); assert.ok(r.left < 0.001 && !r.grows, JSON.stringify(r)); assert.ok(r.sown === 6 && r.why.length === 6 && r.why.every((w) => w === 'fire'), `what grows in a bed burns too: ${JSON.stringify(r)}`); await s.close()
 })
 
+test('a fire on a large land is seen from the air: it runs on in tongues and as fast as it was told, with flames all along its edge, and its smoke is seen from the other end of the land', async () => {
+  const s = await play(`g.world({ biome: 'meadow', size: 3000, seed: 'fire', sky: false, ambience: false, landmarks: false, rivers: false, paths: false, height: () => 5 }); g.state.v = g.veil('burnt', { grows: 3 }); g.state.v.spread([0, 0], { r: 5, seconds: 0 }); g.camera.look([0, 240, -300], [0, 0, 0])`, { blind: true }); await s.run(14)
+  const seen = () => s.eval((g) => { const n = {}; for (const e of g.fx.system.live) n[e.name] = (n[e.name] ?? 0) + 1; return { flames: n._edge_blaze ?? 0, smoke: n._edge_smoke ?? 0 } })
+  const near = await seen(), r = await s.eval((g) => { const { v } = g.state; return Array.from({ length: 24 }, (_, i) => { const a = i * 0.2618; let d = 0; while (d < 120 && v.at(Math.cos(a) * d, Math.sin(a) * d) > 0.5) d++; return d }) }), mean = r.reduce((a, b) => a + b) / 24
+  assert.ok(mean > 5 + 42 * 0.8 && mean < 5 + 42 * 1.25, `${mean} m`); assert.ok(Math.max(...r) > Math.min(...r) * 1.12, `a disc: ${r}`); assert.ok(near.flames > 12 && near.smoke > 8, JSON.stringify(near))
+  await s.eval((g) => { g.camera.look([0, 300, -2600], [0, 0, 0]) }); await s.run(8); const far = await seen(); assert.ok(!far.flames && far.smoke > 8, JSON.stringify(far)); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
 test('frost lays ice on a lake: whoever walks over it does not get wet, and falls in where it thaws; it goes up and down with the water, and away with it', async () => {
   const s = await play(`g.world({ biome: 'pinewood', size: 100, landmarks: false, trees: 0, details: 0, water: false, flat: [{ at: [0, 0], r: 40 }] }); g.state.w = g.water({ area: { at: [0, 14], r: 9 }, depth: 2.4 }); g.water({ area: { at: [26, -20], r: 7 }, depth: 2 }); g.veil('snow', { freezes: true }).spread([26, -20], { r: 12, seconds: 0 }); ${ME} const v = g.state.v = g.veil('frost'); v.spread([0, 14], { r: 16, seconds: 1 })`, BLIND)
   const r = await s.eval(async (g) => { const { a, v, w } = g.state, deep = g.water.depth(0, 14); await __geco.run(2); const now = g.water.depth(0, 14), on = g.surfaceAt(0, 14), under = [g._iced(26, -20) !== undefined, g.surfaceAt(26, -20)]; a.goTo([0, 14]); await __geco.run(4); const stood = [a.swimming, +a.pos.z.toFixed(1)]; v.clear([0, 14], { r: 6, seconds: 1 }); await __geco.run(2.5); const swims = a.swimming, again = g.water.depth(0, 14)
