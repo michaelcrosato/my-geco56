@@ -17,8 +17,8 @@ export class Room {
   private far({ pos: { x, z } }: Who) { return Math.abs(x - this.y.at[0]) + Math.abs(z - this.y.at[1]) > 34 }
   /** Between its walls and under its slopes? more: metres that count as well all round. */
   private under(p: THREE.Vector3, more = 0) { const [x, up, z] = this.y.from(p); return Math.abs(x) < this.w / 2 + more && Math.abs(z) < this.d / 2 + more && up > -1 && up < HIGH + 0.2 + this.rise * Math.max(0, 1 - 2 * Math.abs(x) / this.w) + more }
-  /** Is somebody in there, on its floor, or on a threshold: a step before a door, and two once it is open? */
-  private lets(p: THREE.Vector3, open: boolean) { const [x, up, z] = this.y.from(p); return up < HIGH - 0.3 && (this.under(p) || up > -1 && this.doors.some(([a, b, wide, out]) => { const s = Math.sin(out), c = Math.cos(out), far = (x - a) * s + (z - b) * c; return far > -0.1 && far < (open ? 1.9 : 0.9) && Math.abs((x - a) * c - (z - b) * s) < wide + (open ? 0.7 : 0.2) })) }
+  /** Is somebody in there, on its floor, or in a doorway? Whoever comes out has not left before he is two steps away from it. */
+  private lets(p: THREE.Vector3, open: boolean) { const [x, up, z] = this.y.from(p); return up < HIGH - 0.3 && (this.under(p) || up > -1 && this.doors.some(([a, b, wide, out]) => { const s = Math.sin(out), c = Math.cos(out), far = (x - a) * s + (z - b) * c; return far > -0.1 && far < (open ? 1.9 : 0.35) && Math.abs((x - a) * c - (z - b) * s) < wide + (open ? 0.7 : 0.2) })) }
   /** The view of somebody who has just gone out is still in there. It comes after them; for whoever stands still outside all of it is solid again. */
   private leaves(eye: THREE.Vector3, who: Who, open: boolean) { return open && this.under(eye, 0.3) && Math.hypot(who.vel.x, who.vel.z) > 1 }
   private readonly past = (eye: THREE.Vector3, who: Who, open: boolean) => !this.far(who) && (this.lets(who.pos, open) || this.leaves(eye, who, open))

@@ -92,6 +92,40 @@ test('small things may pass before the lens, but not stay: what has hidden him f
   const u = await lawn(`g.box({ pos: [0, 2.32, -0.1], size: [1.5, 0.9, 0.08] })`), U = await watch(u, 'run 0.62, stop 1.6'), gone = U.filter((f) => f.shown && !f.seen).length * STEP; assert.ok(U.at(-1).seen && gone < 0.7 /* it goes there gently, and only when he has stopped */ && Math.min(...U.map((f) => f.far)) > 4.4, `hidden for ${gone.toFixed(2)} s, ${Math.min(...U.map((f) => f.far)).toFixed(1)} m`); await fine(u)
 })
 
+/** How much of him shows, 0 to 1: lines from the eye to places all over him, past nothing that is solid, however slim. */
+const shows = ({ g }, h) => { const e = g.player.camera.three.position, V = e.constructor, at = h.drawnAt, x = at.x - e.x, z = at.z - e.z, l = Math.hypot(x, z) || 1, wet = h.swimming, past = [h, ...[...g.entities].filter((q) => q._soft)]; let n = 0, all = 0; for (const up of [0.1, 0.3, 0.45, 0.6, 0.75, 0.92]) for (const side of up > 0.9 ? [0] : [-1, 0, 1]) { const d = new V(at.x - z / l * side * 0.2, at.y + (wet ? up - 0.8 : up) * h.height, at.z + x / l * side * 0.2).sub(e); all++; if (!g.physics.ray(e, d, { max: d.length() - 0.02, ignore: past })) n++ } return n / all }
+/** Stands still for so many seconds: how much of him shows on each picture, how fast the eye goes and how fast it turns round him. */
+const stands = async (s, h, seconds, over = () => 0) => { const cam = s.g.player.camera, out = []; let was; for (let i = 0; i < seconds * 60; i++) { s.g.player.input.set({ dir: { x: 0, z: 0 } }); await s.tick(1); s.frame(); const e = cam.three.position.clone().sub(h.drawnAt); out.push({ shows: shows(s, h), fast: was ? e.distanceTo(was.e) * 60 : 0, turn: was ? turned(was.yaw, cam.yaw) * 60 : 0, over: over(cam.three.position) }); was = { e, yaw: cam.yaw } } return out }
+/** Seconds until he shows, for good; whether the picture is still at the end, and how often the view has turned the other way about. */
+const found = (F) => { const last = F.findLastIndex((f) => f.shows < 0.4), way = F.filter((f) => Math.abs(f.turn) > 0.2).map((f) => Math.sign(f.turn)); return { after: (last + 1) / 60, still: Math.max(...F.slice(-45).map((f) => f.fast)), turns: way.filter((w, i) => i && w !== way[i - 1]).length, fast: most(F.map((f) => f.fast)) } }
+
+test('whoever stops where he is hidden is seen again after about a second, whatever stands between, and then the picture is still', async () => {
+  const bad = [], BEHIND = { 'a post': 'g.box({ pos: [0, 1.5, -0.9], size: [0.3, 3, 0.3] })', 'a wall as high as he is': wall(0, -0.75, 12, 0.4, 1.85), 'a bar before his chest': 'g.box({ pos: [0, 1.35, -1.2], size: [5, 0.5, 0.3] })', 'a beam before the lens': 'g.box({ pos: [0, 2.6, -3.9], size: [6, 0.5, 0.3] })', 'two posts and a rail': 'for (const x of [-0.5, 0.5]) g.box({ pos: [x, 1.2, -0.8], size: [0.3, 2.4, 0.3] }); g.box({ pos: [0, 1.5, -0.8], size: [1.3, 0.9, 0.12] })' }
+  for (const [name, code] of Object.entries(BEHIND)) for (const mouse of [false, true]) {
+    const s = await lawn(code), h = s.g.state.hero; s.g.inputs.devices.keys.movedAt = mouse ? performance.now() : -1e9; h.pos.set(0, 0, 1.6); h._snap(); await watch(s, 'back+run 0.3'); const r = found(await stands(s, h, 3.4)); if (r.after > 1.4 || r.still > 0.05 || r.turns || r.fast > 26) bad.push(`${name}${mouse ? ', with a mouse' : ''}: ${told(r)}`); await fine(s)
+  }
+  // Places in the Playground at which nobody saw her any more: how she comes there, in the world.
+  const { s } = await yard('ring'), { g } = s, h = g.player.entity, WAYS = [[30, 0, -13, 0, Math.PI, 1.6], [10.07, 0, 36.83, Math.PI, 0, 1.22], [35.8, 0, -19.6, Math.PI, 0, 1.25], [10.98, 0, 23.27, 2.752, 5.1, 0.7], [42.83, 0, 26.26, -1.007, 3.6, 0.7], [-19.54, -0.6, -21.98, 1.47, 4.0, 1.2], [15.81, 0, -17.04, -3.115, 0.9, 0.35]]; g.inputs.devices.keys.movedAt = -1e9
+  for (const [x, y, z, look, way, sec] of WAYS) { g.state.yard.begin({ id: '', pos: [x, y, z], yaw: look }); await stands(s, h, 0.4); for (let i = 0; i < sec * 60; i++) { g.player.input.set({ dir: { x: Math.sin(way), z: Math.cos(way) } }); await s.tick(1); s.frame() } const r = found(await stands(s, h, 3.4)); if (r.after > 1.5 || !h.swimming && r.still > 0.12 || r.turns > 1) bad.push(`from ${[x, z]}: ${told(r)}`) }
+  await fine(s); assert.deepEqual(bad, [])
+})
+
+test('in a meadow the eye keeps above grass and flowers, on a slope as well', async () => {
+  const { s } = await yard('ring'), { g } = s, h = g.player.entity, low = [], high = (e) => e.y - g.groundAt(e.x, e.z); g.inputs.devices.keys.movedAt = -1e9
+  for (const [x, z, look, way, sec] of [[-2.4, 67.49, 4.71, 2.62, 1.56], [-16.27, 57.73, 2.36, 4.35, 1.3]]) { g.state.yard.begin({ id: '', pos: [x, g.groundAt(x, z) + 0.1, z], yaw: look }); await stands(s, h, 0.4); for (let i = 0; i < sec * 60; i++) { g.player.input.set({ dir: { x: Math.sin(way), z: Math.cos(way) } }); await s.tick(1); s.frame() } low.push(+(await stands(s, h, 3, high)).at(-1).over.toFixed(2)) }
+  assert.ok(low.every((y) => y > 0.8), `it stands ${low} m over the ground`); await fine(s)
+})
+
+test('a house is solid for the view of whoever is outside; it opens in the doorway, once, and shuts once behind whoever has gone', async () => {
+  const { s } = await yard('pull'), { g } = s, h = g.player.entity, door = g.state.yard.stations.find((x) => x.id === 'pull').at, open = () => [...g.entities].some((e) => e._soft && /^(stone|wood)$/.test(e.name)); let was = false, flips = 0, outside = 0
+  const go = async (sec, way, push = 1, press = []) => { for (let i = 0; i < sec * 60; i++) { g.player.input.set({ dir: { x: Math.sin(way) * push, z: Math.cos(way) * push }, press: i ? [] : press }); await s.tick(1); s.frame(); const o = open(); flips += +(o !== was); was = o; if (o && h.pos.z > door[1] + 2.6) outside++ } }
+  // Along the front, her back to the house, and to and fro before it: the view would have to stand in there.
+  g.state.yard.begin({ id: '', pos: [30.5, 0.05, -18.9], yaw: 0 }); await go(0.4, 0, 0); await go(0.7, Math.PI); await go(1, Math.PI / 2); await go(1, -Math.PI / 2); await go(1.5, 0, 0); assert.equal(flips, 0, 'it opens for nobody who is outside')
+  // In by the door, and out again.
+  g.state.yard.begin({ id: '', pos: [door[0], 0.05, door[1] + 1.2], yaw: Math.PI }); await go(0.3, Math.PI, 0); await go(0.1, Math.PI, 0, ['interact']); await go(1, 0, 0); await go(0.9, Math.PI); assert.ok(open() && flips === 1, `she is in there, and it has opened ${flips} times`)
+  await go(1.4, 0); await go(1.6, 0, 0); assert.ok(h.pos.z > door[1] + 3, `she is out: ${h.pos.z}`); assert.equal(flips, 2, 'it shuts once'); assert.ok(outside < 130, `and soon: ${outside} pictures`); await fine(s)
+})
+
 test('out in the open a wall that comes between never throws it up to look straight down, and it rises no faster than one can follow', async () => {
   const s = await lawn(wall(0, 3, 5, 0.4) + wall(-7, -4, 4, 4, 2.4) + wall(5, -6, 0.4, 7, 2.5)), F = await watch(s, 'left+run 0.9, ahead+sprint 1.1, right+sprint 1, back+sprint 1.8, right+run 0.7, back+sprint 0.8, left+sprint 1.6, stop 0.5'), rate = share(F.map((f, i) => i ? Math.abs(f.pitch - F[i - 1].pitch) / STEP : 0), 0.98), steep = F.filter((f) => f.pitch > 1).length / F.length
   assert.ok(most(F.map((f) => f.pitch)) < 1.25 && steep < 0.06 && rate < 3, `${told({ most: most(F.map((f) => f.pitch)), steep, rate })}`); assert.ok(F.every((f) => f.shown && !f.inside)); await fine(s)

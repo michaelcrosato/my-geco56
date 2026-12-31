@@ -40,7 +40,7 @@ export const OPERATOR = {
   /** Radians a second that it rises or sinks at most to look past something: while he is on his feet, and while he hangs, swims or flies. */ rise: [1.6, 2.6],
   /** Two who greet, hug or help each other it sees from so many radians round, and by such a share nearer; radians a second it goes there at most, and back. */ beside: [0.85, 0.16, 1.4, 0.9],
   /** Whoever goes no faster than so many m/s stands or strolls. If less than such a share of him shows for so many seconds while he stands, or while he strolls, it looks for a place from which he is seen. */ lost: [2.4, 0.42, 0.35, 0.8],
-  /** Seconds in which it goes there, a small step and a long way, and radians a second at most round him: while he is seen, and while he is not. */ finds: [0.55, 1.1, 1.8, 2.5],
+  /** Seconds in which it goes there, a small step and a long way, and radians a second at most round him: while he is seen, and while he is not. */ finds: [0.55, 1.1, 1.9, 3],
   /** Radians a second it turns out of a corner, with some room and with next to none, once it has found nothing better for so many seconds; at once if no height is of any use, but not for a mouse. */ corner: [1, 1.8, 0.35], /** And at most, where it swings round a corner after him. */ wide: 2.5,
 }
 /** What the view needs from somebody, whoever he is: a character, a creature, a model of a game's own. */
@@ -59,6 +59,9 @@ const BODY = [[0.93, 0, 1.5], [0.76, 1, 1], [0.76, -1, 1], [0.6, 0, 1.5], [0.44,
 interface Look { round: number; pitch: number; metres: number }
 /** A place from which he is seen, and the way there: it sets out from where it is with the speed that it has (going), and by so many metres (dip) it comes nearer on the way, past what stands there. t: 0 to 1. now: where it is, and look and his: how far down the player looked then, and whether he has turned the view since; that is his. */
 interface Post extends Readonly<Look> { readonly yaw: number; readonly from: Look; readonly going: Look; readonly dip: number; readonly time: number; t: number; readonly now: Look; readonly speed: Look; readonly look: number; his: boolean; /** It stands on the far side of something that has shut, and comes out through that. */ out: boolean }
+/** Metres before an eye that it looks over grass. */ const STEPS = [0, 0.7, 1.4, 2.1]
+/** How far a move is that begins and ends softly. Where it goes round and down as well it first goes round, up where nothing stands; and up before it goes round. */
+const LEG = 0.8, soft = (t: number) => t <= 0 ? 0 : t >= 1 ? 1 : t ** 3 * (t * (6 * t - 15) + 10), leg = (t: number, round: number, first: boolean) => Math.abs(round) < 0.3 ? soft(t) : soft(first ? t / LEG : (t - 1 + LEG) / LEG)
 /** How soon a move that nobody goes on with comes to rest, 1/s. */
 const COAST = 8, STILL: Look = { round: 0, pitch: 0, metres: 0 }
 /** From behind his back nobody sees what his hands do in these. */
@@ -108,6 +111,7 @@ export class Behind {
   /** How far it can go at each height, where he is and where he will be in a moment; whose turn it is to be looked at again. */ private readonly now = new Float64Array(N); private readonly then = new Float64Array(N); private turnOf = 0
   // The search round about, a few looks on each picture: which come next, the best so far; what the best without turning is worth, and for how long that has been little.
   private j = 0; private other = -9; private otherWay = 0; private worth = 1; private poor = 0
+  /** Metres that grass and flowers reach over the ground where the eye is. */ private grass = 0
   private who?: Entity; private thin = 0.18; private dist = 5; /** Seconds that it has been close upon him, and how steeply it may look down for that. */ private squeezed = 0; /** What a radian beyond the usual costs it. */ private dear = 0; private readonly seat = new Vector3(); /** The middle of his chest. */ private readonly chest = new Vector3(); private readonly soon = new Vector3(); private readonly later = new Vector3(); /** His chest then. */ private readonly mid = new Vector3(); private readonly next = new Vector3(); /** He goes somewhere; metres that the eye can go from there, at its usual height, and half way there and there at the height it will have. */ private moves = false; private ahead = 0; private half = 0; private whole = 0; /** All that they can be. */ private wide = 0; private odd = false
   /** What is left of a leap of the eye, and of what it looks at, and where both were on the last picture, seen from his chest. */ private readonly eyes = new Glide(); private readonly looks = new Glide()
   // Two who fight: which shoulder it looks over, eased from -1 (left) to 1, how long the other one has been better, radians beside the line between them, and what lies between.
@@ -212,7 +216,7 @@ export class Behind {
     }
     // Too close to a wall behind it: look past the character instead of into its head.
     if (T.model) { const p = cam.position, r = T.radius ?? 0.4, high = clamp(p.y, this.y + r, this.y + (T.height ?? 1.8) * this.tall - 0.1); T.model.visible = (p.x - at.x) ** 2 + (p.y - high) ** 2 + (p.z - at.z) ** 2 > (r + 0.3) ** 2 }
-    overLand(g, cam.position, S)
+    this.lifts(cam.position, S, dt)
     cam.lookAt(_k.copy(S).add(this.apart))
     // Close above him it looks down at him, not past him.
     if (d < 2.4) { const q = this.chest, e = cam.position, on = (q.x - e.x) * Math.sin(w) + (q.z - e.z) * Math.cos(w), dip = (Math.atan2(e.y - q.y, Math.max(0.1, on)) - up) * Math.min(1, 2.4 - d) * 0.7; if (dip > 0) cam.rotateX(-dip) }
@@ -275,6 +279,12 @@ export class Behind {
     // Well above the surface nothing comes of it whether there is water at all, which takes a line through all that stands there to find out.
     const W = this.rig.g.water, over = p.y - (W?.height(p.x, p.z) ?? -Infinity), far = over > 0.3 && !this.under, depth = far ? 0 : W?.depth(p.x, p.z) ?? 0, u = far || depth > 0 ? Math.min(9, over) : 9; if (this.under && depth > 0.8) this.above = -1; else if (this.rig.fresh) this.above = u < 0 ? -1 : 1; else if (u * this.above < -0.12) this.above = -this.above
     const to = this.above * Math.max(0.3, u * this.above) - u; this.off = this.rig.fresh || dt <= 0 ? to : damp(this.off, Math.abs(u) < 9 ? to : 0, 14, dt); p.y += this.off
+  }
+  /** Lifts an eye out of the land, and out of the grass and the flowers that grow where it is and over the next steps before it: or these are all that one sees. dt: it is that of this picture, and goes there softly; else it only asks. */
+  private lifts(eye: Vector3, at: Vector3, dt = -1) {
+    const { g, fresh } = this.rig, land = g.terrainHeight, { grassHeight: grass } = g; if (!land || at.y <= land(at.x, at.z) - 1 /* in a crypt, a tunnel, a cave */) return; const x = at.x - eye.x, z = at.z - eye.z, l = Math.hypot(x, z) || 1; let high = 0, up = 0
+    if (grass) for (const s of STEPS) high = Math.max(high, grass(eye.x + x / l * s, eye.z + z / l * s)); if (dt >= 0) high = this.grass = fresh ? high : damp(this.grass, high, 5, dt)
+    for (const s of STEPS) if (!s || high > 0.01 && s < l) up = Math.max(up, land(eye.x + x / l * s, eye.z + z / l * s) + high + 0.35 - 0.15 * s - eye.y - (at.y - eye.y) * s / l); eye.y += up
   }
   private rise(dt: number, T: Walks, h: number) {
     const { feet, y, on } = this, [hop, over, under] = OPERATOR.hop, [other, before] = OPERATOR.landing, { fresh } = this.rig, vy = T.vel.y; let want = y, going = 0
@@ -518,20 +528,20 @@ export class Behind {
   /** Seconds he has stood or strolled, and has not; seconds of that in which too little of him showed, and until it looks again; how often one look after another has said that he would be seen from the usual place. */ private rests = 0; private away = 0; private blind = 0; private due = 0; private outside = 0; /** Something has shut between the two. */ private shut = false
   /** Where it stands until he goes on, if it has been given a place. */ private post?: Post; /** How far down it looks in this picture, and how much more than the player says once all has come to rest. */ private steep = 0; private leans = 0
   /** The search, a few looks on each picture: which comes next, below 0 if there is none; and the best so far: what it is worth, how much of him shows, and where that is. */ private seek = -1; private readonly best = { worth: 0, shows: 0, round: 0, pitch: 0, metres: 0 }; /** What it would look at from there. */ private readonly stand = new Vector3()
-  /** How much of him shows from a place, 0 to 1. In the water his place is that of his hips, and he hangs from there. */
+  /** How much of him shows from a place, 0 to 1. In the water his place is where his neck is, and he hangs from there. */
   private shows(eye: Vector3, at: Vector3, T: Walks): number {
-    const P = this.rig.g.physics, H = T.height ?? 1.8, wet = this.on === 'water', tall = wet ? this.dives ? 0.5 : 0.9 * H : H * this.tall, foot = this.y - (wet ? 0.5 * tall : 0), x = at.x - eye.x, z = at.z - eye.z, l = Math.hypot(x, z), w = (T.radius ?? 0.4) * 0.6 / (l || 1); if (l < 0.7 && Math.abs(eye.y - foot - tall / 2) < tall / 2 + 0.6 /* into his face */) return 0; let all = 0, n = 0
+    const P = this.rig.g.physics, H = T.height ?? 1.8, wet = this.on === 'water', tall = H * (wet ? 0.9 : this.tall), foot = this.y - (wet ? 0.78 * H : 0), x = at.x - eye.x, z = at.z - eye.z, l = Math.hypot(x, z), w = (T.radius ?? 0.4) * 0.6 / (l || 1); if (l < 0.7 && Math.abs(eye.y - foot - tall / 2) < tall / 2 + 0.6 /* into his face */) return 0; let all = 0, n = 0
     for (const [up, side, k] of BODY) { all += k; if (!P.veiled(eye, _b.set(at.x - z * w * side, foot + up * tall, at.z + x * w * side), this.who)) n += k } return n / all
   }
   /** Looks from a place, so far round, so far down and from so many metres if there is room, and keeps it if it is worth more than the best so far: the less it has to go up, near and round for it the better, and least of all it likes to turn, for whoever holds a mouse even less. plus: what else speaks for it. */
   private tries(at: Vector3, T: Walks, way: number, base: number, round: number, pitch: number, far: number, plus = 0, from = this.seat, free = this.clear(from, way + round, pitch)) {
-    const { rig, best } = this, metres = Math.min(far, free < this.dist ? free - 0.05 : free); if (metres < 0.9) return; const eye = _q.copy(from).addScaledVector(this.towards(way + round, pitch), metres); overLand(rig.g, eye, from); if (this.within(eye, 0.1)) return
+    const { rig, best } = this, metres = Math.min(far, free < this.dist ? free - 0.05 : free); if (metres < 0.9) return; const eye = _q.copy(from).addScaledVector(this.towards(way + round, pitch), metres); this.lifts(eye, from); if (this.within(eye, 0.17)) return
     const shows = this.shows(eye, at, T), turns = round ? (0.12 + 0.14 * Math.abs(round) + 0.03 * (1 - Math.cos(rig.yaw + round - T.yaw)) /* rather behind his back */) * (this.own(T) ? 1 : 2) : 0
     const worth = Math.min(1, shows / 0.9) - 0.45 * (1 - Math.min(1, metres / Math.min(this.dist, 4.6))) - Math.max(0, 1.7 - metres) * 0.8 - 0.2 * Math.abs(pitch - base) - Math.max(0, pitch - 0.85) * 0.9 - turns + plus; if (worth > best.worth) Object.assign(best, { worth, shows, round, pitch, metres })
   }
   /** Tries the next few places; true when that was all. Where the top is good enough it looks no further. */
   private seeks(n: number, at: Vector3, T: Walks, way: number, base: number, may = true): boolean {
-    const { rig, best, stand } = this, turns = may && rig.o.turn !== false && !rig.led && this.on !== 'rides'
+    const { rig, best, stand } = this, turns = may && rig.o.turn !== false && !rig.led && this.on !== 'rides' && this.on !== 'hold'
     for (; n > 0 && this.seek < FROM.length; n--, this.seek++) {
       const [round, u] = FROM[this.seek], pitch = base + u; if (round && (!turns || this.seek === OVER.length && best.shows > 0.75 && best.worth > 0.6)) return true; if (!round) stand.copy(this.seat); else if (!u) this.shift(stand.copy(this.chest), this.short(this.chest, way + round, _s)); if (pitch < -0.45 || pitch > STEEP) continue
       const free = this.clear(stand, way + round, pitch); let last = Infinity; for (const k of FAR) { const far = Math.min(free, k * this.dist); if (far < last - 0.4) { last = far; this.tries(at, T, way, base, round, pitch, far, 0, stand, free) } }
@@ -540,37 +550,38 @@ export class Behind {
   /** By how many metres it has to come nearer on its way to a place, past walls and the edges of roofs. */
   private narrows(way: number, round: number, pitch: number, metres: number): number {
     const { steep, seat: S } = this, to = this.stand.copy(S), far = this.share * this.dist; if (round) this.shift(to.copy(this.chest), this.short(this.chest, way + round, _s)); let dip = 0
-    for (let i = 1; i < 8; i++) {
-      const u = i / 8, w = way + round * u, up = lerp(steep, pitch, u), all = lerp(far, metres, u), from = _s.lerpVectors(S, to, u), free = this.clear(from, w, up); let m = free < this.dist ? Math.min(all, free - 0.1) : all
-      for (; m > 1 && this.within(_q.copy(from).addScaledVector(this.towards(w, up), m), 0.13); m -= 0.3); if (m < all) dip = Math.max(dip, (all - m) / Math.sin(Math.PI * u) ** 2)
+    for (let i = 1; i < 12; i++) {
+      const t = i / 12, u = soft(t), falls = pitch < steep, w = way + round * leg(t, round, falls), up = lerp(steep, pitch, leg(t, round, !falls)), all = lerp(far, metres, u), from = _s.lerpVectors(S, to, u), free = this.clear(from, w, up); let m = free < this.dist ? Math.min(all, free - 0.1) : all
+      for (; m > 1 && this.within(_q.copy(from).addScaledVector(this.towards(w, up), m), 0.25 /* or it is cut open by the lens */); m -= 0.3); if (m < all) dip = Math.max(dip, (all - m) / Math.sin(Math.PI * u) ** 2)
     } return Math.min(dip, 0.7 * Math.min(far, metres))
   }
   /** Sets out for the best place that it has found. */
   private settles(way: number, hid: boolean) {
     const { rig, best: { round, pitch, metres }, post: was } = this, from = { round: 0, pitch: this.steep, metres: this.share * this.dist }, going = was ? { ...was.speed } : { round: this.spin, pitch: this.over.v, metres: this.pull }, [quick, slow, calm, soon] = OPERATOR.finds, dip = this.shut ? 0 : this.narrows(way, round, pitch, metres)
-    this.post = { round: round || going.round / COAST, pitch, metres, yaw: rig.yaw, from, going, dip, time: Math.max(Math.min(slow, quick + 0.3 * Math.abs(pitch - from.pitch) + 0.05 * (Math.abs(metres - from.metres) + dip)), 1.875 * Math.abs(round) / (hid ? soon : calm)), t: 0, now: { ...from }, speed: { ...going }, look: rig.pitch, his: false, out: this.shut }; this.shut = false
+    this.post = { round: round || going.round / COAST, pitch, metres, yaw: rig.yaw, from, going, dip, time: Math.max(Math.min(slow, quick + 0.3 * Math.abs(pitch - from.pitch) + 0.05 * (Math.abs(metres - from.metres) + dip)), 1.875 / LEG * Math.abs(round) / (hid ? soon : calm)), t: 0, now: { ...from }, speed: { ...going }, look: rig.pitch, his: false, out: this.shut }; this.shut = false
   }
   /**
    * Whoever stops where the view is not at its usual place, or where he is hidden, is given one, and there it stands still until he goes on: the usual one if he is seen from there, else the one it was on its way to, or where it is. If none of these will do it looks for one: over the
    * top first, then from nearer, then round to the side with more room. It does so too when he strolls and is hidden for longer than a moment, or when something has come between. It goes there once, in one gentle move.
    */
   private regains(dt: number, at: Vector3, T: Walks, way: number, base: number, speed: number) {
-    const { rig, on, post, over, best } = this, [pace, least, stands, strolls] = OPERATOR.lost, busy = on === 'air' || on === 'hold' || T.motion?.name === 'skid', goes = speed > (post ? 1.15 : 1) * pace, still = speed < 0.4; this.steep = Math.min(STEEP, base + over.x)
+    const { rig, on, post, over, best } = this, [pace, least, stands, strolls] = OPERATOR.lost, holds = on === 'hold', busy = on === 'air' || T.motion?.name === 'skid', fast = holds ? T.vel.length() : speed, goes = fast > (holds ? 0.4 : post ? 1.15 * pace : pace), still = fast < 0.4; this.steep = Math.min(STEEP, base + over.x)
     if (rig.fresh || !T.alive || !T.visible || T.hiding) { this.rests = this.away = this.blind = 0; this.seek = -1; this.post = undefined; return }
     if (goes || busy) { this.away += dt; this.rests = this.blind = 0; this.seek = -1; if (post && this.away > (goes ? 0.05 : 0.6)) { this.spin = post.speed.round; over.v = post.speed.pitch; this.pull = post.speed.metres; this.post = undefined; this.calm = 1 /* back to where it was, if nothing stands in that way */ } return } this.away = 0; this.rests += dt
     if (this.seek >= 0) { if (this.seeks(7, at, T, way, base)) { this.seek = -1; this.blind = -1.5 /* there is not always a better one: it does not look for it all the time */; if (best.worth > 0) this.settles(way, this.shows(rig.three.position, at, T) < least) } return }
     if (this.rests < 0.12 || (this.due -= dt) > 0 || post && post.t < 1 || rig.idle < 0.5) return; this.due = 0.1; const far = this.share * this.dist, shows = this.shows(rig.three.position, at, T), hid = shows < least, rest = clamp(rig.pitch + this.leans, -1.4, 1.3); best.worth = -9
     /** Where it comes to a stop if nobody holds it. */ const here = (plus: number) => this.tries(at, T, way, base, 0, this.steep + (post ? 0 : over.v / COAST), far + (post ? 0 : Math.max(0, this.pull) / COAST), plus)
-    if (!post && still) {
+    if (!post && still && !holds) {
       // It is there, or on its way there: nothing to be done.
       if (!hid && !this.shut && !this.up && this.goal !== this.goal && this.clear(this.seat, way, rest) > 0.9 * this.dist && (Math.abs(base + over.x - rest) < 0.03 || this.shows(this.place(way, rest), at, T) > 0.6)) return
       // Not if something is in the way there: over the edge of a roof it stays above.
       this.tries(at, T, way, base, 0, rest, this.dist, 0.1); if (best.worth > 0 && this.narrows(way, 0, rest, best.metres) > 0.5) best.worth -= 0.3; here(0.05); if (this.goal === this.goal || Math.abs(this.up - over.x) > 0.02) this.tries(at, T, way, base, this.goal === this.goal ? angleTo(way, this.goal) : 0, Math.min(STEEP, base + this.up), this.dist)
       if (best.shows > 0.6 && best.worth > 0.6) this.settles(way, hid); else if (this.blind >= 0) this.seek = 0; else this.blind += 0.1; return
     }
-    this.blind = hid ? this.blind + 0.1 : 0; if (this.blind > (still ? stands : strolls)) { here(0.12); this.seek = 0 }
+    // On a hold he is only looked for if he is hidden for longer, and without a turn: over the top, or from nearer.
+    this.blind = hid ? this.blind + 0.1 : 0; if (this.blind > (still && !holds ? stands : strolls)) { here(0.12); this.seek = 0 }
     // He strolls on, and would be seen from the usual place: back there.
-    else if (post && !still && (this.outside = this.shows(this.place(way, base), at, T) > 0.9 ? this.outside + 1 : 0) > 4) this.post = undefined
+    else if (post && !still && !hid && (this.outside = this.shows(this.place(way, base), at, T) > 0.9 ? this.outside + 1 : 0) > 4) this.post = undefined
   }
   /** Where the eye would be, looking so far round and down. */ private place(way: number, up: number) { return _q.copy(this.seat).addScaledVector(this.towards(way, up), Math.min(this.dist, this.clear(this.seat, way, up))) }
   /** Where it is just now is its place. */
@@ -580,8 +591,8 @@ export class Behind {
   }
   /** One picture of its way there; none while he flies. What the player turns meanwhile is his. */
   private sets(p: Post, dt: number) {
-    const { rig } = this, { now, speed, from, going } = p; if (dt <= 0 || p.t >= 1 && !speed.round && !speed.pitch && !speed.metres) { this.spin = 0; return } p.t = Math.min(1, p.t + dt / p.time); const u = p.t ** 3 * (p.t * (6 * p.t - 15) + 10), old = p.t < 1 ? p.t * p.time * Math.exp(-COAST * p.t * p.time) * (1 - u) : 0
-    for (const k of ['round', 'pitch', 'metres'] as const) { const x = lerp(from[k], p[k], u) + going[k] * old - (k === 'metres' ? p.dip * Math.sin(Math.PI * u) ** 2 : 0); speed[k] = (x - now[k]) / dt; now[k] = x }
+    const { rig } = this, { now, speed, from, going } = p; if (dt <= 0 || p.t >= 1 && !speed.round && !speed.pitch && !speed.metres) { this.spin = 0; return } p.t = Math.min(1, p.t + dt / p.time); const { t } = p, u = soft(t), falls = p.pitch < from.pitch, old = t < 1 ? t * p.time * Math.exp(-COAST * t * p.time) * (1 - u) : 0
+    for (const k of ['round', 'pitch', 'metres'] as const) { const x = lerp(from[k], p[k], k === 'metres' ? u : leg(t, p.round, falls === (k === 'round'))) + going[k] * old - (k === 'metres' ? p.dip * Math.sin(Math.PI * u) ** 2 : 0); speed[k] = (x - now[k]) / dt; now[k] = x }
     this.spin = 0; if (rig.idle < 0.05) p.his = true; if (!p.his && (speed.round || p.round)) { if (Math.abs(p.round) > 0.02 && p.t < 1) rig.keeps(); rig.yaw = wrapAngle(p.yaw + now.round) }
   }
   /** How high and how near it is on that way: nearer at once where something comes between. */

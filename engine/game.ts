@@ -398,6 +398,7 @@ export class Game {
   /** @internal */ _flash(_e: Entity, _c: Tint | null, _amount: number, _seconds: number) {}
   /** @internal */ _wear(_e: Entity, _amount: number) {}
   /** @internal set while a terrain exists */ terrainHeight?: (x: number, z: number) => number
+  /** @internal metres that grass and flowers reach over it at a place, set while any grow there */ grassHeight?: (x: number, z: number) => number
   /** @internal */ get _inTick() { return this.inTick }
   /** @internal What a machine reads from its own devices, its mouse and where that points, it asks in the middle of a step, but no other machine does: it leaves no trace in the physics and takes none of the dice of the rules. */
   _apart<T>(ask: () => T): T { const was = this.inTick; this.inTick = false; try { return ask() } finally { this.inTick = was } }
