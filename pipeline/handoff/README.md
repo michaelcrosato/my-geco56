@@ -3,30 +3,17 @@
 What is begun and not finished, what comes after it, and what one has to know for it. Nothing here runs at the moment. Take out what is done, and delete the folder when it is empty.
 
 ## Where things stand
-`main` and the trunk `claude/stoic-galileo-xt6nmq`, on which work goes on, are one state: all 17 jobs on GitHub passed on it, and all 214 groups of tests on a computer with a graphics card.
+`main` and the trunk `claude/stoic-galileo-xt6nmq`, on which work goes on, are one state: all 17 jobs on GitHub passed on it, and all groups of tests on a computer with a graphics card.
 
 **In `main` since 26 December**
 - The flagship character, after critics had played the Playground: ground, air, holds and hands, world, each mended twice and looked at again by somebody new.
-- Houses, castles and barns with an outside; cellars, metros and places below others; twin rooms, supplies that outlive a death.
-- Cities that live, water that carries, endless runs.
-- First versions of far worlds and maps, views (mirrors, monitors, portals), gardens and bags, moves for two, bodies of one's own (`g.body`).
+- **The Playground as a place**: a half-ruined castle with a bell tower, a lake, a house whose roof opens, a town; mended after its first guest had judged it, and no dearer for a slow phone than other examples.
+- Houses, castles and barns with an outside; cellars, metros and places below others; twin rooms, supplies that outlive a death; cities that live, water that carries, endless runs.
+- **Far worlds and maps, views (mirrors, monitors, portals), gardens and bags, moves for two, bodies from code (`g.body`), ground that burns, freezes and grows back with prints, named places and paved squares**: each built, used by somebody who knew only the docs, mended, and looked at once more when all of them were one state.
 - Two rounds of speed, and whoever falls out of an online round finds back in.
 
-## Begun: eight branches on GitHub
-None of them is in `main` as it stands there. Each has a page: how far it is, what comes next, what its builder said, what somebody found who knew only the docs.
-
-| Branch | What | State |
-|---|---|---|
-| [`wt/w-far`](lanes/w-far.md) | far worlds, and maps for anything | mended; last tests to run, then home |
-| [`wt/w-views`](lanes/w-views.md) | mirrors, monitors, portals | mended; half of the tests to run, then home |
-| [`wt/k-garden`](lanes/k-garden.md) | gardens, days, bag, placing | mended; last tests to run, then home |
-| [`wt/m-sets-b`](lanes/m-sets-b.md) | moves for two, feelings, ails, toys, work | mended; last tests to run, then home |
-| [`wt/b-flesh`](lanes/b-flesh.md) | bodies of one's own | mended twice; last tests to run, then home |
-| [`wt/w-regions`](lanes/w-regions.md) | ground that burns, freezes and grows back; prints, named places | built; fresh eyes, mend, home |
-| [`wt/y-yard`](lanes/y-yard.md), [`wt/yard-merge`](lanes/y-yard.md) | the Playground as a place, its signs | built; three tests fail after the merge; fresh eyes, mend, home |
-| [`wt/m-sets-a`](lanes/m-sets-a.md) | blade, fists, guard, aim, cover, stealth | in the middle of building |
-
-**Take one up**: `git fetch origin && pipeline/handoff/flows/wt.sh w-far` gives the worktree `../wt/w-far` with everything linked. They were cut from the trunk of 29 December, before the second round of speed. Tried on 30 December, each clashes with `main` in at most three files beside the generated ones, which `npm run gen` makes anew: `world/land.ts`, `tools/browser.mjs` (far) · `engine/index.ts`, `render/air.ts` (views) · `kit/field.ts` (garden) · `char/motion/pose.ts` (sets b) · `core/aside.ts`, `core/thread.ts` (flesh) · `engine/index.ts`, `physics/physics.ts` (regions) · `physics/physics.ts`, `world/plants.ts`, `examples/playground/letters.ts` (yard) · none (sets a). `tests/motion-runs.json` is recorded anew, never solved by hand. Bring them home one at a time, with the whole suite between them.
+## Begun: one branch on GitHub
+[`wt/m-sets-a`](lanes/m-sets-a.md): sets of moves for blade, fists, guard, aim, cover and stealth, in the middle of building. It is not in `main`. `git fetch origin && pipeline/handoff/flows/wt.sh m-sets-a` gives the worktree `../wt/m-sets-a` with everything linked. It was cut from the trunk of 29 December: merge the trunk into it first. Files under engine/generated are made anew by `npm run gen`; `tests/motion-runs.json` is recorded anew, never solved by hand.
 
 ## What comes after, in this order
 | | What | Page |
@@ -37,16 +24,20 @@ None of them is in `main` as it stands there. Each has a page: how far it is, wh
 | 4 | Somebody new uses all of the wide world at once | `flows/wide-fresh.js` |
 | 5 | Doubters prove and mend what tests do not ask; then the small faults below, README and notes, a fresh clone with and without a graphics card | `flows/sceptics-two.js` |
 
-A lane goes: build, use by somebody who knows only the docs, mend; then the lead looks at its pictures, merges it, runs `npm run gen` and the whole suite, and pushes. [flows/lanes.js](flows/lanes.js) does the first three for lanes named to it (a script for the Workflow tool of Claude Code; its first lines say what it wants). The other files in `flows/` are older: a lane's text in them from "YOUR PACKAGE" on is still good.
+A lane goes: build, use by somebody who knows only the docs, mend; then the lead looks at its pictures, merges it, runs `npm run gen` and the whole suite, and pushes. Where several lanes come home at once, join them first and let somebody look at each once more in the joined state: what breaks, breaks between them (two had taken the same bit of a shader's key, three had each written the same helper). [flows/lanes.js](flows/lanes.js) does the first three for lanes named to it (a script for the Workflow tool of Claude Code; its first lines say what it wants). The other files in `flows/` are older: a lane's text in them from "YOUR PACKAGE" on is still good.
 
 ## What to read
 [brief.md](brief.md) is for everybody. [news.md](news.md): what is there since the plans were written. [machine.md](machine.md): with and without a graphics card, how many agents at once. [moving.md](moving.md): whoever touches how somebody moves. [yard.md](yard.md): the Playground as a place. `plans/` are the designs, `reports/` what the builders of the moves measured, `tools/` small helpers: `why.sh <run> "<job>"` (why a job on GitHub failed), `verify.sh <commit> <tests…>` (proves a commit in a worktree of its own), `clash.py` and `solve.py` (what each side of a merge changed, word by word), `compare.mjs` (old engine against new), `late.mjs` (shaders that come too late), `say.mjs` and `blindlive.mjs` (what goes wrong in an example), `cost.mjs` (what a picture costs), `sheet.py` (many pictures on one sheet).
 
 ## Small faults and wishes nobody has taken up
-- **A paved square in a meadow** cannot be asked for in one word (`g.pave` on `wt/w-regions` does it). `flat` in g.world keeps the grass, world.flatten() mows it: say so, or make them alike.
-- **A foe between camera and hero** is cut open by the near fade: jagged hollow shapes for some pictures. It should fade as a whole (`next/w-camera.md`).
-- **Cities on a phone**: `./geco check cab` counts 1.2 million triangles at low quality, nearly all behind houses where nobody sees them. A block of houses is a rectangle with a height: whatever lies wholly behind one for an eye below its roofs need not be asked for (Copies.choose in engine/gpu/copies.ts). After `wt/w-views`, which makes one list of eyes.
+- **A foe between camera and hero** is cut open by the near fade: jagged hollow shapes for some pictures. It should fade as a whole, as a friend does (`next/w-camera.md`).
+- **Cities on a phone**: `./geco check cab` counts 1.2 million triangles at low quality, nearly all behind houses where nobody sees them. A block of houses is a rectangle with a height: whatever lies wholly behind one for an eye below its roofs need not be asked for (Copies.choose in engine/gpu/copies.ts; g.render.eyes knows who looks).
 - **A room under the land** that crosses the level of the lakes floods, and people swim in it.
+- **Far worlds**: two players in the air once took 743 draw calls; shores of lava are saw-toothed from the air, toxic lakes show faint rows of dots from 200 m; shade ends at 960 m; from 360 m up, on low, a paved square lacks a bite.
+- **Views**: what one sees in a mirror or through a portal has no soft shade and no bounced light, g.lit leaves out what a mirror throws back, furry creatures lose their fur on the far side, only four openings at once cut whoever stands in them; the look ahead of 52in1's sessions does not foresee portals.
+- **Two together**: behind a giant hands sink up to 28 cm into him; a smith's apron stands off like a board; whoever leads somebody in first person sees no hand.
+- **Bodies from code**: in a roll a wide skirt stands open for a moment; one that is made in the middle of play holds the page up for 23 to 77 ms; a lantern lies in the fist like a club, for people of the library too.
+- **Gardens**: a `warm` field turns white under frost although nothing freezes there; on a phone a tap just above the bar picks a slot of it.
 - A list made on the card before the card was lost, and first drawn afterwards, is refused.
 - Names nobody uses are still in `engine/`: `npx tsc --noEmit --noUnusedLocals` finds about 100.
 - Never looked at on a real card: people in the blasts of `fx-gallery` (scene people) on high, the three levels of `towers` before anybody builds, the shell that breaks and the flight on the rope in `tea`.

@@ -1,8 +1,8 @@
 # The Playground as a place
 
-The first half of this page, the place and its signs, is built on the branch `wt/y-yard` ([lanes/y-yard.md](lanes/y-yard.md)); the second, what makes one stay, is [next/y-stay.md](next/y-stay.md). The four areas of the character (ground, air, holds, world) have been mended twice and looked at by fresh critics.
+The first half of this page, the place and its signs, is built and in `main`; its first guest has judged it, and what he found is mended. The second, what makes one stay, is [next/y-stay.md](next/y-stay.md).
 
-What the old yard was, in a critic's words: "Running the lap is already fun, more than in many finished games, but as a place the Playground is a well-labelled training course: it teaches 66 things, then has nothing to find, nothing to beat, nobody to meet and no reason to come back." The whole list stands at the end of [lanes/y-yard.md](lanes/y-yard.md); some of it is mended since: look first at what is really left.
+What the first guest said (30 December), who knew nothing of its code: "How long I would have stayed: as a player about a quarter of an hour, tower, line, lake, slide, high road, town. As a child of eight longer, for the cat, the skateboard, the doors and the drums … The figure, the tower and the valley can stand beside the best." What he missed is the second half: something to beat, to find, to come back for.
 
 What it shall be: the garden before the castle. Somebody picks up a controller, has no goal, and half an hour later has not put it down. And an agent who opens its code finds how few lines each of these things takes.
 
