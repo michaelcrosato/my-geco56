@@ -36,7 +36,7 @@ Boards and lands of eight kilometres take it too. People keep their colours but 
 - **Several** in one place: the youngest lies on top. `clears: [rot]` eats rot and keeps it off; wet ground, `clears: [fire]`, stops a fire.
 - **Asking**: `rot.at(hero) > 0.5`: what is seen is what counts. `fire.front(hero) > 0.3`: flames just now, not the char they leave. `rot.share()` of the land, `share(village, 30)`, `share(room)`. `g.surfaceAt(hero)`. Maps show it.
 - **Hurting**: `hurts` a second. Fire sets alight whom its flames catch, unless they leap over; others hurt whoever stands in them. `by: 'player'`: nobody else.
-- `between: [3, 6]` keeps to one storey. What lies on the land keeps out of cellars, what is first spread in one stays there. Snow lies under a roof only where a room was given. `rot.remove(3)` ends it. Seven at once, each in many places.
+- `between: [3, 6]` keeps to one storey. What lies on the land keeps out of cellars, and snow from under roofs: make a veil for those, and tell it of the room first. `rot.remove(3)` ends it. Seven at once, each in many places.
 
 ## Prints
 Feet, paws, hooves, wheels, belts and sledges leave their own in snow, ash, sand, mud, dry and rotten ground, and in earth when it rains; wet soles on hard floors for 20 seconds. Snow that falls fills them within a minute, wind and rain more slowly.
