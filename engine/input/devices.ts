@@ -53,6 +53,7 @@ export class Seat {
   /** They set a mark just now; by which buttons they can; how far a finger pulls it: x to the right, y away from the eye, 0..1; and what they said since the last step: do it, never mind. */
   aims?: Aims; readonly pulls = new Map<string, Pull>(); pull?: { x: number; y: number }; go = false; off = false; /** The finger is back on its button: letting go means never mind. */ back = false
   /** Pulled to the rim of a view that turns, a mark takes it along: to the right above 0. */ swing = 0
+  /** Where a finger or a button came down in a game walked by taps: on the screen, in the world, and on what. */ readonly came: { x: number; y: number; at: Vector3; over?: Entity; /** Was it a square of a field with something to do? */ plot?: boolean } = { x: 0, y: 0, at: new Vector3() }
   /** Buttons of the display that they click, by action, and the finger that holds one: only it lets go. */ readonly clicks = new Switches(); finger?: number
   /** What aiming is helped towards, and where it was. */ assisted?: Entity; assistYaw = 0; assistPitch = 0
   /** 0..1: from tiptoe to a walk, with the key for walking held. */ gone = 0

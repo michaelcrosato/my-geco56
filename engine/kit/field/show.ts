@@ -1,6 +1,6 @@
 // How a field is drawn: its earth, the plants that grow on it day and night, what flies up when somebody works, and the square one means.
 // It reads the rules and decides nothing. One place for all fields of a scene keeps the plants of one kind together, whoever grows them.
-import { Box3, Matrix4, Mesh, Object3D, Quaternion, Vector3, type BufferGeometry, type Material } from 'three'
+import { Box3, Matrix4, Mesh, Object3D, Quaternion, Ray, Vector3, type BufferGeometry, type Material } from 'three'
 import type { Game } from '../../game'
 import { clamp, damp, toColor, type Tint } from '../../core/math'
 import { Crowd, type CrowdItem, type CrowdKind } from '../../world/crowd'
@@ -25,6 +25,14 @@ export class Beds {
   }
   frame(dt: number) { this.crowd.frame(dt) }
   dispose() { this.crowd.clear(); this.crowd.root.removeFromParent(); this.material.dispose() }
+}
+/** So much of a square of ground does a plant have to hide behind it, and so near its stem does one have to point, in squares, for it to be meant where one sees between its leaves. */ const HIDES = 0.45, BESIDE = 0.17
+const _line = new Ray(), _back = new Matrix4(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _h = new Vector3(), _hit = new Vector3()
+/** Metres along a line to where it meets a shape that stands there as its matrix says; Infinity: it does not. */
+function through(line: Ray, mats: ArrayLike<number>, at: number, geo: BufferGeometry): number {
+  _line.copy(line).applyMatrix4(_back.fromArray(mats, at).invert()); const p = geo.getAttribute('position'), { index } = geo, n = index ? index.count : p.count; let least = Infinity; for (let j = 0; j < n; j += 3) {
+    _a.fromBufferAttribute(p, index ? index.getX(j) : j); _b.fromBufferAttribute(p, index ? index.getX(j + 1) : j + 1); _c.fromBufferAttribute(p, index ? index.getX(j + 2) : j + 2); if (!_line.intersectTriangle(_a, _b, _c, false, _h)) continue; const k = _h.distanceToSquared(_line.origin); if (k < least) { least = k; _hit.copy(_h) }
+  } return least < Infinity ? _hit.applyMatrix4(_back.fromArray(mats, at)).distanceTo(line.origin) : Infinity
 }
 /** Share by which a plant grows within one step: less than from one shape to the next, or it would shrink there. */ const SWELLS = 0.1
 /** The step that is drawn, and how large within it: between two shapes a plant only grows. staked: it climbs a stick, and that does not grow. */
@@ -67,6 +75,14 @@ export class Plants {
       if (tone !== p.tone) { p.tone = tone; const a = Math.min(1, p.droop), b = Math.max(0, p.droop - 1) / 0.6; it.group.stand.copies.color(it.index, (1 + 0.5 * a) * (1 - 0.55 * b) * (1 - 0.3 * z), (1 - 0.12 * a) * (1 - 0.62 * b) * (1 - 0.38 * z), (1 - 0.45 * a) * (1 - 0.5 * b) * (1 - 0.1 * z)) }
       if (Math.abs(p.size - p.to) < 0.002 && Math.abs(p.pop) < 0.002 && Math.abs(p.v) < 0.02 && Math.abs(p.droop - sad) < 0.005 && Math.abs(p.rest - rest) < 0.005) p.asleep = true; else this.busy = true
     }
+  }
+  /** The square of the plant that one sees along a line from an eye, before that ends on the ground; -1: none. A finger is thick, and leaves have gaps: what stands so high that it hides the ground behind it is also meant by whoever points right beside its stem. */
+  under(line: Ray, end: number, all: readonly FieldSquare[]): number {
+    const { origin: o, direction: d } = line, { cell } = this, flat = Math.hypot(d.x, d.z); let seen = -1, near = end, by = -1, least = Infinity; if (flat < 0.05 || d.y > -0.05) return -1; for (const [i, p] of this.on) {
+      const { kind, stand } = p.item.group, { geo } = kind.lods[0][0]; if (!geo.boundingBox) geo.computeBoundingBox(); const { min, max } = geo.boundingBox!, high = max.y * p.size, wide = Math.max(max.x, max.z, -min.x, -min.z) * p.size * 1.42, { x, y, z } = this.place(all[i], _p)
+      const t = ((x - o.x) * d.x + (z - o.z) * d.z) / (flat * flat), miss = Math.abs((x - o.x) * d.z - (z - o.z) * d.x) / flat, up = o.y + d.y * t - y; if (miss > wide || up > high + wide || up < -wide) continue; const k = through(line, stand.mat, p.item.index * 16, geo); if (k < near) { near = k; seen = i }
+      if (high * flat > HIDES * cell * -d.y && up > 0 && up < 0.95 * high && miss < BESIDE * cell && t < least) { least = t; by = i }
+    } return seen < 0 ? by : seen
   }
   clear() { for (const i of [...this.on.keys()]) this.pull(i); for (const w of this.wild.values()) this.beds.crowd.remove(w.item); this.wild.clear() }
 }
