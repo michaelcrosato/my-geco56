@@ -57,7 +57,7 @@ interface Shape { head?: Float32Array; egg: Float32Array; /** How far out chest 
 // A garment can be part of the same mesh as the body. The free hem
 // follows the pose, but it must never carry the weight of the character.
 export const looseCloth = new WeakMap<BufferGeometry, ReadonlySet<number>>()
-const shapes = new WeakMap<Object3D | Rig, Shape>(), plane = new Float32Array(4 * N)
+/** By the skin, and by how large it is worn: a child made of the model of its father has a skin of its own. */ const shapes = new WeakMap<Object3D | Rig, Map<string, Shape>>(), plane = new Float32Array(4 * N)
 type Spots = [number[], number[], number[]]
 
 /** Keep the ends of each diameter. Sample more directions around a curved helmet or shoulder plate. */
@@ -285,8 +285,8 @@ export class Build {
     this.size = { handL: leg(B.armL), handR: leg(B.armR), footL: leg(B.thighL), footR: leg(B.thighR), hip: this.hip.y, shoulder: at[B.armL].y, wide: Math.abs(at[B.armL].x), round }; this.kind = [...this.off, this.hip.y].join()
     let done = false; skin?.traverse((o) => { const m = o as SkinnedMesh, i = done || !m.isSkinnedMesh ? -1 : m.skeleton.bones.findIndex((b) => b.name === this.bones[0]?.name); if (i < 0) return; done = true; const e = within(this.bones[0]!).multiply(m.skeleton.boneInverses[i]).multiply(m.bindMatrix).elements; this.tall.set(e[1], e[5], e[9], e[13]) })
     const key = skin ?? rig
-    let shape = shapes.get(key)
-    if (!shape) shapes.set(key, shape = shapeOf(skin, (n) => find(rig.index.get(n) ?? -1), this.bones, at, within))
+    let all = shapes.get(key); if (!all) shapes.set(key, all = new Map()); let shape = all.get(this.kind)
+    if (!shape) all.set(this.kind, shape = shapeOf(skin, (n) => find(rig.index.get(n) ?? -1), this.bones, at, within))
     this.shape = shape
     const { egg } = shape, t = B.toeL * 6, a = B.handL * 6
     this.front = Math.max(0.095 * this.hip.y, egg[t + 2] + egg[t + 5])

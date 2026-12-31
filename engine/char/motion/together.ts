@@ -1,7 +1,7 @@
 // Poses of moves that take two (sets/two.ts), in the same words as those in stances.ts. Where hands lie on the other one is said by the rules:
 // here stands what the rest of each body does meanwhile, and where his arms are before and after. c.mate tells how tall the other one is.
 import { AILING } from './ailing'
-import { kneels, stoops } from './pairs'
+import { kneels, stoops, type Mate } from './pairs'
 import type { BodyPose } from './pose'
 import { mix, onBack, part, smooth, wave, type Film, type Posture, type Stance } from './stances'
 
@@ -9,10 +9,9 @@ import { mix, onBack, part, smooth, wave, type Film, type Posture, type Stance }
 export function hands(s: Posture, b: BodyPose['size'], y: number, z: number, bend: number, lx: number, ly: number, lz: number, rx: number, ry: number, rz: number) {
   const T = b.shoulder - b.hip, Y = y + T * Math.cos(bend), Z = z + T * Math.sin(bend); return s.handL(b.wide + lx * b.handL, Y + ly * b.handL, Z + lz * b.handL).handR(rx * b.handR - b.wide, Y + ry * b.handR, Z + rz * b.handR)
 }
-/** How far somebody has to go down to one who is smaller, 0..1: from two thirds of his height on he kneels. */
-const down = (h: number) => part(h, 0.9, 0.6)
-/** His weight on one knee before somebody small. */
-const onKnee: Stance = (s, b) => { const h = b.hip; s.hips(0, -0.46 * h, -0.1 * h).footL(0.75 * b.wide, 0, 0.36 * h).soleL(0, 0.12).kneeL(0.25, 0.2, 1).footR(-0.7 * b.wide, 0.07 * h, -0.42 * h).soleR(1.05, -0.1).kneeR(-0.15, -1, 0.5) }
+/** Whoever has nobody before him, as when his pose is only looked at. */ const ALONE: Mate = { h: 1, low: 1, off: 1, up: 0, bows: 1 }
+/** His weight on one knee before somebody small, k: so far down he is. */
+const onKnee = (s: Posture, b: BodyPose['size'], k: number) => { const h = b.hip; s.hips(0, -0.46 * h * k, -0.1 * h * k).footL(0.75 * b.wide, 0, 0.36 * h * k).soleL(0, 0.12).kneeL(0.25, 0.2, 1).footR(-0.7 * b.wide, 0.07 * h * k, -0.42 * h * k).soleR(1.05 * k, -0.1).kneeR(-0.15, -k, 1 - 0.5 * k) }
 
 // ---- up from the ground ----
 /** He sits up and holds out a hand; draws his feet under him; comes up over them; stands. */
@@ -23,7 +22,7 @@ const sitsUp: Stance = (s, b) => {
   const h = b.hip; s.hips(0, -0.5 * h, 0.02 * h).body(0.42).chest(0.62, 0.35).head(-0.1); hands(s, b, 0.5 * h, 0.02 * h, 0.5, 0.45, -0.75, -0.2, 0.15, 0, 0.88).elbowR(-1, -0.7, 0).elbowL(1, 0.1, -0.5)
   s.footL(0.75 * b.wide, 0, 0.34 * h).soleL(0, 0.12).kneeL(0.25, 0.4, 1).footR(-0.75 * b.wide, 0, 0.26 * h).soleR(0.05, -0.12).kneeR(-0.25, 0.4, 1)
 }, standsUp: Stance = (s, b) => {
-  const h = b.hip; s.hips(0, -0.03 * h, 0.06 * h).body(0.1).chest(0.14, 0.12).head(0); hands(s, b, 0.97 * h, 0.06 * h, 0.12, 0.15, -0.88, 0.08, 0.05, -0.45, 0.75).elbowR(-0.8, -1, -0.2).elbowL(0.7, -0.4, -0.7)
+  const h = b.hip; s.hips(0, -0.03 * h, 0.06 * h).body(0.1).chest(0.14, 0.12).head(0); hands(s, b, 0.97 * h, 0.06 * h, 0.12, 0.15, -0.88, 0.08, 0, -0.72, 0.42).elbowR(-0.8, -1, -0.2).elbowL(0.7, -0.4, -0.7)
   s.footL(0.72 * b.wide, 0, 0.16 * h).soleL(0, 0.1).kneeL(0.2, 0, 1).footR(-0.75 * b.wide, 0, 0.02 * h).soleR(0, -0.12).kneeR(-0.2, 0, 1)
 }
 /** (stances.ts is still being read when this is.) */ const lies: Stance = (s, b, c, u, n) => onBack(s, b, c, u, n)
@@ -64,33 +63,35 @@ const HAULED: Film = [[0, behindWheel], [0.2, behindWheel], [0.6, dragged], [1, 
 // ---- in somebody's arms ----
 /** Whoever is of no help lets everything hang; and is laid down on his side to sleep on, or on his seat to wait for help. */
 const hangsLimp: Stance = (s, b, c) => {
-  const h = b.hip, w = b.wide, t = c.tick / 60, v = 0.03 * wave(t, 3.4); s.hips(0, 0, 0).body(-0.82 + v).chest(-1.08 + v).head(-1.7, 0, 0.25).armL(0.28, -0.4 + 0.05 * wave(t, 1.3), -0.86).elbowL(0.5, 0, -1).armR(0.46, -0.8, 0.3).elbowR(-1, -0.3, 0.3)
+  const h = b.hip, w = b.wide, t = c.tick / 60, v = 0.03 * wave(t, 3.4); s.hips(0, 0, 0).body(-0.82 + v).chest(-1.08 + v).head(-1.7, 0, 0.25); hands(s, b, h, 0, -0.95, 0.28, -0.94, 0.05 * wave(t, 1.3) - 0.05, 0.46, -0.11, 0.85).elbowL(0.5, 0, -1).elbowR(-1, -0.3, 0.3)
   s.footL(0.6 * w, 0.52 * h, 0.66 * h).soleL(0.55, 0).kneeL(0.15, 1, 0.3).footR(-0.4 * w, 0.48 * h, 0.63 * h).soleR(0.6, 0).kneeR(0.05, 1, 0.3).whole(0, 0, 0, 0)
 }
-const DOWN: Film = [[0, hangsLimp], [1, (s, b, c, u, n) => AILING.asleep(s, b, c, u, n)]], SAT: Film = [[0, hangsLimp], [1, (s, b, c, u, n) => AILING.downed(s, b, c, u, n)]]
+const overShoulder: Stance = (s, b, c) => { const h = b.hip, w = b.wide, t = c.tick / 60; s.hips(0, 0, 0).body(1.7).chest(2.45 + 0.03 * wave(t, 3.4)).head(2.6, 0, 0.1); hands(s, b, h, 0, 2.1, 0.16, -0.98, 0.04, -0.16, -0.98, 0.06 * wave(t, 1.2)).elbowL(1, 0, -0.4).elbowR(-1, 0, -0.4).footL(0.55 * w, 0.05 * h, -0.04 * h).soleL(0.5, 0.1).footR(-0.55 * w, 0.07 * h, 0.02 * h).soleR(0.6, -0.1).kneeL(0.2, 0, 1).kneeR(-0.2, 0, 1).whole(0, 0, 0, 0) }
+/** From the arms onto the ground, or from the shoulder into the arms and then onto the ground: sleeping on, or waiting for help. */
+const LAID = [false, true].map((slips) => ['asleep', 'downed'].map((name): Film => { const ends: Stance = (s, b, c, u, n) => AILING[name](s, b, c, u, n); return slips ? [[0, overShoulder], [0.45, hangsLimp], [1, ends]] : [[0, hangsLimp], [1, ends]] }))
 
 export const TOGETHER: Record<string, Stance> = {
   /** A palm drawn back beside his head, a step into it, and the slap: his chest turns after it. */
   fives: (s, b, c, u) => {
     const { beat } = c.body, h = b.hip, wind = beat === 'wind' ? smooth(u) : 1, hit = beat === 'clap' ? smooth(u) : beat === 'rest' ? 1 : 0, off = beat === 'rest' ? smooth((u - 0.1) / 0.9) : 0, turn = 0.42 * (hit - 0.75 * wind * (1 - hit)) * (1 - off)
-    const o = c.mate?.low ?? 1, low = kneels(o) * wind * (1 - off), bends = stoops(o) * wind * (1 - off); if (low > 0) onKnee(s, b, c, u, 0)
-    s.hips(-0.02 * h * wind, (-0.05 * wind + 0.03 * hit) * h * (1 - off) - 0.46 * h * low, (0.1 * hit - 0.06 * wind * (1 - hit)) * h * (1 - off) - 0.1 * h * low).body((0.06 * hit - 0.05 * wind) * (1 - off) + 0.14 * bends, 0.5 * turn).chest((0.14 * hit - 0.12 * wind) * (1 - off) + 0.34 * bends, turn).head(-0.12 * wind * (1 - off) + 0.1 * bends, -0.6 * turn)
+    const { low: o, bows } = c.mate ?? ALONE, low = kneels(o) * wind * (1 - off), bends = stoops(o) * wind * (1 - off) * bows, to = hit * bows; if (low > 0) onKnee(s, b, low)
+    s.hips(-0.02 * h * wind, (-0.05 * wind + 0.03 * hit) * h * (1 - off) - 0.46 * h * low, (0.1 * hit - 0.06 * wind * (1 - hit)) * h * (1 - off) - 0.1 * h * low).body((0.06 * to - 0.05 * wind) * (1 - off) + 0.14 * bends, 0.5 * turn).chest((0.14 * to - 0.12 * wind) * (1 - off) + 0.34 * bends, turn).head(-0.12 * wind * (1 - off) + 0.1 * bends, -0.6 * turn)
     s.armR(mix(mix(-0.35, -0.5, wind), -0.25, hit), mix(mix(-0.8, 0.42, wind), 0.35 - 0.9 * off, hit), mix(-0.12 * wind, 0.75 - 0.5 * off, hit)).elbowR(-1, -0.6, -0.4).palmR(0.1, 0, 1); s.armL(0.32, -0.85, -0.15 * hit * (1 - off) + 0.2 * wind * (1 - hit)).elbowL(0.6, -0.4, -0.8)
     if (!low) s.footL(0.7 * b.wide, 0, 0.2 * h * wind).soleL(0, 0.1).footR(-0.75 * b.wide, 0, -0.12 * h * wind).soleR(0.25 * hit * (1 - off), -0.2)
   },
   /** A firm hand, and a nod with it. */
   shakes: (s, b, c) => {
     const { t, seconds } = c.body, k = smooth(t / 0.28) * smooth((seconds - t) / 0.24), n = Math.max(0, -wave(t - 0.28, 1 / 3)) * k
-    const o = c.mate?.low ?? 1, low = kneels(o) * k, bends = stoops(o) * k; if (low > 0) { onKnee(s, b, c, 0, 0); s.hips(0, -0.46 * b.hip * low, -0.1 * b.hip * low) }
-    s.body((0.07 + 0.14 * bends) * k).chest(0.12 * k + 0.03 * n + 0.34 * bends, 0.2 * k).head(0.05 * k + 0.14 * n + 0.1 * bends, -0.12 * k); s.armR(mix(-0.15, 0.12, k), mix(-0.9, -0.4, k), mix(0.1, 0.74, k)).elbowR(-0.7, -1, -0.3).palmR(1, 0, 0).fingersR(0.1, 0, 1); s.armL(0.24, -0.88, -0.05 * k).elbowL(0.6, -0.3, -0.8); if (!low) s.footL(0.7 * b.wide, 0, -0.06 * b.hip * k).soleL(0, 0.12).footR(-0.75 * b.wide, 0, 0.12 * b.hip * k).soleR(0, -0.12)
+    const { low: o, bows } = c.mate ?? ALONE, low = kneels(o) * k, bends = stoops(o) * k * bows; if (low > 0) onKnee(s, b, low)
+    s.body(0.07 * k * bows + 0.14 * bends).chest(0.12 * k * bows + 0.03 * n + 0.34 * bends, 0.2 * k).head(0.05 * k * bows + 0.14 * n * (0.4 + 0.6 * bows) + 0.1 * bends, -0.12 * k); s.armR(mix(-0.15, 0.12, k), mix(-0.9, -0.4, k), mix(0.1, 0.74, k)).elbowR(-0.7, -1, -0.3).palmR(1, 0, 0).fingersR(0.1, 0, 1); s.armL(0.24, -0.88, -0.05 * k).elbowL(0.6, -0.3, -0.8); if (!low) s.footL(0.7 * b.wide, 0, -0.06 * b.hip * k).soleL(0, 0.12).footR(-0.75 * b.wide, 0, 0.12 * b.hip * k).soleR(0, -0.12)
   },
-  /** Arms wide open, then all of it: chest to chest, his chin over the other one's shoulder, and a little to and fro. To somebody small he goes down on one knee. */
+  /** Arms wide open, then all of it: chest to chest, his chin over the other one's shoulder, and a little to and fro. To somebody small he goes down on one knee, and that one looks up. Arms go over those of whose shoulders are lower, and else under them. */
   hugs: (s, b, c, u) => {
-    const { beat, t } = c.body, low = down(c.mate?.h ?? 1), high = down(1 / (c.mate?.h ?? 1)), k = beat === 'open' ? smooth(u) : 1, in_ = beat === 'open' ? smooth((u - 0.45) / 0.55) : beat === 'part' ? 1 - smooth(u / 0.75) : 1, w = 0.035 * wave(t, 2.6) * in_, h = b.hip, a = 1 - in_
-    if (low > 0) onKnee(s, b, c, u, 0)
-    s.hips(w * h, (-0.02 * in_ - 0.46 * low) * h, (-0.05 - 0.05 * low) * h).body(0.12 * in_ - 0.05 * k * a, 0, 0.6 * w).chest((0.26 + 0.1 * low) * in_ - 0.16 * k * a, 0.06 * in_, 0.12 * in_ + w).head((0.12 - 0.55 * high) * in_, -0.2 * in_, 0.2 * in_)
+    const { beat, t, name } = c.body, { low: o, bows } = c.mate ?? ALONE, open = beat === 'open', k = open ? smooth(u) : 1, in_ = open ? smooth((u - 0.45) / 0.55) : beat === 'part' ? 1 - smooth(u / 0.75) : 1, w = 0.035 * wave(t, 2.6) * in_, h = b.hip, a = 1 - in_, over = o < 1 || o === 1 && name === 'hugs' ? 1 : -1
+    const low = kneels(o) * (open ? k : beat === 'part' ? 1 - smooth(u) : 1), high = kneels(1 / o) * k, bends = (stoops(o) - kneels(o)) * in_, lean = Math.min(1, 2.2 * bows) * in_ /* no further than heads have room */; if (low > 0) onKnee(s, b, low)
+    s.hips(w * h, (-0.02 * in_ - 0.46 * low) * h, (-0.05 - 0.05 * low) * h).body(0.12 * lean + 0.1 * bends - 0.05 * k * a, 0, 0.6 * w).chest((0.26 + 0.1 * low) * lean + 0.2 * bends - 0.16 * k * a, 0.06 * in_, 0.12 * in_ + w).head((0.12 - 0.5 * high) * in_, -0.2 * in_, 0.2 * in_)
     // Before he has him: open arms, palms to him.
-    s.armR(-0.72, 0.16 - 0.1 * in_ + 0.45 * high, 0.55 + 0.3 * in_).elbowR(-0.9, 0.1 + 0.4 * in_, -0.1).palmR(0.75, 0, 0.6); s.armL(0.72, -0.12 - 0.2 * in_, 0.58 + 0.25 * in_).elbowL(1, -0.5, -0.2).palmL(-0.75, 0, 0.6)
+    s.armR(-0.72, 0.16 - 0.1 * in_ + 0.45 * high, 0.55 + 0.3 * in_).elbowR(-0.9, mix(0.1, 0.25 * over, in_), mix(-0.1, 0.15, in_)).palmR(0.75, 0, 0.6); s.armL(0.72, -0.12 - 0.2 * in_, 0.58 + 0.25 * in_).elbowL(1, mix(-0.5, 0.25 * over, in_), mix(-0.2, 0.1, in_)).palmL(-0.75, 0, 0.6)
     if (!low) s.footL(0.7 * b.wide, 0, 0.09 * h).soleL(0, 0.12).footR(-0.72 * b.wide, 0.035 * h * high, -0.11 * h).soleR(0.12 + 0.4 * high, -0.12)
   },
   /** Down on one knee beside a sleeper, bent over him; before a bed only his back bends. */
@@ -123,20 +124,22 @@ export const TOGETHER: Record<string, Stance> = {
   borne: (s, b, c) => {
     const R = c.rider, h = b.hip, w = b.wide, t = c.tick / 60, v = 0.03 * wave(t, 3.4); if (!R) return
     if (R.hold === 'back') {
-      s.body(0.2 + v, 0, 0.1).chest(0.26 + v, 0.08, 0.2).head(-0.12, 0.16 + 0.2 * wave(t, 7.1), 0.3); s.armL(0.05, 0.05, 0.95).elbowL(0.8, -0.8, 0).armR(-0.05, 0.05, 0.95).elbowR(-0.8, -0.8, 0)
+      const l = R.upright ? 0 : 1 /* his chin over the other one's shoulder */; s.body(0.2 * l + v, 0, 0.1 * l).chest(0.26 * l + v, 0.08 * l, 0.2 * l).head(-0.12 * l, 0.16 + 0.2 * wave(t, 7.1), 0.3 * l); s.armL(0.05, 0.05, 0.95).elbowL(0.8, -0.8, 0).armR(-0.05, 0.05, 0.95).elbowR(-0.8, -0.8, 0)
       s.footL(1.35 * w, 0.58 * h, 0.36 * h).soleL(0.35, 0.25).kneeL(0.9, 0.9, 1).footR(-1.35 * w, 0.56 * h, 0.34 * h).soleR(0.4, -0.25).kneeR(-0.9, 0.35, 1)
     } else if (R.hold === 'arms') {
-      if (R.limp) { s.film(R.was === 'asleep' || R.was === 'lying' ? DOWN : SAT, b, c, R.sunk); return }
-      s.body(-0.82 + v).chest(-1.08 + v, 0, 0.1).head(-0.62, 0, 0.35).armL(-0.42, -0.6, 0.52).elbowL(1, -0.5, 0).armR(-0.6, 0.35, 0.5); s.footL(0.6 * w, 0.52 * h, 0.66 * h).soleL(0.55, 0).kneeL(0.15, 1, 0.3).footR(-0.4 * w, 0.48 * h, 0.63 * h).soleR(0.6, 0).kneeR(0.05, 1, 0.3)
-    } else s.body(1.7).chest(2.45 + v).head(2.6, 0, 0.1).armL(0.16, 0.78, 0.6).elbowL(1, 0, -0.4).armR(-0.16, 0.76, 0.62 + 0.06 * wave(t, 1.2)).elbowR(-1, 0, -0.4).footL(0.55 * w, 0.05 * h, -0.04 * h).soleL(0.5, 0.1).footR(-0.55 * w, 0.07 * h, 0.02 * h).soleR(0.6, -0.1)
+      if (R.limp) { s.film(LAID[+!!R.slips][+(R.was !== 'asleep' && R.was !== 'lying')], b, c, R.sunk); return }
+      s.body(-0.82 + v).chest(-1.08 + v, 0, 0.1).head(R.upright ? -1.25 : -0.62, 0, 0.35).armL(-0.42, -0.6, 0.52).elbowL(1, -0.5, 0).armR(-0.6, 0.35, 0.5); s.footL(0.6 * w, 0.52 * h, 0.66 * h).soleL(0.55, 0).kneeL(0.15, 1, 0.3).footR(-0.4 * w, 0.48 * h, 0.63 * h).soleR(0.6, 0).kneeR(0.05, 1, 0.3)
+    } else overShoulder(s, b, c, 0, 0)
   },
   set_off: (s, b) => { const h = b.hip; s.body(0.12).chest(0.15).head(0.1).footL(0.72 * b.wide, 0.06 * h, 0.08 * h).soleL(0.35, 0.1).footR(-0.72 * b.wide, 0.03 * h, 0).soleR(0.3, -0.1).armL(0.3, -0.25, 0.75).elbowL(0.8, -0.6, 0).armR(-0.3, -0.25, 0.75).elbowR(-0.8, -0.6, 0) },
   /** Bends to it, or goes down on a knee when it is small. */
   pets: (s, b, c, u) => {
-    const h = b.hip, { beat } = c.body, k = beat === 'down' ? smooth(u) : beat === 'up' ? 1 - smooth(u) : 1, low = down((c.mate?.h ?? 1) * 1.15) * k, bend = part(c.mate?.h ?? 1, 1.05, 0.62) * k
-    if (low > 0.02) { s.hips(0, -0.46 * h * low, -0.1 * h * low).footL(0.75 * b.wide, 0, 0.36 * h * low).soleL(0, 0.12).kneeL(0.25, 0.2, 1).footR(-0.7 * b.wide, 0.07 * h * low, -0.42 * h * low).soleR(1.05 * low, -0.1).kneeR(-0.15, -low, 1 - 0.5 * low) }
+    const h = b.hip, { beat } = c.body, k = beat === 'down' ? smooth(u) : beat === 'up' ? 1 - smooth(u) : 1, { h: o } = c.mate ?? ALONE, low = part(o * 1.15, 0.9, 0.6) * k, bend = part(o, 1.05, 0.62) * k
+    if (low > 0.02) onKnee(s, b, low)
     s.body((0.22 * bend + 0.06) * k).chest((0.42 * bend + 0.06) * k, 0.12 * k).head(0.28 * bend * k, -0.1 * k, 0.1 * k); s.armL(mix(0.2, 0.02, low), -0.82, mix(0.1, 0.36, low)).elbowL(1, 0, -0.4).armR(-0.25, -0.2, 0.8).elbowR(-0.8, -0.6, -0.2)
   },
+  /** Stands still for it, bows his head a little under the hand, and draws up his shoulders. */
+  petted: (s, b, c, u) => { const k = c.body.beat === 'down' ? smooth(u) : c.body.beat === 'up' ? 1 - smooth(u) : 1, w = 0.03 * wave(c.body.t, 0.63) * k; s.body(0.04 * k).chest(0.08 * k, 0, w).head(0.2 * k, 0.1 * k, 0.1 * k + w).armL(0.24, -0.88, 0.06).elbowL(0.7, -0.3, -0.7).armR(-0.24, -0.88, 0.06).elbowR(-0.7, -0.3, -0.7); s.footL(0.72 * b.wide, 0, 0.03 * b.hip).soleL(0, 0.12).footR(-0.74 * b.wide, 0, -0.03 * b.hip).soleR(0, -0.14) },
   // ---- up a wall ----
   /** Knees bent, his back straight, his hands cupped before him; then all of it goes up, and he looks after him. */
   boosts: (s, b, c, u) => {

@@ -119,6 +119,8 @@ export interface HeroOptions {
 }
 /** Whom a player steered until now stands still: he takes over somebody else. */
 export function letsGo(p: Player, to: Entity) { const was = p.entity as (Nimble & { move?(way: { x: number; z: number }): void }) | undefined; if (!was || was === to || was.player !== p) return; was.player = undefined; was.removeTag('player'); was.move?.({ x: 0, z: 0 }) }
+/** @internal Where somebody ends as he stands at rest, in his heights, from the line through his middle: how far his chest and his back stand out and how high that is, how high his hips are; and his head, which is a ball: how wide, how high its middle is, and how far ahead of him. */
+export interface Girth { readonly chest: number; readonly back: number; readonly breast: number; readonly hips: number; readonly head: number; readonly crown: number; readonly pokes: number }
 /** What the moves need to know about a body. Characters, creatures and heroes have it. */
 export interface Nimble extends Entity {
   readonly mover?: Mover; readonly height: number; readonly radius: number
@@ -130,6 +132,7 @@ export interface Nimble extends Entity {
   /** Has all its jumps again. */ _fresh(): void
   /** How high its hands reach, in body heights. */ readonly _reach: number; /** How long its legs are, the same way; and its arms, if they are not as usual. */ readonly _legLength?: number; readonly _arm?: number
   /** Metres that it is thicker ahead of it than people usually are. */ readonly _stout?: number
+  /** Where it ends, for whoever comes so near that they touch. */ readonly _girth?: Girth
   /** The same for a line it hangs from by a strap, where its arms are shorter than its head. */ readonly _strap?: number
 }
 /** Something to climb: a ladder or a rope. */

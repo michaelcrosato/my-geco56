@@ -49,7 +49,7 @@ export const bodyOf = (e?: Entity): Body | undefined => ((e as Nimble | undefine
 /** Has he a body that such moves can be seen on? Realistic monsters on four legs, on stilts or with two trunks have none. */
 export const able = (b: Body) => (b.e as { nerves?: { human: boolean } }).nerves?.human !== false
 /** How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, and how high the shoulders of the other one are, in those of his own; how far away, and how much higher he stands, in metres. */
-export interface Mate { h: number; low: number; off: number; up: number }
+export interface Mate { h: number; low: number; off: number; up: number; /** The share of a usual bow to him that leaves their heads apart. */ bows: number }
 export class Pair {
   /** From who leads to his mate, over the ground. */ readonly way = new Vector3(0, 0, 1); /** Between their middles, where they have met. */ readonly mid = new Vector3(); readonly meet: Meet
   /** What it does, once they have hold of each other. */ does?: () => void; /** What each of them does in it. */ moves = ['', '']
@@ -57,7 +57,7 @@ export class Pair {
   /** Takes the way from one to the other as it is now. */ looks() { const { lead: a, mate: b, way, mid } = this; way.set(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z); if (way.lengthSq() < 1e-4) way.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); way.normalize(); mid.copy(a.pos as Vector3).add(b.pos as Vector3).multiplyScalar(0.5) }
   other(b: Body) { return b === this.lead ? this.mate : this.lead }
   /** What the look of one of them may know of the other. */
-  tells(b: Body, to: Mate): Mate { const o = this.other(b); to.h = o.grown / b.grown; to.low = o.shoulder / b.shoulder; to.off = Math.hypot(o.pos.x - b.pos.x, o.pos.z - b.pos.z); to.up = o.pos.y - b.pos.y; return to }
+  tells(b: Body, to: Mate): Mate { const o = this.other(b); to.h = o.grown / b.grown; to.low = o.shoulder / b.shoulder; to.off = Math.hypot(o.pos.x - b.pos.x, o.pos.z - b.pos.z); to.up = o.pos.y - b.pos.y; to.bows = clamp((to.off - room(b, o)) / (0.4 * (b.crown - b.waist))); return to }
 }
 const pairs = new WeakMap<Game, Pair[]>()
 const pairsOf = (g: Game) => { let l = pairs.get(g); if (!l) pairs.set(g, l = []); return l }
@@ -80,14 +80,20 @@ export const paired = (a: Entity, b: Entity) => { const p = bodyOf(a), q = bodyO
 export function stands(b: Body, x: number, z: number, yaw: number, rate = 9) {
   const X = (x - b.pos.x) * rate, Z = (z - b.pos.z) * rate, l = Math.hypot(X, Z), k = l > 2.6 ? 2.6 / l : 1; b.vel.x = X * k; b.vel.z = Z * k; b.yaw += clamp(wrapAngle(yaw - b.yaw), -11 * STEP, 11 * STEP); b.glide(0)
 }
-/** Metres that somebody with a belly stands further off than he would without it, as long as his arms still reach. */
-export const belly = (b: Body, off: number) => Math.min(b.stout, Math.max(0, 0.8 * b.arm - off))
-/** So far from the place where hands meet somebody stands, k: for people so many of his heights. With short arms he stands nearer, with a belly further off. */
-export const offs = (b: Body, k: number) => { const d = k * Math.min(b.full, b.arm / 0.365); return d + belly(b, d) }
-/** Face to face, so many metres from one to the other and their bellies between, about the place where they have met; and each of them so many to his right. */
-export function faces(b: Body, apart: number, aside = 0) { const { pair: P } = b; if (!P) return; const s = b === P.lead ? 1 : -1, k = -s * (0.5 * apart + belly(b, 0.5 * apart)), a = s * aside, { way: w, mid: m } = P; stands(b, m.x + w.x * k - w.z * a, m.z + w.z * k + w.x * a, yawOf(-w.x * k, -w.z * k)) }
-/** How far somebody goes down on a knee to give his hand to one whose shoulders are only so high, in heights of his own: 0..1; and how far he bends to one before whom he can stand. Rules and pose go by the same. */
-export const kneels = (low: number) => clamp((0.66 - low) / 0.16), stoops = (low: number) => clamp((1 - low) / 0.34)
+/** So far from the place where hands meet somebody stands, k: for people so many of his heights. With short arms he stands nearer, but his belly does not reach there. */
+export const offs = (b: Body, k: number) => Math.max(k * Math.min(b.grown, b.arm / 0.365), b.fore + 0.06 * b.grown)
+/** Face to face, so many metres from one to the other, about the place where they have met; and each of them so many to his right. */
+export function faces(b: Body, apart: number, aside = 0) { const { pair: P } = b; if (!P) return; const s = b === P.lead ? 1 : -1, k = -s * 0.5 * apart, a = s * aside, { way: w, mid: m } = P; stands(b, m.x + w.x * k - w.z * a, m.z + w.z * k + w.x * a, yawOf(-w.x * k, -w.z * k)) }
+/** Does somebody go down on a knee before one whose shoulders are only so high, in those of his own: 1; and how far he bends to one before whom he can stand. Rules and pose go by the same. */
+export const kneels = (low: number) => low < 0.62 ? 1 : 0, stoops = (low: number) => clamp((1 - low) / 0.34)
+/** Metres that his shoulders come down by that. */
+export const sinks = (b: Body, o: Body) => { const low = o.shoulder / b.shoulder; return kneels(low) * 0.46 * b.waist + stoops(low) * 0.06 * b.grown }
+/** Metres from the middle of a ball to where a line touches it that goes past so far from it. */ const cap = (r: number, off: number) => Math.sqrt(Math.max(0, r * r - off * off))
+/** A head so wide that it reaches out over the chest of the other one, whose shoulders are so high: metres between them. */ const over = (h: Body, y: number, o: Body, low: number) => { const w = cap(h.skull, Math.max(0, y - low)); return w && w + h.pokes + o.fore }
+/** Metres from the one to the other at which they touch, face to face: chest at chest, or with their heads, if these are as high as each other. down: he goes down on a knee before somebody small, or bends; aside: so far to his right each of them stands. */
+export function room(a: Body, b: Body, down = true, aside = 0) {
+  const p = down ? sinks(a, b) : 0, q = down ? sinks(b, a) : 0, y = a.crown - p, z = b.crown - q, heads = cap(a.skull + b.skull, Math.hypot(y - z, 2 * aside)); return Math.max(a.fore + b.fore, heads && heads + a.pokes + b.pokes, over(a, y, b, b.shoulder - q), over(b, z, a, a.shoulder - p))
+}
 /** Hands of both of them on the place where they meet: he from one side, the other one from the other. */
 export function clasps(b: Body, limb: LimbName, palm: Palm, seconds: number) { const P = b.pair; if (P) P.meet.once(() => { if (b.pair === P) b.hold(limb, on(P.meet, palm, b !== P.lead), seconds) }) }
 export const UPWARDS = Y

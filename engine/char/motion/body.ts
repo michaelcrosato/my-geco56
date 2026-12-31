@@ -100,6 +100,9 @@ export class Body implements Moving {
   get shortArms() { return this.e._reach <= 0.9 }
   /** From there to the middle of a palm that is stretched out: short for toys. */ get arm() { return (this.e._arm ?? (this.shortArms ? 0.225 : 0.365)) * this.h }
   /** Metres from his feet to his hips when he stands, as far as rules know. */ get hips() { return (this.shortArms ? 0.18 : 0.52) * this.full }
+  /** How high they really are: a giant whom nobody plays has a mover no higher than a door. */ get waist() { const w = this.e._girth; return w ? w.hips * this.h : this.hips }
+  /** Metres from his middle to where he ends, ahead with his chest or his belly, and behind him. */ get fore() { const { h, stout } = this, w = this.e._girth; return Math.max((w?.chest ?? 0.073) * h, stout && 0.082 * h + stout) } get aft() { return (this.e._girth?.back ?? 0.073) * this.h }
+  /** His head is a ball, as far as rules know: so wide, its middle so high over his feet and so far ahead of him. */ get skull() { return (this.e._girth?.head ?? 0.066) * this.h } get crown() { return (this.e._girth?.crown ?? 0.93) * this.h } get pokes() { return (this.e._girth?.pokes ?? 0) * this.h }
   get on(): Stance { const s = stanceOf(this.body.x.m); return s === 'ground' || s === 'air' ? this.m.grounded ? 'ground' : 'air' : s }
   /** What mud, haste and cold leave of his speed. */ private get share() { return this.e.pace * this.e._slow }
   get walk() { return this.e.walkSpeed * this.share } get run() { return this.e.speed * this.share } get sprint() { return this.e.sprintSpeed * this.share }
