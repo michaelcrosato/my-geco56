@@ -100,7 +100,7 @@ export class Light {
       out.push({ at: who.eyes.setY(who.eyes.y - 0.3), dir: t.way.normalize(), power: 160 * ((t as any).power ?? 1) * (1 - 0.45 * weak), range: (t as any).reach ?? 34, full: Math.cos(half * 0.8), ends: Math.cos(half * 1.12), torch: true, of: t, on: who })
     }
     for (const l of g.render.lamps) {
-      if (!l.alive || !l.enabled || !(l.power > 0) || l._looks || held.has(l) || !alive(l.on)) continue; const s: Source = { at: carried(l.pos, l.on, new Vector3()), power: l.power * (l.cone ? 60 : 14) * worth(l.color), range: l.range, full: -2, ends: -2, box: l.room, of: l, on: l.on }
+      if (!l.alive || !l.enabled || l._out || !(l.power > 0) || l._looks || held.has(l) || !alive(l.on)) continue; const s: Source = { at: carried(l.pos, l.on, new Vector3()), power: l.power * (l.cone ? 60 : 14) * worth(l.color), range: l.range, full: -2, ends: -2, box: l.room, of: l, on: l.on }
       if (l.cone) { const half = Math.min(1.5, l.cone / 2); s.dir = l.dir.clone(); for (let e = l.on; e; e = e.parent) s.dir.applyQuaternion(_r.copy(e.quat)); s.full = Math.cos(half * 0.4); s.ends = Math.cos(half) } out.push(s)
     }
     // Fires and flames are effects: what they were told counts, not how far their picture has come.

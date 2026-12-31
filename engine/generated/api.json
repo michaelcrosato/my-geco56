@@ -9277,8 +9277,8 @@
     },
     {
      "name": "surfaceAt",
-     "sig": "surfaceAt(x: number, z: number): string  or  surfaceAt(x: number, z: number): string",
-     "doc": "What the ground is made of at a place, for footsteps and rules. What the ground is made of at a place, for footsteps.",
+     "sig": "surfaceAt(at: number | Place, z?: number): string  or  surfaceAt(at: number | Place, z?: number): string",
+     "doc": "What the ground is made of at a place, or what somebody stands on, for footsteps and rules: g.surfaceAt(hero) === 'ice', or g.surfaceAt(x, z). What the ground is made of at a place, or what somebody stands on.",
      "file": "engine/world/world.ts"
     },
     {
@@ -46331,7 +46331,7 @@
     "stops": {
      "type": "Surface[]",
      "optional": true,
-     "doc": "Ground it does not grow over: ['water', 'path', 'rock']. The walls of a level always stop it. Default: water and rock for 'burnt', nothing for the others."
+     "doc": "Ground it does not grow over, as g.surfaceAt names it: ['water', 'path', 'stone']. The walls of a level always stop it. Default for 'burnt' all that does not burn: water, rock, stone, metal, sand, gravel, paths, snow and ice, so a paved square is a fire-break; nothing for the others."
     },
     "lasts": {
      "type": "number",
@@ -48016,7 +48016,7 @@
    "doc": ""
   },
   "Surface": {
-   "is": "'snow' | 'rock' | 'ice' | 'dirt' | 'mud' | 'water' | 'leaves' | 'grass' | 'sand' | 'path' | 'gravel'",
+   "is": "'metal' | 'wood' | 'stone' | 'snow' | 'rock' | 'ice' | 'dirt' | 'mud' | 'water' | 'leaves' | 'grass' | 'sand' | 'path' | 'gravel' | 'carpet'",
    "doc": ""
   },
   "SwarmName": {

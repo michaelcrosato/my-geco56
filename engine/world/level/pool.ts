@@ -1,6 +1,7 @@
 // Draws many different things that may move in very few calls: one batched mesh for each material, whatever the shapes.
 // Doors, platforms, traps, bridges and whole houses live here; everything that never moves in a level is in mesh.ts.
 import { BatchedMesh, Matrix4, Object3D, type BufferGeometry, type Material } from 'three'
+import type { Lamp } from '../../render/renderer'
 import type { Game, Plugin } from '../../game'
 import { Entity, type EntityOptions } from '../../core/entity'
 import { partsOf, type Part } from '../../render/batch'
@@ -59,6 +60,7 @@ export class Rig {
 }
 /** An entity that is one thing in the pool. Reading its object takes it out, so it can be changed freely. */
 export class Drawn extends Entity {
+  /** The light of it, if it is a lamp. */ lamp?: Lamp
   private slot?: PoolSlot; private shown = true; private lent = false
   constructor(g: Game, o: EntityOptions, key: string, private readonly make: () => Object3D, far = 400, shadow = true) { super(g, o, new Object3D()); this._ob.position.copy(this.pos); this._ob.quaternion.copy(this.quat); this._ob.scale.copy(this.scale); this._ob.updateMatrix(); this.slot = poolOf(g).add(key, make, this._ob.matrix, { far, shadow }); this._aside() }
   get object(): Object3D { if (this.slot) { poolOf(this.g).remove(this.slot); this.slot = undefined; this._back(); for (const c of [...this.make().children]) { c.traverse((x) => { x.castShadow = x.receiveShadow = true }); this._ob.add(c) } } return this._ob }

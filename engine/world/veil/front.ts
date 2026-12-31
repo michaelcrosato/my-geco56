@@ -19,7 +19,7 @@ const EDGES: Record<string, FxRecipeOptions> = {
   _edge_haze: { color: '#57504c', warm: true, layers: [{ sprite: 'puff', rate: 3, shape: 'disc', r: 1.6, h: 0.6, go: 'up', spread: 0.5, speed: [0.4, 1], drag: 0.5, wind: 1, life: [1.8, 3.2], size: [[0, 0.5], [0.3, 1.5], [1, 3.4]], color: ['#2f2b29', '#7d7773'], alpha: [[0, 0], [0.18, 0.34], [0.5, 0.22], [1, 0]], heat: [0.32, 0.05, 0, 0], wear: [0.05, 0.6], spin: 0.3, away: 2.5 }] },
   // The same for whoever flies over the land: tongues of flame as large as they have to be to be seen, and smoke, by which one finds a fire from the other end.
   _edge_blaze: { color: '#ff8a2a', layers: [{ sprite: 'flame', count: 2, delay: [0, 0.5], life: [0.6, 1.1], turn: 'up', tall: 1.5, shape: 'disc', r: 0.8, go: 'up', spread: 0.25, speed: [0.3, 0.8], size: [[0, 0.3], [0.3, 0.8], [1, 0.25]], power: [[0, 1.6], [0.5, 1.3], [1, 0.5]], color: ['#ff8112', '#f4500a', '#ffb52e'], core: '#ffc04a', wear: [[0, 0.12], [0.4, 0.05], [1, 0.95]], alpha: [[0, 0], [0.12, 0.95], [1, 0.9]], rough: 0.55, drift: 1.4, warp: 0.6, add: 0.25, rot: [-0.2, 0.2] }] },
-  _edge_smoke: { color: '#57504c', layers: [{ sprite: 'puff', count: 1, shape: 'disc', r: 2.5, h: 2, go: 'up', spread: 0.16, speed: [4, 5.5], drag: 0.03, wind: 0.25, life: [11, 16], size: [[0, 4], [0.15, 11], [1, 32]], color: ['#3e3936', '#a09b96'], alpha: [[0, 0], [0.04, 0.55], [0.45, 0.34], [1, 0]], wear: [0.02, 0.45], spin: 0.1, away: 16 }] },
+  _edge_smoke: { color: '#57504c', layers: [{ sprite: 'puff', rate: 1.8, shape: 'disc', r: 2.5, h: 2, go: 'up', spread: 0.16, speed: [4, 5.5], drag: 0.03, wind: 0.25, life: [11, 16], size: [[0, 4], [0.15, 11], [1, 32]], color: ['#3e3936', '#a09b96'], alpha: [[0, 0], [0.04, 0.55], [0.45, 0.34], [1, 0]], wear: [0.02, 0.45], spin: 0.1, away: 16 }] },
   _edge_crystal: { color: '#dff2ff', layers: [
     { swarm: 'snow', count: 14, shape: 'disc', r: 0.5, go: 'up', spread: 1.2, speed: [0.3, 1.6], gravity: 1.6, drag: 1.5, life: [0.6, 1.6], size: 0.018, color: '#ffffff' }, { sprite: 'glint', count: 2, delay: [0, 0.5], life: [0.25, 0.5], shape: 'disc', r: 0.6, h: 0.1, size: [0, 0.2, 0], power: 2.4, color: '#bfe9ff', core: '#ffffff', alpha: 1 },
     { sprite: 'wisp', count: 1, shape: 'disc', r: 0.4, go: 'any', speed: [0.1, 0.4], life: [0.9, 1.7], size: [0.4, 1.3], color: '#e4f4ff', power: 0.25, lit: 1, add: 0, alpha: [0, 0.22, 0], wind: 0.6 }] },
@@ -37,11 +37,11 @@ const EDGES: Record<string, FxRecipeOptions> = {
 const HEARD: Partial<Record<Look['kind'], { name: string; volume: number; pitch: number; every?: number }>> = { char: { name: 'fire', volume: 0.7, pitch: 1 }, crystal: { name: 'ice', volume: 0.16, pitch: 1.7, every: 0.35 }, veins: { name: 'bubbles', volume: 0.3, pitch: 0.55 }, moss: { name: 'rub_leaves', volume: 0.35, pitch: 0.9 }, powder: { name: 'footstep_snow', volume: 0.12, pitch: 0.7, every: 0.3 } }
 const RATE: Record<string, number> = { low: 4, medium: 12, high: 24, ultra: 30 }, FAR = 38, _p = new Vector3()
 /** So many spots with flames there are near the eyes at once, and lamps that carry their light on to whatever stands beside them. */ const SPOTS: Record<string, number> = { low: 9, medium: 22, high: 42, ultra: 64 }, LAMPS: Record<string, number> = { low: 1, medium: 2, high: 3, ultra: 4 }
-/** Somewhere that flames stand, until a step. */ interface Spot { x: number; y: number; z: number; until: number }
+/** Somewhere that flames stand, until a step. */ interface Spot { x: number; y: number; z: number; until: number; /** On a roof. */ high?: boolean }
 /** Flames a second for those farther off, and how many metres away they are still seen; from how far smoke is. */ const BLAZE: Record<string, number> = { low: 9, medium: 20, high: 36, ultra: 48 }, SEEN = 1600, SMOKE = 5000
 
 export class Front {
-  private due = 0; private sound?: Sound; private knock = 0; private readonly near: Tile[] = []; private readonly far: Tile[] = []; private burn = 0; /** Where smoke rises, for how much longer, and when the next of it comes. */ private readonly vents: { at: Vector3; left: number; due: number }[] = []; private readonly heard = new Vector3(); private readonly spots: Spot[] = []; /** The last step whose fires have been looked for. */ private seen = 0; private readonly lamps: { lamp: Lamp; to?: Spot }[] = []; private turn = 0; private puffs = 0; /** What flies at its edge: a look of one's own that covers things throws dust. */ private readonly kind: string
+  private due = 0; private sound?: Sound; private knock = 0; private readonly near: Tile[] = []; private readonly far: Tile[] = []; private burn = 0; /** Where smoke rises, and for how much longer. */ private readonly vents: { at: Vector3; left: number }[] = []; private readonly heard = new Vector3(); private readonly spots: Spot[] = []; /** The last step whose fires have been looked for. */ private seen = 0; private readonly lamps: { lamp: Lamp; to?: Spot }[] = []; private turn = 0; private puffs = 0; /** How many of the spots are on roofs. */ private high = 0; /** What flies at its edge: a look of one's own that covers things throws dust. */ private readonly kind: string
   /** floor: how high it lies at a place, without asking anything solid, for this is only a picture. */
   constructor(readonly g: Game, private readonly look: Look, private readonly floor: (x: number, z: number) => number) { this.kind = look.kind === 'plain' && look.cover[1] ? 'powder' : look.kind }
   /** Has the shaders of its effects ready before an edge runs. */
@@ -58,15 +58,20 @@ export class Front {
   }
   /** Flames stand all along the edge of a fire near the eyes, one beside the other: each on its own spot, until that has burnt out. Farther off there are fewer, and larger ones. */
   private flames(c: Cells, burns: number) {
-    const { g, near, spots, look } = this, { eyes, quality } = g.render, { now, cell } = c, from = Math.max(this.seen, now - burns), most = SPOTS[quality.name] ?? 60; for (let i = spots.length; i--;) if (spots[i].until <= now) { spots[i] = spots[spots.length - 1]; spots.pop() } if (now <= this.seen) return; this.seen = now
+    const { g, near, spots, look } = this, { eyes, quality } = g.render, { now, cell } = c, from = Math.max(this.seen, now - burns), most = SPOTS[quality.name] ?? 60; for (let i = spots.length; i--;) if (spots[i].until <= now) { if (spots[i].high) this.high--; spots[i] = spots[spots.length - 1]; spots.pop() } if (now <= this.seen) return; this.seen = now
     for (const t of near) {
       if (t.hot <= from) continue; const u = t.key % c.n * SIDE, v = Math.floor(t.key / c.n) * SIDE; for (let k = 0; k < SIDE * SIDE; k++) {
         const w = t.when[k]; if (w <= from) continue; const i = u + (k & 31), j = v + (k >> 5), lot = (i * 0.7548776662 + j * 0.569840291) % 1 /* spread evenly over the land, and always the same */; if (lot * 0.675 > cell * cell) continue; _p.set(c.x0 + (i + fxRng.next()) * cell, 0, c.z0 + (j + fxRng.next()) * cell); _p.y = this.floor(_p.x, _p.z) + 0.04; const d = eyes.looks(_p); if (d > FAR + 8 || d > 14 && !eyes.sees(_p.x, _p.y, _p.z, 2)) continue
         // How fast the edge went by there, and so how many metres of it burn behind each other: the faster, the farther they stand apart.
         const a = k & 31 ? t.when[k - 1] : 0, b = (k & 31) < 31 ? t.when[k + 1] : 0, e = k > 31 ? t.when[k - 32] : 0, f = k < 992 ? t.when[k + 32] : 0, lag = (p: number, q: number) => Math.max(p > now - 400 ? w - p : 0, q > now - 400 ? w - q : 0), x = lag(a, b), y = lag(e, f), wide = clamp(cell * burns / Math.max(1, Math.sqrt(x * x + y * y)), 0.5, 16), gap = 1.35 + 2.6 * Math.min(1, d / FAR) ** 1.5
-        if (lot * gap * wide > cell * cell || spots.length >= most) continue; const left = w + burns - now; spots.push({ x: _p.x, y: _p.y, z: _p.z, until: w + burns }); if (this.puffs++ % 3 === 0) g.fx?.('_edge_haze', _p, { seconds: Math.max(0.2, left / 60), sfx: false, light: false }); g.fx?.('_edge_char', _p, { color: look.edge[0] === FIRE ? undefined : look.edge[0], seconds: Math.max(0.2, left / 60), sfx: false, light: false, scale: (0.65 + fxRng.next() * 0.7) * (1 + 0.5 * Math.min(1, d / FAR)) })
+        if (lot * 6 < cell * cell) this.roof(_p, now); if (lot * gap * wide > cell * cell || spots.length >= most + this.high) continue; const left = w + burns - now; spots.push({ x: _p.x, y: _p.y, z: _p.z, until: w + burns }); if (this.puffs++ % 3 === 0) g.fx?.('_edge_haze', _p, { seconds: Math.max(0.2, left / 60) * (0.8 + 0.4 * fxRng.next()), sfx: false, light: false }); g.fx?.('_edge_char', _p, { color: look.edge[0] === FIRE ? undefined : look.edge[0], seconds: Math.max(0.2, left / 60) * (0.9 + 0.2 * fxRng.next()), sfx: false, light: false, scale: (0.65 + fxRng.next() * 0.7) * (1 + 0.5 * Math.min(1, d / FAR)) })
       }
     }
+  }
+  /** What stands over a place that has caught fire burns as well, and for longer than the grass before it: the roof of a house, the top of a trunk. */
+  private roof({ x, y, z }: Vector3, now: number) {
+    const { g, look } = this, { physics: ph } = g; if (ph.dirty || this.high >= (g.render.quality.name === 'low' ? 5 : 16)) return; const h = ph.ground(x, z, y + 40); if (!h || h.y < y + 1.8 || (h.entity as { mover?: unknown } | undefined)?.mover) return
+    const seconds = 6 + fxRng.next() * 6, at: [number, number, number] = [x, h.y, z]; this.spots.push({ x, y: h.y, z, until: now + seconds * 60, high: true }); this.high++; g.fx?.('_edge_char', at, { color: look.edge[0] === FIRE ? undefined : look.edge[0], seconds, sfx: false, light: false, scale: 1.2 + fxRng.next() * 0.8 }); g.fx?.('_edge_haze', at, { seconds, sfx: false, light: false, scale: 1.4 })
   }
   /** The light of the flames falls on whatever stands beside them: a few lamps keep to those that are nearest to whoever looks on. No rule knows of them. */
   private shines(dt: number) {
@@ -85,8 +90,8 @@ export class Front {
     for (this.burn += dt * Math.min(BLAZE[quality.name] ?? 30, far.length * 3.5); this.burn >= 1; this.burn--) { if (this.place(c, far[Math.floor(fxRng.next() * far.length)]) <= 0 || !eyes.sees(_p.x, _p.y, _p.z, 12)) continue; const d = eyes.looks(_p); if (d < SEEN) g.fx?.('_edge_blaze', _p, { sfx: false, light: false, scale: clamp(d / 40, 1, 9) * (0.6 + fxRng.next() * 0.7) }) }
     // Smoke stands in columns: a place that has begun to smoke goes on with it for some seconds.
     const low = quality.name === 'low', n = Math.min(low ? 3 : 6, Math.ceil(all / 3)); for (let i = 0; i < Math.max(n, vents.length); i++) {
-      const v = vents[i] ??= { at: new Vector3(), left: 0, due: 0 }; if ((v.left -= dt) <= 0) { if (i >= n) continue; const q = Math.min(all - 1, Math.floor((i + fxRng.next()) / n * all)); if (this.place(c, q < near.length ? near[q] : far[q - near.length]) <= 0) continue; v.at.copy(_p); v.left = 4 + fxRng.next() * 5 }
-      if ((v.due -= dt) > 0) continue; v.due = low ? 1.1 : 0.55; g.fx?.('_edge_smoke', v.at, { sfx: false, scale: (0.7 + Math.min(0.8, all / 40) + fxRng.next() * 0.3) * clamp(eyes.looks(v.at) / 450, 1, 3) /* it is the sign by which one finds it */ })
+      const v = vents[i] ??= { at: new Vector3(), left: 0 }; if ((v.left -= dt) > 0 || i >= n) continue; const q = Math.min(all - 1, Math.floor((i + fxRng.next()) / n * all)); if (this.place(c, q < near.length ? near[q] : far[q - near.length]) <= 0) continue; v.at.copy(_p); v.left = 4 + fxRng.next() * 5
+      g.fx?.('_edge_smoke', v.at, { sfx: false, seconds: v.left, amount: low ? 0.5 : 1, scale: (0.7 + Math.min(0.8, all / 40) + fxRng.next() * 0.3) * clamp(eyes.looks(v.at) / 450, 1, 3) /* it is the sign by which one finds it */ })
     }
   }
   /** A place over which the edge went a moment ago, into _p: above 0 it came, below 0 it went, 0 if none was found. Flames stand on what has caught fire within the last second, all along it. */
@@ -96,5 +101,5 @@ export class Front {
     if (this.sound?.playing) this.sound.set({ at: this.heard }); else this.sound = g.sfx?.(h.name, { at: this.heard.clone(), loop: true, volume: h.volume, pitch: h.pitch, range: 26, fade: 0.6, bus: 'ambience' } as object)
   }
   quiet() { this.sound?.stop(0.8); this.sound = undefined }
-  /** It is over: its lamps go with it. */ end() { this.quiet(); for (const { lamp } of this.lamps.splice(0)) lamp.remove(); this.spots.length = 0 }
+  /** It is over: its lamps go with it. */ end() { this.quiet(); for (const { lamp } of this.lamps.splice(0)) lamp.remove(); this.spots.length = this.high = 0 }
 }

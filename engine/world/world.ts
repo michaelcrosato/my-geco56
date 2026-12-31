@@ -6,6 +6,7 @@ import { Entity } from '../core/entity'
 import { check, fail, pickNamed, suggest, warn } from '../core/errors'
 import { loading } from '../core/loading'
 import { Rng, clamp, noise2, smooth, toVec, type Place, type Tint } from '../core/math'
+import { underfoot } from './underfoot'
 import { beyond, type Laid, type PaveKind } from './pave'
 import { GLOBALS } from '../gpu/globals'
 import type { Eye } from '../render/eyes'
@@ -176,7 +177,7 @@ class Scenery { constructor(readonly plants: Plants) {} }
 
 /** Up to so many metres all of a land is worked out at once; a larger one in pieces: see wide.ts. */ const SMALL = 1200
 /** So many metres one sees over it. */ const FAR = 14000
-const _g = { x: 0, z: 0 }
+const _g = { x: 0, z: 0 }, _at = new Vector3()
 /** A floor that lies on the land: its middle, how wide and deep it is, and the height of the ground under it. */
 interface Floor { x: number; z: number; w: number; d: number; y: number }
 class World extends Scenery {
@@ -555,8 +556,8 @@ declare module '../game' {
     grass(o?: GrassOptions): GrassField
     /** Adds water: g.water({ level: 0, kind: 'ocean' }). Ask it for g.water.height(x, z). */
     water: WaterCall
-    /** What the ground is made of at a place, for footsteps and rules. */
-    surfaceAt?(x: number, z: number): string
+    /** What the ground is made of at a place, or what somebody stands on, for footsteps and rules: g.surfaceAt(hero) === 'ice', or g.surfaceAt(x, z). */
+    surfaceAt?(at: number | Place, z?: number): string
     /** The landscape of this scene, once g.world() has made it. */
     readonly land?: World
     /**
@@ -589,7 +590,7 @@ export const worldPlugin: Plugin = {
     water.splash = (at, power = 1) => { if (!(power >= 0)) fail(`g.water.splash() was given the power ${JSON.stringify(power)}.`, 'Give a number: 0.2 for a pebble, 1 for a person, 2 for a boulder. g.water.splash([4, 10], 1)'); const p = toVec(at, new Vector3(), undefined, 'g.water.splash'), y = water.height(p.x, p.z); if (y > -Infinity) spray(g, p.set(p.x, y, p.z), power) }
     water.press = (at, o = {}) => { check(o, 'PressOptions', 'g.water.press'); if (!((o.r ?? 1) > 0 && (o.r ?? 1) <= 20)) fail(`g.water.press() was given r: ${o.r}.`, 'It is a radius in metres, up to 20. More water than that rises or falls: sea.rise(2, 40).'); if (Math.abs(o.depth ?? 0) > 3) warn(`g.water.press() was given depth: ${o.depth}, but waves are no higher than 3 m.`, 'Take a larger r for a mightier one: { r: 8, depth: 3 }.'); const p = toVec(at, new Vector3(), undefined, 'g.water.press'); wakesOf(g).hold(p.x, p.z, o.r ?? 1, o.depth ?? 0.5, o.seconds ?? 0.15, o.foam ?? 0) }
     water.struck = (from, to, power) => struck(g, from, to, power); water.slapped = (at, power, vel, r) => { const y = water.height(at.x, at.z); if (y > -Infinity) spray(g, new Vector3(at.x, y, at.z), power, vel, r) }; g.water = water
-    g.surfaceAt = (x, z) => { if (water.depth(x, z) > 0.12) return 'water'; return g._lies?.(x, z) ?? g._under(x, z) }; const over = (x: number, z: number) => live?.laid.find((l) => beyond(l, x, z) < 0)?.sound; g._under = (x, z) => over(x, z) ?? live?.surface(x, z) ?? 'stone'; g._earth = (x, z) => over(x, z) ?? live?.painted(x, z)
+    g.surfaceAt = (at, z) => { if (typeof at !== 'number') { const who = at instanceof Entity ? at : undefined, { x, y, z } = toVec(at, _at, undefined, 'g.surfaceAt'), on = (who as { mover?: { ground?: Entity } } | undefined)?.mover?.ground; return on?.data.surface ? underfoot(g, { x, y, z }, on) : g.surfaceAt!(x, z) } if (water.depth(at, z!) > 0.12) return 'water'; return g._lies?.(at, z!) ?? g._under(at, z!) }; const over = (x: number, z: number) => live?.laid.find((l) => beyond(l, x, z) < 0)?.sound; g._under = (x, z) => over(x, z) ?? live?.surface(x, z) ?? 'stone'; g._earth = (x, z) => over(x, z) ?? live?.painted(x, z)
     // Whoever keeps a journal has the maps that he was given, or has drawn himself of the rooms he has seen: nobody looks from above into a place that he is afraid of.
     const chart = () => ((g as any)._levels?.() as { _chart?: WorldMap }[] | undefined)?.find((l) => l._chart)?._chart, kept = () => g.inputs.index.has('journal'); Object.defineProperty(g, '_mapped', { configurable: true, get: () => !!(own ?? live ?? chart()) || !kept() })
     Object.defineProperty(g, 'worldMap', { configurable: true, get: () => own ?? live?.map ?? chart() ?? (g.demo || kept() ? undefined : (above ??= new Above(g)).look()), set: (m: MapImage | WorldMap | null | undefined) => { own = m ? ownMap(g, m, 'g.worldMap') : undefined } })

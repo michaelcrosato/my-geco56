@@ -12,6 +12,8 @@ part('veilLight', /* wgsl */`
 var<private> sunLeft: f32 = 1.0; var<private> skyLeft: vec3f = vec3f(1);
 /// How much of the snow that has fallen a region has left on what grows there.
 var<private> snowLeft: f32 = 1.0;
+/// How much of the rim of light is left that a look draws round things: on what is black it would lie like a haze.
+var<private> rimLeft: f32 = 1.0;
 `)
 part('veil', /* wgsl */`
 #include globals, maths, noise, book, veilLight
@@ -108,13 +110,21 @@ fn veiled(surface: Surface, p: Spot, id: u32) -> Surface {
 #endif
     }
     else if (kind == 2u) { let web = pow4(1.0 - abs(2.0 * fract(n.z * 2.0 + n.y) - 1.0)); hides *= min(0.3 + 0.6 * max(line, web * fine) + 0.3 * lies + 0.25 * (n.x - 0.5), 1.0); over *= 0.86 + 0.22 * n.z; flatter = 0.2; }
-    else if (kind == 3u) { let gap = 1.0 - smoothstep(0.0, 0.035 + 0.05 * n.z * n.y, cells.y); over = mix(over * mix(1.15, 0.6 + 1.2 * cells.z, smoothstep(0.12, 0.02, p.perPixel)), vec3f(0.17, 0.162, 0.155), smoothstep(0.52, 0.86, n.x * 0.42 + n.y * 0.4 + n.z * 0.18) * 0.62 * lies); over *= 1.0 - 0.7 * gap; glow = veilRow(v, 6u).rgb * x.y * (rim * x.y * mix(0.9, 0.4, smoothstep(0.02, 0.1, p.perPixel)) + gap * m * smoothstep(0.35, 0.8, n.y * 0.6 + x.y * 0.5) * (0.6 + 0.4 * sin(g.time * 5.0 + cells.z * 40.0))); }
+    else if (kind == 3u) { // what can burn is charred and cracks open; stone, plaster and metal keep their colour under the soot that climbs up from their foot; and no window shines any more
+#if OWN_SHORE
+      let feeds = 1.0;
+#else
+      let feeds = smoothstep(0.52, 0.74, 1.0 - min(base.x, min(base.y, base.z)) / max(max3(base), 1e-3)) * (1.0 - saturate(s.metal * 1.6));
+#endif
+      s.glow *= 1.0 - 0.97 * m; let gap = 1.0 - smoothstep(0.0, 0.035 + 0.05 * n.z * n.y, cells.y); over = mix(over * mix(1.15, 0.6 + 1.2 * cells.z, smoothstep(0.12, 0.02, p.perPixel)), vec3f(0.17, 0.162, 0.155), smoothstep(0.52, 0.86, n.x * 0.42 + n.y * 0.4 + n.z * 0.18) * 0.62 * lies); over *= 1.0 - 0.7 * gap; glow = veilRow(v, 6u).rgb * x.y * (rim * x.y * mix(0.9, 0.4, smoothstep(0.02, 0.1, p.perPixel)) + gap * m * smoothstep(0.35, 0.8, n.y * 0.6 + x.y * 0.5) * (0.6 + 0.4 * sin(g.time * 5.0 + cells.z * 40.0))) * feeds;
+      if (feeds < 1.0) { let tongue = veilPatches(vec2f(stood.x * 0.31, p.at.y * 0.05), p.perPixel * 0.31).x + 0.5 * n.z; let soot = smoothstep(0.0, 1.0, mix(1.35 - 0.34 * (p.at.y - whereIs(id).y) + (tongue - 0.75) * 2.6, n.x * 0.8 + n.y * 0.7 - 0.1, smoothstep(0.35, 0.7, abs(up)))); let stained = base * mix(vec3f(0.74, 0.7, 0.66), vec3f(0.075, 0.066, 0.06), soot); c1 = mix(stained, c1, feeds); over = mix(stained, over, feeds); }
+    }
     else if (kind == 4u) { cells = veilCells(c * 0.9 + (n.yz - 0.5) * 0.5); let gap = 1.0 - smoothstep(0.015, 0.06, cells.y); over *= 0.8 + 0.35 * cells.z; hides *= 0.72 + 0.28 * n.y; let deep = gap * lies * fine * smoothstep(0.3, 0.6, n.x * 0.5 + n.y * 0.5); c1 *= 1.0 - 0.75 * deep; over *= 1.0 - 0.75 * deep; }
     else if (kind == 5u) { let beat = 0.55 + 0.45 * sin(g.time * 1.7 - n.x * 14.0 + p.at.y); over *= 0.6 + 1.1 * line + 0.3 * n.z; glow = veilRow(v, 6u).rgb * (pow4(line) * m * beat * max(cool.w * 0.35, x.y * 0.6)); rough = mix(0.75, e.z, line); }
     else if (kind == 6u) { let clump = veilCells(c * 3.1); over *= (0.62 + 0.55 * n.z) * (0.75 + 0.5 * (1.0 - clump.x)); over = mix(over, over * vec3f(1.5, 1.3, 0.6), smoothstep(0.5, 0.95, n.x) * 0.5); let bloom = step(0.93, clump.z) * smoothstep(0.24, 0.15, clump.x) * lies * fine; over = mix(over, mix(vec3f(0.95, 0.85, 0.35), vec3f(0.95, 0.9, 0.95), step(0.965, clump.z)), bloom); hides *= mix(0.55, 1.0, lies); }
     if (kind != 3u && kind != 5u) { glow = veilRow(v, 6u).rgb * (rim * x.y * 0.5); } glow += veilRow(v, 7u).rgb * (rim * x.z * 0.8);
 #endif
-    c1 = mix(c1, over, hides); s.albedo = mix(base, c1, m); s.glow += glow; s.ao = mix(s.ao, 1.0, hides * m * 0.4);
+    c1 = mix(c1, over, hides); s.albedo = mix(base, c1, m); rimLeft *= mix(1.0, saturate(0.1 + 3.0 * lum(c1)), m); s.glow += glow; s.ao = mix(s.ao, 1.0, hides * m * 0.4);
     if (s.matt < 0.5) { s.rough = mix(s.rough, mix(s.rough, rough, 0.3 + 0.7 * hides), m); s.metal *= 1.0 - m * hides; s.coat *= 1.0 - m * hides; } s.normal = normalize(mix(s.normal, p.flat, m * hides * flatter) + vec3f(waves.x, 0, waves.y) * (m * hides)); s.glow += g.sunColor * (spark * m * hides * 0.6 * g.white);
     let k = last.y * smoothstep(0.08, 0.92, x.x); if (k > 0.0) { sunLeft *= 1.0 - 0.985 * k; skyLeft *= mix(vec3f(1), vec3f(0.05, 0.065, 0.12), k); }
   }
