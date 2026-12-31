@@ -213,7 +213,7 @@ export const bearerOf = (g: Game, e: Entity): Entity | undefined => { const l = 
 /** And whom or what somebody carries. */
 export const cargoOf = (who: Entity): Entity | undefined => loadsOf(who.g).find((l) => l.who === who)?.e
 declare module '../core/entity' {
-  interface Entity { /** Who carries it: in the arms, on the back, in the hands. Whoever sits in a car has it as parent instead. */ readonly carriedBy?: Entity }
+  interface Entity { /** Who carries it in the arms, on the back, in the hands. */ readonly carriedBy?: Entity }
 }
 Object.defineProperty(Entity.prototype, 'carriedBy', { get(this: Entity) { return bearerOf(this.g, this) }, configurable: true })
 export function makeCarry(g: Game, e: Entity, o: CarryOptions) {
