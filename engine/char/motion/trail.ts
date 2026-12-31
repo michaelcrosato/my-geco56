@@ -40,11 +40,11 @@ class Trail {
 
   /** Is there something for this hand? on: it lies there already. */
   find(f: Feels, s: Side, on: boolean): this | false | undefined {
-    const { cue, size, speed, reach: k, at } = f, v = cue.vel, slow = Math.sqrt(f.k), [begin, end, tight] = HELP.trail; if (cue.on !== 'ground' || cue.tall < 0.9 || !on && (speed < 1.2 * slow || f.other)) return false
-    if (on) { this.rest = speed < 0.9 * slow ? this.rest + f.dt : 0; if (this.rest > this.patient || this.spot.y && cue.asked > 0.3) return false; if (this.rest) return this }
-    const high = 0.915 * size.shoulder; let w = on ? this.under(f, s) : f.side(s, high, SEES * speed, 0.9 * k); if (!on) this.low = !w && !!(w = this.below(f, s)); if (w && Math.abs(w.out.y) > 0.3) w = null
+    const { cue, size, speed, reach: k, at } = f, v = cue.vel, slow = Math.sqrt(f.k), [begin, end, tight] = HELP.trail, flies = cue.on === 'air' /* a leap spreads his arms, and the one beside a wall would go through it: its hand stays on that */; if (cue.on !== 'ground' && !flies || cue.tall < 0.9 || !on && (!flies && speed < 1.2 * slow || f.other)) return false
+    if (on) { this.rest = !flies && speed < 0.9 * slow ? this.rest + f.dt : 0; if (this.rest > this.patient || this.spot.y && cue.asked > 0.3) return false; if (this.rest) return this }
+    const high = 0.915 * size.shoulder; let w = on ? this.under(f, s) : f.side(s, high, SEES * speed, 0.9 * k); if (!on) this.low = !w && !flies && !!(w = this.below(f, s)); if (w && Math.abs(w.out.y) > 0.3) w = null
     if (on) { this.follow(f, w); if (w) { this.met = true; this.gone = 0 } else this.gone += f.dt } else if (w) { this.out.set(w.out.x, 0, w.out.z).normalize(); this.last.copy(w.at); this.host = w.host; this.gap = this.far(at); if (this.low && !this.lies(f)) return } else return
-    const n = this.out, into = -(v.x * n.x + v.z * n.z); if (this.gap < Math.min(tight * k, f.wide) - 0.03 || this.gap > (on ? end : begin) * k || Math.abs(into) > (on ? 0.6 : 0.45) * speed) return false
+    const n = this.out, into = -(v.x * n.x + v.z * n.z); if (this.gap < Math.min(tight * k, f.wide) - 0.03 || this.gap > (on ? end : begin) * k || Math.abs(into) > (on ? 0.6 : 0.45) * speed + (flies ? 0.5 : 0)) return false
     if (on) return w || !this.met && f.t < SEES + 0.12 ? this : undefined
     // Not for a post, nor for the last yard of a wall.
     const again = f.side(s, this.low ? this.last.y - at.y - 0.05 * k : high, LASTS * speed + 0.1, 0.9 * k); if (!again || again.out.dot(n) < 0.8) return
@@ -108,6 +108,6 @@ class Trail {
   lay(f: Feels, s: Side, share: number, add: Six) { const side = s ? -1 : 1; add.aside += side * (this.gap / f.reach - 0.45) * 0.35 * share; add.twist -= side * 0.55 * this.ahead / f.reach * share }
 }
 export const trail: HeroHabit = {
-  say: text`Run close along a wall, a fence or a crate.`, limb: 'arm', after: 0.06, out: 0.24, back: 0.2, patience: 0.2, mind: () => new Trail(),
+  say: text`Run close along a wall, a fence or a crate.`, limb: 'arm', air: true, after: 0.06, out: 0.24, back: 0.2, patience: 0.2, mind: () => new Trail(),
   want: (f, s, on) => (f.mind as Trail).find(f, s, on), at: (f, s, m: Trail, g) => m.put(f, s, g), lay: (f, s, share, add) => { const m = f.mind as Trail; m.hear(f, share); m.lay(f, s, share, add) }, hush: (m: Trail) => m.hush(),
 }
