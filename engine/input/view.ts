@@ -203,15 +203,17 @@ export class View {
       }
     } else point.active = on && (s.kind === 'keyboard' ? k.inside && (d.inputs.usesPointer || now - k.movedAt < 6000 || point.down) : s.kind === 'touch' ? point.down : !d.inputs.stepping)
     const { aims } = s, pull = aims && !aims.winds ? this.mark(p, s, turns, now) : undefined; s.swing = 0; point.write(v, at); if (aims) v.setUint8(37, v.getUint8(37) | (aims.winds ? 0 : 8) | (s.go ? 16 : 0) | (s.off ? 32 : 0)); s.go = s.off = false; if (!on) return
+    const put = (o: number, value: number) => { const n = Math.round(clamp(value * 200, -127, 127)); v.setInt8(o, n); return value - n / 200 }
+    s.lookX = put(38, s.lookX); s.lookY = put(39, s.lookY); if (turns && !p.input._aims && !pull && !at.moved && !d.g.net?.session?.on /* there all machines hear it at the same time, whoever asks first */) { s.overThing = false; return }
     // Between two pictures neither the eye moves nor what one sees: a slow device, which goes several steps for each of them, looks once.
     const { saw } = s, again = !pull && !at.moved && saw.picture === this.picture && saw.steps < 5 && saw.x === at.x && saw.y === at.y && saw.over?.alive !== false; if (again) { saw.steps++; _g.copy(saw.at) }
     const over = pull ? this.out(p, s, pull) : again ? saw.over : look(d.g, rig, at.x, at.y, { aim: turns, slack: turns && !at.moved ? 0 : s.kind === 'touch' ? 26 : point.slack, self: d.inputs.usesPointer ? undefined : this.self(p), high: s.rect.h }, _g)
     if (!pull && !again) { Object.assign(saw, { picture: at.moved ? -1 : this.picture, x: at.x, y: at.y, steps: 0, over }); saw.at.copy(_g) }
     s.overThing = !!over && (over.maxHp > 0 || over._has('click') || over._has('interact'))
     v.setFloat32(24, _g.x, true); v.setFloat32(28, _g.y, true); v.setFloat32(32, _g.z, true); v.setUint16(22, d.inputs.refOf(over), true)
-    const put = (o: number, value: number) => { const n = Math.round(clamp(value * 200, -127, 127)); v.setInt8(o, n); return value - n / 200 }
-    s.lookX = put(38, s.lookX); s.lookY = put(39, s.lookY)
   }
+  /** Finds what the middle of the picture is on for the first who asks, in the midst of a step or between two. */
+  seek(p: Player) { const d = this.d, { input: i } = p; if (this.turns(p) && !d.inputs.usesPointer && d.playing(p)) d.g._apart(() => { i._on = look(d.g, p.camera, 0.5, 0.5, { aim: true, slack: 0, self: this.self(p), high: d.seat(p).rect.h }, i._at) }) }
 
   // ---- setting a mark ----
   /** Is there something that points now, a mouse, a finger or the right stick? Else the rules move the mark with the stick. Gives how far it is pulled away from somebody, if that is how it points. */
