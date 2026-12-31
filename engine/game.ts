@@ -253,7 +253,7 @@ export class Game {
   /** @internal Set while playing online: runs the steps that are due, in time with the other machines, and returns how far the picture is between the last two (0..1), or less than 0 for no picture this time. */ pace?: (real: number) => Promise<number>
 
   private byOrder?: Plugin[]
-  /** @internal */ _plugins(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
+  /** @internal Hundreds of times for every picture: so what a mistake is to be called is only put together when there is one, here and in the loop below. */ _plugins(name: keyof Plugin, a?: any, b?: any) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) try { f.call(p, this, a, b) } catch (e) { report(e, `${p.name} ${name}`) } } }
   /** @internal */ async _enter(name: string, params: any) {
     const make = this.sceneNamed(name), first = !this.sceneName; if (!first) this._leave(); else if (!this.tool.hold) visits.expect(buildKey(name, params))
     this.sceneName = name; this.sceneParams = params; this.over = this.won = false; this.speed = 1; this.state = {}
@@ -332,13 +332,13 @@ export class Game {
     for (const e of this.entities) e._keep()
     this._plugins('tick', dt)
     this.clock.advance(dt)
-    for (const f of [...this.updates]) guard('g.update()', () => f(dt))
+    for (const f of [...this.updates]) try { f(dt) } catch (e) { report(e, 'g.update()') }
     if (this.config.update) guard('update', () => this.config.update!(this, dt))
     for (const e of [...this.entities]) {
       if (!e.alive && !e.tags.has('corpse') || e.asleep) continue
       e._v0.copy(e.vel); e._jump = false; e.age += dt; if (e.safe > 0) e.safe -= dt
       this._step(e, dt)
-      if (e.update) guard(`${e.label} update`, () => e.update!(dt, e))
+      if (e.update) try { e.update(dt, e) } catch (x) { report(x, `${e.label} update`) }
       if (e.age >= e.life) e.remove()
     }
     this.physics.step()
@@ -355,11 +355,11 @@ export class Game {
     for (const e of this.entities) { e._keep(); e._jump = false } this.inTick = false; if (this.next && (this.next.at -= STEP) <= this.clock.time) await this._follow()
   }
   /** @internal movement for entities without their own controller */
-  _step(e: Entity, dt: number) { const x = e as any; if (x._route && !x._move) return; if (x._move) { const i = x.player?.input; if (i) i._own = true /* what the engine asks for is no button of the game's own */; guard(`${e.label} move`, () => x._move(dt)); if (i) i._own = false } else if (!e.body || e.body.kind === 'kinematic') e.pos.addScaledVector(e.vel, dt) }
+  _step(e: Entity, dt: number) { const x = e as any; if (x._route && !x._move) return; if (x._move) { const i = x.player?.input; if (i) i._own = true /* what the engine asks for is no button of the game's own */; try { x._move(dt) } catch (y) { report(y, `${e.label} move`) } if (i) i._own = false } else if (!e.body || e.body.kind === 'kinematic') e.pos.addScaledVector(e.vel, dt) }
   /** @internal */ _frame(dt: number, alpha: number, draw = true) {
     this.alpha = alpha
     for (const e of this.entities) if (!e.parent) e._place(alpha)
-    for (const f of this.frames) guard('g.frame()', () => f(dt))
+    for (const f of this.frames) try { f(dt) } catch (e) { report(e, 'g.frame()') }
     this._plugins('frame', dt, alpha)
     if (draw) this._plugins('draw', dt); if (this.next?.soon) this.next.soon--
   }

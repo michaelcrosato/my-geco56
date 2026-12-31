@@ -271,7 +271,7 @@ export class Entity {
   /** @internal jump to the current place without smoothing */
   _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true; if (this.body) this.body._put = true }
   /** @internal What a blow against something does to its own body, whoever listens to 'impact': speed in metres per second. */ _met?(i: { other?: Entity; speed: number }): void
-  /** @internal A step begins: from here to where it is at the end of it it is drawn. */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat) }
+  /** @internal A step begins: from here to where it is at the end of it it is drawn. */ _keep() { const p = this._p0, at = this._pos, q = this._q0 as any, turn = this.quat as any; p.x = at.x; p.y = at.y; p.z = at.z; q._x = turn._x; q._y = turn._y; q._z = turn._z; q._w = turn._w /* there may be thousands of them */ }
   /** @internal Was it put somewhere else for this picture than for the last one? What rests costs nothing. */ _moved = true
   /** @internal A batch draws it, so its own object is empty: nobody walks past that in the scene until something hangs on it, or until it has its shape back. */
   _aside() { const ob = this._ob, all = this.g.scene.children; ob.matrixAutoUpdate = false; if (all[all.length - 1] !== ob) return; all.pop(); ob.addEventListener('childadded', this._back) }
