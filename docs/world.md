@@ -8,7 +8,7 @@
 - dry: `desert` (dunes, mesas), `canyon` (red terraces), `savanna` (tall grass, acacias), `wasteland` (toxic pools)
 - water: `beach` (sea along +Z), `island` (sea all around), `swamp` (pools, willows)
 - cold: `snow` (frozen lake to walk on), `tundra` (heather, lakes)
-- strange: `volcano` (lava river), `alien`, `mushroom` (giant, glowing), `crystal` (night), `graveyard` (night, fog), `moon` (space sky)
+- strange: `volcano` (lava river), `alien`, `mushroom` (giant, glowing), `crystal` (night), `graveyard` (night, fog), `moon`
 
 Options: `{ size: 120, seed: 'b', hills: 0.4, trees: 0.5, grass: 0.6, time: 'sunset', weather: 'snow', water: false, edge: 'cliffs' }`. Any weather goes: `'snow'` settles on all of it. Snow, ash or fire on a part: page `regions`. `style: 'toy'`: round and plain, for `toy_` and `low_` models; `materials: { path: 'cobblestone' }` takes ground from the library. `landmarks: ['arch', 'ruin']` picks what stands at the ends of the trails: `giant_tree giant_autumn giant_cherry ruin temple arch stone_circle cairn waterfall camp hut farm hay graves torii oasis kopje spires crystal_heart ice_crystals shroom_ring tree_circle baobab_lone cabin_rocks tower obelisk windmill shipwreck bones`.
 
@@ -18,7 +18,7 @@ const w = g.world({ biome: 'pinewood', style: 'real' })
 w.road([[0, -60], [3, 0], [0, 80]], { fence: true })   // puddles, poles, wires
 w.place('cabin', [14, 26], { rot: -1.4 })   // to enter; also 'camp', 'pier' (at the shore)
 ```
-Scanned, for `real_` people and things: `forest pinewood autumn snow tundra swamp farmland beach desert canyon graveyard`. Name them in quotes. For `g.scatter`: `real_oak_1` to `_3`, also `beech birch pine fir fir_snow tree_dead hazel`. At night: `hero.torch()`.
+Scanned, for `real_` people and things: `forest pinewood autumn snow tundra swamp farmland beach desert canyon graveyard`. Name them in quotes. For `g.scatter`: `real_oak_1` to `_3`, also `beech birch pine fir fir_snow tree_dead hazel`. Night: `hero.torch()`.
 
 ## Placing things
 `[x, z]` means "on the ground". Ask for places instead of guessing:
@@ -27,10 +27,10 @@ const [camp, ...caches] = world.spots(6, { from: 25, apart: 30, room: 3 })   // 
 const jetty = world.spots(1, { shore: true })[0]
 world.random({ near: hero, r: 12 })
 world.landmarks         // [{ name: 'waterfall', x, z, r }]
-world.flatten([30, 20], 9)   // level and bare, returns the height
+world.flatten([30, 20], 9)   // level, bare; returns the height
 world.path([[0, 0], [15, 12], [30, 20]], { width: 3 })
 world.clear([10, 5], 4)      // no plants here
-world.lawn([0, 0], 14)       // mown, with g.world({ lawn: 0.12 }): short thick grass, along paths too
+world.lawn([0, 0], 14)       // mown: g.world({ lawn: 0.12 })
 ```
 Known sites and roads belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them. `ground: 'square'` paves one: page `places`.
 
@@ -45,7 +45,7 @@ Leaves between camera and player open, and for an `'iso'`, `'top'` or `'side'` c
 - stone and wood `rock rock_big rock_tall rock_flat slab cliff spire stones crystal crystal_giant log stump`
 
 They are scenery that heroes climb; with `tag` each is an entity, to chop: `g.scatter('oak', { count: 20, tag: 'tree', hp: 30 })`.
-`g.grass({ at, r, kind: 'grass' | 'wheat' | 'daisy' | 'flower' | 'tulip' | 'lavender' | 'bell' | 'reed' | 'clover' })` grows a patch on any floor. Both have `remove()`; `trees.remove(at, r)` clears a circle.
+`g.grass({ at, r, kind: 'grass' | 'wheat' | 'daisy' | 'flower' | 'tulip' | 'lavender' | 'bell' | 'reed' | 'clover' })` grows a patch on a floor. Both have `remove()`; `trees.remove(at, r)` clears a circle.
 
 ## Water
 ```ts
@@ -53,7 +53,7 @@ g.water({ area: { at: [10, 25], r: 7 } })                    // a pool digs its 
 g.water({ path: [[-30, 10], [0, 14], [30, 8]], width: 4 })   // a stream runs downhill
 g.world({ biome: 'island', waves: 1 })                       // a rougher sea; 0.5 is usual, 1.5 a storm
 ```
-Seas, tides, lava, ice, things that float: page `water`.
+Seas, tides, lava, ice, what floats: page `water`.
 
 ## Example: a camp by the forest path
 ```ts
@@ -68,5 +68,5 @@ game({ title: 'Camp', look: 'storybook', controls: ['jump', 'interact'], play(g)
 Your own land: `height: (x, z, natural) => natural + …`.
 
 ## Pitfalls
-- One `g.world` per scene. It calls `g.sky` itself; pass `time` and `weather`, or `sky: false`.
-- `g.hud.minimap` draws the map; for your own there is `g.worldMap` (`image, x, z, w, h`). Draw it every frame: the picture comes a moment later.
+- One `g.world` per scene. It calls `g.sky` itself: pass `time`, `weather`, `sky: false`.
+- `g.hud.minimap` draws the map; for your own there is `g.worldMap` (`image, x, z, w, h`). Draw it every frame: its picture comes late.
