@@ -78,6 +78,7 @@ export interface Lead {
   /** And he stops there. */ stops?: boolean; /** He only bends his way so far to one side: which. */ bends?: number; /** He is about to run past it: he brakes and turns back. */ back?: boolean
   /** The place moves with this, which was there on the step before. */ on?: Entity; was?: V3; /** Hand in hand with him: always as fast as he is. */ along?: Body
   /** The nearest that he has come to it, and seconds since then. */ least?: number; idle?: number
+  /** The ground ends before it: he goes no further than that. */ ends?: boolean
   /** Something stands in his way: on which side he goes round it, 0 if there is no way round; and seconds that he has done so. */ round?: number; rounds?: number
 }
 const NEVER = -1e9, LIMBS: readonly LimbName[] = ['handL', 'handR', 'footL', 'footR']

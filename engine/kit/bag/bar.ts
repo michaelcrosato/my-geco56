@@ -6,7 +6,7 @@ import type { Bag } from '../bag'
 import type { BagItem } from './of'
 
 /** Name of the icon of a thing: its own, or a picture of what it looks like, taken when it is first asked for. */
-export function iconOf(g: Game, x: BagItem): string { if (x.model === undefined) return x.icon ?? 'package'; const name = `bag_${x.id.replace(/\W/g, '_')}`; g.picture(x.model, { name, size: 160, margin: 0.04 }); return name }
+export function iconOf(g: Game, x: BagItem): string { if (x.model === undefined) return x.icon ?? 'package'; const name = `bag_${x.id.replace(/\W/g, '_')}`; g.picture(x.model, { name, size: 160, margin: 0.04, ...(x.stands && { lean: 0 }) /* a lamp stands, or it would look like a spear */ }); return name }
 
 export class Bars {
   private readonly news = new Map<Player, { bag: Bag; ids: Map<string, number>; at: number }>(); private shown: { p: Player; bag: Bag; rich: boolean }[] = []

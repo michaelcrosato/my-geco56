@@ -307,7 +307,7 @@ const BASE = /* css */`
 .ui-line.ui-wait{opacity:0;transform:translateX(-16u)}.ui-line.ui-hop>b{animation:ui-hop .28s var(--spring)}
 .ui-line.ui-good>b,.ui-line.ui-good>.ui-ic{color:var(--g-fine)}.ui-line.ui-bad>b,.ui-line.ui-bad>.ui-ic{color:var(--g-dear)}.ui-line.ui-warn>.ui-ic{color:var(--g-warn)}
 .ui-line.ui-total{margin-top:6u;box-shadow:inset 0 2.5u 0 var(--g-line);padding-top:10u;font-size:20t;font-weight:800}.ui-line.ui-total>b{font-size:32t}
-.ui-reportscreen .ui-btn{position:relative;opacity:.72}.ui-reportscreen .ui-btn.ui-ready{opacity:1}
+.ui-reportscreen>.ui-btns{position:relative;display:flex;gap:12u;align-items:center;justify-content:center;flex:none}.ui-reportscreen .ui-btn{position:relative;opacity:.72}.ui-reportscreen .ui-btn.ui-ready{opacity:1}
 .ui-short .ui-reportscreen{gap:7u}.ui-short .ui-line{min-height:30u;padding:2u 6u}.ui-short .ui-line.ui-total{margin-top:2u;padding-top:5u}.ui-short .ui-line.ui-total>b{font-size:25t}.ui-short .ui-report>.ui-body{padding:6u 18u 8u}.ui-short .ui-report>.ui-txt{padding-top:9u}
 .ui-sure .ui-panel{width:460u}.ui-sure .ui-body{padding-bottom:12u}
 

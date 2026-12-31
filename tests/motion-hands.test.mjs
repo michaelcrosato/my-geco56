@@ -152,6 +152,12 @@ test('with a post between him and the thing he goes round to where he can stand;
   } await L.close()
 })
 
+test('nobody is led over an edge: to what lies or drifts beyond it he goes as far as the ground does, and no step further; down a low step he goes', async () => {
+  const l = await lawn(`g.box({ pos: [0, 4, 10], size: [6, 0.4, 6], body: 'static' }); const at = (z: number, y = 4.2, v = 0) => { const e: any = g.box({ pos: [0, y + 0.2, z], size: 0.4, body: 'kinematic' }); g.use(e, { label: 'Take', r: 4, run: () => { e.data.n = 1 } }); if (v) g.update((dt) => { e.pos.z += v * dt }); return e }; g.state.at = at`), { h, g } = l
+  for (const [z, v] of [[14, 0], [13.6, 0.8]]) { const e = g.state.at(z, 4.2, v); h.pos.set(0, 4.21, 11); h._snap(); await l.go(0.3); await l.go(2.5, { press: ['interact'] }); assert.ok(h.pos.y > 4.1 && h.pos.z < 13, `he stands at ${h.pos.toArray().map((x) => x.toFixed(2))}`); assert.ok(h.pos.z > 12.7, `right at the edge: ${h.pos.z}`); assert.ok(e.data.n, 'and takes it'); e.remove(); await l.go(0.2) }
+  g.box({ pos: [0, 0.2, -5], size: [4, 0.4, 4], body: 'static' }); const e = g.state.at(-1.6, 0); h.pos.set(0, 0.41, -4.2); h.yaw = 0; h._snap(); await l.go(0.3); await l.go(2.5, { press: ['interact'] }); assert.ok(h.pos.z > -2.6 && e.data.n, `down a step to what lies there: ${h.pos.z}`); await l.close()
+})
+
 test('pressed in a leap, a box is picked up once he is down, or let be; his arm points at nothing that he leaves behind', async () => {
   const L = await lawn(`const e: any = g.state.box = g.box({ pos: [0, 0.44, 60], size: 0.88, mass: 24, body: 'dynamic' }); g.carry(e)`), { g, h, b } = L, e = g.state.box
   for (const [x, before] of [[1.2, 1.6], [0.6, 0.4], [1.4, 0]]) {

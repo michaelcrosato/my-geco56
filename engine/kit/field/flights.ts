@@ -10,7 +10,7 @@ import type { Field } from '../field'
 import type { Crop } from './crops'
 import type { Worker } from './hands'
 import type { FieldSquare, FieldWork } from './rules'
-import { yieldMesh, type Beds } from './show'
+import { dyeOf, yieldMesh, type Beds } from './show'
 import { ROSE } from './tools'
 
 interface Flight { mesh: Mesh; from: Vector3; to: Entity; t: number; wait: number; long: number; size: number; spin: number }
@@ -26,7 +26,7 @@ export class Flights {
     else if (work === 'water') { field.nudge(s, 3.2); if (!who) g.fx('drip', at) }
     else if (work === 'reap' && crop) {
       g.fx('pluck', at, { sfx: false, scale: giant ? 1.7 : 1 }); g.sfx?.('pluck', { at, pitch: 0.9 * pitch }); if (row > 0) g.sfx?.('coin', { at, volume: 0.22, pitch: 0.5 * pitch })
-      if (who) for (let i = 0; i < Math.min(n, 6); i++) { const mesh = yieldMesh(g, crop.look, this.beds.material); mesh.visible = false; g.scene.add(mesh); this.all.push({ mesh, from: at.clone().add(_w.set((i % 3 - 1) * 0.16, 0.1, (Math.floor(i / 3) - 0.5) * 0.16)), to: who, t: 0, wait: i * APART, long: LONG + 0.02 * i, size: giant ? 1.5 : 0.95, spin: (i % 2 ? -1 : 1) * (3 + i) }) }
+      if (who) for (let i = 0; i < Math.min(n, 6); i++) { const mesh = yieldMesh(g, crop.look, dyeOf(crop), this.beds.material); mesh.visible = false; g.scene.add(mesh); this.all.push({ mesh, from: at.clone().add(_w.set((i % 3 - 1) * 0.16, 0.1, (Math.floor(i / 3) - 0.5) * 0.16)), to: who, t: 0, wait: i * APART, long: LONG + 0.02 * i, size: giant ? 1.5 : 0.95, spin: (i % 2 ? -1 : 1) * (3 + i) }) }
     }
   }
   frame(dt: number) {

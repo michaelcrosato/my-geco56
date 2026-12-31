@@ -1052,6 +1052,11 @@
      "doc": "How many of it are in there."
     },
     {
+     "name": "give",
+     "sig": "give(who: Entity, what: Record<string, number>, at?: { x: number; y: number; z: number }): number",
+     "doc": "Puts things in, as add does, and lays before somebody what finds no room, so that nothing is lost: bag.give(hero, { wood: 3 }). Gives how many lie there. at: another place for them."
+    },
+    {
      "name": "has",
      "sig": "has(what: string | Record<string, number>, n?: number): boolean",
      "doc": "Is so much of it there? bag.has('wood', 3), bag.has({ wood: 3, rope: 1 })."
@@ -1059,7 +1064,7 @@
     {
      "name": "held",
      "sig": "held(who?: Entity): Holding",
-     "doc": "What somebody has in his hand: { id, n, item }."
+     "doc": "What somebody has in his hand, { id, n, item }, or undefined if the slot that is lit is empty: bag.held(who)?.id."
     },
     {
      "name": "item",
@@ -5366,6 +5371,11 @@
      "doc": ""
     },
     {
+     "name": "said",
+     "sig": "said: boolean",
+     "doc": "Its days were given by the game, which nobody changes."
+    },
+    {
      "name": "seasons",
      "sig": "seasons: readonly FieldSeason[]",
      "doc": ""
@@ -5805,7 +5815,7 @@
     {
      "name": "day",
      "sig": "day: number",
-     "doc": "Days since the beginning, from 1."
+     "doc": "Days since the beginning, from 1. Set it to be there at once, with its season and weather: days.day = 22 is the first day of winter. Nothing grows by that; whoever wants the nights as well calls days.sleep()."
     },
     {
      "name": "each",
@@ -5825,7 +5835,7 @@
     {
      "name": "hour",
      "sig": "hour: number",
-     "doc": "The hour, with decimals: 13.5 is half past one. After midnight it goes on: 25 is one in the night."
+     "doc": "The hour, with decimals: 13.5 is half past one. After midnight it goes on: 25 is one in the night. Set it to be there at once: days.hour = 20."
     },
     {
      "name": "length",
@@ -5860,7 +5870,7 @@
     {
      "name": "sleep",
      "sig": "sleep(who?: Entity): Promise<void>",
-     "doc": "The day is over: lies down, tells what was done, and wakes everybody on the next morning. With several players it waits until all have gone to bed."
+     "doc": "The day is over: lies down, tells what was done, and wakes everybody on the next morning. Whoever takes the way back there gets up again, and the day goes on. With several players it waits until all have gone to bed."
     },
     {
      "name": "stands",
@@ -6884,6 +6894,11 @@
    "file": "engine/play/bot.ts",
    "doc": "How it went for a bot that explored.",
    "members": [
+    {
+     "name": "days",
+     "sig": "days: { name: string; did: Record<string, number>; money?: number }[]",
+     "doc": "Of a game with g.days: every day that it ended, what was added up on it, and the money it had left."
+    },
     {
      "name": "end",
      "sig": "end: string",
@@ -8724,7 +8739,7 @@
     {
      "name": "placing",
      "sig": "placing(o?: PlacingOptions): Placing",
-     "doc": "Furniture, fences, lamps and paths that players set down themselves, with an honest preview, taking up and undo: const home = g.placing(); fifteen things are ready. What is in the hand out of a g.bag is set down with the item button; home.choose() opens a catalogue.",
+     "doc": "Furniture, fences, lamps, paths and rafts that players set down themselves, with an honest preview, taking up and undo: const home = g.placing(); sixteen things are ready. What is in the hand out of a g.bag is set down with the item button; home.choose() opens a catalogue.",
      "file": "engine/kit/placing.ts"
     },
     {
@@ -8858,8 +8873,8 @@
     },
     {
      "name": "report",
-     "sig": "report(o: ReportOptions): Promise<void>",
-     "doc": "The end of a day, a wave, a race: rows that count up one by one, over the scene. await g.report({ title: 'Day 3', rows: [{ icon: 'carrot', label: 'Harvested', value: 12, kind: 'good' }], next: 'Good morning' })",
+     "sig": "report(o: ReportOptions): Promise<boolean>",
+     "doc": "The end of a day, a wave, a race: rows that count up one by one, over the scene. await g.report({ title: 'Day 3', rows: [{ icon: 'carrot', label: 'Harvested', value: 12, kind: 'good' }], next: 'Good morning' }). With back: 'Get up' there is a second button, and it gives false if they took that.",
      "file": "engine/ui/ui.ts"
     },
     {
@@ -15384,7 +15399,7 @@
     {
      "name": "pos",
      "sig": "pos: Vector3",
-     "doc": ""
+     "doc": "The place it was given. On a raft the waves lift it: e.pos is where it is just now."
     },
     {
      "name": "yaw",
@@ -24799,6 +24814,11 @@
      "optional": true,
      "doc": ""
     },
+    "stands": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
     "text": {
      "type": "string",
      "optional": true,
@@ -28636,7 +28656,7 @@
     "days": {
      "type": "number",
      "optional": true,
-     "doc": "Days from the seed to the harvest."
+     "doc": "Days from the seed to the harvest. Ready plants are quicker where g.days has seasons of less than seven days."
     },
     "again": {
      "type": "number",
@@ -28656,7 +28676,7 @@
     "gives": {
      "type": "number | [number, number]",
      "optional": true,
-     "doc": "Pieces to a harvest: 3, or [2, 4]. Whoever never let it run dry gets one more."
+     "doc": "Pieces to a harvest: 3, or [2, 4]. Whoever never let it run dry gets a quarter more."
     },
     "price": {
      "type": "number",
@@ -28851,7 +28871,7 @@
     "length": {
      "type": "number",
      "optional": true,
-     "doc": "Days to a season. Default 7."
+     "doc": "Days to a season. Default 7. In shorter ones the ready plants grow quicker by as much."
     },
     "weather": {
      "type": "Partial<Record<FieldSeason, Partial<Record<WeatherName, number>>>> | ((day: number, season: FieldSeason) => WeatherName) | false",
@@ -28866,7 +28886,7 @@
     "bed": {
      "type": "Entity | Entity[]",
      "optional": true,
-     "doc": "Where one sleeps: a bed, or one for each. Without it everybody falls asleep where he stands when the day is over, or by days.sleep()."
+     "doc": "Where one sleeps: a bed, or one for each. By day the button has to be held there for a second, in the evening a press will do. Without it everybody falls asleep where he stands when the day is over, or by days.sleep()."
     },
     "report": {
      "type": "false | ((days: Days) => ReportRowOptions[])",
@@ -36776,7 +36796,7 @@
     "like": {
      "type": "ReadyThing",
      "optional": true,
-     "doc": "One of the ready things, with its looks and ways: fence gate lamp lantern path bench table stool bed chest shelf picture rug pot scarecrow. Default: the key, if it is one of these."
+     "doc": "One of the ready things, with its looks and ways: fence gate lamp lantern path bench table stool bed chest shelf picture rug pot scarecrow deck. Default: the key, if it is one of these."
     },
     "label": {
      "type": "string",
@@ -36811,7 +36831,12 @@
     "flat": {
      "type": "boolean",
      "optional": true,
-     "doc": "One walks on it, and other things stand on it as on the ground: a path, a rug."
+     "doc": "One walks on it, and other things stand on it as on the ground: a path, a rug, the deck of a raft."
+    },
+    "floats": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "What stands on water rides on its waves, as one piece with all that touches it: a raft. Default true; false: a jetty on posts."
     },
     "joins": {
      "type": "number",
@@ -36871,7 +36896,7 @@
     "solid": {
      "type": "boolean",
      "optional": true,
-     "doc": "Nobody walks through it. Default true, except for what is flat or hangs on a wall."
+     "doc": "Nobody walks through it. Default true, except for a flat thing on the ground and what hangs on a wall."
     },
     "made": {
      "type": "(thing: PlacedThing) => void",
@@ -39089,6 +39114,11 @@
      "type": "string",
      "optional": true,
      "doc": "The button that goes on. Default 'Continue'."
+    },
+    "back": {
+     "type": "string",
+     "optional": true,
+     "doc": "A second button, and Escape, that take it back: 'Get up'. The report then gives false. Without it every way out goes on."
     },
     "live": {
      "type": "boolean",
@@ -46743,7 +46773,7 @@
   },
   "CropName": {
    "is": "'mushroom' | 'pumpkin' | 'strawberry' | 'carrot' | 'mint' | 'cherry' | 'wheat' | 'tulip' | 'lavender' | 'radish' | 'beet' | 'turnip' | 'potato' | 'onion' | 'leek' | 'lettuce' | 'cabbage' | 'kale' | 'tomato' | 'bean' | 'pea' | 'cucumber' | 'grape' | 'pepper' | 'eggplant' | 'blueberry' | 'melon' | 'zucchini' | 'maize' | 'sunflower' | 'poppy' | 'rose' | 'moonbell' | 'apple' | 'orange'",
-   "doc": ""
+   "doc": "The ready plants: days, seasons, harvest and prices of each on the page crops."
   },
   "Crosshair": {
    "is": "'circle' | 'none' | 'dot' | 'cross' | 'brackets'",
@@ -46878,7 +46908,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'swing' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'bow' | 'splash' | 'flare' | 'crack' | 'pool' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'dizzy' | 'sleep' | 'alert' | 'jet' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'push' | 'dig' | 'pluck' | 'boost' | 'fire' | 'magic' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'smoulder' | 'singe' | 'steam' | 'exhaust' | 'paddle' | 'spray' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'till' | 'sow' | 'shower' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'ripple' | 'bubbles' | 'trickle' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'swing' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'bow' | 'splash' | 'flare' | 'crack' | 'pool' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'dizzy' | 'sleep' | 'alert' | 'jet' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'push' | 'dig' | 'pluck' | 'boost' | 'fire' | 'magic' | 'pulse' | 'sow' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'smoulder' | 'singe' | 'steam' | 'exhaust' | 'paddle' | 'spray' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'till' | 'shower' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'ripple' | 'bubbles' | 'trickle' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -47134,7 +47164,7 @@
    "doc": ""
   },
   "ReadyThing": {
-   "is": "'picture' | 'fence' | 'gate' | 'chest' | 'table' | 'path' | 'bed' | 'lamp' | 'lantern' | 'bench' | 'stool' | 'shelf' | 'rug' | 'pot' | 'scarecrow'",
+   "is": "'picture' | 'fence' | 'gate' | 'chest' | 'table' | 'path' | 'deck' | 'bed' | 'lamp' | 'lantern' | 'bench' | 'stool' | 'shelf' | 'rug' | 'pot' | 'scarecrow'",
    "doc": ""
   },
   "Reason": {

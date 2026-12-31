@@ -1,4 +1,12 @@
 {
+ "moves": {
+  ".field": [
+   "dig",
+   "plant",
+   "water",
+   "harvest"
+  ]
+ },
  "words": {
   ".field+first": [
    "model:first_person_hands"

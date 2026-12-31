@@ -20,7 +20,7 @@ export interface BagItemOptions {
   /** False: it is not seen in a hand. Or how it lies there: { rot, pos, scale }. */ hold?: false | { rot?: [number, number, number]; pos?: [number, number, number]; scale?: number }
 }
 /** A sort of thing as bags know it. */
-export interface BagItem extends BagItemOptions { id: string; label: string; stack: number; /** @internal Is it of any use just now? For the computer when it shops. */ now?(): boolean }
+export interface BagItem extends BagItemOptions { id: string; label: string; stack: number; /** @internal Is it of any use just now? For the computer when it shops. */ now?(): boolean; /** @internal It is set down in the world by whoever has it in his hand: furniture. */ stands?: boolean }
 /** Some of one sort. */
 export interface Stack { id: string; n: number }
 /** What a slot holds, with what is known of it. */
@@ -28,6 +28,10 @@ export interface Holding extends Stack { item: BagItem; /** What is seen in the 
 export interface BagLike {
   held(who?: Entity): Holding | undefined; tool(word: string, who?: Entity): Holding | undefined; knows(word: string): boolean; all(word: string): Holding[]
   add(id: string | Record<string, number>, n?: number): number; take(what: string | Record<string, number>, n?: number): boolean; count(id: string): number
+  /** Money, and whether there is any in this game. */ readonly money: number; readonly rich: boolean
+  /** How many more of it find room. */ room(id: string): number
+  /** Puts things in; what finds no room lies at that place, and he is told. */ give(who: Entity | undefined, what: Record<string, number>, at?: { x: number; y: number; z: number }): number
+  /** Lights the slot of a thing for as long as it is at work. Gives what puts the light back, if it was elsewhere. */ lends(id: string, who: Entity): (() => void) | undefined
 }
 
 /** What is kept of a bag: its slots, money, the slot that is lit, the works it has ever had a tool for. */
@@ -40,4 +44,4 @@ export const noShelf = (g: Game) => { shelves.delete(g) }
 /** The bag of somebody, or the one that all share. */
 export const bagOf = (g: Game, who?: Entity): BagLike | undefined => shelfOf(g).of(who)
 /** Sorts of things that a kit brings along. What the game says of one counts more. */
-export function learn(g: Game, all: Record<string, BagItemOptions & Pick<BagItem, 'now'>>) { const { items, guessed } = shelfOf(g); for (const [id, o] of Object.entries(all)) items.set(id, { label: id, stack: 99, ...o, ...(guessed.delete(id) ? {} : items.get(id)), id } as BagItem) }
+export function learn(g: Game, all: Record<string, BagItemOptions & Pick<BagItem, 'now' | 'stands'>>) { const { items, guessed } = shelfOf(g); for (const [id, o] of Object.entries(all)) items.set(id, { label: id, stack: 99, ...o, ...(guessed.delete(id) ? {} : items.get(id)), id } as BagItem) }

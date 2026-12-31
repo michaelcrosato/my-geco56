@@ -601,6 +601,11 @@ export class Hud {
     const face = action ? this.ui.glyph(action, this.player ?? undefined) : '', el = div(`ui-it ui-prompt ${hold ? 'ui-holds' : ''}`, `${hold ? `<span class="ui-hw">${esc(this.ui.shell.word('holdit'))}</span><span class="ui-ring">${face}</span>` : face}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); let was = ''
     this.put('prompt', { el, want: 'bottom', passes: true, key, update: hold ? () => { const k = clamp(hold()).toFixed(2); if (k !== was) el.style.setProperty('--k', was = k) } : undefined } as any)
   }
+  /** @internal A second prompt beside the first, for what the thing in his hand does meanwhile: Set down, while the first one says Chest. A thumb has a button for each. */
+  also(text: string | null, action = ''): void {
+    const old = this.items.get('also') as any, key = `${text}|${action}`; if (text ? old?.key === key : !old) return; const p = this.player ?? this.g.player; if (!text || this.g.inputs.devices.kind(p) === 'touch') { this.remove('also'); return }
+    this.put('also', { el: div('ui-it ui-prompt', `${this.ui.glyph(action, this.player ?? undefined)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`), want: 'bottom', passes: true, key } as any)
+  }
   /** The mark in the middle that shows where shots go. 'none' takes it away. */
   crosshair(kind: Crosshair = 'dot', o: HudCrosshairOptions = {}): void {
     const kinds: Crosshair[] = ['dot', 'cross', 'circle', 'brackets', 'none']; if (!kinds.includes(kind)) fail(`g.hud.crosshair('${kind}'): there is no such crosshair.`, suggest(kind, kinds)); check(o, 'HudCrosshairOptions', 'g.hud.crosshair')

@@ -39,6 +39,6 @@ export class Gardener {
   /** To bed. False: there are no days here. */
   rests(dt: number): boolean {
     const { a } = this, { g, player } = a, e = a.e as Entity, D = daysOf(g); if (!D) return false; if (D.asleep) return true; const bed = D.bedOf(player); if (!bed) { void D.sleep(e); return true }
-    if (e.dist(bed) > 1.7) { this.still = false; a.legs.goTo(bed, { near: 1.5 }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt) } else { this.stands(); (e as { face?(at: Entity): void }).face?.(bed); if ((player.data.$use as { e?: Entity } | undefined)?.e === bed) player.input.set({ press: ['interact'] }); else if (g.clock.tick % 240 === 0) void D.sleep(e) } return true
+    if (e.dist(bed) > 1.7) { this.still = false; a.legs.goTo(bed, { near: 1.5 }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt) } else { this.stands(); (e as { face?(at: Entity): void }).face?.(bed); const u = player.data.$use as { e?: Entity; o?: { hold?: number } } | undefined; if (u?.e === bed) { if (u.o?.hold) this.holds(true); else player.input.set({ press: ['interact'] }) } else if (g.clock.tick % 240 === 0) void D.sleep(e) } return true
   }
 }

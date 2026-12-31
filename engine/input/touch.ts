@@ -1,4 +1,5 @@
 // Touch controls: a stick that appears under the left thumb, looking by dragging on the right, and buttons around the right thumb.
+import { Vector3 } from 'three'
 import { papers } from '../kit/papers'
 import { hasPlan, inPlan } from '../kit/plan'
 import type { Game } from '../game'
@@ -6,12 +7,14 @@ import { FEET, LONG, WHEELS, type Action } from './actions'
 import type { Devices, Mix, Pull } from './devices'
 import { rests } from './rests'
 import type { Player } from './input'
+import { onPlane } from './pointer'
 import { clamp, wrapAngle } from '../core/math'
 import { iconHtml } from './glyphs'
 import { shapeStick } from './gamepad'
 import { Switches } from './keyboard'
 import { num, shown, t } from '../ui/lines'
 
+const _at = new Vector3()
 export interface Spot { x: number; y: number; r: number }
 export interface TouchRoom {
   w: number; h: number
@@ -51,7 +54,7 @@ export function placeButtons(list: { big: boolean; quiet: boolean; /** One of g.
   return { buttons: out, stick, unit: u }
 }
 
-interface Finger { id: number; role: 'stick' | 'look' | 'aim' | 'button' | 'point' | 'mark' | 'stroke' | 'done'; /** The way of its last stroke, and when it moved last. */ went?: string; moved?: number; /** Where the thumb went down that steers. */ from?: number; /** It has pulled a mark out of its button. */ out?: boolean; /** The folded button this finger is over. */ over?: Button; x0: number; y0: number; x: number; y: number; t: number; far: boolean; /** Pictures in which it lay still. */ still?: number; b?: Button; /** What it switched on goes off with it. */ holds?: boolean; /** Steps for which it has been down. */ steps: number }
+interface Finger { id: number; role: 'stick' | 'look' | 'aim' | 'button' | 'point' | 'mark' | 'stroke' | 'done'; /** The way of its last stroke, and when it moved last. */ went?: string; moved?: number; /** Where the thumb went down that steers. */ from?: number; /** It has pulled a mark out of its button. */ out?: boolean; /** The folded button this finger is over. */ over?: Button; /** It draws over the squares of a field. */ draws?: boolean; x0: number; y0: number; x: number; y: number; t: number; far: boolean; /** Pictures in which it lay still. */ still?: number; b?: Button; /** What it switched on goes off with it. */ holds?: boolean; /** Steps for which it has been down. */ steps: number }
 /** At most five buttons stand around the thumb and two above the stick; what is needed less often is folded behind one more. */
 const needed = (a: { name?: string; skill?: boolean }) => a.skill || /^(light|torch|shoot|fire|attack|interact|use|reload)$/.test(a.name ?? '')
 export function foldButtons<T extends { quiet: boolean; name?: string; skill?: boolean }>(all: T[]): { shown: T[]; folded: T[]; /** Where the button that opens the fold stands: among the loud ones or the quiet ones. */ more?: 'loud' | 'quiet' } {
@@ -249,6 +252,8 @@ export class Touch {
     if (d.seat(p).aims?.stays && !d.seat(p).aims!.winds) { if (!this.has('mark')) { f.role = 'mark'; this.mark(p, f) } return }
     const { usesPointer, usesMove, settings } = d.inputs, tall = h > w, across = settings.lefty ? A.x + w - x : x - A.x
     const looks = d.view.turns(p), aims = d.view.aims(p) && (p.camera.mode === 'top' || p.camera.mode === 'iso'), alone = !this.buttons.length && !looks && !aims && !usesPointer
+    // From above a finger that comes down on a square of a field with something to do is drawn over the others: it is no thumb on a stick, but for right beside that.
+    if (d.inputs.taps && !looks && !usesPointer && p.entity && d.g._plots && Math.hypot(x - this.rest.x, y - this.rest.y) > this.rest.r * 1.5 && !this.has('point')) { const [nx, ny] = d.view.spot(p, x, y), at = onPlane(p.camera, nx, ny, p.entity.pos.y, _at); if (at && d.g._plots.asks(p.entity, at)) { f.role = 'point'; f.draws = true; this.points(p); return } }
     if (usesMove && !this.has('stick') && (alone || across < w * (tall ? 0.5 : 0.45)) && y - A.y > h * (tall ? 0.38 : 0.2)) { f.role = 'stick'; this.steer(f) }
     else if (usesPointer) { f.role = 'point'; this.points(p) }
     else if (looks) { f.role = 'look'; if (this.count('look') === 2) this.pinch = null }
@@ -403,7 +408,7 @@ export class Touch {
     for (const f of this.fingers.values()) {
       if (f.role === 'aim' || (f.role === 'button' && f.b!.a.aim)) { const s = d.seat(p!); if (f.far && s.aimUntil) s.aimUntil = now + 250 }
       // A finger held still is the second mouse button. Seen lying still in several pictures, that is: after a hitch the word that it has moved may still be on its way.
-      if (f.role === 'point' && !this.filming && !f.far && !this.pinch && (f.still = (f.still ?? 0) + 1) > 3 && d.when() - f.t > 480) { f.role = 'done'; const s = d.seat(p!).point; s.release(false); s.alt(); d.keys.on.pulse('mouse2'); this.tick(18) }
+      if (f.role === 'point' && !f.draws && !this.filming && !f.far && !this.pinch && (f.still = (f.still ?? 0) + 1) > 3 && d.when() - f.t > 480) { f.role = 'done'; const s = d.seat(p!).point; s.release(false); s.alt(); d.keys.on.pulse('mouse2'); this.tick(18) }
     }
   }
 }

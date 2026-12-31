@@ -118,8 +118,8 @@ declare module '../game' {
     menu(o: MenuOptions): Promise<string | null>
     /** A wardrobe, or a shop for things one keeps: from one list, with turning previews. What is bought and what is in use stay in g.save: g.shop({ keep: 'coat', money: 'gems', items: [{ id: 'red', model: 'fox' }, { id: 'gold', model: () => coat('gold'), cost: 20 }] }), then read g.save.coat. Gives what is in use when they leave. */
     shop(o: ShopOptions): Promise<string>
-    /** The end of a day, a wave, a race: rows that count up one by one, over the scene. await g.report({ title: 'Day 3', rows: [{ icon: 'carrot', label: 'Harvested', value: 12, kind: 'good' }], next: 'Good morning' }) */
-    report(o: ReportOptions): Promise<void>
+    /** The end of a day, a wave, a race: rows that count up one by one, over the scene. await g.report({ title: 'Day 3', rows: [{ icon: 'carrot', label: 'Harvested', value: 12, kind: 'good' }], next: 'Good morning' }). With back: 'Get up' there is a second button, and it gives false if they took that. */
+    report(o: ReportOptions): Promise<boolean>
     /** Someone speaks. Await it to go on when the player has read it. Pass '' as who for a narrator. */
     say(who: Entity | string, text: string, o?: SayOptions): Promise<void>
     /** Someone speaks, and nothing is shown: announcers, a radio, shouts in a fight. From their place if they are in the world; voices from elsewhere take turns. Await it to go on when it has been said. */
@@ -373,7 +373,7 @@ export const uiPlugin: Plugin = {
     g.speak = (who, text, o) => ui.talk.speak(who, text, check(o, 'SpeakOptions', 'g.speak') ?? {})
     g.ask = (q, a, o) => ui.talk.ask(q, a, check(o, 'AskOptions', 'g.ask') ?? {})
     g.shop = (o, at?: Record<string, any>) => ui.boxes.shop(check(o, 'ShopOptions', 'g.shop'), at)
-    g.report = (o) => { check(o, 'ReportOptions', 'g.report'); return g.demo && !s.acting ? s.nobody('g.report()') : new Promise((done) => { ui.boxes.shut = report(ui, o, () => ui.boxes.answer(done)) }) }
+    g.report = (o) => { check(o, 'ReportOptions', 'g.report'); return g.demo && !s.acting ? s.nobody('g.report()') : new Promise((done) => { ui.boxes.shut = report(ui, o, (on) => ui.boxes.answer(() => done(on))) }) }
     if (g.config.menu !== false) g.builtin.title = s.titleScene as SceneFn
     // Behind the title no film is shown: the scene stays as it was before its first cutscene.
     const film = (g as any).cutscene; if (film) (g as any).cutscene = (f: any, o: any) => g.demo ? new Promise(() => {}) : film(f, o)

@@ -11,6 +11,8 @@ import type { HeroJob, HeroMove, MoveSet } from '../move'
 import { comes, runOf, Work } from '../work'
 
 /** What rests on a seat, for others who want to sit there. */ const taken = new WeakMap<Entity, Body[]>()
+/** Who lies on it and has come to rest, for a blanket that is to cover him. */ export const lyingOn = (e: Entity): Entity | undefined => taken.get(e)?.find((b) => b.host === e && b.e.alive && b.body.name === 'lying' && b.body.beat === 'rest')?.e
+/** Does somebody lie on a bed just now? */ export const lies = (e: Entity): boolean => (e as { skills?: { by?: { b?: Body } } }).skills?.by?.b?.body.name === 'lying'
 const _h = new Vector3(), _l = new Vector3(), _o = new Vector3(), _p = new Vector3(), _at = new Vector3(), UP = new Vector3(0, 1, 0)
 /** Seconds that he looks for his way to a seat; metres that one person takes on a bench; how deep somebody 1.78 m tall sits on it, and how far his hips are over it. */
 const TRY = 1.4, ROOM = 0.62, DEEP = 0.33, FLESH = 0.09
