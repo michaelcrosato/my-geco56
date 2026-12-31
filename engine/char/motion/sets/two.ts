@@ -84,7 +84,7 @@ const atFoot = (F: Foot, off: number, to: Vector3) => { to.set(F.x + F.ox * off,
 /** Whoever throws goes there first, then the other one stands before him. b begins it and m comes along by himself, unless he is played and wants something else. True when it is for b to go, and when m is there. */
 function atWall(b: Body, m: Body, F: Foot, up: boolean): boolean {
   const yaw = atFoot(F, up ? 0 : stepsOff(b, m), _at), { x, z } = _at, off = Math.hypot(x - m.pos.x, z - m.pos.z), own = atFoot(F, up ? stepsOff(m, b) : 0, _at), left = Math.hypot(_at.x - b.pos.x, _at.z - b.pos.z), there = off < 0.2 && m.speed < 0.6
-  if (there) { m.lead = undefined; if (m.body.name !== 'cups') m.yaw += clamp(wrapAngle(yaw - m.yaw), -10 * STEP, 10 * STEP) } else if (!(m.steered && m.pad.push > 0.15) && (up || left < 0.6)) { const { lead: L } = m; if (L) { L.x = x; L.z = z; L.yaw = yaw; L.t = 0.3 } else m.lead = { x, z, yaw, t: 0.3, sure: true, stops: true } }
+  if (there) { m.lead = undefined; if (m.body.name !== 'cups') m.yaw += clamp(wrapAngle(yaw - m.yaw), -10 * STEP, 10 * STEP) } else if (!(m.steered && m.pad.push > 0.15 && !m.lead /* else that is no stick, but how he is led */) && (up || left < 0.6)) { const { lead: L } = m; if (L) { L.x = x; L.z = z; L.yaw = yaw; L.t = 0.3 } else m.lead = { x, z, yaw, t: 0.3, sure: true, stops: true } }
   if (there || !up || left > THERE && off < 0.6) return left > THERE || there; if (!b.lead) { b.vel.x = b.vel.z = 0; b.yaw += clamp(wrapAngle(own - b.yaw), -10 * STEP, 10 * STEP) } return false
 }
 /** Whoever throws somebody up has his back to the wall, if there is one within two steps, and throws him at that. mid: where he stands. */
