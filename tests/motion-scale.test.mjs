@@ -777,6 +777,8 @@ test('the chute carries the seat, the heels clear the curve and a jump leaves it
       const x = Math.min(179.999, Math.max(0, (z - 8) * 20)), i = Math.floor(x)
       return y - bed[i] - (x - i) * (bed[i + 1] - bed[i])
     }
+    // In the garden her brother goes without his cape, but what it does on a slide is asked all the same.
+    if (index === 1) h.wear('cape', true)
     const point = h.pos.clone(), skin = []
     h.levels[0].traverse(m => {
       if (!m.isSkinnedMesh || !m.visible || m.name === 'shade') return
