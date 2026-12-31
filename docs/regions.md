@@ -30,7 +30,7 @@ A whole game: `./geco new x --from thaw`.
 
 Boards and lands of eight kilometres take it too. People keep their colours but at night.
 
-- **Where**: a place with `r`; `size: [w, d], rot`; a list of places with `width`; somebody, with whom it goes along; a room, `level.roomAt(hero)!`. `seconds` until its edge is there, `amount`, `edge` (a colour, or false). `await` it, or `.stop()` it. All of the land: `fill({ seconds: 20 })`, `clear({ seconds: 8 })`.
+- **Where**: a place with `r`; `size: [w, d], rot`; a list of places with `width`; somebody, with whom it goes along; a room, `level.roomAt(hero)!`. `seconds` until its edge is there, `amount`, `edge` (a colour, or false). `await` or `.stop()` it. All of the land: `fill({ seconds: 20 })`, `clear({ seconds: 8 })`.
 - **The last word counts**: what is cleared stays clear though an older edge or a slow `fill` still runs.
 - **Growing**: `grows` metres a second, at any time another number; below 0 it draws back. `stops: ['path']` keeps it off a ground; walls stop it, doors do not. `lasts: 20` heals by itself; with `grows` it passes, a ring.
 - **Several** in one place: the youngest lies on top. `clears: [rot]` eats rot and keeps it off; wet ground, `clears: [fire]`, stops a fire.
