@@ -63,15 +63,35 @@ const armsOf = (b: Body, share: number) => b.h * b.e._reach * share
 const near = (b: Body) => b.r * 0.9 + 0.05
 /** How far he wants up a ladder, or down it. To its sides there is no way: the stick pushed towards it is up as well. */
 const rungs = (b: Body, o: Vector3) => { const { lift, side, into } = asks(b, o); return side && Math.abs(lift) < 0.8 * Math.abs(side) ? into : lift }
+/** So high over the foot of a ladder are his feet on its last rungs: his hands have none above. */
+const last = (b: Body, c: Climbable) => b.flows ? Math.max(0, c.h - b.h * 0.66) : c.h
+/**
+ * From a ladder to what lies a step off, that way and so far past its edge: a floor that is firm, with room for him and nothing between, that begins no higher than that and ends no more than half his height under
+ * his feet. tiles: only a roof, which rises behind its eaves. False: there is none.
+ */
+function stepsOver(b: Body, c: Climbable, x: number, z: number, past: number, high: number, tiles = false): boolean {
+  const { pos: p, around: a } = b, d = past + b.r + 0.3, X = c.e.pos.x + x * d, Z = c.e.pos.z + z * d, h = a.cast(X, high, Z, 0, -1, 0, high - p.y + 0.55 * b.h, true), on = h ? a.owner(h) : undefined; if (!h || h.timeOfImpact < 0.01 || h.normal.y < b.m.firm(on) || tiles && on?.data.steep === undefined) return false
+  const y = high - h.timeOfImpact + 0.005; if (a.cast(X, y + 0.1, Z, 0, 1, 0, 0.9 * b.h) || a.cast(p.x, Math.max(y, p.y) + 0.5 * b.h, p.z, x, 0, z, d + b.r)) return false
+  b.out.set(-x, 0, -z); overAt(b, y, X - x * (b.r + 0.26), Z - z * (b.r + 0.26), b.r + 0.26, 0.36); return true
+}
+/** On a floor to his right, or to his left: it begins no higher than his waist. */
+const beside = (b: Body, c: Climbable, o: Vector3, s: number) => stepsOver(b, c, o.z * s, -o.x * s, c.w / 2, b.pos.y + 0.5 * b.h)
+/** A ladder often reaches higher than what it leans on, a roof above all: at its end he steps over to what is there, before him, a little further on, or beside him. */
+function goesOver(b: Body, c: Climbable, o: Vector3): boolean {
+  const top = c.e.pos.y + c.h + 0.55; for (const past of [0, 0.4]) if (stepsOver(b, c, -o.x, -o.z, past, top) || stepsOver(b, c, -o.x, -o.z, past, top + 0.45 * b.h, true)) return true
+  return beside(b, c, o, 1) || beside(b, c, o, -1)
+}
 /** Up and down the rungs. With a jump he goes three of them at once, with sprint he slides down between his hands and feet. */
 function climbsRungs(b: Body): string | void {
   const { e, m, pad, pos: p, grasp: G } = b, c = b.climbs!, S = e.skills; if (!c.e.alive || !rides(b)) return ''; const o = facing(c.e, c.out); let go = rungs(b, o); if (Math.abs(go) < 0.25) go = 0
-  if (pad.waits('jump') && go > 0.3 && G.swap <= 0) { pad.eat('jump'); G.swap = 0.2; b.jolt('jump', 0.3) } G.swap -= STEP; const slides = go < -0.4 && pad.sprint > 0.3, was = S.rate
+  if (pad.waits('jump') && go > 0.3 && G.swap <= 0 && b.mark < last(b, c) - 0.01) { pad.eat('jump'); G.swap = 0.2; b.jolt('jump', 0.3) } G.swap -= STEP; const slides = go < -0.4 && pad.sprint > 0.3, was = S.rate
   const want = slides ? -7.5 : G.swap > 0 ? 6.4 : go * (go > 0 ? 3.4 : 4.6), rate = S.rate = was + clamp(want - was, -(slides ? 26 : 60) * STEP, 60 * STEP); if (slides !== (b.dust > 0)) { b.dust = +slides; if (slides) { const w = c.w / 2 - 0.02; for (const s of [1, -1]) { const at = s > 0 ? 'L' : 'R'; b.hold(`hand${at}`, own(b, 'bar', w * s, armsOf(b, 0.63), near(b)), 0.08); b.hold(`foot${at}`, own(b, 'bar', w * s, b.h * 0.12, near(b)), 0.1) } } else onRungs(b, c) }
   b.mark += rate * STEP; const left = c.h - b.mark, top = c.e.pos.y + c.h
-  // The top is before his chest: he goes over it, if there is a floor. Else he stays on the last rungs.
-  if (left < b.h * 0.66 && go > 0) { _b.set(c.e.pos.x, top, c.e.pos.z).addScaledVector(o, -(b.r + 0.3)); const f = b.around.floor(_b.x, top, _b.z); if (f !== undefined) { b.out.copy(o); overAt(b, f, c.e.pos.x - o.x * 0.04, c.e.pos.z - o.z * 0.04, b.r + 0.34, clamp(left * 0.2 + 0.14, 0.2, 0.36)); return 'pull_up' } }
-  const most = Math.max(0, c.h - b.h * 0.66); if (b.mark > most) { b.mark = Math.max(most, b.mark - 5 * STEP) /* whoever steps off a roof and catches it comes down to where his hands have rungs */; if (S.rate > 0) S.rate = 0 }
+  // The top is before his chest: he goes over it, if there is a floor; or over to what else he can step on from there. Else he stays on the last rungs.
+  if (left < b.h * 0.66 && go > 0) { _b.set(c.e.pos.x, top, c.e.pos.z).addScaledVector(o, -(b.r + 0.3)); const f = b.around.floor(_b.x, top, _b.z); if (f !== undefined) { b.out.copy(o); overAt(b, f, c.e.pos.x - o.x * 0.04, c.e.pos.z - o.z * 0.04, b.r + 0.34, clamp(left * 0.2 + 0.14, 0.2, 0.36)); return 'pull_up' } if (goesOver(b, c, o)) return 'pull_up' }
+  // To what is beside it he steps over from any rung, if he points there.
+  if (Math.abs(G.side) > 0.5 && Math.abs(G.lift) < 0.4 * Math.abs(G.side) && b.t > 0.3 && b.mark > 0.5 * b.h && beside(b, c, o, Math.sign(G.side))) return 'pull_up'
+  const most = last(b, c); if (b.mark > most) { b.mark = Math.max(most, b.mark - 5 * STEP) /* whoever steps off a roof and catches it comes down to where his hands have rungs */; if (S.rate > 0) S.rate = 0 }
   if (rate < 0 && b.dry <= 0 && b.around.water() && b.around.water()!.depth > b.h * 0.75 && b.around.water()!.top - p.y > b.h * 0.7) return '' // down into the water: there he swims
   if (rate < 0 && (b.mark <= 0 || !c.e.parent && b.around.floor(p.x, p.y + rate * STEP - 0.05, p.z) !== undefined && b.t > 0.2)) { e.vel.set(0, Math.max(rate, -3), 0); return '' } b.mark = Math.max(0, b.mark)
   const k = 1 - Math.exp(-18 * STEP), f = near(b); p.x += (c.e.pos.x + o.x * f - p.x) * k; p.z += (c.e.pos.z + o.z * f - p.z) * k; p.y = c.e.pos.y + b.mark; e.vel.set(0, rate, 0); b.clings(); m.lift *= Math.exp(-14 * STEP); b.face(-o.x, -o.z, 16)
@@ -391,14 +411,14 @@ export const climb: MoveSet = {
       if (b.flows && !b.plane) return climbsRungs(b); const { e, m, plane } = b, c = b.climbs!, o = c.out, S = e.skills, p = e.pos, my = b.pad.y; if (!c.e.alive) return ''; let go = Math.abs(my) > 0.3 ? my : plane ? 0 : -e.wish.dot(o); if (Math.abs(go) < 0.25) go = 0; const rate = go * (go > 0 ? 3.4 : 4.6); S.rate = rate; b.mark += rate * STEP
       if (b.mark >= c.h) { // over the top: on to what is there, or he stays on the last rung
         const up = b.to.set(c.e.pos.x, c.e.pos.y + c.h, c.e.pos.z); if (plane) up.set(p.x, up.y, p.z); else up.addScaledVector(o, -(b.r + 0.3)); const f = b.around.floor(up.x, up.y, up.z)
-        if (f !== undefined) { b.to.y = f; b.moved = true; return over(b, plane ? 0.14 : 0.3) } b.mark = c.h; S.rate = 0
+        if (f !== undefined) { b.to.y = f; b.moved = true; return over(b, plane ? 0.14 : 0.3) } b.mark = c.h; if (!plane && goesOver(b, c, o)) { b.moved = true; return over(b, 0.3) } S.rate = 0 /* and no step is heard */
       }
       if (plane && b.t > 0.15 && Math.abs(my) < 0.4 && e.wish.lengthSq() > 0.2) { // a floor beside it, at about this height
         const k = c.w / 2 + b.r + 0.35, x = p.x + e.wish.x * k, z = p.z + e.wish.z * k, f = b.around.floor(x, p.y, z); if (f !== undefined && !b.around.cast(x, f + 0.1, z, 0, 1, 0, b.h * 0.9)) { b.to.set(x, f, z); S.turn(e.wish.x, e.wish.z, 1); b.moved = true; return over(b, 0.2) }
       }
       if (b.mark <= 0 && go < 0) return ''; b.mark = Math.max(0, b.mark)
       const k = 1 - Math.exp(-18 * STEP), tx = c.e.pos.x + (plane ? 0 : o.x * (b.r * 0.9 + 0.05)), tz = c.e.pos.z + (plane ? 0 : o.z * (b.r * 0.9 + 0.05)); if (plane !== 'z') p.x += (tx - p.x) * k; if (plane !== 'x') p.z += (tz - p.z) * k; p.y = c.e.pos.y + b.mark; e.vel.set(0, rate, 0); b.clings(); m.lift *= Math.exp(-14 * STEP)
-      b.face(-o.x, -o.z, 16); if (Math.abs(rate) > 0.5 && Math.floor(b.mark / 0.55) !== Math.floor((b.mark - rate * STEP) / 0.55)) e.g.sfx?.('footstep_' + (c.e.data.surface ?? 'wood'), { at: e, volume: 0.22 })
+      b.face(-o.x, -o.z, 16); if (Math.abs(S.rate) > 0.5 && Math.floor(b.mark / 0.55) !== Math.floor((b.mark - rate * STEP) / 0.55)) e.g.sfx?.('footstep_' + (c.e.data.surface ?? 'wood'), { at: e, volume: 0.22 })
     },
     end: leaves, look: { clip: 'climb_idle', stance: 'climbs', palm: 'bar', feet: 'free' } },
   rope: { of: 'go', like: 'rope', on: 'hold', say: text`Jump at a rope, push with the swing, [jump] off.`, hands: 2, starts: { world: ['ground', 'air'] }, cut: { dash: 0, jump: 0, crouch: 0.21, world: false },
@@ -471,7 +491,7 @@ export const climb: MoveSet = {
   rail: { ...ride(false), of: 'go', like: 'rail', say: text`Land on a rail.`, look: { stance: 'rail_stand', side: 'foot', feet: 'free' } }, zip: { ...ride(true), of: 'go', like: 'zip', say: text`Jump at a line.`, hands: 2, look: { clip: 'glide', stance: 'under_bars', palm: 'bar', feet: 'free' } },
   // Off a ladder, a rope, a pole, a bar or a rail with a jump. A swing and a ride throw him on.
   leap_off: { of: 'go', like: 'jump', say: text`[jump] off a ladder, a rope or a rail.`, starts: { jump: 'hold' }, tap: true, air: 1,
-    when: (b: Body) => { const x = heldBy(b); b.found = x; return !x ? 'he holds on to nothing that he could leap from' : 'kind' in x && x.kind === 'climb' && (b.flows ? rungs(b, x.out) > 0.3 : b.e.wish.dot(x.out) < -0.3) ? 'the stick points at the ladder: he goes up it faster' : undefined },
+    when: (b: Body) => { const x = heldBy(b); b.found = x; return !x ? 'he holds on to nothing that he could leap from' : 'kind' in x && x.kind === 'climb' && b.mark < last(b, x) - 0.01 /* from its last rungs he leaps on over it */ && (b.flows ? rungs(b, x.out) > 0.3 : b.e.wish.dot(x.out) < -0.3) ? 'the stick points at the ladder: he goes up it faster' : undefined },
     begin: leaps, step: flown, look: { effort: 'hah', face: strains, stance: 'flies_off', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   glide: { of: 'glide', like: 'glide', on: 'air', say: text`[jump] again in the air, and hold it.`, hands: 2, starts: { jump: 'air' }, cut: { dash: 0, jump: false, roll: 0, crouch: 0, world: false }, nums: { most: Infinity },
     when: (b: Body) => !b.armed || !b.pad.down('jump') ? 'jump is not held' : b.flows && wallSoon(b) ? 'a wall is near' : b.flows && (b.around.landing()?.t ?? drops(b)) < 0.45 /* else a press for the next jump that comes too early would open it */ ? 'the ground is near' : b.e.rooted > 0.3 ? 'he is held' : !(b.vel.y < 0.4 || b.e.skills.lift) ? 'still rising' : b.sailed < b.n.most ? undefined : 'the cloth has carried him long enough',

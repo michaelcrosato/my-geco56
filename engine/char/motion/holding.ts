@@ -47,8 +47,8 @@ export type Holds = (b: Body, n: Vector3, at: Vector3) => boolean
 /** Metres that he looks ahead along a wall: as far as a hand goes at once; and how near the end of it a hand and he himself may be. */
 const AHEAD = 0.6, RIM = 0.08, END = 0.28
 /** Which way along the wall the stick means: 1 all the way to his right, -1 to his left, 0 neither. */
-export function asideOf(b: Body): number {
-  const { x, z } = b.e.wish, { grasp: G, out: n } = b, l = Math.sqrt(x * x + z * z), r = x * n.z - z * n.x
+export function asideOf(b: Body, n: V3 = b.out): number {
+  const { x, z } = b.e.wish, { grasp: G } = b, l = Math.sqrt(x * x + z * z), r = x * n.z - z * n.x
   if (G.way) { if (l > 0.3 && (x * G.x + z * G.z) / l > 0.75) return G.way * Math.min(1, l); G.way = 0 } return Math.abs(r) > 0.4 ? r : 0
 }
 /** The stick goes on to mean what it means now, also when he has another face before him. */
@@ -66,7 +66,7 @@ const EDGEWISE = Math.sin(0.26)
  */
 export function asks(b: Body, n: V3 = b.out): Grasp {
   const { grasp: G, pad, e } = b, { x: X, y: Y } = pad, as = meant(b); G.side = G.into = 0; if (as !== undefined) { G.lift = as * pad.push; return G }
-  if (b.plane || pad.blind || !X && !Y) { const w = e.wish; G.into = -(w.x * n.x + w.z * n.z); G.side = b.plane ? 0 : asideOf(b); G.lift = Math.abs(Y) > 0.3 ? Y : G.side && G.way ? 0 : Math.abs(G.into) > Math.max(0.4, 0.6 * Math.abs(G.side)) ? G.into : 0; return G }
+  if (b.plane || pad.blind || !X && !Y) { const w = e.wish; G.into = -(w.x * n.x + w.z * n.z); G.side = b.plane ? 0 : asideOf(b, n); G.lift = Math.abs(Y) > 0.3 ? Y : G.side && G.way ? 0 : Math.abs(G.into) > Math.max(0.4, 0.6 * Math.abs(G.side)) ? G.into : 0; return G }
   if (G.way) { const { x, z } = e.wish, l = Math.sqrt(x * x + z * z); if (l > 0.3 && (x * G.x + z * G.z) / l > 0.75) { G.side = G.way * Math.min(1, l); G.lift = 0; return G } G.way = 0 }
   const { yaw } = e.player!.input, s = Math.sin(yaw), c = Math.cos(yaw), right = -c * n.z - s * n.x, up = Math.abs(Y) >= 0.8 * Math.abs(X); G.into = X * (c * n.x - s * n.z)
   if (!(X * G.goesBy > 0.3) || up) { G.goes = Math.abs(right) > EDGEWISE ? Math.sign(right * X) : 0; G.goesBy = Math.sign(X) } if (Math.abs(X) > 0.4) G.side = G.goes * Math.abs(X)
