@@ -3,7 +3,7 @@ import sharp from 'sharp'
 import fs from 'node:fs'
 import path from 'node:path'
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
-// A picture costs its reader about a token for every 750 pixels and is shrunk when a side is longer than about 1,570, so sheets are no larger than they need to be. --large gives more.
+// A picture costs its reader about a token for every 750 pixels and is shrunk when a side is longer than about 1,570, so sheets are no larger than they need to be. --large gives as much as there is: one picture as it was taken, several as wide as the window.
 const LARGE = process.argv.includes('--large'), STRIP = 21 /* the label stands above its picture, so it hides nothing */, TALL = LARGE ? 2400 : 1500
 const sum = (row) => row.reduce((t, i) => t + i.a, 0)
 /** Splits pictures into n rows of about the same width, in their order. */
@@ -19,7 +19,7 @@ function lay(rows, width, x0 = 0, y0 = 0) {
   return { places: out, bottom: y }
 }
 /** Where every picture goes: wide screens in rows, upright ones in a column of their own beside them, where they are tall enough to be read. */
-function plan(items, { width = LARGE ? 1536 : items.length <= 2 ? 1000 : items.length <= 6 ? 1160 : 1320, columns } = {}) {
+function plan(items, { width = LARGE ? Math.min(2560, Math.max(1536, ...items.map((i) => i.w))) : items.length <= 2 ? 1000 : items.length <= 6 ? 1160 : 1320, columns } = {}) {
   const per = items.length <= 4 ? 3.4 : items.length <= 9 ? 5.2 : 6.9, rows = (list, want) => even(list, Math.max(1, Math.round(sum(list) / want))), wide = items.filter((i) => i.a >= 0.8), tall = items.filter((i) => i.a < 0.8)
   if (columns) { const r = []; for (let i = 0; i < items.length; i += columns) r.push(items.slice(i, i + columns)); const { places, bottom } = lay(r, width); return { width, height: bottom, places } }
   if (!tall.length || !wide.length) { const { places, bottom } = lay(rows(items, tall.length ? Math.min(sum(items), width / 330) : per), width); return { width, height: bottom, places } }
@@ -35,7 +35,7 @@ const measure = (shots) => Promise.all(shots.map(async (s) => { const m = await 
 /** shots: [{ png, label }]. Returns the file written. */
 export async function sheet(shots, file, o = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true }); const items = await measure(shots)
-  if (shots.length === 1) { const m = items[0], k = Math.min(1, (LARGE ? 1280 : 900) / m.w, (LARGE ? 1280 : 800) / m.h); await sharp(m.png).resize(Math.round(m.w * k)).jpeg({ quality: 88 }).toFile(file); return file }
+  if (shots.length === 1) { const m = items[0], k = LARGE ? 1 : Math.min(1, 900 / m.w, 800 / m.h); await sharp(m.png).resize(Math.round(m.w * k)).jpeg({ quality: 88 }).toFile(file); return file }
   const { width, height, places } = plan(items, o), comp = []
   for (const { s, x, y, w, h } of places) {
     comp.push((async () => ({ input: await sharp(s.png).resize(w - 4, h - 4, { fit: 'fill' }).toBuffer(), left: x + 2, top: y + STRIP }))())

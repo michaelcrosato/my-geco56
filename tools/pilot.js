@@ -66,7 +66,7 @@
     }
     /** Lets some seconds of game time pass. */
     async wait(seconds = 1) { await run(seconds, false) }
-    /** Presses everything at random, like an impatient player; the same way every time. */
+    /** Presses everything at random, like an impatient player; the same way every time, and another way for every seed. */
     async mash(seconds = 20, seed) { await window.__gecoMonkey(seconds, seed) }
     /** Lets time pass until fn() is true; fails after timeout seconds of game time. */
     async until(fn, timeout = 30, what = String(fn)) {
@@ -102,18 +102,21 @@
     async tap(x, y) { const g = G(), said = x; if (typeof x === 'string') { x = g.nearest(this.hero?.pos ?? [0, 0], x) ?? g.entities.find((e) => e.name === said); if (!x) throw new Error(`tap('${said}'): nothing has that tag or name.`) } if (typeof x === 'object') { const at = x.pos ?? x, v = new (g.camera.three.position.constructor)(at.x ?? at[0], at.y ?? (at.length === 3 ? at[1] : g.groundAt(at[0], at[1])), at.z ?? at.at(-1)); if (x.height) v.y += x.height / 2; let s = g.render.toScreen(v); for (let i = 0; i < 90; i++) { const [a, b] = [s.x, s.y]; await run(1 / 60); s = g.render.toScreen(v); if (Math.hypot(s.x - a, s.y - b) < 0.5) break /* a view that still glides would take the place away from under the finger */ } this.tapped = { v, x: s.x, y: s.y, time: g.time, on: String(document.elementFromPoint(s.x, s.y)?.className ?? '').slice(0, 40) }; x = s.x / g.render.width; y = s.y / g.render.height; if (!s.inside) throw new Error(`tap(): ${typeof said === 'string' ? `the nearest '${said}'` : 'that place'} is outside the picture. Walk nearer first.`) } await H().press(H().spot(x, y, 't.tap')); await run(0.12) }
     /** Drags with the finger or the mouse from one point of the screen to another, all in 0..1. */
     async drag(x0, y0, x1, y1) { await H().drag(x0, y0, x1, y1); await run(0.1) }
-    /** Puts the camera somewhere for the next pictures. view() gives it back. */
-    view(from, at, fov) { const g = G(), c = g.camera; if (!from) { c.held = false; c.plays = undefined; if (this.saved) { Object.assign(c, this.saved); c.fresh = true; this.saved = null } return } this.saved ??= { mode: c.mode, target: c.target, o: c.o }; c.plays = this.saved.mode; c.held = false; c.look(from, at ?? [0, 1, 0], fov); c.held = true }
+    /** Puts the camera somewhere for the next pictures. view() gives it back, looking the way it did. */
+    view(from, at, fov) { const g = G(), c = g.camera; if (!from) { c.held = false; c.plays = undefined; if (this.saved) { Object.assign(c, this.saved); c.fresh = true; this.saved = null } return } this.saved ??= { mode: c.mode, target: c.target, o: c.o, yaw: c.yaw, pitch: c.pitch }; c.plays = this.saved.mode; c.held = false; c.look(from, at ?? [0, 1, 0], fov); c.held = true }
     /** Takes a picture; all pictures of a run come back on one sheet. */
     async shot(label = '') { if (!REAL) { await G().assets.settled() /* a map that the card has painted only now is drawn into the HUD in the frame that follows */; G().render?.pipeline?.cut() /* the eye has got used to the light, as it would have in play */; G()._frame(1 / 60, 1); if (G().assets.rough.size) { await G().assets.settled(); G()._frame(1e-3, 1) } /* the map is as fine as somebody sees it who looks for a moment */ } await window.__gecoShot(String(label || `${G().time.toFixed(1)} s`)); last = 0 }
     /** Films somebody as the player sees them: a picture every so many steps, cut out round them, with the time, the move and the speed. Stick and buttons stay as they are meanwhile. tall: how many of their heights a picture shows. */
     async film(seconds = 1, label = '', { every = 3, tall = 2.2, of = this.hero } = {}) {
       if (!of?.pos) throw new Error("film(): there is nobody to film. Say whom: await t.film(1, 'the boss', { of: boss })"); const g = G(), R = g.render, V = of.pos.constructor, eye = Math.max(0, R.rigs.findIndex((r) => r.player === this.p)), h = (of.height ?? 1.7) * tall
+      // Somebody else than the hero is not where the player looks: a camera of its own goes along with him, on the side on which that of the player is, or on the nearest from which nothing hides him.
+      const cam = g.camera, own = !cam.held && of !== this.hero, far = h / 2 / Math.tan((cam.three?.fov ?? 60) * Math.PI / 360) * 1.15, mid = () => { const at = of._ob?.position ?? of.pos; return new V(at.x, at.y + h / tall / 2, at.z) }; let side
+      const from = (a) => { const c = mid(); return new V(c.x + Math.sin(a) * far, c.y + far * 0.22, c.z + Math.cos(a) * far) }, follow = () => { if (!own) return; if (side === undefined) { const c = mid(), e = (R.rigs[eye] ?? cam).three.position, a = Math.atan2(e.x - c.x, e.z - c.z); side = [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.5, -2.5, Math.PI].map((d) => a + d).find((d) => g.physics.clear(c, from(d), [of, ...(of.parent ? [of.parent] : [])])) ?? a } this.view(from(side), mid()) }
       for (let i = 1; i <= Math.max(1, Math.round(seconds * 60 / every)); i++) {
-        if (REAL) await pass(every / 60); else for (let k = every; k--;) { if (window.__geco.halt) throw new Error(window.__geco.halt); if (!g.paused) await window.__geco.tick(1); if (!k) await g.assets.settled(); g._frame(1 / 60, 1, !k) }
+        if (REAL) { await pass(every / 60); follow() } else for (let k = every; k--;) { if (window.__geco.halt) throw new Error(window.__geco.halt); if (!g.paused) await window.__geco.tick(1); if (!k) await g.assets.settled(); follow(); g._frame(1 / 60, 1, !k) }
         const at = of._ob?.position ?? of.pos, up = (y) => R.toScreen(new V(at.x, at.y + y, at.z), eye), m = up(h / tall / 2), px = Math.hypot(up(h).x - up(0).x, up(h).y - up(0).y), v = of.vel, name = of.motion?.name ?? of.doing ?? ''
         await window.__gecoRoll([m.x, m.y, Math.max(40, px)], `${(i * every / 60).toFixed(2)} ${name}${v ? ` ${Math.hypot(v.x, v.z).toFixed(1)}` : ''}`)
-      }
+      } if (own) this.view()
       await window.__gecoRoll(null, String(label || `${g.time.toFixed(1)} s`))
     }
     /** Saves the picture without the display into the game's own assets, for level cards and menus: then image: 'name'. */
@@ -253,8 +256,10 @@
   }
   /** The same small sum every time: how long it takes says how much of the machine is left for the game while others work on it as well. */
   const sum = () => { const t = performance.now(); let x = 0; for (let i = 0; i < 3e5; i++) x += Math.sqrt(i ^ x); return performance.now() - t + (x < 0 ? 1 : 0) }
+  /** Every seed of the command (--seeds 1-4) presses other buttons, and the same ones every time. */
+  const luck = (seed) => 12345 + (typeof seed === 'number' ? seed - 7 : [...String(seed)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1e5, 0)) * 7919
   /** Mashes buttons like an impatient player, repeatably. Whatever menu opens is left again after two seconds. Returns the milliseconds an ordinary step took, on a machine that has nothing else to do: a world that is built in between does not count. */
-  window.__gecoMonkey = async (seconds, seed = 12345) => {
+  window.__gecoMonkey = async (seconds, seed = luck(window.__GECO_TOOL?.seed ?? 7)) => {
     const g = G(), acts = g.inputs.actions.map((a) => a.name), p = g.player; let s = seed, held = 0; window.__gecoMonkey.on = true; const costs = []; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, nav = g.ui?.nav, middle = (l) => l.sort((a, b) => a - b)[l.length >> 1] ?? 0
     // Who judges the game looks at its words every second or so, in whatever state it is.
     const sums = [], judge = async () => { if (g.$judged && sums.push(sum()) % 3 === 0) await window.__gecoLook(`${g.time.toFixed(0)} s into play`) }, took = (l) => middle(l) / (sums.length ? sums.reduce((a, x) => a + x, 0) / sums.length / Math.min(...sums) : 1); if (window.__gecoOwn) { const l = await H().mash(seconds, rnd, [...window.__gecoOwn.codes, ...g.inputs.actions.flatMap((a) => a.keys)], judge); window.__gecoMonkey.on = false; return took(l) }
