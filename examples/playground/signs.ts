@@ -61,7 +61,7 @@ export function signs(yard: Yard, place: Place) {
         read = best; card.style.opacity = best ? '1' : '0'; card.style.transform = best ? 'none' : 'translateX(-1em)'
         if (best) card.innerHTML = `${best.sign ? `<b style="font:800 1.2em var(--g-title)">${g.ui.rich(best.sign, who)}</b>` : ''}${(best.sign ? linesOf(g, all, best) : [best.say!].flat().slice(0, 1)).map((l, i) => `<div style="${best!.sign || i ? 'margin-top:.3em;' : ''}line-height:1.35">${g.ui.rich(l, who)}</div>`).join('')}`
       }
-      const now = me.skills?.by?.job || (me.motion?.name ?? me.doing); if (now !== last) { last = now; if (FIRST[now] && !known.has(now)) { known.add(now); word.textContent = FIRST[now]; word.style.opacity = '1'; until = g.time + 1.3 } } if (until && g.time > until) { until = 0; word.style.opacity = '0' }
+      const now = me.skills?.by?.job || (me.motion?.name ?? me.doing); if (now !== last) { last = now; if (FIRST[now] && !known.has(now)) { known.add(now); word.innerHTML = g.ui.rich(FIRST[now], who); word.style.opacity = '1'; until = g.time + 1.3 } } if (until && g.time > until) { until = 0; word.style.opacity = '0' }
     })
   }
 }
