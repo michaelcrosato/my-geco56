@@ -208,6 +208,8 @@ export class Pipeline {
   private joined = false
   /** Hands several pictures that are painted once to the card in one go. Each shader has one set of values in it: whoever paints with others needs a shader of its own for each. */
   together(paint: () => void) { this.gpu.record(() => { this.joined = true; try { paint() } finally { this.joined = false } }) }
+  /** Paints what has to be there before the next picture is drawn, and not sooner: it becomes the beginning of that picture's recording, for to open one of its own and to hand it over takes longer than a small painting. Until then nobody may change the values of its shaders. */
+  before(paint: () => void) { this.gpu.first.push(() => { this.joined = true; try { paint() } finally { this.joined = false } }) }
   /** The same as a recording of its own: a picture that is painted once. side: of a cube; slice: of a block. */
   paint(x: Shader, to: Sheet, o: { side?: number; mip?: number; slice?: number; only?: [number, number, number, number]; clear?: boolean } = {}) { const mip = o.mip ?? 0, layers = to.tex.dimension === '3d' ? 1 : to.tex.depthOrArrayLayers, run = () => this.pass(x, { ...face(to, mip * layers + (o.side ?? 0)), w: Math.max(1, to.w >> mip), h: Math.max(1, to.h >> mip), slice: o.slice }, o); if (this.joined) run(); else this.gpu.record(run) }
   /** Whose shadows the maps of cone lights hold, as they stood then, and in the so many-th picture of the game. */ private readonly casts: { c?: ConeShadow; at: Vector3; dir: Vector3; map: Matrix4; nth: number; /** Drawn for one of the views beside, in which nobody is left out. */ aside?: boolean }[] = []; private nth = 0

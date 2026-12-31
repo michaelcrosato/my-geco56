@@ -80,10 +80,10 @@ export class Ripples {
       const within = e.alive && !e.parent && e.visible && g.water.height(p.x, p.z) > y + tall * (e.half ? 0.3 : -0.3), k = clamp((this.lies.get(e) ?? 0) + (within ? 4 : -4) * dt); this.lies.set(e, k); if (k > 0) heads[n++].set(p.x, y, p.z, k * (e.half ? Math.max(e.half.x, e.half.y, e.half.z) : tall * 0.62))
     } for (; n < 4; n++) heads[n].w = 0
   }
-  /** What is painted for this picture, and onto which layer: all of it in one recording, for to open one and to hand it over takes longer than the painting. */ private readonly paints: [Shader, Sheet, number][] = []
+  /** What is painted for this picture, and onto which layer. */ private readonly paints: [Shader, Sheet, number][] = []; private readonly put = () => { const { pipeline } = this.g.render; for (const [x, to, side] of this.paints) pipeline.paint(x, to, { side }); this.paints.length = 0 }
   /** Lays out the waves before the eyes of those who play. Whoever sees water in a mirror stands beside it, and sees theirs. */
   frame(eyes: readonly Eye[], level: number, alpha: number, dt: number) {
-    const { paints, g: { render: { pipeline } } } = this; this.lay(eyes, level, alpha, dt); if (paints.length) pipeline.together(() => { for (const [x, to, side] of paints) pipeline.paint(x, to, { side }) }); paints.length = 0
+    const { paints, g: { render: { pipeline } } } = this; if (paints.length) pipeline.together(this.put) /* no picture was drawn since the last time: that comes first, for now its shaders get other values */; this.lay(eyes, level, alpha, dt); if (paints.length) pipeline.before(this.put)
   }
   private lay(eyes: readonly Eye[], level: number, alpha: number, dt: number) {
     const { waves } = this.wakes, share = this.wakes.share(alpha), { value: boxes } = this.boxes, n = Math.max(1, eyes.length), { eyes: all } = this.g.render, sees = (x: number, z: number, r: number) => all.sees(x, level, z, r + 3 /* a quick hand turns the view so far until the picture is drawn */)
@@ -109,7 +109,7 @@ export class Ripples {
       if (news) to.needsUpdate = true
     }
   }
-  clear() { this.sails.clear(); for (const b of this.boxes.value) b.w = 0; for (const v of this.views) { v.turn = -1; if (v.fine) { v.fine.fresh = true; v.fine.idle = 9 } v.cells.forEach((c, n) => { if (v.some[n].some(Boolean)) { (c.image.data as Uint16Array).fill(0); c.clearUpdateRanges(); c.needsUpdate = true; v.some[n].fill(0) } }); v.full = false } }
+  clear() { this.paints.length = 0; this.sails.clear(); for (const b of this.boxes.value) b.w = 0; for (const v of this.views) { v.turn = -1; if (v.fine) { v.fine.fresh = true; v.fine.idle = 9 } v.cells.forEach((c, n) => { if (v.some[n].some(Boolean)) { (c.image.data as Uint16Array).fill(0); c.clearUpdateRanges(); c.needsUpdate = true; v.some[n].fill(0) } }); v.full = false } }
 }
 let ripples: Ripples | undefined
 export const ripplesOf = (g: Game) => ripples?.g === g ? ripples : ripples = new Ripples(g, wakesOf(g))

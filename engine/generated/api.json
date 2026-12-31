@@ -11219,7 +11219,7 @@
     },
     {
      "name": "pointer",
-     "sig": "pointer: { x: number; y: number; ground: Vector3; over: Entity; active: boolean; taken: boolean; down: boolean; pressed: boolean; released: boolean; tap: boolean; alt: boolean; dragX: number; dragY: number; zoom: number; turn: number; }",
+     "sig": "pointer: { x: number; y: number; readonly ground: Vector3; over: Entity; active: boolean; taken: boolean; down: boolean; pressed: boolean; released: boolean; tap: boolean; alt: boolean; dragX: number; dragY: number; zoom: number; turn: number; }",
      "doc": "Mouse, finger, or a controller's cursor. x and y are 0..1 across the screen, ground is where it meets the world, over is the entity there. tap is true on the step of a click or short touch, alt on a right click or long touch; dragX and dragY are this step's drag as part of the screen, zoom is in wheel steps (+ is closer), turn is two fingers turning, in radians. In third and first person it is the centre of the screen. Seen from above it is where the player aims, and active says whether they do. Set taken to true while your game uses a drag itself, so that the camera stays still."
     },
     {
@@ -15420,6 +15420,11 @@
      "name": "backdrop",
      "sig": "backdrop: number",
      "doc": "How strongly this view's backdrop fades, worked out from post.backdrop and the camera."
+    },
+    {
+     "name": "before",
+     "sig": "before(paint: () => void)",
+     "doc": "Paints what has to be there before the next picture is drawn, and not sooner: it becomes the beginning of that picture's recording, for to open one of its own and to hand it over takes longer than a small painting. Until then nobody may change the values of its shaders."
     },
     {
      "name": "bounces",

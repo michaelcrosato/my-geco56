@@ -174,7 +174,7 @@ export class Dress {
     }
     const moves = (h: Hook) => (MOVES.vertex.test(resolve(h.vertex ?? '', f, where)) || MOVES.world.test(resolve(h.world ?? '', f, where)))
     this.stirs = this.own || hooks.some(moves); this.cut = m.alphaTest > 0 || m.alphaToCoverage || hooks.some((h) => h.holes); this.simple = this.own || m.alphaTest > 0 || m.alphaToCoverage || hooks.some((h) => !h.alike && moves(h)) ? null : { facets: !!m.flatShading, textured: PICS.some((k) => m[k]) || hooks.some((h) => /\buv\b/.test(`${h.vertex}${h.before}${h.surface}${h.holes}`)) }
-    this.mine = Object.keys(values).length; this.worn = Object.keys(pics).length; for (const [k, u] of Object.entries(given)) { const kind = kindOf(u.value, k, where); if (kind) values[k] = u; else if (new RegExp(`\\b${k}\\b`).test(code)) pics[k] = u }
+    this.mine = Object.keys(values).length; this.worn = Object.keys(pics).length; const text = `${code} ${Object.values(f).filter((x) => typeof x === 'string').join(' ')}`; for (const [k, u] of Object.entries(given)) { const kind = kindOf(u.value, k, where); if (new RegExp(`\\b${k}\\b`).test(text) /* whoever lends all that a land has does not make each shader compare and send it in every picture */) (kind ? values : pics)[k] = u }
     this.block = new Block('Values', Object.entries(values).map(([k, u]): Field => ({ name: k, ...kindOf(u.value, k, where)! })), where)
     this.buffer = gpu.device.createBuffer({ label: m.name || m.type, size: this.block.size * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.fields = this.block.of(values); this.block.write(this.fields); gpu.device.queue.writeBuffer(this.buffer, 0, this.block.data)
     // Every picture gets its place and, where the code asks for it by name, its sampler.
@@ -185,12 +185,13 @@ export class Dress {
       if (soft) { lines.push(`@group(1) @binding(${at}) var ${name}S: ${pic.compare ? 'sampler_comparison' : 'sampler'};`); entries.push({ binding: at++, visibility, sampler: { type: pic.compare ? 'comparison' : pic.sample === 'float' ? 'filtering' : 'non-filtering' } }) }
       return { name, u, stamp: pic.stamp, type: pic.type, sample: pic.sample, soft }
     })
-    this.decl = lines.join('\n'); this.layout = gpu.layout(entries); this.bind()
+    this.decl = lines.join('\n'); this.layout = gpu.layout(entries); this.bound.length = 0; this.bind()
   }
+  /** What it was bound with, by the stamps of the pictures in it: of two sheets one is painted while the other is read, and they take turns. A shader may read two such pairs: that makes four groups, and each is found again. */ private readonly bound: { of: number[]; group: GPUBindGroup }[] = []
   private bind() {
-    let at = 1; const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: this.buffer! } }]
+    const had = this.bound.find((x) => this.pics.every((p, i) => p.stamp === x.of[i])); if (had) { this.group = had.group; return } let at = 1; const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: this.buffer! } }]
     for (const p of this.pics) { const pic = this.gpu.picture(p.u.value, p.type); entries.push({ binding: at++, resource: pic.view }); if (p.soft) entries.push({ binding: at++, resource: pic.sampler }) }
-    this.group = this.gpu.device.createBindGroup({ label: this.m.name || this.m.type, layout: this.layout, entries })
+    this.group = this.gpu.device.createBindGroup({ label: this.m.name || this.m.type, layout: this.layout, entries }); this.bound.push({ of: this.pics.map((p) => p.stamp), group: this.group }); if (this.bound.length > 4) this.bound.shift()
   }
   /** May some of it be smooth enough to mirror what stands around it? Of what is rough all over the shaders need not know how. */
   private shiny() { const m = this.m as any, { COVER, TIDE, LV_AGE } = this.gpu.turns; return this.own || this.lit && !DULL.test(m.type) && (COVER || TIDE || LV_AGE || smooth(m) || !!m.hooks?.some((h: Hook) => /\brough\b/.test(`${h.surface}${h.worn}${h.ready}`))) }

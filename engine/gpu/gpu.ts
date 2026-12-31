@@ -46,7 +46,7 @@ export class Gpu {
   /** Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late. */ clockNow = 0; readonly late = new Map<string, number>(); /** @internal what is asked for now is meant for later */ foreseen = false
   /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
   private recording!: GPUCommandEncoder; private bench?: GPUComputePassEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<string, GPUPipelineLayout>()
-  readonly eyeBlock: Block = globalsBlock(); private eyeStep = 256; private eyes!: GPUBuffer; private eyeAt = 0
+  readonly eyeBlock: Block = globalsBlock(); private eyeStep = 256; private eyes!: GPUBuffer; private eyeAt = 0; /** The values of all eyes as they lie on the card, and from where to where they have still to go there. */ private eyeList = new Float32Array(0); private readonly eyeNews: [number, number] = [Infinity, 0]
   /** @internal what is known of all things, and the same on the card */ things = new Float32Array(OBJ * 256); thingsOn!: GPUBuffer; private free: number[] = []; private freeRuns = new Map<number, number[]>(); private top = 0; /** Of every 64 things: has one of them changed? */ private stale = new Uint8Array(0)
   /** @internal rows of the matrices of all bones */ bones = new Float32Array(4 * 1024); private bonesOn!: GPUBuffer; private boneTop = 0; private boneFree = new Map<number, number[]>(); private boneDirty: [number, number] = [Infinity, 0]
   /** @internal numbers of the copies that this picture shows of its batches: every draw call takes a stretch of them */ copies = new Uint32Array(4096); copiesOn!: GPUBuffer; private copied = 0
@@ -65,9 +65,9 @@ export class Gpu {
   /** Begins on the card's device: at first, and again when the old one was lost and another took its place. Then whatever only the card had is gone. Geometries, pictures of materials and shaders are sent when they are next needed. */
   start() {
     const { card } = this, again = !!this.device, d = this.device = card.device, align = Math.max(256, d.limits.minUniformBufferOffsetAlignment); this.mostLamps = card.kind === 'webgl2' ? LAMPS : 4096
-    if (again) { for (const x of [...this.dresses.values()]) x.leave(); for (const m of [this.layouts, this.programs, this.pipes, this.dresses, this.pipeLayouts, this.groups0, this.blanks, this.scraps]) m.clear(); this.todo.length = 0; this.asked.clear(); this.line = []; this.busy = this.reading = 0; this.viewIds = new WeakMap(); this.bad = new WeakSet(); this.waiting = 0; this.queries = undefined; this.shapes.start(d); this.pictures.start(d, card.kind === 'webgl2') }
+    if (again) { for (const x of [...this.dresses.values()]) x.leave(); for (const m of [this.layouts, this.programs, this.pipes, this.dresses, this.pipeLayouts, this.groups0, this.blanks, this.scraps]) m.clear(); this.todo.length = this.first.length = 0; this.asked.clear(); this.line = []; this.busy = this.reading = 0; this.viewIds = new WeakMap(); this.bad = new WeakSet(); this.waiting = 0; this.queries = undefined; this.shapes.start(d); this.pictures.start(d, card.kind === 'webgl2') }
     this.pictures.packer = card.packs ? new Packer(d, this.pictures) : undefined
-    this.eyeBlock.anew(); this.eyeStep = Math.ceil(this.eyeBlock.size * 4 / align) * align; this.eyes = d.createBuffer({ label: 'eyes', size: this.eyeStep * EYES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+    this.eyeBlock.anew(); this.eyeStep = Math.ceil(this.eyeBlock.size * 4 / align) * align; this.eyeList = new Float32Array(this.eyeStep * EYES / 4); this.eyeNews[0] = Infinity; this.eyeNews[1] = 0; this.eyes = d.createBuffer({ label: 'eyes', size: this.eyeStep * EYES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
     const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, gl = card.kind === 'webgl2', tex = (binding: number, viewDimension: GPUTextureViewDimension, sampleType: GPUTextureSampleType = 'float') => ({ binding, visibility: V | F | C, texture: { viewDimension, sampleType } })
     const entries: GPUBindGroupLayoutEntry[] = [
       { binding: 0, visibility: V | F | C, buffer: { hasDynamicOffset: true, minBindingSize: this.eyeBlock.size * 4 } }, { binding: 1, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 3, visibility: V | F | C, buffer: { type: gl ? 'uniform' : 'read-only-storage' } }, ...(gl ? [] : [{ binding: 4, visibility: V | F | C, buffer: { type: 'read-only-storage' as const } }]),
@@ -89,6 +89,7 @@ export class Gpu {
   /** Starts a recording. Everything until submit() belongs to it. */
   begin() { if (this.open) fail('A picture is asked for in the middle of another one.', 'Ask for it in g.frame(() => …), which comes before the picture is drawn. In pipeline.stages and in onBeforeRender only p.work(…) and p.pass(…) go: they belong to the picture that is being made.'); this.open = true; this.eyed = 0; this.frame++; this.copied = 0; this.chooser.begin(); this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, pieces: 0, triangles: 0, passes: 0, things: 0, waits: 0 })
     for (const f of this.todo.splice(0)) { const fresh = !!f.of && this.fresh(f.of); if (fresh) this.split(); f(this.worker); if (fresh) this.split() }
+    if (this.first.length) { for (const f of this.first.splice(0)) try { f() } catch (e) { report(e) } Object.assign(this.count, { calls: 0, triangles: 0, passes: 0, waits: 0 }) /* what a picture costs is told without them */ }
   }
   /** What the card is told to do, in its order. */
   get encoder() { this.bench?.end(); this.bench = undefined; return this.recording } set encoder(e) { this.bench = undefined; this.recording = e }
@@ -126,7 +127,7 @@ export class Gpu {
   send(): GPUCommandBuffer[] {
     const S = this.stale, page = 64 * OBJ * 4; for (let p = 0; p < S.length; p++) if (S[p]) { const from = p * page; while (S[p]) S[p++] = 0; this.device.queue.writeBuffer(this.thingsOn, from, this.things.buffer, from, Math.min(p * page, this.things.byteLength) - from) }
     const [c, e] = this.boneDirty; if (e > c) { this.device.queue.writeBuffer(this.bonesOn, c * 4, this.bones.buffer, c * 4, (e - c) * 4); this.boneDirty = [Infinity, 0] }
-    if (this.copied) this.device.queue.writeBuffer(this.copiesOn, 0, this.copies.buffer, 0, this.copied * 4); return this.chooser.flush()
+    if (this.copied) this.device.queue.writeBuffer(this.copiesOn, 0, this.copies.buffer, 0, this.copied * 4); const before = this.chooser.flush(); this.sendEyes(); return before
   }
   private growCopies(n: number) {
     if (this.copiesOn) { this.device.queue.writeBuffer(this.copiesOn, 0, this.copies.buffer) /* what is recorded already reads the old one */; this.pictures.later(this.copiesOn) } const old = this.copies; if (n > old.length) { this.copies = new Uint32Array(n); this.copies.set(old) }
@@ -158,16 +159,19 @@ export class Gpu {
   boneRoom(n: number): number { const f = this.boneFree.get(n)?.pop(); if (f !== undefined) return f; const at = this.boneTop; this.boneTop += n * 3; const have = this.bones.length / 4; if (this.boneTop > have) this.growBones(Math.max(have * 2, this.boneTop + 192)); return at }
   boneDone(at: number, n: number) { (this.boneFree.get(n) ?? this.boneFree.set(n, []).get(n)!).push(at) }
   boneTouched(at: number, n: number) { const d = this.boneDirty, a = at * 4, b = a + n * 12; if (a < d[0]) d[0] = a; if (b > d[1]) d[1] = b }
+  /** What was sent of them last, as long as it is short: by day there are none, and nothing of them is new. */ private readonly lampsWere: (Float32Array | Uint32Array | undefined)[] = []
   /** The lamps of this picture, and which of them reach which part of it. */
   lamps(list: Float32Array<ArrayBuffer>, grid: Uint32Array<ArrayBuffer>) {
-    const gl = this.card.kind === 'webgl2', put = (old: GPUBuffer | undefined, d: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>, label: string) => { let b = old; if (!b || b.size < d.byteLength) { if (b) this.pictures.later(b); b = this.device.createBuffer({ label, size: gl ? LAMPS * 96 : Math.max(256, d.byteLength * (old ? 2 : 1)), usage: (gl ? GPUBufferUsage.UNIFORM : GPUBufferUsage.STORAGE) | GPUBufferUsage.COPY_DST }); this.groups0.clear() } this.device.queue.writeBuffer(b, 0, d); return b }
-    this.lampList = put(this.lampList, list, 'lamps'); if (!gl) this.lampGrid = put(this.lampGrid, grid, 'lamp cells')
+    const gl = this.card.kind === 'webgl2', put = (old: GPUBuffer | undefined, d: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>, label: string, k: number) => { const was = this.lampsWere[k]; if (was?.length === d.length) { if (old && was.every((v, i) => v === d[i])) return old; was.set(d) } else this.lampsWere[k] = d.length < 64 ? d.slice() : undefined; let b = old; if (!b || b.size < d.byteLength) { if (b) this.pictures.later(b); b = this.device.createBuffer({ label, size: gl ? LAMPS * 96 : Math.max(256, d.byteLength * (old ? 2 : 1)), usage: (gl ? GPUBufferUsage.UNIFORM : GPUBufferUsage.STORAGE) | GPUBufferUsage.COPY_DST }); this.groups0.clear() } this.device.queue.writeBuffer(b, 0, d); return b }
+    this.lampList = put(this.lampList, list, 'lamps', 0); if (!gl) this.lampGrid = put(this.lampGrid, grid, 'lamp cells', 1)
   }
   /** Eyes in this recording. */ private eyed = 0
   /** Is there room for the eyes of one more picture in this recording? If not, what there is of it goes to the card now: these pictures would see through the eyes of later ones. Not within a pass. */
   spare() { if (this.eyed > EYES / 2) this.split() }
   /** Puts the values of an eye on the card. The number it returns is what group0() is bound with. */
-  eye(v: EyeValues): number { if (!fillGlobals(this.eyeBlock, v)) return this.eyeAt * this.eyeStep /* it sees what the one before it sees */; this.eyed++; const at = (this.eyeAt = (this.eyeAt + 1) % EYES) * this.eyeStep; this.device.queue.writeBuffer(this.eyes, at, this.eyeBlock.data); return at }
+  eye(v: EyeValues): number { if (!fillGlobals(this.eyeBlock, v)) return this.eyeAt * this.eyeStep /* it sees what the one before it sees */; this.eyed++; const at = (this.eyeAt = (this.eyeAt + 1) % EYES) * this.eyeStep, n = this.eyeNews; if (!at) this.sendEyes() /* from here on it goes on at the beginning */; this.eyeList.set(this.eyeBlock.data, at / 4); if (at < n[0]) n[0] = at; n[1] = at + this.eyeStep; return at }
+  /** All of a recording in one go: to hand over seven small pieces takes longer than one large one. */
+  private sendEyes() { const n = this.eyeNews, [a, b] = n; if (b > a) this.device.queue.writeBuffer(this.eyes, a, this.eyeList.buffer, a, b - a); n[0] = Infinity; n[1] = 0 }
 
   // ---- what shaders are given ----
   private id(o: object) { let n = this.viewIds.get(o); if (!n) this.viewIds.set(o, n = this.next()); return n }
@@ -253,6 +257,7 @@ export class Gpu {
     if (!worked) this.usual += (Math.min(gap, 150) - this.usual) * 0.1; else if (gap > this.usual * 2 + (this.hurry ? 250 : 40)) { this.hands = this.hurry ? 1 : Math.max(1, this.hands >> 1); this.rest = now + Math.min(1500, gap * (this.hurry ? 1 : 6)) }
   }
   /** @internal Nothing is translated, only written down: a player's loading screen would have made it ready. */ dry = false; private readonly told = new Set<string>()
+  /** @internal What is painted at the beginning of the next recording, whatever that is for: see Pipeline.before(). */ readonly first: (() => void)[] = []
   /** @internal Work that comes before the next thing drawn: see work.ts. */ readonly todo: (((pass: GPUComputePassEncoder) => void) & { of?: { used?: boolean } })[] = []; /** @internal Its shaders on their way. */ readonly asked = new Set<Promise<void>>()
   private wait(list: Promise<void>[]) { for (const p of list) { const q: Promise<void> = p.finally(() => this.asked.delete(q)); this.asked.add(q) } }
   /** Asks for the shaders that make smaller copies of pictures of these makes. Whoever waits for shaders waits for these as well. */
