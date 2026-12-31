@@ -30,7 +30,7 @@ export const house: Station[] = [
   station({ id: 'pull', at: [29, -20], face: BACK, from: [0, 3.4], say: 'This one opens towards you.', moves: ['door'], show: 'run 0.36, stop 0.05, use, wait 0.9, run 1.1, stop 0.4',
     build(y) {
       home(y.turned([3.95, 0, -7.2]), { size: [11.3, 14.4], walls: ['xdw.d.wdwx', '', 'xw.w..w.wx', '\\w.wx.w/'], rise: 3.5, porch: -1, chimney: [4.2, 5, -6.4] }) // on the right it leans against the lane
-      shuts(y, y.door({ at: [0, 0, 0], look: 'wood', swing: 1, auto: false }), 4); y.hint({ at: [4, 1, -7], size: [11, 4, 14], pitch: 0.62, distance: 6.4 })
+      shuts(y, y.door({ at: [0, 0, 0], look: 'wood', swing: 1, auto: false }), 4); y.hint({ at: [4, 1, -7], size: [11, 4, 14], pitch: 0.6, distance: 6 })
       // A hearth under the chimney, a rug before the table, a shelf.
       for (const s of [-1, 1]) y.block('stone', [8.15 + s * 0.72, 0.62, -13.9], [0.34, 1.24, 0.66]); y.block('dark', [8.15, 0.62, -14.18], [1.2, 1.2, 0.06], { air: true }).block('oak', [8.15, 1.34, -13.84], [2, 0.2, 0.8]).block('stone', [8.15, 2.02, -13.98], [1.5, 1.2, 0.5]).block('cloth', [1.1, 0.04, -5.3], [3.4, 0.02, 2.4], { air: true, round: 0 }).block('oak', [1.6, 1.62, -14.1], [2.2, 0.06, 0.34]); y.g.fx('fire', y.to(8.15, 0.1, -13.95), { loop: true, scale: 0.4 })
       for (const [x, mat] of [[0.8, 'chalk'], [1.15, 'trim'], [1.7, 'cloth'], [2.3, 'chalk']] as const) y.drum(mat, [x, 1.65, -14.1], 0.09, 0.2, { top: 0.12, sides: 10, air: true })

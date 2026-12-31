@@ -2,7 +2,7 @@
 // Houses round a well, people at their work, one door that opens, somebody who lives behind it, and a watch tower from which the cloth carries home.
 // All of it is built of the garden's few surfaces: so it costs no draw more, and is as solid as it looks.
 import { THREE, type Character, type Entity } from 'geco'
-import type { Yard } from './builder'
+import { nearest, type Yard } from './builder'
 import { pane, turret } from './castle'
 import { lantern, setts } from './garden'
 import { casement, HIGH, house, lives, roof, timber } from './houses'
@@ -89,7 +89,14 @@ function market(y: Yard) {
   somebody('merchant', [-2.05, -5.9], 0.3, ['Bread! So fresh that it still sings.', 'You came through the gate? Nobody ever does.', 'From the watch tower one can fly home. I have seen it done.'], async (e) => { await g.wait(5); await e.do(g.rng.pick(['beckon', 'nod', 'clap'])) })
   somebody('blacksmith', [7.1, -4.7], 2.6, ['Mind the sparks.', 'I made the bell of the great tower. My best piece.'], async (e) => { for (let i = 0; i < 6 && e.alive; i++) { e.hold('right', 'real_hammer_claw'); await e.do('hammer', anvil) } await g.wait(1.5) })
   somebody('villager_m_4', [-2.9, 1.8], 1.9, ['Three storeys I climbed, when I was young. Then came the bars.', 'Ring the bell, and it is evening.'], async (e) => { if (e.motion.name !== 'seated') await e.do('sit', bench); await g.wait(4) })
+  // Two hens, which run as soon as somebody runs at them.
+  for (const [x, z] of [[3.4, -3.4], [4.4, -2.2]]) lives(y, [x, 0, z], () => {
+    const e = g.creature('chick', { pos: y.to(x, 0, z), tall: 0.38, speed: 1.2, name: 'hen', color: '#f4efe2' }), cluck = (volume: number, pitch: number) => g.sfx('chicken_cluck_1', { at: e, volume, pitch })
+    g.brain(e, { states: { pecks: (b) => {
+      e.wander(3); if (b.every('cluck', 7)) cluck(0.35, 1); const by = nearest(g, [e.pos.x, e.pos.z]) as Character | undefined; if (!by || by.dist(e) > 2.6 || by.pacing < 3) return
+      void e.flee(by.pos, { far: 7, speed: 4.6 }); cluck(0.7, 1.35); g.fx('feathers', e, { scale: 0.4 }); return 'runs'
+    }, runs: (b) => b.t > 1.5 ? 'pecks' : undefined } }); return e
+  }, far * 0.7)
   if (weak) return
   somebody('villager_f_2', [1.6, 2.2], 0, ['Water from the well, bread from the stall: what else does one need?'], async (e) => { for (const [x, z] of [[8.8, 6.2], [3.2, 2.8], [-9.6, 1.2], [1.6, 2.2]]) { await e.goTo(y.to(x, 0, z), { walk: true }); await g.wait(2.5) } })
-  for (const [x, z] of [[3.4, -3.4], [4.4, -2.2]]) lives(y, [x, 0, z], () => { const e = g.creature('chick', { pos: y.to(x, 0, z), tall: 0.38, speed: 1.2, name: 'hen', color: '#f4efe2' }); g.brain(e, { states: { pecks: (b) => { e.wander(3); if (b.every('cluck', 7)) g.sfx('chicken_cluck_1', { at: e, volume: 0.35 }) } } }); return e }, far * 0.7)
 }

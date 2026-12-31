@@ -18,8 +18,10 @@ export class Room {
   private under(x: number, up: number, z: number, more: number) { return Math.abs(x) < this.w / 2 + more && Math.abs(z) < this.d / 2 + more && up > -1 && up < HIGH + 0.2 + this.rise * Math.max(0, 1 - 2 * Math.abs(x) / this.w) }
   /** Is somebody in there, on its floor? */
   has(p: THREE.Vector3) { const [x, up, z] = this.y.from(p); return up < HIGH - 0.3 && this.under(x, up, z, 0) }
-  /** The roof goes for whoever is under it, and stays away for as long as the eye is under it, or it lies between the two. Who stands on top of it stands on a roof. */
-  readonly roof: Way = { hides: (eye, who) => {
+  /** Is somebody on top of it, or over it? The eaves count, and a porch. */
+  private above(p: THREE.Vector3) { const [x, up, z] = this.y.from(p); return up > HIGH - 0.3 && Math.abs(x) < this.w / 2 + 2.2 && Math.abs(z) < this.d / 2 + 1 }
+  /** The roof goes for whoever is under it, and stays away for as long as the eye is under it, or it lies between the two. Who stands on top of it stands on a roof; for everybody else a view goes through it, or it would hang on the eaves. */
+  readonly roof: Way = { past: (_eye, who) => !this.above(who.pos), hides: (eye, who) => {
     if (this.far(who)) return false; const [x, up, z] = this.y.from(who.pos), [a, b, c] = this.y.from(eye); if (up > HIGH - 0.3) return false; if (this.under(x, up, z, 0) || this.under(a, b, c, 0.4)) return true
     for (let i = 1; i < 8; i++) { const u = i / 8, h = b + (up + 1 - b) * u; if (h > HIGH && this.under(a + (x - a) * u, h, c + (z - c) * u, 0.4)) return true } return false
   } }

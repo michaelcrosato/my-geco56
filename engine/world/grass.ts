@@ -77,7 +77,7 @@ export class GrassField {
     const thick = native && o.kind === 'grass' ? 1.7 : 1, per = this.per = Math.max(3, Math.min(5200, Math.round(CELL * CELL * density * thick))), thin = this.thin = tiny ? [1, 0.32 / thick, 0.1 / thick] : [1, 0.5, 0.22], wide = (tiny ? 1 : 0.86) * Math.sqrt(1 / (0.24 + 0.76 * Math.min(1, k))), turns = this.turns = tiny ? [far * 0.16, far * 0.44] : [Math.max(9, far * 0.2), Math.max(18, far * 0.5)]
     const own = o.colors ?? PETALS[o.kind] ?? [o.tip ?? '#ffffff'], cols = own.map((c) => { const x = new Color(c); return new Vector4(x.r, x.g, x.b, 1) }); while (cols.length < 4) cols.push(cols[cols.length % own.length].clone())
     const tip = new Color(o.tip ?? '#e8f08a')
-    this.uniforms = { uGrassFar: { value: new Vector4() }, ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(turns[0], turns[1], far, thick) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : o.where === 'region' ? 2 : 0, Math.max(0.02, o.cover ?? 1)) }, uHead: { value: new Vector4(...(BLOOM[o.kind] ?? [0, 0, 0, 0])) }, ...(o.mown ? { uMown: { value: Math.min(1, o.mown / tall) } } : {}) }
+    this.uniforms = { uGrassFar: { value: new Vector4() }, ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(turns[0], turns[1], far, thick) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : o.where === 'region' ? 2 : 0, Math.max(0.02, o.cover ?? 1)) }, uHead: { value: new Vector4(...(BLOOM[o.kind] ?? [0, 0, 0, 0])) }, ...(o.mown ? { uMown: { value: new Vector4(Math.min(1, o.mown / tall), 1 + 0.6 * (1 - Math.min(1, k)) - 0.28 * Math.min(1, k) /* few blades have to be wide ones */) } } : {}) }
     const flags = { ...source.flags, TINY: tiny, MOWN: o.mown ? 1 : 0, HEAD: HEADS.indexOf(o.kind === 'daisy' || o.kind === 'clover' ? 'flower' : o.kind) + 1, ONE_FACE: 1, THIN: 1, OWN_VEIL: 1 }, m = this.material = new MeshLambertMaterial({ side: DoubleSide }); m.name = 'grass ' + o.kind
     hook(m, {
       name: 'grass', uniforms: native ? Object.fromEntries(Object.entries(this.uniforms).filter(([k]) => !/^t[A-Z]/.test(k))) /* only who sows it looks at pictures of the land */ : this.uniforms, flags, attrs: native ? 'own: f32, p0: vec4u, p1: vec4u, p2: vec2u' : 'own: f32, seed: vec4f, rank: f32, cell: vec3f', vary: 'ink: vec4f, up: f32\n#if HEAD\nhead: vec4f\n#endif\n#if VEIL\nwhite: f32\n#endif', defs: GRASS,
@@ -213,14 +213,14 @@ fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f,
 #if TINY // towards paths and bare places grass gets shorter first and thinner last
   let dense = want * (1.0 - g.cover.x * 0.3) / m.uLeaf.w;
 #if MOWN // short, thick and even; it thins out only at the very edge
-  let grown = smoothstep(0.42, 0.85, dense); here *= smoothstep(k * 0.75, k * 0.75 + 0.22, m.uLeaf.w) * smoothstep(0.04 + k * 0.12, 0.1 + k * 0.14, dense); let size = mix(m.uMown * (0.85 + 0.3 * spots.r), 0.65 + 0.8 * spots.r, grown);
+  let grown = smoothstep(0.42, 0.85, dense); here *= smoothstep(k * 0.75, k * 0.75 + 0.22, m.uLeaf.w) * smoothstep(0.04 + k * 0.12, 0.1 + k * 0.14, dense); let size = mix(m.uMown.x * (0.85 + 0.3 * spots.r), 0.65 + 0.8 * spots.r, grown);
 #else
   here *= smoothstep(k * 0.75, k * 0.75 + 0.22, m.uLeaf.w) * smoothstep(0.06 + k * 0.3, 0.2 + k * 0.3, dense); let size = mix(0.42, 1.0, smoothstep(0.12, 0.8, dense)) * (0.65 + 0.8 * spots.r);
 #endif
 #else
   here *= smoothstep(k * 0.75, k * 0.75 + 0.22, want * (1.0 - g.cover.x * 0.75));
 #if MOWN // what flowers there keeps its head down
-  let size = mix(min(1.0, m.uMown * 1.3), 1.0, smoothstep(0.42, 0.85, want));
+  let size = mix(min(1.0, m.uMown.x * 1.3), 1.0, smoothstep(0.42, 0.85, want));
 #else
   let size = 1.0;
 #endif
@@ -234,7 +234,7 @@ fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f,
   P.soil = mix(P.soil, m.uGrassFar.rgb, 0.85 * m.uGrassFar.w * (1.0 - smoothstep(0.2, 0.75, dense))); // not the brown of the path
   P.wide = m.uBlade.y * (0.75 + 0.5 * r1) * (clamp(inverseSqrt(max(few * m.uRing.w, 0.05)), 1.0, 3.4) + dist * 0.012); let lean = 0.18 + 0.5 * r1;
 #if MOWN
-  P.wide *= mix(0.72, 1.0, grown);
+  P.wide *= mix(m.uMown.y, 1.0, grown);
 #endif
   let look = normalize(eye.xz - root.xz + 1e-4); let across = vec2f(-look.y, look.x); P.side = normalize(P.side + across * sign(dot(P.side, across) + 1e-4) * 0.9); // blades turn a little towards the eye so none is seen edge on
 #else

@@ -79,10 +79,11 @@ export function setts(y: Yard, far: number) {
 function pier(y: Yard) {
   const { at, turn, long } = PIER, p = y.turned([at[0], 0, at[1]], turn), e = long / 2; p.block('oak', [0, -0.03, 0], [1.9, 0.16, long], { round: 0.03 }).block('hands', [0, 0.056, -e + 0.08], [1.9, 0.02, 0.18], { round: 0.004 }).block('oak', [0, -0.75, -e + 0.2], [1.6, 1.1, 0.1])
   for (const z of [-e + 0.3, -0.9, e - 1.2]) for (const s of [-1, 1]) p.block('oak', [s * 0.86, -1.35, z], [0.2, 2.9, 0.2], { round: 0.03 }); lantern(p, [0.86, 0.05, -e + 0.3], 1.55)
+  p.notes([0, 1, 2, 3, 4].map((i): V3 => [0, 1, e - 1.4 + i * 1.3])) // the first steps sound
 }
 /** A lantern on a post, by its foot. */
 export function lantern(y: Yard, [x, up, z]: V3, high = 2) {
-  const w = 0.085, tall = 0.24, top = up + high - tall - 0.16, wood = up + high - 0.45; y.block('oak', [x, up + wood / 2 - up / 2, z], [0.1, wood - up, 0.1]).block('dark', [x, top - 0.02, z], [0.21, 0.04, 0.21]).block('glass', [x, top + tall / 2, z], [w * 2 - 0.02, tall, w * 2 - 0.02], { air: true, round: 0 }).drum('dark', [x, top + tall, z], 0.17, 0.14, { top: 0.02, sides: 4 })
+  const w = 0.085, tall = 0.24, top = up + high - tall - 0.16, wood = up + high - 0.45; y.block('oak', [x, up + wood / 2 - up / 2, z], [0.1, wood - up, 0.1]).block('dark', [x, top - 0.02, z], [0.21, 0.04, 0.21], { air: true }).block('glass', [x, top + tall / 2, z], [w * 2 - 0.02, tall, w * 2 - 0.02], { air: true, round: 0 }).drum('dark', [x, top + tall, z], 0.17, 0.14, { top: 0.02, sides: 4, air: true }) /* its head is only seen, or a view would go round it */
   for (const a of [0, 1, 2, 3]) { const t = a * Math.PI / 2; y.lit([[-w, 0], [w, 0], [w, tall], [-w, tall]], [x + Math.sin(t) * w, top, z + Math.cos(t) * w], t) } y.lamp([x, top + tall + 0.45 /* over the heads of those who stand beside it, or they are all gold */, z], { power: 1.35 })
 }
 /** Old rubble with slabs on top: high towards the meadows, low towards the lake, so that one sees the water. */

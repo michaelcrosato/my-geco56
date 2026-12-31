@@ -19,8 +19,8 @@ const SPEEDS = [1, 0.5, 0.25, 0.1], names = Object.keys(TOOLS) as Tool[]
 export function tools(g: Game, place: Place) {
   const spots = place.stations.map((s) => place.start(s.id)); let speed = 1, health = 1, jumps = 1, still = false, steps = 0, pressed = '', since = 0, mark = place.start(), show: ReturnType<typeof skeleton> | undefined
   const me = () => g.player.entity as Body, skills = () => (me() as unknown as { skills: Record<string, unknown> }).skills, sets: Record<string, boolean> = {}, pace = (v: number) => { speed = g.speed = v; if (still) { still = false; g.pace = undefined } }, bones = (on: boolean) => { if (on === !!show) return; show?.remove(); show = on ? skeleton(g, place) : undefined }
-  // Only she and her brother have one.
-  let cape = false; const caped = () => (g.state.body ?? 0) < 2, wears = (v: boolean) => { cape = v; if (caped()) (me() as unknown as Character).wear('cape', v) }
+  // Only she can take hers off.
+  let cape = false; const caped = () => !g.state.body, wears = (v: boolean) => { cape = v; if (caped()) (me() as unknown as Character).wear('cape', v) }
   const wound = (v: number) => { health = v; if (v < 1 || me().maxHp) { me().maxHp = 100; me().hp = 100 * v } }
   const change = (i: number) => { const old = me(), { pos, yaw } = old, cam = g.player.camera, look = cam.yaw; g.state.body = i; old.remove(); another(g, { pos: [pos.x, pos.y, pos.z], rot: yaw, control: true, skills: true }); Object.assign(skills(), sets); me().jumps = jumps; if (cape) wears(true); wound(health); cam.yaw = look; cam.cut(); if (show) { bones(false); bones(true) } }
   feel(g); g.onEnd(() => { g.pace = undefined })
