@@ -442,7 +442,11 @@ fn awayAt(p: vec3f) -> f32 {
     let much = smoothstep(m.uBreak.x, m.uBreak.x + 0.16, y / m.uSea.y) * calm; if (j == 0) { v.wave.z = much; } else { v.wave.w = max(v.wave.w, much * (1.0 - ago / 3.4)); }
   } }
 #if BED
-  p.y += m.uSea.y * 0.2 * (swing(m.uTurn * 0.11 + p.x * 0.013 + p.z * 0.009 - 0.25) * 0.7 + swing(m.uTurn * 0.17 + p.x * 0.021 - p.z * 0.017 - 0.25) * 0.3) * (1.0 - smoothstep(0.1, 1.1, bed)); // surf runs up the beach and back
+  var laps = 1.0 - smoothstep(0.1, 1.1, bed);
+#if WIDE // from the air a pixel is deeper than the few centimetres by which the bed of a river lies above the sea near its mouth: there the sea keeps below it
+  let far = smoothstep(40.0, 80.0, distance(p, g.eye)) * smoothstep(0.02, 0.12, -bed); laps *= 1.0 - far; p.y -= far * 0.1;
+#endif
+  p.y += m.uSea.y * 0.2 * (swing(m.uTurn * 0.11 + p.x * 0.013 + p.z * 0.009 - 0.25) * 0.7 + swing(m.uTurn * 0.17 + p.x * 0.021 - p.z * 0.017 - 0.25) * 0.3) * laps; // surf runs up the beach and back
 #endif
 #endif
   d *= vec3f(0.9, 1, 0.9) * (1.0 - away);
@@ -600,8 +604,15 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   let up = 1.0; let seen = select(-1.0, 1.0, dot(plain, V) > 0.0); let face = normalize(plain) * seen; let N = normalize(plain + vec3f(-fine.x, fine.y * steep, -fine.y)) * seen; // a fall is seen from behind as well
 #else
   let face = vec3f(0, 1, 0); let up = select(-1.0, 1.0, front || g.eye.y > v.at.y + 0.2); var wave = vec2f(0); var width = 1.0; // of what lies there: narrow on crests, for the water is drawn together under them
+  var born = v.born; var much = 1.0;
+#if SEA && !(SWELL > 1) // far off one sees that so few waves repeat, and on a weak device nothing finer takes over there: they bend, and come in gusts
+  { let off = smoothstep(3.0, 14.0, dist * length(m.uWave[0].xy)); if (off > 0.0) {
+    let one = textureSampleLevel(cloudMap, softAll, v.born * 0.0031, 0).gb; let two = textureSampleLevel(cloudMap, softAll, v.born.yx * 0.0009 + 0.3, 0).gb; let gust = textureSampleLevel(cloudMap, softAll, v.born * 0.0013 - g.wind.xy * time * 0.0035, 0).g;
+    born += ((one - 0.5) * 9.0 + (two - 0.5) * 70.0) * off; much = mix(1.0, saturate(0.9 * gust), off);
+  } }
+#endif
   for (var i = 0; i < ${WAVES}; i++) {
-    let w = m.uWave[i]; let t = dot(w.xy, v.born) - w.w; let per = vec2f(dot(w.xy, ex), dot(w.xy, ey)); let shows = exp(-9.0 * dot(per, per)); let k = w.z * 6.2832 * v.wave.x * (1.0 - away); let l = length(w.xy);
+    let w = m.uWave[i]; let t = dot(w.xy, born) - w.w; let per = vec2f(dot(w.xy, ex), dot(w.xy, ey)); let shows = exp(-9.0 * dot(per, per)) * much; let k = w.z * 6.2832 * v.wave.x * (1.0 - away); let l = length(w.xy);
     wave += w.xy * (k * shows * swing(t)); width -= 0.9 * k * shows * l * swing(t - 0.25); lost += 0.5 * k * k * l * l * (1.0 - shows * shows);
   }
   wave /= max(width, 0.5); let N = normalize(vec3f(-wave - fine, 1).xzy) * up;
@@ -790,7 +801,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   }
 #if STREAM
   alpha *= mix(1.0, smoothstep(1.0, 0.72, abs(v.uv.x * 2.0 - 1.0) + (lace - 0.4) * 0.5), smoothstep(0.3, 0.8, steep)); // a fall frays at its sides
-  alpha *= 1.0 - smoothstep(0.0, 1.0, -v.foot); // where it runs out into the sea that takes over
+  { let out = saturate(-v.foot); alpha *= (1.0 - smoothstep(0.0, 1.0, out)) * mix(1.0, smoothstep(1.0, 0.5, abs(v.uv.x * 2.0 - 1.0)), smoothstep(0.0, 0.3, out)); } // where it runs out into the sea that takes over, from its sides too
 #endif
 #if GLOWS
   let bubble = smoothstep(0.55, 0.9, textureSample(tRip, tRipS, q * 0.07 + m.uScroll.xy * 0.4).a); col += m.uGlowCol * m.uClear.z * (0.35 + bubble * 0.9) * (0.85 + 0.15 * sin(time * 1.3 + q.x * 0.4));

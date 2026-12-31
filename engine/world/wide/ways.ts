@@ -22,6 +22,7 @@ export function crossings(pts: Spot[], ys: number[], at: number[], rivers: River
   } return out
 }
 /** So many metres a river cuts into the land where that rises before it, and no more. */ const GORGE = 24
+/** So many of its points, three metres apart, lie under the sea that it runs into. */ const UNDER = 12
 /** Points on a side of the plan, at most. */ const MOST = 300
 const WAYS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]]
 /** A road may also leave between these ways, or every long slope would be climbed in the same few directions. */ const MORE = [...WAYS, ...[[2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]].map(([a, b]) => [a, b, Math.sqrt(5)])]
@@ -84,14 +85,17 @@ export class Plan implements High {
   }
   /** The water that runs along a line: how high it stands at every point, how wide it is, and where the sea takes over. A river that would have to break through a mountain ends in a pool before it; nothing if it does not get so far. */
   private flow(line: (Spot & { w: number })[], open: boolean, least = 450): River | null {
-    const { low } = this, fine = through(line.map((p) => ({ ...p, y: 0, out: 0 })), 3), run = [0], land = fine.map((p) => this.at(p.x, p.z, 4)); for (let i = 1; i < fine.length; i++) run.push(run[i - 1] + far(fine[i].x - fine[i - 1].x, fine[i].z - fine[i - 1].z))
+    const { low } = this, fine = through(line.map((p) => ({ ...p, y: 0, out: 0 })), 3), run = [0], land = fine.map((p) => this.at(p.x, p.z, 4))
+    // It goes on under the waves until these have taken over altogether: a sheet of water that ended at the shore would lie on the surf like a slab.
+    if (open && low !== null) { let dry = fine.length; while (dry > 0 && land[dry - 1] < low - 0.1) dry--; const e = fine[fine.length - 1], b = fine[Math.max(0, fine.length - 6)], l = far(e.x - b.x, e.z - b.z) || 1; for (let q = 1; fine.length - dry < UNDER; q++) { const x = e.x + (e.x - b.x) / l * 3 * q, z = e.z + (e.z - b.z) / l * 3 * q, h = this.at(x, z, 4); if (h > low - 0.1 && (fine.length > dry /* the other bank of a pool */ || q > 10)) break; fine.push({ ...e, x, z }); land.push(h) } }
+    for (let i = 1; i < fine.length; i++) run.push(run[i - 1] + far(fine[i].x - fine[i - 1].x, fine[i].z - fine[i - 1].z))
     // Its water never runs uphill: where the land rises before it, it has cut a gorge. Over a beach it runs down as flat as that lies, and it dives under the waves out there.
-    const falls = () => { let y = Infinity; fine.forEach((p, i) => { const h = land[i], cut = low === null ? 1 : smooth(0.3, 2.5, h - low); p.y = y = Math.max(low === null ? -Infinity : low - 0.02 - 0.45 * smooth(0.1, -0.4, h - low), Math.min(y, h - 0.12 - (0.43 + p.w * 0.03) * cut)) }) }; falls()
+    const falls = () => { let y = Infinity; fine.forEach((p, i) => { const h = land[i], cut = low === null ? 1 : smooth(0.3, 2.5, h - low); p.y = y = Math.min(y /* also behind a bar in the sea it does not come up again */, Math.max(low === null ? -Infinity : low - 0.02 - 0.45 * smooth(0.1, -0.4, h - low), h - 0.12 - (0.43 + p.w * 0.03) * cut)) }) }; falls()
     let end = fine.findIndex((p, i) => land[i] - p.y > GORGE); if (end >= 0) { while (end > 0 && land[end] - fine[end].y > 3) end--; if (run[end] < least) return null; fine.length = Math.max(4, end); open = false }
     // It begins as a brook, and opens towards the sea. A pool is round at its end.
     const n = fine.length, L = run[n - 1], wide = fine[n - 1].w * 1.6 + 7, long = wide * 1.5; fine.forEach((p, i) => { const left = L - run[i], t = clamp(1 - left / long); p.w *= (0.34 + 0.66 * smooth(0, 130, run[i])) * (open ? 1 + 0.9 * smooth(75, 5, left) : 1); if (end >= 0 && t) p.w += (Math.sqrt(1 - (t * 2 - 1) ** 2) * wide - p.w) * smooth(0, 0.3, t) }); falls()
     for (let r = 0; r < 12; r++) for (let q = 1; q < n - 1; q++) fine[q].y = Math.min(fine[q - 1].y, Math.max(fine[q + 1].y, (fine[q - 1].y + fine[q].y * 2 + fine[q + 1].y) / 4))
-    if (open && low !== null) { let from = n - 1; while (from > 0 && fine[from - 1].y < low + 0.05) from--; for (let i = from; i < n; i++) fine[i].out = smooth(-4, 24, run[i] - run[from]) } fine[0].out = 1 /* and out of nothing it does not come with a straight edge */
+    if (open && low !== null) { let from = n - 1; while (from > 0 && fine[from - 1].y < low + 0.05) from--; for (let i = from; i < n; i++) fine[i].out = smooth(-4, clamp(run[n - 1] - run[from], 3, 24), run[i] - run[from]) } fine[0].out = 1 /* and out of nothing it does not come with a straight edge */
     return fine.map((p, i) => ({ x: grid(p.x, 64), z: grid(p.z, 64), y: grid(p.y, 256), w: grid(p.w, 64), cut: grid(Math.max(0, land[i] - p.y), 64), out: grid(p.out, 64) }))
   }
 

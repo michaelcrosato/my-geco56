@@ -7,6 +7,7 @@ import type { Land } from '../land'
 import type { PlantRule, Plants, Taken } from '../plants'
 import type { Species } from '../species'
 import type { Wide } from '../wide'
+import { DRAWN } from './relief'
 import { CELLS, PAD, SIDE as ROW } from './tile'
 
 /** Metres of a square, of the cells in which its trunks become solid, and of those by which neighbours are found. */
@@ -16,6 +17,7 @@ const MOST = 700, REACH = 12, HIGH = 36, REST = 300
 /** So many metres beyond the border it still grows: whoever flies gets as far (world/rim.ts). */ const BEYOND = 1600
 /** For each quality: metres up to which trees are drawn, and small things. */
 const VIEW: Record<string, [number, number]> = { low: [520, 180], medium: [900, 260], high: [1250, 340], ultra: [1500, 380] }
+/** What grows no higher than this above the water belongs to the shore. */ const LOW = 20
 /** Up in the mountains other trees grow, and then none. */
 const ALPINE = ['pine', 'pine_tall', 'pine', 'pine_small'], HARDY = new Set(['meadow', 'forest', 'autumn', 'cherry', 'farmland'])
 /** One plant as it grew: no thing of the scene, only what somebody needs to know to draw it or to run against it. */
@@ -23,15 +25,17 @@ interface Wild extends Taken { name: string; sp: Species; v: number; scale: numb
 interface Square { i: number; j: number; /** Trees, and all the rest once somebody wanted it. */ trees: Wild[]; small?: Wild[]; /** From which level of the land they have their height while they are drawn; -1: they are not. */ level: number; fine: boolean; used: number }
 
 export class Woods {
-  private squares = new Map<number, Square>(); private solids = new Map<number, { all: Wild[]; used: number }>(); private shown = new Set<Square>(); private tick = 0; private readonly n: number
+  private squares = new Map<number, Square>(); private solids = new Map<number, { all: Wild[]; used: number }>(); private shown = new Set<Square>(); private tick = 0; private readonly n: number; /** So many times as high as in a small land its hills are: relief.ts. */ private readonly tall: number
   private readonly big: [PlantRule, number][] = []; private readonly low: [PlantRule, number][] = []; private lines = new Map<number, [number, number, number, number, number][]>(); private bare = new Map<number, [number, number, number][]>(); private cuts: ((t: Taken) => boolean)[] = []
   private key = ''; private queue: [[number, number], number, boolean][] = []; /** Level of the land from which on it shows woods as a colour. */ readonly from: number; readonly far: { value: { x: number; y: number } }
   constructor(readonly plants: Plants, readonly land: Land, readonly t: Wide, rules: PlantRule[], readonly seed: number, private biome: string) {
-    this.n = t.reach * 2 / SIDE; const g = plants.g, [view] = VIEW[g.render.quality.name]; this.from = Math.max(3, Math.floor(Math.log2(view * 0.82 / (t.sheets.sides * CELLS)) + 1)); this.far = { value: { x: view * 0.62, y: view } } /* over so long a way they go down into the colour of the woods, which comes up under them meanwhile */; plants.crowd.horizon = this.far
+    this.n = t.reach * 2 / SIDE; this.tall = Math.round((t.half / DRAWN) ** 0.75 * 16) / 16; const g = plants.g, [view] = VIEW[g.render.quality.name]; this.from = Math.max(3, Math.floor(Math.log2(view * 0.82 / (t.sheets.sides * CELLS)) + 1)); this.far = { value: { x: view * 0.62, y: view } } /* over so long a way they go down into the colour of the woods, which comes up under them meanwhile */; plants.crowd.horizon = this.far
     rules.forEach((r, n) => { if (r.per <= 0) return; const tree = !r.by && !r.float && [r.what].flat().every((w) => { const sp = plants.look(w); return !!sp && !sp.skin && !!sp.solid && !sp.hull && (sp.room ?? 0) > 0.75 }); (tree ? this.big : this.low).push([r, n]) })
-    for (const { pts, width } of land.trails) this.line(pts, () => width / 2); for (const r of land.rivers) this.line(r, (k) => r[k].w / 2 + 0.6)
+    for (const { pts, width } of land.trails) this.line(pts, () => width / 2); for (const r of land.rivers) this.line(r, (k) => r[k].w / 2 + 0.6); for (const s of plants.taken) if (s.site) this.bald(s.x, s.z, s.r)
   }
   private line(p: { x: number; z: number }[], half: (k: number) => number) { for (let k = 0; k + 1 < p.length; k++) { const a = p[k], b = p[k + 1], h = half(k), far = h + 6; for (let i = Math.floor((Math.min(a.x, b.x) - far) / CELL); i <= Math.floor((Math.max(a.x, b.x) + far) / CELL); i++) for (let j = Math.floor((Math.min(a.z, b.z) - far) / CELL); j <= Math.floor((Math.max(a.z, b.z) + far) / CELL); j++) put(this.lines, cell(i, j), [a.x, a.z, b.x, b.z, h]) } }
+  /** Where woods are a colour of the ground a clearing has to be seen as well, or a pilot who comes in would look at an airstrip full of trees. */
+  private bald(x: number, z: number, r: number) { if (r < 8) return; const { from } = this; this.t.stamp([x - r, z - r, x + r, z + r], (p) => { if (p.step >= 1 << from) p.each(x - r, z - r, x + r, z + r, (k, a, b) => { if ((a - x) ** 2 + (b - z) ** 2 < r * r) p.mask[k * 4] = 0 }) }, []) }
   /** A new way: whatever has grown on it goes. */
   way(p: { x: number; z: number }[], half: number) { this.line(p, () => half); let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const q of p) { a = Math.min(a, q.x); b = Math.min(b, q.z); c = Math.max(c, q.x); d = Math.max(d, q.z) } this.reap([a - half - 6, b - half - 6, c + half + 6, d + half + 6], (w) => !w.float && this.beside(w.x, w.z) < (w.rock ? w.r * 0.8 : 1.2)) }
   /** Metres to the edge of the nearest path or river, if it is close. */
@@ -40,11 +44,13 @@ export class Woods {
   private deep(x: number, z: number) { return smooth(-0.2, 0.26, noise2(x / 930 + 7.1, z / 930 - 3.7, 71) * 0.72 + noise2(x / 330, z / 330, 72) * 0.28) }
   /** What part of the ground crowns hide there, 0..1: what a wood looks like from kilometres away. */
   cover = (x: number, z: number, y: number, slope: number): number => {
-    const { land: { o } } = this, low = o.level ?? -1e9, dry = low < -1e8, high = this.line_(y); if (!high) return 0; const deep = this.deep(x, z); let sum = 0; for (const [r] of this.big) { if (r.only === 'edge' && this.rim(x, z) < -7) continue; const sl = r.slope ?? [0, 0.55], up = r.up ?? [0.5, 1000]; if (slope > sl[1] * 1.15 || !dry && y - low < up[0]) continue; const what = this.plants.look(Array.isArray(r.what) ? r.what[0] : r.what)!, room = (what.room ?? 1) * 1.45; sum += this.likes(r, x, z) * (0.22 + (this.peak(r) - 0.22) * deep) * r.per * 3.1416 * room * room / 1e4 } return (1 - Math.exp(-sum)) * high
+    const { land: { o } } = this, low = o.level ?? -1e9, dry = low < -1e8, high = this.line_(y); if (!high) return 0; const deep = this.deep(x, z); let sum = 0; for (const [r] of this.big) { if (r.only === 'edge' && this.rim(x, z) < -7) continue; const sl = r.slope ?? [0, 0.55], up = r.up ?? [0.5, 1000]; if (slope > sl[1] * 1.15 || !dry && y - low < up[0]) continue; const what = this.plants.look(Array.isArray(r.what) ? r.what[0] : r.what)!, room = (what.room ?? 1) * 1.45; sum += this.likes(r, x, z) * this.climbs(r, x, z, y) * (0.22 + (this.peak(r) - 0.22) * deep) * r.per * 3.1416 * room * room / 1e4 } return (1 - Math.exp(-sum)) * high
   }
   /** Metres beyond the border, as woods see it that begin there: in bays and tongues, for from the air a straight line would be all that one sees. */
   private rim(x: number, z: number) { return this.land.out(x, z) + noise2(x / 260, z / 260, 74) * 150 + noise2(x / 74, z / 74, 75) * 40 }
   /** Up to the tree line. */ private line_(y: number) { return HARDY.has(this.biome) || this.biome === 'pinewood' ? 1 - smooth(170, 250, y) : 1 }
+  /** The share of a kind that still grows at a height. What a biome says of that was said of the hills of a small land. Those of a large one are higher, and up there a wood thins out, in tongues: ending on a line it would show the height as a map does. */
+  private climbs(r: PlantRule, x: number, z: number, y: number) { const up = r.up?.[1] ?? 1000, low = this.land.o.level ?? 0, k = (y - low) / (up < LOW ? up : up * this.tall); return up < LOW ? +(k <= 1) : k < 0.45 ? 1 : 1 - smooth(0.7, 1.15, k + noise2(x / 240, z / 240, 76) * 0.25) }
   private peak(r: PlantRule) { return r.per > 100 ? 1.5 : 2.6 }
   private much(r: PlantRule, x: number, z: number) { const most = this.peak(r); return 0.22 + (most - 0.22) * this.deep(x, z) }
   private likes(r: PlantRule, x: number, z: number) { if (!r.clump) return 1; const set = r.set ?? 3, v = noise2(x / r.clump[0] + set * 7.7, z / r.clump[0] - set * 3.1, set) * 0.75 + noise2(x / r.clump[0] * 2.7, z / r.clump[0] * 2.7, set + 1) * 0.25; return smooth(r.clump[1] * 1.5 - 0.7, r.clump[1] * 1.5 - 0.4, v) }
@@ -64,8 +70,8 @@ export class Woods {
         let w = this.likes(r, x, z); if (tree) w *= this.much(r, x, z); if (luck > w) continue; const border = land.out(x, z); if (r.only === 'edge' ? this.rim(x, z) < -7 : r.only === 'inside' && this.rim(x, z) > -3) continue; if (border > 0 && luck > w * beyond) continue
         const keep = r.clear ?? 7; if (x * x + z * z < keep * keep) continue
         // The rough plan of the land mostly knows enough: only where it is a near thing the place itself is worked out.
-        const about = plan.height(x, z), tilt = plan.slope(x, z); let y = about; if (dry || about - low > up[0] + 9) { if (tilt > sl[1] * 1.7 + 0.2) continue } if (heavy || !(tilt < sl[1] * 0.45 && sl[0] <= 0 && (dry || about - low > up[0] + 9 && about - low < up[1] - 9))) { y = land.wild(x, z); if (!dry && (y - low < up[0] || y - low > up[1]) || dry && y > up[1]) continue; const a = land.wild(x + 3, z) - y, b = land.wild(x, z + 3) - y, s = Math.sqrt(a * a + b * b) / 3; if (s < sl[0] || s > (heavy ? Math.min(sl[1], 1) : sl[1])) continue }
-        let name = names[Math.floor(pick * names.length)]; if (tree) { if (high > this.line_(y)) continue; if (hardy && high < smooth(55, 120, y)) name = ALPINE[Math.floor(pick * ALPINE.length)] } const sp = plants.look(name)!, room = (sp.room ?? 0.4) * size
+        const about = plan.height(x, z), tilt = plan.slope(x, z); let y = about; if (dry || about - low > up[0] + 9) { if (tilt > sl[1] * 1.7 + 0.2) continue } if (heavy || !(tilt < sl[1] * 0.45 && sl[0] <= 0 && (dry || about - low > up[0] + 9 && (up[1] >= LOW || about - low < up[1] - 9)))) { y = land.wild(x, z); if (!dry && y - low < up[0]) continue; const a = land.wild(x + 3, z) - y, b = land.wild(x, z + 3) - y, s = Math.sqrt(a * a + b * b) / 3; if (s < sl[0] || s > (heavy ? Math.min(sl[1], 1) : sl[1])) continue }
+        if (high > this.climbs(r, x, z, y)) continue; let name = names[Math.floor(pick * names.length)]; if (tree) { if (high > this.line_(y)) continue; if (hardy && high < smooth(55, 120, y)) name = ALPINE[Math.floor(pick * ALPINE.length)] } const sp = plants.look(name)!, room = (sp.room ?? 0.4) * size
         if (this.beside(x, z) < Math.max(r.path ?? 1.2, sp.skin === 'stone' ? room * 0.8 : 0) * (r.float ? 0 : 1) || !free(x, z, room * 0.9)) continue; const k = sp.vary ?? 0, scale = Math.round(size * 256) / 256
         const o: Wild = { x, z, r: room, y: 0, name, sp, v: plants.plain ? 0 : Math.floor(which * (sp.variants ?? 1)), scale, w: scale * (1 + (wide - 0.5) * 0.12), yaw: Math.round(turn * 6283) / 1000, tint: [1 + (c1 * 2 + c2 * 0.8) * k, 1 + c1 * 1.6 * k, 1 + (c1 - c2 * 1.2) * k], tree: !!sp.solid && !sp.hull && sp.skin === undefined, rock: sp.skin === 'stone', wild: true, float: r.float, afloat: r.float }
         out.push(o); put(grid, cell(at(x), at(z)), o)
@@ -78,7 +84,7 @@ export class Woods {
 
   // ---- what the game does ----
   /** Nothing wild stands in a circle from now on. */
-  clear(x: number, z: number, r: number) { const far = r + 5; for (let i = Math.floor((x - far) / CELL); i <= Math.floor((x + far) / CELL); i++) for (let j = Math.floor((z - far) / CELL); j <= Math.floor((z + far) / CELL); j++) put(this.bare, cell(i, j), [x, z, r]); this.reap([x - far, z - far, x + far, z + far], (w) => (w.x - x) ** 2 + (w.z - z) ** 2 < (r + w.r * 0.6) ** 2) }
+  clear(x: number, z: number, r: number) { this.bald(x, z, r); const far = r + 5; for (let i = Math.floor((x - far) / CELL); i <= Math.floor((x + far) / CELL); i++) for (let j = Math.floor((z - far) / CELL); j <= Math.floor((z + far) / CELL); j++) put(this.bare, cell(i, j), [x, z, r]); this.reap([x - far, z - far, x + far, z + far], (w) => (w.x - x) ** 2 + (w.z - z) ** 2 < (r + w.r * 0.6) ** 2) }
   /** Nor whatever a test picks: it must say the same of the same plant for good. */
   cut(test: (t: Taken) => boolean) { this.cuts.push(test); this.reap(null, test) }
   private reap(box: [number, number, number, number] | null, test: (w: Wild) => boolean) { for (const s of this.squares.values()) { const x = s.i * SIDE - this.t.reach, z = s.j * SIDE - this.t.reach; if (box && (box[0] > x + SIDE || box[2] < x || box[1] > z + SIDE || box[3] < z)) continue; for (const k of ['trees', 'small'] as const) { const l = s[k]; if (l?.some(test)) s[k] = l.filter((w) => { if (!test(w)) return true; w.gone = true; this.hide(w); if (w.body) { this.plants.g.physics.leave(w.body); w.body = undefined } return false }) } } }
