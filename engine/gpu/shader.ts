@@ -29,6 +29,8 @@ export interface Hook {
   vertex?: string
   /** Changes it in the world: w (place), wn (normal). */
   world?: string
+  /** Last of all, v.clip: v.clip = nearer(v.clip, v.at, 0.02) has it cover what lies up to 2 cm before it, without moving in the picture; below 0 it gives way to what lies behind it. */
+  clip?: string
   /** Before the material's own pictures are read. uv may be changed here. */
   before?: string
   /** Changes the surface s before the light falls on it: s.albedo, s.normal, s.rough, s.metal, s.glow, s.alpha, s.ao … v.at is the place in the world, spot.flat the normal without dents. */
@@ -182,7 +184,7 @@ export class Dress {
     let code = this.own ? apart({ code: m.code as string }, new Set(lent(m.code)), '_own').code : SURFACE
     if (!this.own) {
       const given = hooksOf(m), taken = new Set([...names(SURFACE), ...HANDED, ...given.flatMap((h) => lent(h.defs ?? ''))]), hooks = given.map((h, i) => apart(h, taken, `_${i}`))
-      const all = (k: keyof Hook, wrap = true) => hooks.map((h) => h[k] ? wrap ? `  { // ${h.name}\n${h[k]}\n  }` : h[k] as string : '').join('\n'); code = code.replace(/^\s*\/\/!(\w+)$/gm, (_, k) => k === 'material' ? this.decl : ['attrs', 'vary', 'defs', 'vertex', 'world', 'before', 'surface', 'worn', 'ready', 'lit', 'end', 'holes'].includes(k) ? all(k, !['attrs', 'vary', 'defs'].includes(k)) : '') } else code = code.includes('//!material') ? code.replace('//!material', () => this.decl) : `${this.decl}\n${code}`
+      const all = (k: keyof Hook, wrap = true) => hooks.map((h) => h[k] ? wrap ? `  { // ${h.name}\n${h[k]}\n  }` : h[k] as string : '').join('\n'); code = code.replace(/^\s*\/\/!(\w+)$/gm, (_, k) => k === 'material' ? this.decl : ['attrs', 'vary', 'defs', 'vertex', 'world', 'clip', 'before', 'surface', 'worn', 'ready', 'lit', 'end', 'holes'].includes(k) ? all(k, !['attrs', 'vary', 'defs'].includes(k)) : '') } else code = code.includes('//!material') ? code.replace('//!material', () => this.decl) : `${this.decl}\n${code}`
     w.rows?.forEach(([name, n], k) => { code = code.replace(/struct\s+In\s*\{[^}]*\}/, (all) => all.replace(new RegExp(`\\b${name}\\s*:\\s*[\\w<>]+[ \\t]*,?`, 'g'), '')).replace(new RegExp(`\\bin\\.${name}\\b`, 'g'), `bone(u32(moreOf(in.slot).y) + ${k}u)${['.x', '.xy', '.xyz', ''][n - 1]}`) })
     const text = finish(`${this.own ? 'diagnostic(off, derivative_uniformity);\n' : ''}${code}`, f, where)
     p = gpu.compile(m.name || m.type, text, where, common); this.programs.set(key, p); return p

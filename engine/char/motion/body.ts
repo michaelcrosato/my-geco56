@@ -93,12 +93,12 @@ export class Body implements Moving {
   get m() { return this.e.mover! }
   get pos() { return this.e.pos } get vel() { return this.e.vel }
   get yaw() { return this.e.yaw } set yaw(v: number) { this.e.yaw = v }
-  get h() { return this.e.height } get r() { return this.e.radius }
+  get h() { return this.e.height } get r() { return this.e.radius } /** Metres that he is thicker ahead of him than people usually are. */ get stout() { return this.e._stout ?? 0 }
   get leggy() { return leggy(this.e) }
   /** How high his shoulders are, in metres, as far as rules know: toys have them at half their height. */ get shoulder() { return this.e._reach * this.h - this.arm }
   /** @internal A low shoulder and short reach relative to the full height, as on the toy rigs. */
   get shortArms() { return this.e._reach <= 0.9 }
-  /** From there to the middle of a palm that is stretched out: short for toys. */ get arm() { return (this.shortArms ? 0.225 : 0.365) * this.h }
+  /** From there to the middle of a palm that is stretched out: short for toys. */ get arm() { return (this.e._arm ?? (this.shortArms ? 0.225 : 0.365)) * this.h }
   /** Metres from his feet to his hips when he stands, as far as rules know. */ get hips() { return (this.shortArms ? 0.18 : 0.52) * this.full }
   get on(): Stance { const s = stanceOf(this.body.x.m); return s === 'ground' || s === 'air' ? this.m.grounded ? 'ground' : 'air' : s }
   /** What mud, haste and cold leave of his speed. */ private get share() { return this.e.pace * this.e._slow }
@@ -196,6 +196,7 @@ export class Body implements Moving {
   stand() { const s = this.m.s; if (this.upright) { s.height = this.upright; s.radius = this.wide; s.step = this.over } this.upright = 0 }
   get small() { return this.upright > 0 }
   get full() { return this.upright || this.m.s.height }
+  /** How tall he stands there. The mover of whoever is not played is no higher than a door, but a giant is: his shoulders say so. */ get grown() { return Math.max(this.full, Math.min(this.h, 1.2 * this.shoulder)) }
   tall(share: number) { this.duck(share) }
   safe(seconds: number) { this.e.safe = Math.max(this.e.safe, seconds) }
   hold(limb: LimbName | 'hands' | 'near', at: Grip, seconds: number) {

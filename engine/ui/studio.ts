@@ -4,7 +4,7 @@ import { AnimationMixer, BackSide, Box3, BoxGeometry, CanvasTexture, Color, Dire
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { canvas } from '../core/canvas'
 import { Entity } from '../core/entity'
-import { guard, report } from '../core/errors'
+import { fail, guard, report, suggest } from '../core/errors'
 import { cardGone } from '../gpu/card'
 import { GLOBALS, lend, PICTURES } from '../gpu/globals'
 import { Pane, still, waits } from '../gpu/pane'
@@ -14,6 +14,8 @@ import { effect } from '../render/passes'
 import { face } from '../render/pipeline'
 import { Sculpture } from '../render/sculpt'
 import type { Sitter } from '../char/creature'
+import { Face } from '../char/face'
+import { FEELINGS } from '../char/flesh/mien'
 import { Sway } from '../char/flesh/sway'
 import { KINDS, type CreatureKind, type CreatureLookOptions } from '../char/creature-kinds'
 import type { Ui } from './ui'
@@ -22,7 +24,7 @@ import { Stills } from './stills'
 /** A picture that is being kept up to date. */
 export interface Shot { /** Moves, and is redrawn all the time. */ spin: boolean; stop(): void }
 /** @internal */ export interface Model { root: Object3D; mixer?: AnimationMixer }
-/** A picture of a face, and who waits for it. */ interface Face { url?: string; wait: HTMLElement[] }
+/** A picture of a face, and who waits for it. */ interface Leaf { url?: string; wait: HTMLElement[] }
 /** What a picture is made of: a library name, a creature, a g.model, or a function that gives an object. */
 export type Subject = string | Sculpture | CreatureLookOptions | (() => any)
 interface Live extends Shot { /** A still from close by, for the album, of this size. */ near?: number; /** All of somebody, caught in this move. */ move?: string; /** What becomes of it. */ taken?: (url: string) => void; pane: Pane; make?: () => Model | null; model?: Model; /** A creature on a stage. */ sitter?: Sitter; /** Its shaders are there. */ ready?: boolean; size?: Vector3; mid?: Vector3; way: number; tilt: number; rocks: boolean; t: number; drawn: number; face?: Entity; head?: Head | null; wait: number }
@@ -74,8 +76,8 @@ export class Studio {
   }
   /** Keeps the face of someone in the world in an element. */
   face(el: HTMLElement, who: Entity): Shot { let on = true; if (this.creature(who, 'face', (src) => { if (on) el.innerHTML = `<img src="${src}" alt="">` })) return { spin: false, stop: () => { on = false } }; return this.open(el, { face: who, spin: true }) }
-  /** Pictures of faces that were taken once, and who is waiting for one. */ private album = new Map<string, Face>(); /** Those of things and functions go when they go. */ private faces = new WeakMap<object, Face>()
-  private leaf(key: unknown) { return (typeof key === 'string' ? this.album : this.faces) as Map<unknown, Face> }
+  /** Pictures of faces that were taken once, and who is waiting for one. */ private album = new Map<string, Leaf>(); /** Those of things and functions go when they go. */ private faces = new WeakMap<object, Leaf>()
+  private leaf(key: unknown) { return (typeof key === 'string' ? this.album : this.faces) as Map<unknown, Leaf> }
   /** Puts a still of a face into an element: for lists, strips and signs. It is taken once and kept under its key, also when whoever it shows is gone. fresh takes it again. */
   portrait(el: HTMLElement | null, what: Subject | Entity | undefined, key: unknown = what, fresh = false) {
     if (typeof key === 'string' && key === what && this.plush) key = `plush:${key}`; else if (key === what && !(what instanceof Entity) && typeof what === 'object' && this.grown(what)) key = JSON.stringify(what); const album = this.leaf(key); let had = album.get(key); if (had && !fresh) { if (el) if (had.url) this.hang(el, had.url); else had.wait.push(el); return true }
@@ -110,13 +112,15 @@ export class Studio {
   }
   /** @internal Is it a creature? Those are grown, and take their own pictures. */
   grown(of: any) { return of instanceof Entity ? !!(of as any).restyle : typeof of === 'string' ? Object.hasOwn(KINDS, of) && (!this.ui.g.assets.meta('model', of) || this.plush) : !!of && typeof of === 'object' && !of.isObject3D && !(of instanceof Sculpture) }
-  /** @internal */ build(model: Subject, where = 'menu item model'): Model | null {
+  /** @internal feel: the face he makes, if not his usual one. */ build(model: Subject, where = 'menu item model', feel?: string): Model | null {
     const { g } = this.ui; if (typeof model === 'function') { const o = guard(where, model), root = o instanceof Sculpture ? o.copy() : o?.object ?? o; return root?.isObject3D ? { root } : null }
     if (model instanceof Sculpture) return { root: model.copy() }; if ((model as any).isObject3D) return { root: cloneSkinned(model as any) as Object3D }
     const md = g.assets.model(model as string, where); md.whole?.(); const root = cloneSkinned(md.root) as Object3D; for (const k of [...root.children]) if (/_lod\d$/.test(k.name)) root.remove(k)
     const idle = md.clips.find((c) => /idle/i.test(c.name)) ?? (md.meta.rig ? this.standing(md.meta) ?? g.assets.clip(`${md.meta.rig}/idle`) ?? g.assets.names('clip').filter((n) => n.startsWith(md.meta.rig + '/') && /idle/.test(n)).map((n) => g.assets.clip(n))[0] : undefined)
-    let mixer: AnimationMixer | undefined; if (idle) { mixer = new AnimationMixer(root); mixer.clipAction(idle).play(); mixer.update(0.01); Sway.of(root)?.settle() } return { root, mixer }
+    let mixer: AnimationMixer | undefined; if (idle) { mixer = new AnimationMixer(root); mixer.clipAction(idle).play(); mixer.update(0.01); Sway.of(root)?.settle() } this.faced(root, md.meta, feel); return { root, mixer }
   }
+  /** @internal Puts on the face somebody makes: that which was asked for, or the one he keeps. */
+  faced(root: Object3D, meta: { rig?: string; face?: string }, feel = meta.face) { if (feel && !FEELINGS.includes(feel)) fail(`g.picture(): nobody makes a face called "${feel}".`, suggest(feel, FEELINGS)); if (feel) new Face(this.ui.g, root, meta.rig ?? '').settle(feel) }
   /** How a body of the game's own stands about, if not as all do. */ private standing({ rig, instead }: any) { const { assets } = this.ui.g, n = instead?.idle; return n && assets.clip(`${rig}/${(assets.manifest[`data:rig/${rig}`] as any)?.moves?.[n] ?? n}`) }
   /** Measures a model once, and decides how it is best seen: people upright, long things slanting across the picture. */
   private pose(s: Live) {
@@ -224,15 +228,13 @@ export class Studio {
   clear() { for (const s of [...this.shots]) s.stop() }
 }
 const boxes = new WeakMap<BufferGeometry, Box3>()
-/** The skin that moves with the head bone, hair and hat included. */
+/** The skin that moves with the head bone, hair and hat included: his own, and not that of the parrot on his shoulder. */
 function findHead(body: Object3D): Head | null {
-  let out: Head | null = null
-  body.traverse((o) => {
-    const m = o as SkinnedMesh; if (!m.isSkinnedMesh) return
+  let out: Head | null = null; const each = (o: Object3D) => {
+    if (o.userData.carried) return; for (const c of o.children) each(c); const m = o as SkinnedMesh; if (!m.isSkinnedMesh) return
     const n = m.skeleton.bones.findIndex((b) => /head/i.test(b.name) && !/top|end|nub/i.test(b.name)); if (n < 0) return
     let box = boxes.get(m.geometry); if (!box) { const { position: p, skinIndex: b, skinWeight: w } = m.geometry.attributes; box = new Box3(); _m.multiplyMatrices(m.skeleton.boneInverses[n], m.bindMatrix); for (let i = 0; i < p.count; i++) for (let j = 0; j < 4; j++) if (b.getComponent(i, j) === n && w.getComponent(i, j) > 0.5) { box.expandByPoint(_at.fromBufferAttribute(p as any, i).applyMatrix4(_m)); break } boxes.set(m.geometry, box) }
     if (box.isEmpty()) return
     if (out) out.box.union(box); else out = { bone: m.skeleton.bones[n], box: box.clone() }
-  })
-  return out
+  }; each(body); return out
 }

@@ -135,7 +135,7 @@ const literals = (t: TypeSpec): any[] => typeof t === 'string' ? [] : 'lit' in t
 /** g.creature takes two lists of options. What stands in the wrong one is told where it belongs. */
 const BESIDE: Record<string, [type: string, where: string]> = { CreatureLookOptions: ['CreatureOptions', "the second list, beside pos: g.creature({ kind: 'cat' }, { pos: [0, 3], #: … })"], CreatureOptions: ['CreatureLookOptions', "the first list, with the kind: g.creature({ kind: 'cat', #: … }, { pos: [0, 3] })"] }
 /** In check, shot and play a wrong option is reported and left out, so that one run finds them all. Everywhere else it stops the game. */
-const wrong = (what: string, fix: string) => { if ((globalThis as any).__GECO_TOOL?.lenient) report(new GecoError(what, fix)); else fail(what, fix) }
+export const wrong = (what: string, fix: string) => { if ((globalThis as any).__GECO_TOOL?.lenient) report(new GecoError(what, fix)); else fail(what, fix) }
 /** What to write for an option that a list does not have: the word of another engine in ours, the closest names, or all there are. The type check answers with it as well (tools/typecheck.mjs). */
 export function inPlaceOf(type: string, key: string): string {
   const props = (SCHEMAS as Record<string, Schema>)[type]?.props, shown = /^Hud(\w+)Options$/.exec(type)?.[1]; if (!props) return ''
@@ -178,6 +178,11 @@ export function check<T>(value: T, type: string, where: string): T {
     else if (Array.isArray(v)) { const each = refOf(p.t); if (each) v.forEach((x, i) => { if (x && typeof x === 'object' && !Array.isArray(x)) check(x, each, `${where} → ${key}[${i}]`) }) }
   }
   for (const [key, p] of Object.entries(schema.props)) if (!p.o && !told.has(key) && (value as any)[key] === undefined) fail(`${where}: "${key}" is missing.`, aboutOption(type, key) ? `${key}: ${aboutOption(type, key)}` : `Add ${key}: ${describe(p.t)}.`)
+  return value
+}
+/** Numbers that a table of [least, most] knows by the names of options: what lies beyond is told, with what the option means, and brought back to the end. */
+export function within<T extends object>(value: T, spans: Record<string, readonly [number, number]>, type: string, where: string): T {
+  for (const [key, v] of Object.entries(value)) { const s = Object.hasOwn(spans, key) ? spans[key] : undefined; if (!s || typeof v !== 'number' || v >= s[0] && v <= s[1]) continue; wrong(`${where}: ${key}: ${v} is too ${v < s[0] ? 'little' : 'much'}, it goes from ${s[0]} to ${s[1]}.`, `${key}: ${aboutOption(type, key) || '1 is the usual.'}`); (value as any)[key] = v < s[0] ? s[0] : s[1] }
   return value
 }
 function short(v: any) { try { const s = JSON.stringify(v); return s && s.length < 60 ? s : '' } catch { return '' } }

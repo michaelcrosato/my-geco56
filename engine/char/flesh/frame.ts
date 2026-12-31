@@ -15,7 +15,7 @@ const GROWN: Numbers = { tall: 1.78, head: 1.12, neck: 1, trunk: 1, legs: 1, arm
 export const BUILDS: Record<string, Partial<Numbers>> = {
   person: {},
   hero: { tall: 1.86, head: 1.04, legs: 1.06, shoulders: 1.14, thick: 1.06, muscle: 0.8, fat: 0.12, hands: 1.16 },
-  child: { tall: 1.16, head: 1.62, neck: 0.75, legs: 0.84, arms: 0.9, trunk: 0.94, shoulders: 0.86, hands: 1.12, feet: 1.16, thick: 1.12, fat: 0.35, muscle: 0 },
+  child: { tall: 1.16, head: 1.86, neck: 0.95, legs: 0.86, arms: 0.84, trunk: 0.92, shoulders: 0.74, hips: 0.92, hands: 0.98, feet: 1.06, thick: 0.96, fat: 0.32, muscle: 0 },
   toy: { tall: 1.3, head: 2.5, neck: 0.35, legs: 0.6, arms: 0.8, trunk: 0.86, shoulders: 0.92, hips: 1.05, hands: 1.5, feet: 1.5, thick: 1.45, fat: 0.4, muscle: 0 },
   elder: { tall: 1.6, head: 1.24, neck: 0.85, legs: 0.93, shoulders: 0.94, hands: 1.16, feet: 1.1, fat: 0.36, muscle: 0.05, hunch: 0.5 },
   dwarf: { tall: 1.3, head: 1.62, neck: 0.6, legs: 0.62, arms: 0.88, trunk: 1.02, shoulders: 1.22, hips: 1.16, hands: 1.5, feet: 1.42, thick: 1.42, fat: 0.5, muscle: 0.6 },
@@ -38,10 +38,13 @@ const LEG = (s: 'l' | 'r'): [string, string, V3, ('legs' | 'hips' | 'feet')?][] 
 /** The face of the family has its bones too: they stand where the head says, see place(). */ const FACE = ['eye_l', 'eye_r', 'lids', 'jaw', 'brow_l', 'brow_r', 'mouth_l', 'mouth_r']
 
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1), deg = Math.PI / 180, turn = (axis: Vector3, a: number) => new Quaternion().setFromAxisAngle(axis, a * deg)
+/** How far his arms hang down and his legs stand apart while he is modelled, in degrees: whoever is round holds them further away from himself, or they would grow together with him. */
+export interface Stance { arms: number; legs: number }
+export const STANCE: Stance = { arms: 43, legs: 7 }
 /** How far a joint is turned from its rest while the body is modelled, in the axes of the body, by what hangs on it. */
-const MODELLED = (jaw: number): Record<string, Quaternion> => {
+const MODELLED = (jaw: number, { arms, legs }: Stance): Record<string, Quaternion> => {
   const t: Record<string, Quaternion> = { jaw: turn(X, jaw) }; for (const [s, k] of [['l', 1], ['r', -1]] as const) {
-    t[`clavicle_${s}`] = turn(Z, -5 * k); t[`upperarm_${s}`] = turn(Z, -43 * k); t[`lowerarm_${s}`] = turn(Y, -14 * k); t[`thigh_${s}`] = turn(Z, 7 * k); t[`foot_${s}`] = turn(Z, -7 * k)
+    t[`clavicle_${s}`] = turn(Z, -5 * k); t[`upperarm_${s}`] = turn(Z, -arms * k); t[`lowerarm_${s}`] = turn(Y, -14 * k); t[`thigh_${s}`] = turn(Z, legs * k); t[`foot_${s}`] = turn(Z, -legs * k)
     ;['index', 'middle', 'ring', 'pinky'].forEach((f, i) => { t[`${f}_01_${s}`] = turn(Y, (i - 1.4) * 5.5 * k).multiply(turn(Z, -6 * k)); t[`${f}_02_${s}`] = turn(Z, -9 * k); t[`${f}_03_${s}`] = turn(Z, -7 * k) })
   } return t
 }
@@ -53,15 +56,15 @@ export interface Extra { name: string; up: string; at: V3; half?: string; twist?
 export interface Joint { name: string; up: number; pos: V3; turn: [number, number, number, number]; at: Vector3; way: Quaternion; /** The same at rest. */ rests: Vector3; lies: Quaternion; extra?: Extra }
 
 export class Frame {
-  readonly list: Joint[] = []; private readonly by = new Map<string, number>(); private readonly bent: Quaternion[] = []; private readonly modelled = MODELLED(OPEN / deg)
+  readonly list: Joint[] = []; private readonly by = new Map<string, number>(); private readonly bent: Quaternion[] = []; private readonly modelled: Record<string, Quaternion>
   /** Metres that 1 of the lengths above is for this body; and for his head. */ readonly k: number; readonly K: number
   /** turns: how each bone of the family is turned in what it hangs on, by its name. */
-  constructor(readonly n: Numbers, private readonly turns: ReadonlyMap<string, readonly number[]>) {
-    const legs = 0.859 * n.legs, foot = 0.071 * (0.55 + 0.45 * n.feet), h = n.hunch, spine: [string, string, V3][] = [['spine_01', 'pelvis', [0, 0.123, 0.031]], ['spine_02', 'spine_01', [0, 0.11, 0.013]], ['spine_03', 'spine_02', [0, 0.127, 0]], ['neck_01', 'spine_03', [0, 0.194, -0.039]]], bow = [0.12, 0.22, 0.34, 0.5].map((a) => a * h)
+  constructor(readonly n: Numbers, private readonly turns: ReadonlyMap<string, readonly number[]>, stance = STANCE) {
+    this.modelled = MODELLED(OPEN / deg, stance); const legs = 0.859 * n.legs, foot = 0.071 * (0.55 + 0.45 * n.feet), h = n.hunch, spine: [string, string, V3][] = [['spine_01', 'pelvis', [0, 0.123, 0.031]], ['spine_02', 'spine_01', [0, 0.11, 0.013]], ['spine_03', 'spine_02', [0, 0.127, 0]], ['neck_01', 'spine_03', [0, 0.194, -0.039]]], bow = [0.12, 0.22, 0.34, 0.5].map((a) => a * h)
     // Whoever stoops has a bent back at rest: the moves do not know it.
     const back = spine.map(([a, b, [x, y, z]], i): [string, string, V3] => [a, b, [x, n.trunk * (y * Math.cos(bow[i]) - z * Math.sin(bow[i])), n.trunk * (z * Math.cos(bow[i]) + y * Math.sin(bow[i])) - (i ? 0 : 0.035 * h)]]), neck: V3 = [0, 0.065 * n.neck * (1 - 0.35 * h), 0.03 + 0.05 * h * n.neck]
     const high = foot + legs - 0.012 + back.reduce((s, b) => s + b[2][1], 0) + neck[1] + 0.235 * n.head; this.k = n.tall / high; this.K = this.k * n.head
-    const { k } = this, long = { arms: n.arms, legs: n.legs, hands: n.hands, hips: n.hips, shoulders: n.shoulders, feet: n.feet }, all = [['root', '', [0, 0, 0]], ['pelvis', 'root', [0, foot + legs - 0.012, -0.045]], ...back, ['head', 'neck_01', neck], ...FACE.map((f) => [f, 'head', [0, 0.08 * n.head, 0]]), ...LIMB('l'), ...LIMB('r'), ...LEG('l'), ...LEG('r')] as [string, string, V3, (keyof typeof long)?][]
+    const { k } = this, long = { arms: n.arms, legs: n.legs, hands: n.hands, hips: n.hips, shoulders: n.shoulders * (1 + 0.26 * Math.max(0, n.fat - 0.3) + 0.14 * Math.max(0, n.thick - 1)) /* his arms hang beside what he has there */, feet: n.feet }, all = [['root', '', [0, 0, 0]], ['pelvis', 'root', [0, foot + legs - 0.012, -0.045]], ...back, ['head', 'neck_01', neck], ...FACE.map((f) => [f, 'head', [0, 0.08 * n.head, 0]]), ...LIMB('l'), ...LIMB('r'), ...LEG('l'), ...LEG('r')] as [string, string, V3, (keyof typeof long)?][]
     for (const [name, up, [x, y, z], by] of all) { const f = by ? long[by] : 1, thigh = name.startsWith('thigh'), arm = name.startsWith('clavicle') ? n.trunk : 1; this.put(name, up, name.startsWith('ball') ? [x * k, (0.0155 - foot) * k, z * k * f] : thigh ? [x * k * f, y * k, z * k] : name.startsWith('upperarm') ? [x * k * f, y * k, z * k] : [x * k * f, y * k * f * arm, z * k * f]) }
   }
   /** Enters a bone. off: from what it hangs on, in the axes of the body at rest, in metres. */

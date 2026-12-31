@@ -1,6 +1,7 @@
-import { AnimationClip, DataTexture, LinearSRGBColorSpace, Object3D, RepeatWrapping, SRGBColorSpace, Texture } from 'three'
+import { AnimationClip, DataTexture, LinearSRGBColorSpace, Object3D, RepeatWrapping, type SkinnedMesh, SRGBColorSpace, Texture } from 'three'
 import type { Gpu } from '../gpu/gpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import { library } from '../char/motion/clips'
 import type { Game } from '../game'
@@ -28,6 +29,8 @@ export interface AssetMeta {
   /** Best collision shape. */ col?: string
   /** 'character' has the shared human skeleton and all shared moves, 'creature' has moves of its own. */ type?: 'prop' | 'character' | 'creature' | 'vehicle' | 'weapon' | 'tile'
   /** Skeleton family; decides which shared clips fit. */ rig?: string
+  /** Metres a second at which somebody walks who is told no speed. */ walk?: number
+  /** Metres that his belly or chest is further ahead of him than people usually have it, and how long his arms are in his heights if not as theirs, .365. */ stout?: number; arm?: number
   /** Moves the model carries itself. */ clips?: string[]
   /** Named parts that can be moved or hidden. */ parts?: string[]
   style?: string
@@ -40,6 +43,11 @@ export interface AssetMeta {
 }
 export interface ModelData { name: string; root: Object3D; clips: AnimationClip[]; meta: AssetMeta; /** Its shape may still be in the making, beside the game: finishes it now, for whoever has to read it. */ whole?(): void; /** Points on its outside until then, for whoever measures it. */ outline?: Object3D }
 
+/** Has every copy of a model with a skeleton get bones of its own: three.js would leave it on those of the first one, and it would be drawn where that stands. */
+function limber(root: Object3D): Object3D {
+  let bones = false; root.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) bones = true }); if (!bones) return root
+  const plain = root.clone; root.clone = function (this: Object3D, deep?: boolean) { return deep === true ? cloneSkinned(this) /* which asks for a plain one itself, and says nothing */ : plain.call(this, deep) } as Object3D['clone']; return root
+}
 const te = new TextDecoder()
 /** Is all of an element here? Then the next part of the file stands behind it. What else may be there by then, a game has hung into the page. */
 const ended = (el: Element) => { for (let e = el.nextElementSibling as HTMLScriptElement | null; e; e = e.nextElementSibling as HTMLScriptElement | null) if (e.tagName === 'TEMPLATE' ? 'asset' in e.dataset || 'piece' in e.dataset : e.tagName === 'SCRIPT' && e.text.startsWith('__gecoLoad.got(')) return true; return false }
@@ -148,7 +156,7 @@ export class Assets {
       const [kind, name] = [k.slice(0, k.indexOf(':')) as AssetKind, k.slice(k.indexOf(':') + 1)], bytes = await this.take(kind, name, false)
       const gltf = await loader.parseAsync((bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) as ArrayBuffer, '')
       if (kind === 'clip') { const c = gltf.animations[0]; if (c) { c.name = name; this.clips.set(name, c) } }
-      else this.models.set(name, { name, root: gltf.scene, clips: gltf.animations, meta: this.manifest[k] })
+      else this.models.set(name, { name, root: limber(gltf.scene), clips: gltf.animations, meta: this.manifest[k] })
       step()
     }
     // One after the other until the threads beside the page are there, which unpack the rest while the page reads what is unpacked.
@@ -176,7 +184,7 @@ export class Assets {
   /** A shared move for a skeleton family, stored as "rig/name". */
   clip(name: string): AnimationClip | undefined { this.used.add(`clip:${name}`); return this.clips.get(name) }
   /** @internal takes in a model that a game has made while it runs, under a name of its own: whoever asks for that gets it, like one of the library. m.name is another one if it takes the place of an older one: what was worked out for that is not true of it */
-  adopt(name: string, m: ModelData) { for (const n of new Set([name, m.name])) { this.models.set(n, m); this.manifest[`model:${n}`] = m.meta } }
+  adopt(name: string, m: ModelData) { limber(m.root); for (const n of new Set([name, m.name])) { this.models.set(n, m); this.manifest[`model:${n}`] = m.meta } }
   /** @internal lets plugins replace a model while loading, e.g. to share materials */
   eachModel(fn: (m: ModelData) => void) { for (const m of this.models.values()) fn(m) }
 }

@@ -116,6 +116,7 @@ export class Field {
   }
   /** Those that count within r of a place. */
   near(x: number, y: number, z: number, r: number): Int32Array { const l: number[] = [], H = this.hull; for (let i = 0; i < this.n; i++) { const q = i * 4, m = H[q + 3] + this.d[i * N + 16] + r; if ((x - H[q]) ** 2 + (y - H[q + 1]) ** 2 + (z - H[q + 2]) ** 2 < m * m) l.push(i) } return Int32Array.from(l) }
+  private every?: Int32Array; /** The numbers of all of them. */ get all(): Int32Array { return this.every ??= Int32Array.from({ length: this.n }, (_, i) => i) }
   k(i: number) { return this.d[i * N + 16] }
   carves(i: number) { return this.d[i * N + 19] > 0 }
 }
@@ -149,12 +150,12 @@ export const flipBlob = (b: Blob, mirror: number[]): Blob => ({ ...b, at: flip(b
 
 /** Walks from a point along a direction until it meets the surface. */
 export function march(f: Field, from: V3, dir: V3, max = 2): V3 | null {
-  const all = Array.from({ length: f.n }, (_, i) => i), d = norm(dir); let t = 0
+  const { all } = f, d = norm(dir); let t = 0
   for (let i = 0; i < 90 && t < max; i++) { const v = f.at(from[0] + d[0] * t, from[1] + d[1] * t, from[2] + d[2] * t, all); if (v < 0.0006) return add(from, d, t); t += Math.max(0.0012, v * 0.8) }
   return null
 }
 export function slope(f: Field, p: V3, e = 0.004): V3 {
-  const all = Array.from({ length: f.n }, (_, i) => i), g = (x: number, y: number, z: number) => f.at(p[0] + x, p[1] + y, p[2] + z, all)
+  const { all } = f, g = (x: number, y: number, z: number) => f.at(p[0] + x, p[1] + y, p[2] + z, all)
   return norm([g(e, 0, 0) - g(-e, 0, 0), g(0, e, 0) - g(0, -e, 0), g(0, 0, e) - g(0, 0, -e)])
 }
 
@@ -164,12 +165,12 @@ export interface Net { pos: Float32Array; nor: Int8Array; bone: Uint8Array; wei:
 /** The skin of a field: n corners, where they are and which way they face, the blobs near each, squares of four corners, whether a corner lies in the middle of the body, and the box round all of it (y, then z). */
 export interface Hide { n: number; at: Float64Array; way: Float64Array; near: Int32Array[]; quads: number[]; seam: number[]; box: [number, number, number, number] }
 /** Finds it in cells of h metres. half: only where x is above 0, for whoever is alike on both sides. wants: does anybody need what lies within r metres of a place? */
-export function hide(f: Field, blobs: readonly Blob[], h: number, half = true, part?: { /** It lies within r of c. */ c?: V3; r?: number; wants(x: number, y: number, z: number, r: number): boolean }): Hide {
+export function hide(f: Field, blobs: readonly Blob[], h: number, half = true, part?: { /** It lies within r of c, or of the line from there to e. */ c?: V3; e?: V3; r?: number; wants(x: number, y: number, z: number, r: number): boolean }): Hide {
   const nb = f.n
   // The box it fits in.
   let x0 = half ? 0 : 1e9, hx = half ? 0 : -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9
   blobs.forEach((b, i) => { if (b.carve) return; const r = b.form === 'limb' ? Math.max(b.r[0], b.r[1] ?? 0, h) : f.reach[i]; for (const p of b.to ? [b.at, b.to] : [b.at]) { if (!half) x0 = Math.min(x0, p[0] - r); hx = Math.max(hx, p[0] + r); y0 = Math.min(y0, p[1] - r); y1 = Math.max(y1, p[1] + r); z0 = Math.min(z0, p[2] - r); z1 = Math.max(z1, p[2] + r) } })
-  if (part?.c) { const { c, r = 0 } = part, m = r + h * 2; if (!half) x0 = Math.max(x0, c[0] - m); hx = Math.min(hx, c[0] + m); y0 = Math.max(y0, c[1] - m); y1 = Math.min(y1, c[1] + m); z0 = Math.max(z0, c[2] - m); z1 = Math.min(z1, c[2] + m) }
+  if (part?.c) { const { c, e = c, r = 0 } = part, m = r + h * 2, lo = (i: number) => Math.min(c[i], e[i]) - m, hi = (i: number) => Math.max(c[i], e[i]) + m; if (!half) x0 = Math.max(x0, lo(0)); hx = Math.min(hx, hi(0)); y0 = Math.max(y0, lo(1)); y1 = Math.min(y1, hi(1)); z0 = Math.max(z0, lo(2)); z1 = Math.min(z1, hi(2)) }
   if (!(hx > x0 && y1 > y0 && z1 > z0)) return { n: 0, at: new Float64Array(0), way: new Float64Array(0), near: [], quads: [], seam: [], box: [0, 0, 0, 0] } // nothing is there
   if (!half) x0 -= h * 1.5; y0 -= h * 1.5; z0 -= h * 1.5; const X = half ? (i: number) => (i - 0.5) * h : (i: number) => x0 + i * h
   const cells = (len: number) => Math.ceil((len / h + 3) / BLOCK) * BLOCK, cx = cells(hx - x0), cy = cells(y1 - y0), cz = cells(z1 - z0), nx = cx + 1, ny = cy + 1, nz = cz + 1, sy = nx, sz = nx * ny

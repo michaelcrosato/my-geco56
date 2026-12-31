@@ -117,6 +117,8 @@ export interface HeroOptions {
   /** Highest step it walks up. Default 0.4. */
   step?: number
 }
+/** Whom a player steered until now stands still: he takes over somebody else. */
+export function letsGo(p: Player, to: Entity) { const was = p.entity as (Nimble & { move?(way: { x: number; z: number }): void }) | undefined; if (!was || was === to || was.player !== p) return; was.player = undefined; was.removeTag('player'); was.move?.({ x: 0, z: 0 }) }
 /** What the moves need to know about a body. Characters, creatures and heroes have it. */
 export interface Nimble extends Entity {
   readonly mover?: Mover; readonly height: number; readonly radius: number
@@ -126,7 +128,8 @@ export interface Nimble extends Entity {
   /** Where it wants to go, length 0..1. */ readonly wish: Vector3
   /** Leaves the ground. */ jumpUp(height?: number, how?: string): boolean
   /** Has all its jumps again. */ _fresh(): void
-  /** How high its hands reach, in body heights. */ readonly _reach: number; /** How long its legs are, the same way. */ readonly _legLength?: number
+  /** How high its hands reach, in body heights. */ readonly _reach: number; /** How long its legs are, the same way; and its arms, if they are not as usual. */ readonly _legLength?: number; readonly _arm?: number
+  /** Metres that it is thicker ahead of it than people usually are. */ readonly _stout?: number
   /** The same for a line it hangs from by a strap, where its arms are shorter than its head. */ readonly _strap?: number
 }
 /** Something to climb: a ladder or a rope. */

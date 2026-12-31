@@ -13,7 +13,9 @@ export const STUFF: Record<string, { id: number; rough: number; metal: number; g
 export const PATTERNS: Record<string, number> = { stripes: 1, hoops: 2, checks: 3, tartan: 4, dots: 5, diamonds: 6, patches: 7 }
 
 const DEFS = /* wgsl */`
-#include noise, bump
+#include noise, bump, nearer
+/// Metres that a corner counts as nearer than it is: see nearly() in knit.ts.
+var<private> fNear: f32;
 /// What the pixel is made of, for all that comes after its surface.
 var<private> fStuff: i32;
 /// How much of a band of a pattern covers this pixel: x in repeats, on for a share of each. w: repeats that a pixel covers.
@@ -40,19 +42,24 @@ fn eyeAt(at: vec2f, back: f32, white: vec3f, iris: vec3f, wide: f32, pupil: i32)
 }`
 const FLESH: Hook = {
   name: 'flesh', alike: true, flags: { PEOPLE: 1 }, attrs: 'gMat: vec4f,\naLie: vec4f,\naDye: vec4f', vary: 'made: vec4f,\nlie: vec4f,\ndye: vec4f,\nrest: vec3f', defs: DEFS,
-  vertex: 'v.made = in.gMat; v.lie = in.aLie; v.dye = in.aDye; v.rest = in.position;',
+  vertex: /* wgsl */`v.made = in.gMat; v.lie = in.aLie; v.dye = in.aDye; v.rest = in.position;
+#if COLOR == 4 // in crowds these four numbers mean something else
+    let x = 1.0 - in.color.a; fNear = select((x - 0.5) * 0.5, x * -0.5, x <= 0.5); c.a = o.color.a;
+#endif`,
+  clip: '#if SKIN\n    if (abs(fNear) > 1e-4) { v.clip = nearer(v.clip, v.at, fNear * length(B.a.xyz)); }\n#endif',
   surface: /* wgsl */`
-    let kind = i32(v.made.w * 255.0 + 0.5); let stuff = kind & 15; let pattern = kind >> 4u; let dye = v.dye.rgb * v.dye.rgb; let p = v.rest; let much = v.dye.a; fStuff = stuff; s.rough = v.made.x; s.metal = v.made.y; s.glow = s.albedo * v.made.z * 4.0;
+    let kind = i32(v.made.w * 255.0 + 0.5); let stuff = kind & 15; let pattern = kind >> 4u; let dye = v.dye.rgb * v.dye.rgb; let p = v.rest; let much = select(v.dye.a, 1.0, pattern > 0); let print = v.dye.a * 0.5 /* metres of a repeat of a pattern */; fStuff = stuff; s.rough = v.made.x; s.metal = v.made.y; s.glow = s.albedo * v.made.z * 4.0;
     let turnsA = fwidth(v.lie.y); let turnsB = fwidth(v.lie.z); let turn = select(v.lie.y, v.lie.z, turnsB < turnsA * 0.5); let count = round(v.lie.w * 255.99); let along = v.lie.x * select(4.0, 64.0, pattern > 0);
     let px = spot.perPixel; let fine = saturate(0.0009 / px - 0.5); let mid = saturate(0.005 / px - 0.6); // how much of what is a millimetre, and what is four of them wide, can still be seen
     if (pattern > 0) { let q = vec2f(along, turn * count); let k = printed(pattern, q, vec2f(fwidth(along), min(turnsA, turnsB) * count)) * much; s.albedo = mix(s.albedo, s.albedo / max(lum(s.albedo), 0.03) * 0.0 + dye * (0.75 + 0.25 * lum(s.albedo) / max(lum(s.albedo), 0.2)), k); }
+    spot.shadeAt += spot.flat * 0.012 + g.sunDir * 0.024; // what throws his shadow is made of fewer corners: cloth would lie in the shade of itself here and there
     var h = 0.0; // metres that the surface stands up
     switch stuff {
       case 1: { let e = eyeAt(v.lie.yz, step(0.98, v.lie.x), s.albedo, dye, much, i32(count)); s.albedo = e; s.glow = e * v.made.z * 4.0; }
       case 2: { let n = noise3(p * 34.0); s.albedo *= 0.965 + 0.07 * n; let pore = noise3(p * 900.0); h = pore * 0.00006 * fine; s.rough += (pore - 0.5) * 0.12 * fine;
         if (much > 0.0) { let c = p * 210.0; let i = floor(c); let d = length(fract(c) - 0.5 - 0.3 * (hash33(i) - 0.5)); let big = 0.16 + 0.2 * hash31(i + 3.0); s.albedo = mix(s.albedo, dye, much * step(0.58, hash31(i)) * smoothstep(big, big * 0.55, d) * saturate(0.0035 / px)); } }
       case 3, 13: { let n = noise3(p * 21.0) * 0.6 + noise3(p * 63.0) * 0.4; s.albedo *= 0.93 + 0.14 * n; let a = abs(spot.flat); var q = p.xy; if (a.y > max(a.x, a.z)) { q = p.xz; } else if (a.x > a.z) { q = p.zy; } let w = sin(q.x * 2100.0) * sin(q.y * 2100.0); s.albedo *= 1.0 + 0.1 * w * fine; h = w * 0.00016 * fine; if (stuff == 3) { s.sheen = 0.25; } else { s.sheen = 0.5; s.albedo *= 1.05; } }
-      case 4: { let q = vec2f(along * 118.0, turn * max(count, 24.0)); let c = fract(q.y); let e = q.x + abs(c - 0.5) * 1.1; let st = (0.5 + 0.5 * cos(e * 6.2832)) * sin(c * PI); let see = saturate(0.0042 / px); if (count > 0.0) { h = st * 0.0022 * see; s.albedo *= mix(0.94, 0.72 + 0.42 * st, see); } else { let n = noise3(p * 260.0); h = n * 0.0011 * mid; s.albedo *= 0.86 + 0.26 * n; } s.albedo *= 0.94 + 0.12 * noise3(p * 90.0); s.sheen = 0.5; }
+      case 4: { let rows = select(1.0, print, pattern > 0) * 118.0; let round_ = select(max(count, 24.0), count * max(1.0, round(print / 0.0095)), pattern > 0); let q = vec2f(along * rows, turn * round_); let c = fract(q.y); let e = q.x + abs(c - 0.5) * 1.1; let st = (0.5 + 0.5 * cos(e * 6.2832)) * sin(c * PI); let see = saturate((0.5 - max(fwidth(along) * rows, min(turnsA, turnsB) * round_)) * 4.0); /* stitches of less than four pixels fade: they would shimmer */ if (count > 0.0) { h = st * 0.0022 * see; s.albedo *= mix(0.87, 0.72 + 0.42 * st, see); } else { let n = noise3(p * 260.0); h = n * 0.0011 * mid; s.albedo *= 0.86 + 0.26 * n; } s.albedo *= 0.94 + 0.12 * noise3(p * 90.0); s.sheen = 0.5; }
       case 5: { let n = noise3(p * 190.0); let c = noise3(p * 46.0); let worn = noise3(p * 17.0); s.albedo *= 0.8 + 0.32 * worn + 0.12 * (n - 0.5) * mid; s.rough += 0.22 * (0.5 - c); h = (abs(n - 0.5) * 0.0011 + c * 0.0009) * mid; }
       case 6: { let q = select(abs(v.lie.y), 0.5 - abs(v.lie.z), turnsB < turnsA * 0.5) * 30.0; let l = along * 5.0; /* alike on both sides, so that no seam shows behind */  let a = noise2(vec2f(q, l)); let b = noise2(vec2f(q * 2.3 + 9.0, l * 1.7)); let see = saturate(0.0034 / px - 0.5); s.albedo *= mix(1.0, 0.7 + 0.42 * a + 0.18 * b, 0.3 + 0.7 * see); h = a * 0.0012 * saturate(0.0024 / px - 0.6); s.rough = 0.62; }
       case 7: { let n = noise3(p * vec3f(330.0, 120.0, 330.0)); let c = noise3(p * 60.0); s.albedo *= mix(0.96, 0.66 + 0.42 * n, 0.4 + 0.6 * mid) * (0.86 + 0.28 * c); h = (n * 0.0016 + c * 0.002) * mid; s.sheen = 1.0; }
@@ -64,7 +71,7 @@ const FLESH: Hook = {
       case 15: { let r = length(p.xz) + p.y * 1.0; let ring = r * 150.0; let row = floor(ring); let a = atan2(p.x, p.z) * 46.0 * (1.0 - 2.0 * (row - 2.0 * floor(row * 0.5))) + ring * 3.0; let w = (0.5 + 0.5 * cos((fract(ring) - 0.5) * 6.2832)) * (0.62 + 0.38 * sin(a)); let see = saturate(0.006 / px - 0.4); s.albedo *= mix(0.88, 0.6 + 0.55 * w, see) * (0.9 + 0.2 * noise3(p * 60.0)); h = w * 0.0016 * see; }
       default: { s.albedo *= 0.965 + 0.07 * noise3(p * 38.0); }
     }
-    if (stuff == 7 && much > 0.0) { let c = p * 19.0; let i = floor(c); let d = length(fract(c) - 0.5 - 0.35 * (hash33(i) - 0.5)); s.albedo = mix(s.albedo, dye, much * smoothstep(0.4, 0.3, d + 0.1 * noise3(p * 90.0)) * step(0.42, hash31(i))); }
+    if (stuff == 7 && much > 0.0 && pattern == 0) { let c = p * 19.0; let i = floor(c); let d = length(fract(c) - 0.5 - 0.35 * (hash33(i) - 0.5)); s.albedo = mix(s.albedo, dye, much * smoothstep(0.4, 0.3, d + 0.1 * noise3(p * 90.0)) * step(0.42, hash31(i))); }
     if (h != 0.0) { s.normal = raised(s.normal, spot.flat, ax, ay, vec2f(dpdx(h), dpdy(h) * $UP)); }`,
   // Light goes a little way through skin: it is redder where it turns away from the light. Strands throw it back in a ring. An eye has a gleam that stays with whoever looks.
   lit: /* wgsl */`

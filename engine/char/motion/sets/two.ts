@@ -12,7 +12,7 @@ import type { Body } from '../body'
 import { carry } from '../drive'
 import { boxOf, gripOn } from '../knobs'
 import type { HeroJob, HeroMove, LimbName, MoveSet } from '../move'
-import { able, bodyOf, clasps, faces, Flesh, joins, kneels, leaves, Meet, on, parts, stands, stoops, UPWARDS, type Bone, type Pair } from '../pairs'
+import { able, belly, bodyOf, clasps, faces, Flesh, joins, kneels, leaves, Meet, offs, on, parts, stands, stoops, UPWARDS, type Bone, type Pair } from '../pairs'
 import { runOf, Work } from '../work'
 import { stirs } from './ails'
 import { lowTop } from './ledge'
@@ -35,7 +35,7 @@ const upright = (_b: Body, m: Body) => !m.e.alive ? 'he is dead' : m.on === 'gro
 /** Face to face, so many metres apart, from wherever he comes; or only from where the other one looks. */
 const facing = (apart: (b: Body, m: Body) => number, before = false) => (b: Body, m: Body, to: Vector3) => {
   let x = b.pos.x - m.pos.x, z = b.pos.z - m.pos.z, far = Math.hypot(x, z) || 1; if (before && Math.abs(wrapAngle(yawOf(x, z) - m.yaw)) > 0.9) { x = Math.sin(m.yaw); z = Math.cos(m.yaw); far = 1 }
-  const d = apart(b, m) / far; to.set(m.pos.x + x * d, m.pos.y, m.pos.z + z * d); return yawOf(-x, -z)
+  const d = Math.max(apart(b, m), b.r + m.r /* nearer he would push a giant along before him and never be there */) / far; to.set(m.pos.x + x * d, m.pos.y, m.pos.z + z * d); return yawOf(-x, -z)
 }
 const _at = new Vector3(), _a = new Vector3(), _b = new Vector3()
 /** Somebody sits between him and where he wants to stand: then he goes round him, and to is a place on that way. */
@@ -103,6 +103,10 @@ const low = (b: Body) => Math.min(b.shoulder, b.pair!.other(b).shoulder)
 const bent = (b: Body, o: Body) => { const h = o.shoulder / b.shoulder; return b.shoulder - (0.24 * kneels(h) + 0.06 * stoops(h)) * b.full }
 /** Metres between two who give each other a hand, by what their arms are long: not all of that, and still less of short ones, whose shoulders are wide. And where on the way from the one to the other those meet. */
 const armsApart = (k: number) => (b: Body, m: Body) => armOf(b, k) + armOf(m, k), armOf = (b: Body, k: number) => (b.shortArms ? k - 0.14 : k) * b.arm
+/** The same with their bellies between them, which faces() adds by itself. */
+const withBellies = (k: number) => (b: Body, m: Body) => { const d = armsApart(k)(b, m); return d + belly(b, d / 2) + belly(m, d / 2) }
+/** As high as he lifts his hand to somebody ahead of him. */
+const lifts = (b: Body) => b.shoulder + 0.35 * b.arm
 const nearer = (b: Body, k: number) => { const { lead: a, mate: m } = b.pair!; return (armOf(a, k) - armOf(m, k)) / 2 }
 /** Down on a knee takes longer than a step: then both of them take their time. */
 const takesTime = (b: Body, much: number) => { const o = b.pair!.other(b), [a, m] = o.shoulder > b.shoulder ? [o, b] : [b, o]; b.body.stretch = 1 + much * kneels(m.shoulder / a.shoulder) }
@@ -119,12 +123,12 @@ const sound = (b: Body, r: RecipeOptions | string, volume: number, pitch = 1) =>
 
 export const two: MoveSet = {
   // ---- hands that meet ----
-  high_five: meets(text`[use] beside a friend.`, { when: upright, where: facing(armsApart(0.735)), then: both('fives', 'fived') }),
+  high_five: meets(text`[use] beside a friend.`, { when: upright, where: facing(withBellies(0.735)), then: both('fives', 'fived') }),
   ...pairOf('fives', 'fived', text`Slaps his palm against that of a friend.`, { hands: 1, beats: { wind: 0.2, clap: 0.1, rest: 0.34 }, look: { stance: 'fives', palm: 'flat', face: 'joy' } }, (b, lead) => {
     const o = b.pair!.other(b), d = armsApart(0.735)(b, o); faces(b, d); if (b.at('wind')) takesTime(b, 0.7); if (lead) { const { meet, way } = b.pair!; meet.out.copy(way).negate(); meet.rod.set(0, 1, 0); seenAt(b, low(b) + 0.16 * Math.min(b.full, o.full), 0.1, nearer(b, 0.735), 0.09) }
     if (b.at('clap')) clasps(b, 'handR', 'flat', 0.1); if (b.at('rest') && lead) { b.pair!.does?.(); sound(b, CLAP, 1); const p = b.pair!.meet.now; b.e.g.fx?.('hit_spark', [p.x, p.y, p.z], { scale: eyed(b) ? 0.14 : 0.35, sfx: false }) } if (b.beat === 'rest' && b.u > 0.18) b.drop()
   }),
-  handshake: meets(text`[use] beside somebody one meets.`, { when: upright, where: facing(armsApart(0.7)), then: both('shakes', 'shaken') }),
+  handshake: meets(text`[use] beside somebody one meets.`, { when: upright, where: facing(withBellies(0.7)), then: both('shakes', 'shaken') }),
   ...pairOf('shakes', 'shaken', text`Shakes hands with him.`, { hands: 1, beats: { out: 0.28, shake: 1, back: 0.24 }, look: { stance: 'shakes', palm: 'loose', face: 'smile' } }, (b, lead) => {
     const d = armsApart(0.7)(b, b.pair!.other(b)); faces(b, d); if (b.at('out')) takesTime(b, 0.3); if (lead) { const { meet, way } = b.pair!; meet.out.set(-way.z, 0, way.x).negate(); meet.rod.copy(way); const up = b.beat === 'shake' ? 0.045 * Math.sin(6 * Math.PI * b.u) * (1 - 0.4 * b.u) /* three times */ : 0; seenAt(b, 0.76 * low(b), 0.24, nearer(b, 0.7), 0.03, up); if (b.at('shake')) b.pair!.does?.() }
     if (b.at('out')) clasps(b, 'handR', 'clasp', 0.28); if (b.at('back')) b.drop()
@@ -136,6 +140,7 @@ export const two: MoveSet = {
     if (b.beat === 'hold' && b.pair!.lead.steered && b.pair!.lead.pad.down('use')) b.now.t = Math.min(b.now.t, 1.6)
     // Whoever is taller has his arms round the other one's shoulder blades, below the chin; those of the other one go under them and round his ribs. Arms that do not go round somebody lie at his sides.
     if (b.beat === 'open' && b.t > 0.2 && !b.holds.handL) {
+      if (b.grown < 0.5 * o.grown) return // only holds out her arms to him: they reach nothing of a giant that one could hold
       const small = b.full < 0.8 * o.full || b.shortArms, tall = b.full > o.full || b.full === o.full && lead
       lays(b, 'handR', tall || small ? 'chest' : 'middle', small ? [1, 0, -0.1] : tall ? [0.2, -0.1, -1] : [0.4, 0.45, -1], 0.24); lays(b, 'handL', tall && !small ? 'chest' : 'middle', small ? [-1, 0.2, -0.1] : tall ? [-0.35, -0.45, -1] : [-0.35, 0, -1], 0.2)
     }
@@ -151,7 +156,7 @@ export const two: MoveSet = {
     const g = b.holds.handR?.grip; if (g) { g.at.z = 0.02 + (u < 0.7 ? 0 : 0.05); g.at.y = -0.12 * m.full * back } if (b.at('stroke')) P.does?.(); if (b.at('up')) b.drop()
   }),
   // ---- up from the ground ----
-  help_up: meets(text`[use] beside somebody who lies on the ground.`, { near: 0.4, when: (_b, m) => m.on === 'down' || inBed(m) ? undefined : 'he does not lie on the ground', where: (b, m, to) => inBed(m) ? bedside(b, m, to) : m.body.name === 'asleep' && bones(m) ? byKnees(b, m, to) : facing((b, m) => 0.27 * b.full + 0.27 * m.full, true)(b, m, to),
+  help_up: meets(text`[use] beside somebody who lies on the ground.`, { near: 0.4, when: (_b, m) => m.on === 'down' || inBed(m) ? undefined : 'he does not lie on the ground', where: (b, m, to) => inBed(m) ? bedside(b, m, to) : m.body.name === 'asleep' && bones(m) ? byKnees(b, m, to) : facing((b, m) => offs(b, 0.27) + offs(m, 0.27), true)(b, m, to),
     then: (b, m, does) => { if (m.body.name === 'asleep' && bones(m) && bones(b) || inBed(m)) { waking.set(b, { m, does }); b.becomes('wakes') } else joins(b, m, 'helps_up', 'helped_up', does) } }),
   // A hand on him first, that shakes him a little: then he takes the other one, or gets out of his bed by himself.
   wakes: { of: 'go', like: 'crouch', say: text`Wakes a sleeper with a hand on him.`, hands: 1, beats: { down: 0.34, shake: 0.62 }, cut: BOTH, then: { left: 'fall' },
@@ -164,9 +169,9 @@ export const two: MoveSet = {
     }, end: (b: Body) => { waking.delete(b) }, look: { stance: 'wakes', palm: 'flat', face: 'smile', feet: 'hold' } },
   ...halves(text`Pulls somebody to his feet.`, { helps_up: { hands: 1, look: { stance: 'helps_up', palm: 'loose', face: 'effort', effort: 'hup', feet: 'hold' } }, helped_up: { hands: 1, on: 'down', tall: 0.6, look: { stance: 'helped_up', palm: 'loose', face: 'effort', feet: 'free' } } }, { reach: 0.42, pull: 0.62, stand: 0.36 }, (b, lead) => {
     // His feet stay where they are and he comes up over them: so he goes on by what they were ahead of him. She goes back with her weight a little.
-    const P = b.pair!, { mate: m, meet, way, mid } = P, r = b.beat === 'reach' ? 0 : b.beat === 'pull' ? b.u ** 1.6 * (2.6 - 1.6 * b.u) : 1, d = 0.27 * P.lead.full + 0.27 * m.full, back = 0.13 * P.lead.full * r, on = 0.24 * m.full * r
+    const P = b.pair!, { mate: m, meet, way, mid } = P, r = b.beat === 'reach' ? 0 : b.beat === 'pull' ? b.u ** 1.6 * (2.6 - 1.6 * b.u) : 1, own = offs(P.lead, 0.27), d = own + offs(m, 0.27), back = 0.13 * P.lead.full * r, on = 0.24 * m.full * r
     if (lead) {
-      stands(b, mid.x - way.x * (d / 2 + back), mid.z - way.z * (d / 2 + back), yawOf(way.x, way.z)); meet.out.set(-way.z, 0, way.x).negate(); meet.rod.copy(way); /* no higher than his chest while he squats, or his arm would lie over his face */ const l = Math.min(b.full, m.full), top = through(b) ? eyes(b) - 0.3 : Math.min(0.62 * l, 0.5 * m.full); between(b, 0.44 * m.full + (top - 0.44 * m.full) * r * r, 0.04 - (0.44 * on + 0.56 * back) - 0.15 * r); if (b.at('pull')) { P.does?.(); sound(b, GRASP, 1) }
+      stands(b, mid.x - way.x * (d / 2 + back), mid.z - way.z * (d / 2 + back), yawOf(way.x, way.z)); meet.out.set(-way.z, 0, way.x).negate(); meet.rod.copy(way); /* no higher than his chest while he squats, or his arm would lie over his face */ const l = Math.min(b.full, m.full), top = through(b) ? eyes(b) - 0.3 : Math.min(0.62 * l, 0.5 * m.full); const from = Math.min(0.44 * m.full, lifts(b)); between(b, from + (top - from) * r * r, (own - d / 2) * (1 - r) + 0.04 - (0.44 * on + 0.56 * back) - 0.15 * r); if (b.at('pull')) { P.does?.(); sound(b, GRASP, 1) }
     } else stands(b, mid.x + way.x * (d / 2 - on), mid.z + way.z * (d / 2 - on), yawOf(-way.x, -way.z), 14)
     if (b.at('reach')) clasps(b, 'handR', 'clasp', 0.4); if (b.at('stand')) { b.drop('handR'); if (lead) lays(b, 'handL', 'armR', [-0.7, 0, 0.7], 0.16, 0.55) } if (b.beat === 'stand' && b.u > 0.75) b.drop()
   }),
@@ -237,7 +242,7 @@ export const two: MoveSet = {
       if (b.pad.push > 0.2) { b.fly(1); return } b.e.wish.copy(b.along); if (b.vel.y < 2 && b.e.skills.ledge) { if (b.around.lip()) return 'hang'; if (lowTop(b) !== undefined) return 'pull_up' } carry(b)
     }, end: lands, look: { clip: 'jump', effort: 'yah', feet: 'free' } },
   boosts: half(text`Makes a step of his hands for a friend, and throws him up.`, { hands: 2, beats: { step: 0.36, up: 0.27, after: 0.45 }, open: 'after', look: { stance: 'boosts', palm: 'loose', face: 'effort', effort: 'hup', feet: 'hold' } }, (b) => {
-    const { way: w, mid: at } = b.pair!; stands(b, at.x, at.z, yawOf(-w.x, -w.z)); if (b.at('step')) for (const l of ['handL', 'handR'] as const) b.hold(l, { ...on(b.pair!.meet, 'clasp', true), at: { x: l === 'handL' ? -0.045 : 0.045, y: 0, z: 0 } }, 0.18)
+    const { way: w, mid: at } = b.pair!; stands(b, at.x, at.z, yawOf(-w.x, -w.z)); if (b.at('step')) { const { meet } = b.pair!; meet.once(() => { for (const l of ['handL', 'handR'] as const) b.hold(l, { ...on(meet, 'clasp', true), at: { x: l === 'handL' ? -0.045 : 0.045, y: 0, z: 0 } }, 0.18) }) }
   }),
   // Flat on his belly at the edge, one arm down: whoever hangs there, or leaps at that hand, is pulled up.
   hand_up: { of: 'go', like: 'stand', say: text`[use] at an edge over a friend: you pull him up.`, legs: 1, beats: { come: COMES }, cut: LIGHT,
@@ -321,11 +326,11 @@ function lands(b: Body) {
 /** Goes to where he can pick somebody up, and does. */
 function takes(say: string, hold?: Seat): HeroJob {
   const seat = (b: Body, e: Body['e']) => hold ?? (e.data.$ride as Riding | undefined)?.hold
-  return meets(say, { when: (b, m) => b.load ? 'his hands are full' : m.full > 1.4 * b.full ? 'he is too big for him' : heft(b, m) > LIFTS ? 'he is too heavy for him' : !m.e.alive ? 'he is dead' : m.on === 'air' || m.on === 'hold' ? 'the other one does not stand' : undefined,
+  return meets(say, { when: (b, m) => b.load ? 'his hands are full' : m.grown > 1.4 * b.grown ? 'he is too big for him' : heft(b, m) > LIFTS ? 'he is too heavy for him' : !m.e.alive ? 'he is dead' : m.on === 'air' || m.on === 'hold' ? 'the other one does not stand' : undefined,
     where: (b, m, to) => reachFor(b, m, seat(b, m.e), to), then: (b, m, does) => { bears(b, m, { ...m.e.data.$ride as Riding, hold: seat(b, m.e) }); does(); b.becomes('hoists') } })
 }
 /** Metres between their middles when their chests touch: what one is thick, and so much less the more one of them goes down to the other. */
-function near(b: Body, m: Body) { return 0.115 * (b.full + m.full) }
+function near(b: Body, m: Body) { return 0.115 * (b.full + m.full) + 0.25 * Math.max(0, Math.abs(b.grown - m.grown) - 1) /* before the knee of a giant, not between his legs */ }
 /** Both halves of a move that is the same for both. */
 function pairOf(lead: string, mate: string, say: string, more: Partial<HeroMove> & Pick<HeroMove, 'beats' | 'look'>, each: (b: Body, lead: boolean) => string | void): MoveSet { return { [lead]: half(say, more, each), [mate]: half(say, more, each) } }
 /** Both halves of one in which each has something else to do. */

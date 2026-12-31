@@ -344,6 +344,7 @@ export class Poser implements Look {
       this.slopeTime = -1
       if (q.going) for (const [i] of TOES) flatten(p.G, i, 0, 1, 0, (p.P[3 * i + 1] - body.toe) / body.front)
     }
+    if (this.sway && care < 2) { const { handL: l, handR: r } = limbs.all; this.sway.room(p, 1, !l.held && !now.job, !!c.holding('left')); this.sway.room(p, -1, !r.held && !now.job, !!c.holding('right')) }
     body.write(p); now.toy?.show(p, q)
     const works = now.job && BOTH_HANDS[now.job.name]; if (works || this.tool?.on) (this.tool ??= new Tool(c)).frame(works, p, now.hit)
     if (this.cape) this.cape.frame(p, body, q, c, dt, care)

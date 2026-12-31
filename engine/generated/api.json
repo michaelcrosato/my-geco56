@@ -590,6 +590,11 @@
    "doc": "What the catalogue says about an asset. Fields that do not apply are left out.",
    "members": [
     {
+     "name": "arm",
+     "sig": "arm: number",
+     "doc": ""
+    },
+    {
      "name": "b",
      "sig": "b: number",
      "doc": "Bytes."
@@ -660,6 +665,11 @@
      "doc": "Pack it came from, for the credits."
     },
     {
+     "name": "stout",
+     "sig": "stout: number",
+     "doc": "Metres that his belly or chest is further ahead of him than people usually have it, and how long his arms are in his heights if not as theirs, .365."
+    },
+    {
      "name": "style",
      "sig": "style: string",
      "doc": ""
@@ -683,6 +693,11 @@
      "name": "type",
      "sig": "type: 'prop' | 'character' | 'creature' | 'vehicle' | 'weapon' | 'tile'",
      "doc": "'character' has the shared human skeleton and all shared moves, 'creature' has moves of its own."
+    },
+    {
+     "name": "walk",
+     "sig": "walk: number",
+     "doc": "Metres a second at which somebody walks who is told no speed."
     }
    ]
   },
@@ -2444,9 +2459,19 @@
      "doc": "Takes off what he would wear by himself: 'top', 'legs', 'feet', 'hair', or everything."
     },
     {
+     "name": "beard",
+     "sig": "beard(kind?: BeardKind | FleshHairOptions, o?: Tint | FleshHairOptions): this",
+     "doc": "A beard, the colour of the hair unless you say another: b.beard('braided'). A long one swings."
+    },
+    {
      "name": "brows",
      "sig": "brows(kind?: BrowKind | FleshHairOptions, o?: Tint | FleshHairOptions): this",
      "doc": "Brows. Their colour is that of the hair unless you say another."
+    },
+    {
+     "name": "ears",
+     "sig": "ears(kind?: EarKind | FleshEarsOptions, o?: FleshEarsOptions): this",
+     "doc": "Ears, of a person or a beast, on any head: b.ears('rabbit')."
     },
     {
      "name": "eyes",
@@ -2474,19 +2499,34 @@
      "doc": "The shape of the head. Heads of animals bring their ears, nose and mouth; 'none' leaves room for one of your own: b.put('head', (m) => …)."
     },
     {
+     "name": "horns",
+     "sig": "horns(kind?: HornKind | FleshHornsOptions, o?: Tint | FleshHornsOptions): this",
+     "doc": "Horns or antlers: b.horns('ram')."
+    },
+    {
      "name": "mouth",
      "sig": "mouth(kind?: MouthKind | FleshMouthOptions, o?: FleshMouthOptions): this",
-     "doc": "A mouth that speaks."
+     "doc": "A mouth that speaks: b.mouth('wide', { teeth: 'gap' }). One that is 'stitched' tries to."
+    },
+    {
+     "name": "nose",
+     "sig": "nose(kind?: NoseKind | FleshNoseOptions, o?: FleshNoseOptions): this",
+     "doc": "The nose: b.nose('potato'), b.nose({ size: 1.4 })."
     },
     {
      "name": "put",
      "sig": "put(place: FleshPlace, make: (m: Maker) => void, o?: FleshPutOptions): this",
-     "doc": "Something of your own, made with the words of g.model: b.put('head', (m) => { m.paint('copper'); m.ball(0.16).at(0, 0.16) }). Each place has its own zero: x to his left, y up, z ahead, as he stands with his arms down; sizes are metres of somebody 1.8 m tall."
+     "doc": "Something of your own, made with the words of g.model: b.put('head', (m) => { m.paint('copper'); m.ball(0.16).at(0, 0.16) }). Each place has its own zero: chest, back, belly, seat, top, face and shoulder on the skin, head where the neck ends, neck and hips in the middle, arm, forearm, hand, thigh and shin in the joint from which they hang, foot on the ground. x to his left, y up, z ahead, as he stands with his arms down, in metres of somebody 1.8 m tall: upper arm 0.24, forearm 0.25, thigh 0.4, shin 0.46."
     },
     {
      "name": "skin",
      "sig": "skin(o: Tint | FleshSkinOptions): this",
-     "doc": "Skin: a colour, or { color, of: 'scales', belly, spots, blush, freckles, age }."
+     "doc": "His skin: a colour, or { color, of: 'scales', belly, spots, blush, freckles, age }."
+    },
+    {
+     "name": "tail",
+     "sig": "tail(kind?: TailKind | FleshTailOptions, o?: Tint | FleshTailOptions): this",
+     "doc": "A tail that swings: b.tail('fox', { tip: 'white' })."
     },
     {
      "name": "wear",
@@ -2494,9 +2534,14 @@
      "doc": "Puts something on, over all that belongs under it, in whatever order you say it: b.wear('coat', '#2f4a6b'), b.wear('shirt', { color: 'white', pattern: 'stripes' })."
     },
     {
+     "name": "wings",
+     "sig": "wings(kind?: WingKind | FleshWingsOptions, o?: Tint | FleshWingsOptions): this",
+     "doc": "Wings on his back, folded on the ground and beating while he is in the air: b.wings('bat')."
+    },
+    {
      "name": "without",
      "sig": "without(...what: ('trunk' | 'arms' | 'legs' | 'hands' | 'feet' | 'neck')[]): this",
-     "doc": "Leaves out flesh, for whoever is put together from parts of your own: b.without('arms', 'legs')."
+     "doc": "Leaves out flesh, for whoever is put together from parts of your own: b.without('arms', 'legs'). Hands and feet go with them, unless you ask for some: b.without('arms').hands('mitten')."
     }
    ]
   },
@@ -4289,7 +4334,7 @@
     {
      "name": "part",
      "sig": "part(name: string, out?: Vector3): Vector3",
-     "doc": "World position of a hand, the head, or a bone by name."
+     "doc": "World position of head, handL, shinR … or any bone."
     },
     {
      "name": "peek",
@@ -4314,7 +4359,7 @@
     {
      "name": "possess",
      "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
-     "doc": "Lets a player steer it, and points their camera at it."
+     "doc": "Hands the controls and the camera of a player over to it."
     },
     {
      "name": "push",
@@ -5181,7 +5226,7 @@
     {
      "name": "possess",
      "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
-     "doc": "Lets a player steer it, and points their camera at it."
+     "doc": "Lets a player steer it, and points their camera at it. Whom they steered before stands still."
     },
     {
      "name": "push",
@@ -10347,7 +10392,7 @@
     {
      "name": "possess",
      "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
-     "doc": "Lets a player steer it, and points their camera at it."
+     "doc": "Lets a player steer it, and points their camera at it. Whom they steered before stands still."
     },
     {
      "name": "push",
@@ -10655,6 +10700,11 @@
      "name": "before",
      "sig": "before: string",
      "doc": "Before the material's own pictures are read. uv may be changed here."
+    },
+    {
+     "name": "clip",
+     "sig": "clip: string",
+     "doc": "Last of all, v.clip: v.clip = nearer(v.clip, v.at, 0.02) has it cover what lies up to 2 cm before it, without moving in the picture; below 0 it gives way to what lies behind it."
     },
     {
      "name": "corners",
@@ -12482,7 +12532,7 @@
     {
      "name": "rock",
      "sig": "rock(w: number, h?: number, d?: number, detail?: number): Piece",
-     "doc": "A stone: rough, faceted, never the same twice."
+     "doc": "A stone that stands on the origin: rough, faceted, never the same twice."
     },
     {
      "name": "row",
@@ -14428,7 +14478,7 @@
     },
     {
      "name": "mood",
-     "sig": "mood: 'down' | 'walk' | 'leap' | 'phone' | 'dead' | 'wait' | 'window' | 'rise' | 'chat' | 'stare' | 'angry' | 'cower'",
+     "sig": "mood: 'down' | 'walk' | 'leap' | 'dead' | 'phone' | 'wait' | 'window' | 'rise' | 'chat' | 'stare' | 'angry' | 'cower'",
      "doc": "What it does just now."
     },
     {
@@ -30241,7 +30291,7 @@
     "size": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "1 as usual."
     }
    }
   },
@@ -30301,17 +30351,17 @@
     "left": {
      "type": "FeetKind",
      "optional": true,
-     "doc": ""
+     "doc": "Another kind for the left foot."
     },
     "right": {
      "type": "FeetKind",
      "optional": true,
-     "doc": ""
+     "doc": "Another kind for the right one: { right: 'peg' }."
     },
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Colour of claws, hooves or the peg."
     }
    }
   },
@@ -30401,12 +30451,12 @@
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Their colour."
     },
     "size": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "1 as usual."
     }
    }
   },
@@ -30446,7 +30496,7 @@
     "size": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "1 as usual."
     }
    }
   },
@@ -30539,19 +30589,19 @@
      "doc": "Another number or word, another face, hair and clothes wherever you say nothing. Default: his name."
     },
     "voice": {
-     "type": "string",
+     "type": "VoiceKind",
      "optional": true,
-     "doc": "Whose voice he has by himself, for efforts and speech without a recording: 'woman', 'man', 'child', 'elder', 'giant', 'robot', 'critter'."
+     "doc": "Whose voice he has by himself, for efforts and speech without a recording. A recorded one belongs to the character: g.character('baker', { voice: 'george' })."
     },
     "moves": {
      "type": "Record<string, string>",
      "optional": true,
-     "doc": "Moves of his own in place of the usual ones, wherever he is used: { walk: 'zombie_walk', idle: 'idle_calm' }."
+     "doc": "Moves of his own in place of the usual ones, wherever he is used: { walk: 'zombie_walk', idle: 'idle_calm' }. The usual ones: idle, walk, run, sprint, crouch, jump, fall, talk, hit, die …"
     },
     "mood": {
-     "type": "string",
+     "type": "FleshMood",
      "optional": true,
-     "doc": "The face he makes when nothing happens: 'calm' (default), 'smile', 'stern', 'sad' …"
+     "doc": "The face he makes when nothing happens. Default 'calm', of a child 'smile'."
     }
    }
   },
@@ -30611,22 +30661,22 @@
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Its colour. Default that of the skin."
     },
     "tip": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Colour of its tip."
     },
     "long": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "Length, 1 as usual."
     },
     "full": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "Thickness, 1 as usual."
     }
    }
   },
@@ -30641,7 +30691,7 @@
     "second": {
      "type": "Tint",
      "optional": true,
-     "doc": "A second colour: of a pattern, of the band of a hat, of glass."
+     "doc": "A second colour: of a pattern, of the band of a hat, of the lining of a cape."
     },
     "trim": {
      "type": "Tint",
@@ -30711,12 +30761,12 @@
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Their colour."
     },
     "size": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "1 as usual."
     }
    }
   },
@@ -31759,9 +31809,9 @@
      "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where it sees nothing with a body; true keeps it."
     },
     "bodies": {
-     "type": "Record<string, ((b: BodyMaker) => void) | [o: FleshOptions, make?: (b: BodyMaker) => void]>",
+     "type": "Bodies",
      "optional": true,
-     "doc": "Bodies of your own that are there from the title on, for menus and players' choices: { baker: (b) => { b.wear('chef') }, kid: [{ build: 'child' }, (b) => { b.hair('braids') }] }. The same as g.body."
+     "doc": "Bodies of your own, there from the title on: { baker: (b) => { b.wear('chef') }, kid: [{ build: 'child' }] } (docs: bodies)."
     },
     "town": {
      "type": "true | TownOptions",
@@ -36797,6 +36847,11 @@
      "type": "string",
      "optional": true,
      "doc": "A move to catch somebody in, half way through: 'wave', 'attack'."
+    },
+    "feel": {
+     "type": "string",
+     "optional": true,
+     "doc": "The face somebody makes, by the words of hero.feel(): 'joy', 'sad', 'talk'; creatures know those of cat.expression(). Default his usual one."
     },
     "outline": {
      "type": "boolean | Tint",
@@ -46690,7 +46745,7 @@
    "doc": ""
   },
   "BattleElement": {
-   "is": "'dark' | 'ice' | 'wind' | 'poison' | 'fire' | 'holy' | 'shock'",
+   "is": "'dark' | 'ice' | 'wind' | 'poison' | 'fire' | 'shock' | 'holy'",
    "doc": ""
   },
   "BattlePlace": {
@@ -46711,6 +46766,10 @@
   },
   "BattleWorld": {
    "is": "'space' | 'fantasy' | 'modern' | 'animals'",
+   "doc": ""
+  },
+  "BeardKind": {
+   "is": "'long' | 'none' | 'full' | 'goatee' | 'moustache' | 'handlebar' | 'braided' | 'stubble'",
    "doc": ""
   },
   "BiomeName": {
@@ -46741,6 +46800,10 @@
    "is": "'toy' | 'painted' | 'real'",
    "doc": ""
   },
+  "Bodies": {
+   "is": "Record<string, ((b: BodyMaker) => void) | [o: FleshOptions, make?: (b: BodyMaker) => void]>",
+   "doc": "What g.body is told of each. In a file of its own: export const CAST = { … } satisfies Bodies."
+  },
   "BodyKind": {
    "is": "'metal' | 'wood' | 'box' | 'plate' | 'tin' | 'glass' | 'stone' | 'plastic' | 'skin' | 'bell' | 'bar' | 'vibes' | 'glock' | 'coin' | 'piano'",
    "doc": ""
@@ -46770,7 +46833,7 @@
    "doc": "What a state may be: a function that runs on every step, or an object with enter, tick and exit. Return another state's name to go there."
   },
   "BrowKind": {
-   "is": "'soft' | 'none' | 'thin' | 'bushy' | 'thick' | 'stern'",
+   "is": "'soft' | 'none' | 'thin' | 'bushy' | 'stern' | 'thick'",
    "doc": ""
   },
   "BuildModel": {
@@ -46846,7 +46909,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'wall' | 'rope' | 'glide' | 'pound' | 'slide' | 'swing' | 'swim' | 'hook' | 'hang' | 'dash' | 'fall' | 'run' | 'crouch' | 'pull' | 'zip' | 'dead'",
+   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'wall' | 'rope' | 'glide' | 'pound' | 'slide' | 'swing' | 'swim' | 'hook' | 'hang' | 'dead' | 'dash' | 'fall' | 'run' | 'crouch' | 'pull' | 'zip'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -46855,6 +46918,10 @@
   },
   "DreadKind": {
    "is": "'poison' | 'fear' | 'cold'",
+   "doc": ""
+  },
+  "EarKind": {
+   "is": "'pig' | 'cat' | 'dog' | 'bear' | 'rabbit' | 'mouse' | 'round' | 'none' | 'pointed' | 'fins'",
    "doc": ""
   },
   "Ease": {
@@ -46920,6 +46987,10 @@
   "FleshBuild": {
    "is": "'elder' | 'child' | 'giant' | 'ghost' | 'toy' | 'hero' | 'person' | 'dwarf'",
    "doc": ""
+  },
+  "FleshMood": {
+   "is": "'calm' | 'smile' | 'joy' | 'stern' | 'sad' | 'rage' | 'shout' | 'shock' | 'pain' | 'cry' | 'laugh' | 'effort' | 'dazed' | 'asleep' | 'dead'",
+   "doc": "Faces that somebody can keep."
   },
   "FleshPattern": {
    "is": "'stripes' | 'dots' | 'patches' | 'hoops' | 'checks' | 'tartan' | 'diamonds'",
@@ -47031,6 +47102,10 @@
   },
   "Horizon": {
    "is": "'plain' | 'sea' | 'peaks' | 'hills' | 'mesas' | 'dunes' | 'islands' | 'spires' | 'craters'",
+   "doc": ""
+  },
+  "HornKind": {
+   "is": "'unicorn' | 'devil' | 'ram' | 'antlers' | 'bull'",
    "doc": ""
   },
   "HoursFn": {
@@ -47147,6 +47222,10 @@
   },
   "NetStatus": {
    "is": "'lost' | 'off' | 'connecting' | 'lobby' | 'playing' | 'catching up'",
+   "doc": ""
+  },
+  "NoseKind": {
+   "is": "'long' | 'flat' | 'none' | 'hook' | 'button' | 'potato' | 'pointed' | 'usual'",
    "doc": ""
   },
   "Notice": {
@@ -47361,6 +47440,10 @@
    "is": "'snow' | 'drop' | 'leaf' | 'spark' | 'shard' | 'petal' | 'paper' | 'rain' | 'dust'",
    "doc": ""
   },
+  "TailKind": {
+   "is": "'pig' | 'cat' | 'rabbit' | 'fox' | 'devil' | 'lizard'",
+   "doc": ""
+  },
   "ThemeName": {
    "is": "'clean' | 'storybook' | 'cinematic' | 'comic' | 'candy' | 'craft' | 'neon' | 'horror' | 'noir' | 'western' | 'scifi' | 'soft' | 'pixel' | 'tech'",
    "doc": ""
@@ -47468,6 +47551,10 @@
   "Why": {
    "is": "'' | 'room' | 'red' | 'people' | 'thing' | 'others'",
    "doc": "What keeps a car: a light, no room behind the crossing, people, other cars, a thing on the road."
+  },
+  "WingKind": {
+   "is": "'bat' | 'bird' | 'fairy'",
+   "doc": ""
   },
   "XZ": {
    "is": "[number, number]",
