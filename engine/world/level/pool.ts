@@ -1,7 +1,7 @@
 // Draws many different things that may move in very few calls: one batched mesh for each material, whatever the shapes.
 // Doors, platforms, traps, bridges and whole houses live here; everything that never moves in a level is in mesh.ts.
 import { BatchedMesh, Matrix4, Object3D, type BufferGeometry, type Material } from 'three'
-import type { Game } from '../../game'
+import type { Game, Plugin } from '../../game'
 import { Entity, type EntityOptions } from '../../core/entity'
 import { partsOf, type Part } from '../../render/batch'
 import type { Eye } from '../../render/eyes'
@@ -45,7 +45,11 @@ export class Pool {
 let pool: Pool | undefined
 /** The pool of the scene that runs now. */
 export const poolOf = (g: Game): Pool => pool?.g === g ? pool : pool = new Pool(g)
-export const endPool = () => { pool?.dispose(); pool = undefined }
+const endPool = () => { pool?.dispose(); pool = undefined }
+/** Shows every eye what stands in it, once the rooms (../level.ts) have said what each of them sees. */
+export const poolPlugin: Plugin = {
+  name: 'pool', order: 0, frame(g) { if (pool?.g === g) pool.frame(g.render.eyes.list, g.render.quality.view, g.render.jumped) }, draw(g) { if (g.render.jumped) this.frame!(g, 0, g.alpha) }, sceneEnd() { endPool() },
+}
 /** Parts of one entity that move by themselves: their meshes are drawn by the pool, their empty objects only say where. */
 export class Rig {
   private slots: { slot: PoolSlot; ob: Object3D }[] = []

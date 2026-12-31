@@ -4,6 +4,7 @@ import { fail } from '../core/errors'
 import { Rng, clamp, noise2, smooth } from '../core/math'
 import { along, digPool, digValley, Shore } from './basin'
 import type { Edge, Horizon, ShapeFn, Tools } from './shape'
+import { SHAPES } from './shapes'
 import type { Terrain } from './terrain'
 import type { Box, Wide } from './wide'
 import type { Cone } from './wide/relief'
@@ -31,21 +32,29 @@ export interface LandSpec {
 
 
 /** Heights before anybody built or dug: to work them out takes a tenth of a second. */
-const wild = new Kept<Float32Array>(2), names = new Map<ShapeFn, number>()
+const wild = new Kept<Float32Array>(2, 'heights'), names = new Map<ShapeFn, number>()
+/** Whole lands, with their lakes and ways. */
+const lands = new Kept<{ h: Float32Array; mask: Uint8Array; sea: Float32Array; dice: [number, number, number, number]; there: Pick<Land, 'river' | 'lakes' | 'trails' | 'sights'> }>(2, 'land')
 export class Land {
   readonly tools: Tools; readonly rng: Rng
-  river?: XZ[]; readonly lakes: { x: number; z: number; r: number; /** The line of the ice, in frozen worlds. */ shore?: Shore }[] = []; readonly trails: { pts: XZ[]; width: number }[] = []
+  river?: XZ[]; readonly lakes: { x: number; z: number; r: number; /** The line of the ice, in frozen worlds. */ shore?: Shore }[] = []; readonly trails: { pts: XZ[]; width: number; /** How high its middle lies at each of them: over a river as high as its bridge. */ ys: number[] }[] = []
   /** Good places for something worth finding, far apart, at the ends of the trails. */ readonly sights: (XZ & { /** The last place of the way there, before it. */ from?: XZ })[] = []
   /** @internal Of a land of kilometres: how much of a place woods hide, from which level on they are seen as a colour. */ woods?: { cover(x: number, z: number, y: number, slope: number): number; from: number }
-  /** @internal Of a land of kilometres: its rough plan, and its rivers. */ plan?: Plan; readonly rivers: River[] = []; /** Where ways go over them. */ readonly bridges: Crossing[] = []; /** What there was before anybody built or dug. */ readonly nature: Nature; readonly out: Nature['out']; readonly full: Nature['full']; /** What full() follows from. */ readonly key: string
+  /** @internal Of a land of kilometres: its rough plan, and its rivers. */ plan?: Plan; readonly rivers: River[] = []; /** Where ways go over them. */ readonly bridges: Crossing[] = []; /** What there was before anybody built or dug. */ readonly nature: Nature; readonly out: Nature['out']; readonly full: Nature['full']; /** What full() follows from. */ readonly key: string; /** @internal That says so on the next visit too: its shape is one of the engine's own. */ readonly known: boolean
   constructor(readonly t: Terrain | Wide, readonly o: LandSpec) {
     this.rng = new Rng(`land/${o.seed}`); this.nature = new Nature(o.shape, o, t.half, t.wide, this.rng); this.tools = this.nature.tools; this.out = this.nature.out; this.full = this.nature.full
-    let shape = names.get(o.shape); if (shape === undefined) names.set(o.shape, shape = names.size); this.key = [shape, t.size, o.edge, o.horizon, o.far, o.level, o.hills, o.seed].join()
+    const own = Object.keys(SHAPES).find((k) => SHAPES[k as keyof typeof SHAPES] === o.shape); let shape = own ? undefined : names.get(o.shape); if (!own && shape === undefined) names.set(o.shape, shape = names.size); this.known = !!own; this.key = [own ?? shape, t.size, o.edge, o.horizon, o.far, o.level, o.hills, o.seed, !!o.cone, !!o.ocean].join()
   }
-  /** Works out every height and mask. */
+  /** Works out every height and mask, or takes them from the last time that the same land was wanted. */
   sculpt() {
-    const { t, o } = this, low = o.level; if (t.wide) return this.vast(t); const { N, xs, h, mask } = t
-    h.set(wild.get(`${this.key}|${o.erode}`, () => { for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) h[k] = this.full(xs[i], xs[j]); if (o.erode) this.erode(o.erode); return h.slice() }))
+    const { t, o } = this; if (t.wide) return this.vast(t); if (o.height || o.ice || !this.known) return this.shapes(t, this.known) /* a function of the game has a hand in it, or lakes with shores of their own */; let fresh = false
+    const all = lands.get(`${this.key}|${JSON.stringify(o)}`, () => { fresh = true; this.shapes(t, false); const { river, lakes, trails, sights } = this; return { h: t.h.slice(), mask: t.mask.slice(), sea: t.sea.slice(), dice: this.rng.state, there: structuredClone({ river, lakes, trails, sights }) } }); if (fresh) return
+    t.h.set(all.h); t.mask.set(all.mask); t.sea.set(all.sea); this.rng.state = all.dice; const { river, lakes, trails, sights } = structuredClone(all.there) /* the game may add to them */; this.river = river; this.lakes.push(...lakes); this.trails.push(...trails); this.sights.push(...sights)
+  }
+  /** later: its heights are worth keeping for the next visit, for all of it is not. */
+  private shapes(t: Terrain, later: boolean) {
+    const { o } = this, low = o.level, { N, xs, h, mask } = t
+    h.set(wild.get(`${this.key}|${o.erode}`, () => { for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) h[k] = this.full(xs[i], xs[j]); if (o.erode) this.erode(o.erode); return h.slice() }, later))
     if (o.height) for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const x = clamp(xs[i], -t.half, t.half), z = clamp(xs[j], -t.half, t.half), v = o.height(x, z, h[k]); if (typeof v === 'number' && v === v) h[k] = v }
     if (low !== null) { if (o.river) this.carveRiver(o.river, low); if (o.lakes) this.carveLakes(o.lakes, low) }
     if (!o.height) this.level(0, 0, 9, 24, Math.max(this.mean(0, 0, 10), (low ?? -1e9) + 1.1))
@@ -170,7 +179,7 @@ export class Land {
     const pts = smoothLine(raw), t = this.t, low = this.o.level, ys: number[] = [], road = t.wide && width >= 3.6; let run = 0; const at: number[] = [0]
     for (let i = 0; i < pts.length; i++) { ys.push(t.wide ? t.rough(pts[i].x, pts[i].z) : t.height(pts[i].x, pts[i].z)); if (i) { run += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); at.push(run) } }
     for (let p = 0; p < (road ? 90 : t.wide ? 16 : 6); p++) { const c = ys.slice(); for (let i = 1; i < ys.length - 1; i++) ys[i] = (c[i - 1] + c[i] * 2 + c[i + 1]) / 4 }
-    const gaps = this.rivers.length ? crossings(pts, ys, at, this.rivers, width) : []; this.bridges.push(...gaps); this.trails.push({ pts, width }); const reach = width * 0.5 + (road ? 16 : 6)
+    const gaps = this.rivers.length ? crossings(pts, ys, at, this.rivers, width) : []; this.bridges.push(...gaps); this.trails.push({ pts, width, ys: ys.map((y) => y - 0.06) }); const reach = width * 0.5 + (road ? 16 : 6)
     t.stamp(boxOf(pts, reach), (t) => {
       const { h, mask } = t, w = Math.max(width, t.step * 1.1) / 2, much = Math.min(1, width / t.step / 0.8) * mark /* from afar, where the points of the land lie wider apart than it is wide, it is a faint line */; let q = 0
       t.along(pts, Math.max(reach, w * 1.3), (k, d, s, x, z) => {

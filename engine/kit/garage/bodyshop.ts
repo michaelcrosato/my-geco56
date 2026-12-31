@@ -196,7 +196,12 @@ const _m = new Matrix4(), _n = new Matrix4(), _v = new Vector3(), _q = new Quate
 
 /** Collects painted parts, each on a bone, and welds them into one mesh. */
 export class Shop {
-  p: number[] = []; n: number[] = []; c: number[] = []; s: number[] = []; uv: number[] = []; b: number[] = []; i: number[] = []
+  /** Corners so far. */ count = 0; /** Places, three numbers a corner, with room to spare behind them. */ p = new Float64Array(6144); private n = new Float64Array(6144); private uv = new Float32Array(4096); /** Colour with the slot, surface, bones and their weights: four bytes each. */ private bytes = new Uint8Array(32768); private i = new Uint32Array(12288); private corners = 0
+  /** Room for so many more corners and numbers of triangles. */
+  private room(more: number, faces: number) {
+    const n = this.count + more, m = this.corners + faces, wide = <T extends Float64Array | Float32Array | Uint8Array | Uint32Array>(a: T, least: number): T => { if (least <= a.length) return a; const b = new (a.constructor as new (n: number) => T)(Math.max(least, a.length * 2)); b.set(a); return b }
+    this.p = wide(this.p, n * 3); this.n = wide(this.n, n * 3); this.uv = wide(this.uv, n * 2); this.bytes = wide(this.bytes, n * 16); this.i = wide(this.i, m)
+  }
   bones: { name: string; parent: string | null; at: P3 }[] = []
   /** Parts go to this bone unless they say otherwise. */ on = 'chassis'
   constructor() { this.bone('root', null); this.bone('chassis', 'root') }
@@ -207,34 +212,34 @@ export class Shop {
     _m.compose(o.at ? _v.set(o.at[0], o.at[1], o.at[2]) : _v.set(0, 0, 0), _q.setFromEuler(o.rot ? _e.set(o.rot[0], o.rot[1], o.rot[2], 'YXZ') : _e.set(0, 0, 0, 'YXZ')), typeof sc === 'number' ? _s.setScalar(sc) : _s.set(...sc))
     // From afar, small parts are left out.
     if (fine < 0.45) { let d = 0; const x = g.p[0], y = g.p[1], z = g.p[2]; for (let k = 3; k < g.p.length; k += 3) d = Math.max(d, (g.p[k] - x) ** 2 + (g.p[k + 1] - y) ** 2 + (g.p[k + 2] - z) ** 2); if (Math.sqrt(d) * _m.getMaxScaleOnAxis() < (fine < 0.3 ? 0.17 : 0.1)) return this }
-    const e = _m.elements, f = _n.copy(_m).invert().transpose().elements, { p: P, n: N, c: K, s: S, uv: U, b: B, i: I } = this, slot = C.slot ?? 0, m = C.m ?? 0, k0 = C.k ?? 0, glow = C.g ?? 0
+    const e = _m.elements, f = _n.copy(_m).invert().transpose().elements, sides = o.mirror ? 2 : 1; this.room(count * sides, g.i.length * sides); const { p: P, n: N, uv: U, bytes: B, i: I } = this, by = o.to?.[1]
+    // All corners of a part look the same.
+    const look = [...[col.r, col.g, col.b].map((x) => Math.round(Math.sqrt(clamp(x)) * 255)), (C.slot ?? 0) * 40, ...[C.r, C.m ?? 0, C.k ?? 0].map((x) => Math.round(x * 255)), Math.round(clamp((C.g ?? 0) / 4) * 255), bone, two, 0, 0]; let at = this.count, w = this.corners
     for (let side = 1; side >= (o.mirror ? -1 : 1); side -= 2) {
-      const base = P.length / 3, flip = side * (typeof sc === 'number' ? 1 : Math.sign(sc[0] * sc[1] * sc[2])) < 0
-      for (let j = 0, q = 0; j < count; j++, q += 3) {
+      const base = at, flip = side * (typeof sc === 'number' ? 1 : Math.sign(sc[0] * sc[1] * sc[2])) < 0
+      for (let j = 0, q = 0; j < count; j++, q += 3, at++) {
         const x = g.p[q], y = g.p[q + 1], z = g.p[q + 2], a = g.n[q], b = g.n[q + 1], c = g.n[q + 2], X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14]
         const nx = (f[0] * a + f[4] * b + f[8] * c) * side, ny = f[1] * a + f[5] * b + f[9] * c, nz = f[2] * a + f[6] * b + f[10] * c, l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
-        P.push(X * side, Y, Z); N.push(nx / l, ny / l, nz / l); K.push(col.r, col.g, col.b, slot); S.push(C.r, m, k0, glow); if (g.uv) U.push(g.uv[j * 2], g.uv[j * 2 + 1]); else U.push(0.98, 0.1); B.push(bone, two, o.to ? clamp(o.to[1](X, Y, Z)) : 0)
+        const h = at * 3, u = at * 2, t = at * 16; P[h] = X * side; P[h + 1] = Y; P[h + 2] = Z; N[h] = nx / l; N[h + 1] = ny / l; N[h + 2] = nz / l; if (g.uv) { U[u] = g.uv[j * 2]; U[u + 1] = g.uv[j * 2 + 1] } else { U[u] = 0.98; U[u + 1] = 0.1 }
+        for (let k = 0; k < 12; k++) B[t + k] = look[k]; const part = by ? Math.round(clamp(by(X, Y, Z)) * 255) : 0; B[t + 12] = 255 - part; B[t + 13] = part
       }
-      for (let k = 0; k < g.i.length; k += 3) I.push(base + g.i[k], base + g.i[k + (flip ? 2 : 1)], base + g.i[k + (flip ? 1 : 2)])
-    }
+      for (let k = 0; k < g.i.length; k += 3, w += 3) { I[w] = base + g.i[k]; I[w + 1] = base + g.i[k + (flip ? 2 : 1)]; I[w + 2] = base + g.i[k + (flip ? 1 : 2)] }
+    } this.count = at; this.corners = w
     return this
   }
-  /** Turns everything added since a mark (this.p.length / 3) about the up axis. */
-  turn(from: number, angle: number) { const c = Math.cos(angle), n = Math.sin(angle); for (const l of [this.p, this.n]) for (let k = from * 3; k < l.length; k += 3) { const x = l[k], z = l[k + 2]; l[k] = x * c + z * n; l[k + 2] = z * c - x * n } return this }
+  /** Turns everything added since a mark (this.count) about the up axis. */
+  turn(from: number, angle: number) { const c = Math.cos(angle), n = Math.sin(angle); for (const l of [this.p, this.n]) for (let k = from * 3; k < this.count * 3; k += 3) { const x = l[k], z = l[k + 2]; l[k] = x * c + z * n; l[k + 2] = z * c - x * n } return this }
   /** Where the digits of its number lie: from which corner to which, how large they are, and which digit each is. */ marks: Mark[] = []
   /** Digits of a racing number, h tall. lay puts each flat digit onto the body; without it they stay flat. */
   digits(text: string, h: number, o: Put = {}, lay: (g: Geo) => Geo = (g) => g) {
-    const w = h * 0.7, t = text.slice(0, 2); [...t].forEach((ch, k) => { const g = digit(ch, w, h), from = this.p.length / 3; if (!g) return; this.put(lay(move(g, (k - (t.length - 1) / 2) * w * 0.82, 0, 0)), 'number', o); this.marks.push({ from, to: this.p.length / 3, w, h, k }) }); return this
+    const w = h * 0.7, t = text.slice(0, 2); [...t].forEach((ch, k) => { const g = digit(ch, w, h), from = this.count; if (!g) return; this.put(lay(move(g, (k - (t.length - 1) / 2) * w * 0.82, 0, 0)), 'number', o); this.marks.push({ from, to: this.count, w, h, k }) }); return this
   }
   geometry(): BufferGeometry {
-    const g = new BufferGeometry(), n = this.p.length / 3, si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), c = new Uint8Array(n * 4), s = new Uint8Array(n * 4), nor = new Int8Array(n * 4)
-    for (let k = 0; k < n; k++) {
-      const w = Math.round(this.b[k * 3 + 2] * 255); si[k * 4] = this.b[k * 3]; si[k * 4 + 1] = this.b[k * 3 + 1]; sw[k * 4] = 255 - w; sw[k * 4 + 1] = w
-      for (let j = 0; j < 3; j++) { c[k * 4 + j] = Math.round(Math.sqrt(clamp(this.c[k * 4 + j])) * 255); nor[k * 4 + j] = Math.round(clamp(this.n[k * 3 + j], -1, 1) * 127); s[k * 4 + j] = Math.round(this.s[k * 4 + j] * 255) } c[k * 4 + 3] = this.c[k * 4 + 3] * 40; s[k * 4 + 3] = Math.round(clamp(this.s[k * 4 + 3] / 4) * 255)
-    }
+    const g = new BufferGeometry(), n = this.count, B = new Uint32Array(this.bytes.buffer, 0, n * 4), si = new Uint32Array(n), sw = new Uint32Array(n), c = new Uint32Array(n), s = new Uint32Array(n), nor = new Int8Array(n * 4), bytes = (a: Uint32Array) => new Uint8Array(a.buffer)
+    for (let k = 0; k < n; k++) { c[k] = B[k * 4]; s[k] = B[k * 4 + 1]; si[k] = B[k * 4 + 2]; sw[k] = B[k * 4 + 3]; for (let j = 0; j < 3; j++) nor[k * 4 + j] = Math.round(clamp(this.n[k * 3 + j], -1, 1) * 127) }
     const put = (name: string, a: any, size: number, norm = false) => g.setAttribute(name, new BufferAttribute(a, size, norm))
-    put('position', new Float32Array(this.p), 3); put('normal', nor, 4, true); put('color', c, 4, true); put('aSurf', s, 4, true); put('uv', new Float32Array(this.uv), 2); put('skinIndex', si, 4); put('skinWeight', sw, 4, true)
-    g.setIndex(new BufferAttribute(n > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), 1)); g.computeBoundingBox(); g.computeBoundingSphere(); return g
+    put('position', new Float32Array(this.p.subarray(0, n * 3)), 3); put('normal', nor, 4, true); put('color', bytes(c), 4, true); put('aSurf', bytes(s), 4, true); put('uv', this.uv.slice(0, n * 2), 2); put('skinIndex', bytes(si), 4); put('skinWeight', bytes(sw), 4, true)
+    g.setIndex(new BufferAttribute(n > 65535 ? this.i.slice(0, this.corners) : new Uint16Array(this.i.subarray(0, this.corners)), 1)); g.computeBoundingBox(); g.computeBoundingSphere(); return g
   }
 }
 

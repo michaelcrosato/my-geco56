@@ -54,8 +54,8 @@ test('what breaks while nobody plays, in a later round or in another level is an
   assert.equal((await look('  g.win()')).first.won, 0, 'also at once'); assert.equal((await look('  g.lose()')).first.over, 0)
   const said = [], { log } = console; console.log = (t) => said.push(t); try { printProblems(l.problems, 8, Infinity) } finally { console.log = log } assert.match(said.join('\n'), /^ERROR in level pier: scene "play": TypeError/)
   assert.match(errors(await look('  g.after(5, () => location.reload())'))[0]?.text, /^While nobody touches anything, the game loaded its page anew\.[\s\S]*g\.restart\(\)/)
-  // Rounds of a moment: a loop is told from slow work by the clock.
-  const idle = errors(await look('  g.after(5, () => { for (let i = 1; i > 0; i = i % 9 + 1); })', '', { limit: 2 })); assert.equal(idle.length, 1); assert.match(idle[0].text, /^While nobody touches anything, the game stopped at .*main\.ts:4 [\s\S]*an endless loop/)
+  // Rounds of a moment: a loop is told from slow work by the clock. It begins at once, for a slow machine may need all of that moment to play five seconds.
+  const idle = errors(await look('  g.after(0.2, () => { for (let i = 1; i > 0; i = i % 9 + 1); })', '', { limit: 2 })); assert.equal(idle.length, 1); assert.match(idle[0].text, /^While nobody touches anything, the game stopped at .*main\.ts:4 [\s\S]*an endless loop/)
 })
 test('somebody who can die and after whose death nothing follows is named; who comes back, and a round that is lost, are not', async () => {
   const dead = async (more) => (await unseenPlay(await buildGame(findGame(make(game(`  g.plane({ size: 30 }); const hero = g.box({ pos: [0, 1, 0], hp: 20, name: 'Block' }); g.player.entity = hero\n${more}`)))), {}, { seconds: 1 })).dead
@@ -75,7 +75,7 @@ test('what a game says of itself may go in circles: levels that know the next on
   const a = { id: 'a' }, b = { id: 'b', before: a, run: () => {} }; a.next = b; assert.deepEqual(plain({ levels: [a, b] }), { levels: [{ id: 'a', next: { id: 'b' } }, { id: 'b' }] })
 })
 test('shot answers a question about g, and ends when the game does not', async () => {
-  const { out, code } = await geco('shot', make(game('  g.after(3, () => { for (let i = 1; i > 0; i = i % 9 + 1); })')), '--at', '1,5', '--eval', 'g.time.toFixed(1)', '--quality', 'low', '--limit', '2'); assert.equal(code, 1, out); assert.match(out, /^1\.0$/m); assert.match(out, /ERROR: Between 1 and 5 s it stopped at .*main\.ts:4[\s\S]*an endless loop/); assert.match(out, /shot\.jpg/)
+  const { out, code } = await geco('shot', make(game('  g.after(0.3, () => { for (let i = 1; i > 0; i = i % 9 + 1); })')), '--at', '0.1,5', '--eval', 'g.time.toFixed(1)', '--quality', 'low', '--limit', '2'); assert.equal(code, 1, out); assert.match(out, /^0\.1$/m); assert.match(out, /ERROR: Between 0.1 and 5 s it stopped at .*main\.ts:4[\s\S]*an endless loop/); assert.match(out, /shot\.jpg/)
 })
 test('a film shows how somebody moves: cut out round them, ten in a row, with time, move and speed; without anybody it says what to do', async () => {
   const dir = make(`import { game } from 'geco'\ngame({ title: 'T', controls: ['jump'], play(g) { g.plane({ size: [40, 0, 40] }); g.character('ranger_f', { control: true }) } })\n`), out = path.join(dir, 'shots/a.jpg')
@@ -86,7 +86,7 @@ test('a film shows how somebody moves: cut out round them, ten in a row, with ti
 test('a loop is stopped also on a machine so busy that the browser does not say in time where it is', async () => {
   const b = await browser(), was = b.newContext; b.newContext = async (x) => { const ctx = await was.call(b, x), own = ctx.newCDPSession; ctx.newCDPSession = async (p) => { const c = await own.call(ctx, p), { send } = c; c.send = (what, o) => what === 'Debugger.pause' ? new Promise(() => {}) : send.call(c, what, o); return c }; return ctx }
   try {
-    const s = await openPlay(await buildGame(findGame(make(game('  g.after(1, () => { for (let i = 1; i > 0; i = i % 9 + 1); })')))), { sees: false, tool: { scene: 'play' } }), r = await s.pilot('async (t) => { await t.wait(5) }', { limit: 1 }); assert.match(r.error.message, /^an endless loop/)
+    const s = await openPlay(await buildGame(findGame(make(game('  g.state.spin = () => { for (let i = 1; i > 0; i = i % 9 + 1); }')))), { sees: false, tool: { scene: 'play' } }), r = await s.pilot('async (t, g) => g.state.spin()' /* at once: on such a machine a second of play may take longer than the limit */, { limit: 1 }); assert.match(r.error.message, /^an endless loop/)
     assert.notEqual(await Promise.race([s.problems(), new Promise((r) => setTimeout(() => r('no answer'), 30000).unref())]), 'no answer', 'the page can be asked again'); await s.close()
   } finally { b.newContext = was }
 })

@@ -9,6 +9,7 @@ import { ASSETS, loadCatalog } from './catalog.mjs'
 import { plain, readConfig } from './config.mjs'
 import { heard, may, namesIn, place, played } from './names.mjs'
 import { gzip } from './gzip.mjs'
+import { unnamed, without } from './kits.mjs'
 import { plainLetters } from './letters.mjs'
 import { block, pageOf } from './page.mjs'
 import { like, reason } from './parts.mjs'
@@ -169,14 +170,19 @@ const thread = () => aside ??= esbuild({ entryPoints: [path.join(ROOT, 'engine',
 const starter = () => unpacker ??= esbuild({ stdin: { contents: `import { gunzipSync, strFromU8 } from 'fflate'
 const run = (code) => { const s = document.createElement('script'), on = (e) => { if (!window.__gecoLoad.told /* game() has not been reached */) bad(e.message) }; s.textContent = code + '\\n//# sourceURL=game.html'; addEventListener('error', on); document.head.append(s) /* in the body a part of the file may just be arriving */; removeEventListener('error', on) }, bad = (e) => document.getElementById('geco').dispatchEvent(new CustomEvent('geco-fatal', { cancelable: true, detail: String(e?.message ?? e) }))
 if (!window.__gecoLoad.still /* only the screen */) try {
-  const all = [document.getElementById('geco-code'), ...document.querySelectorAll('script[type="geco/more"]')], text = atob(all.map((x) => x.textContent).join('')), b = new Uint8Array(text.length); for (let i = 0; i < b.length; i++) b[i] = text.charCodeAt(i); for (const x of all) x.remove()
+  const all = [document.getElementById('geco-code'), ...document.querySelectorAll('template[data-piece]')], text = all.map((x) => x.content.textContent).join(''), b = Uint8Array.fromBase64 ? Uint8Array.fromBase64(text) : Uint8Array.from(atob(text), (c) => c.charCodeAt(0)); for (const x of all) x.remove()
   const own = document.getElementById('geco-own') /* in tests, where the engine is packed by itself */, go = (code) => run(own ? code + '\\n' + own.textContent : code)
-  if (typeof DecompressionStream === 'function') new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(go).catch(bad); else setTimeout(() => { try { go(strFromU8(gunzipSync(b))) } catch (e) { bad(e) } })
+  // A thread does it while the page reads on in the file: on a phone that is a tenth of a second. Where the page around the game allows none, or it does not say a word, the page does it.
+  const here = () => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text(), beside = () => new Promise((done, no) => {
+    const url = URL.createObjectURL(new Blob(['postMessage(0);onmessage=(e)=>new Response(new Blob([e.data]).stream().pipeThrough(new DecompressionStream("gzip"))).text().then(postMessage,(x)=>setTimeout(()=>{throw x}))'], { type: 'text/javascript' })), w = new Worker(url), end = (f, x) => { clearTimeout(late); URL.revokeObjectURL(url); w.terminate(); f(x) }, late = setTimeout(() => end(no), 400)
+    w.onerror = (e) => { e.preventDefault(); end(no) }; w.onmessage = (e) => { if (e.data) end(done, e.data); else clearTimeout(late) }; w.postMessage(b)
+  })
+  if (typeof DecompressionStream === 'function') (b.length < 2e5 ? here() : beside().catch(here)).then(go).catch(bad); else setTimeout(() => { try { go(strFromU8(gunzipSync(b))) } catch (e) { bad(e) } })
 } catch (e) { bad(e) }`, resolveDir: ROOT }, bundle: true, write: false, minify: true, format: 'iife', target: TARGET, logLevel: 'silent' }).then((r) => r.outputFiles[0].text.trim().replace(/<\/script/gi, '<\\/script'))
 /** Sounds are heard after the first picture is seen. They come last in the file: on a slow line the game begins while they are still on their way. A song that somebody plays to has to be there. */
 const LATER = (key, m) => /^(sfx|voice|ambience|music):|^data:band_/.test(key) && !m.rhythm
-/** Something packed, as scripts that no browser runs. What is long is cut into pieces, so that a slow line has something to tell while it comes. */
-const PIECE = 2 ** 19, scripts = (kind, text) => Array.from({ length: Math.max(1, Math.ceil(text.length / PIECE)) }, (_, i, n = Math.ceil(text.length / PIECE) - 1) => `<script ${i ? 'type="geco/more"' : n > 0 ? kind.replace(' ', ` data-more="${n}" `) : kind}>${text.slice(i * PIECE, (i + 1) * PIECE)}</script>`), long = (list) => list.reduce((n, t) => n + t.length, 0)
+/** Something packed, in templates: nothing in them is run or shown, and browsers read their text a quarter faster than that of a script. What is long is cut into pieces, so that a slow line has something to tell while it comes. */
+const PIECE = 2 ** 19, packs = (kind, text) => Array.from({ length: Math.max(1, Math.ceil(text.length / PIECE)) }, (_, i, n = Math.ceil(text.length / PIECE) - 1) => `<template ${i ? 'data-piece' : n > 0 ? `data-more="${n}" ${kind}` : kind}>${text.slice(i * PIECE, (i + 1) * PIECE)}</template>`), long = (list) => list.reduce((n, t) => n + t.length, 0)
 /** Small scripts between them tell the page how much of the file has come. */
 const told = (tags, from, every) => { const out = []; let n = from, last = from; for (const t of tags) { out.push(t); n += t.length; if (n - last > every) { last = n; out.push(`<script>__gecoLoad.got(${n})</script>`) } } return out.join('\n') }
 /** A file that is done already, as buildGame would give it. What it says about itself has to be asked of the page. */
@@ -196,7 +202,7 @@ export async function buildGame(game, { minify = true, write = true, tests, quic
   let out; const shared = quick && !tests ? await alone(solid).catch(() => undefined) : undefined; if (shared) try { out = await esbuild({ entryPoints: [game.entry], ...bundled(minify), supported: { 'exponent-operator': false }, plugins: [given] }) } catch { /* it takes more than the engine itself, or does not build: that is told below */ }
   const apart = shared && out; if (!apart) try {
     out = await esbuild({
-      ...(tests ? { stdin: { contents: [game.entry, ...tests].map((f) => `import ${JSON.stringify('./' + path.relative(game.dir, f).split(path.sep).join('/'))}`).join('\n'), resolveDir: game.dir } } : { entryPoints: [game.entry] }), ...bundled(minify), plugins: [solid ? rapier : air, engine, ids],
+      ...(tests ? { stdin: { contents: [game.entry, ...tests].map((f) => `import ${JSON.stringify('./' + path.relative(game.dir, f).split(path.sep).join('/'))}`).join('\n'), resolveDir: game.dir } } : { entryPoints: [game.entry] }), ...bundled(minify), plugins: [solid ? rapier : air, without(ROOT, about.why === 'its files do not build' ? [] : unnamed(ROOT, [...files, ...tests ?? []])), engine, ids],
     })
   } catch (e) {
     if (!e.errors) throw new UsageError(`esbuild, which puts games together, does not run here: ${String(e?.message ?? e).trim().split('\n')[0]}`, 'Run ./setup, which installs it for this system. If it has run before, this machine may be out of memory: close other programs.')
@@ -221,7 +227,7 @@ export async function buildGame(game, { minify = true, write = true, tests, quic
     for (const [k, r] of found) { const to = own.has(k) ? own : chosen, m = to.get(k); to.set(k, { ...m, rhythm: r, bpm: m.bpm ?? r.bpm, beat: r.beat, meter: m.meter ?? r.meter, dur: m.dur ?? r.dur }) }
   }
   const parts = [], manifest = {}
-  const put = (key, buf, meta, label = key, packed) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav|pack)$/.test(meta.t ?? ''), data = packed ?? (z ? gzip(buf) : buf), px = /^(texture|flipbook):/.test(key) && buf.length > 30 && pixels(buf, meta.t); manifest[key] = px ? { ...pub, px } : pub; parts.push({ key, label, data, kind: `type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}`, later: LATER(key, meta) }) }
+  const put = (key, buf, meta, label = key, packed) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav|pack)$/.test(meta.t ?? ''), data = packed ?? (z ? gzip(buf) : buf), px = /^(texture|flipbook):/.test(key) && buf.length > 30 && pixels(buf, meta.t); manifest[key] = px ? { ...pub, px } : pub; parts.push({ key, label, data, kind: `data-asset="${key}"${z ? ' data-z' : ''}`, later: LATER(key, meta) }) }
   // What only the engine asks for is not told to the game. The first turns shaders into those of WebGL where a browser has no WebGPU.
   const inner = (key, buf, w) => { put(key, buf, { t: 'wasm' }, key, packedOnce(buf)); delete manifest[key]; why.set(key, w) }
   inner('data:thread', await thread(), 'the engine, to work out sounds and shapes beside the game'); inner('data:wgsl', fs.readFileSync(path.join(ROOT, 'engine', 'gpu', 'wgsl.wasm')), 'the engine, for browsers without WebGPU'); if (solid) inner('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), `physics, for ${solid[0]}${solid[1] ? ` in ${place(solid[1])}` : ''}`)
@@ -236,8 +242,10 @@ export async function buildGame(game, { minify = true, write = true, tests, quic
   // Who made what is in the file, for the credits screen.
   manifest['data:credits'] = { inline: { ...Object.fromEntries([...new Set([...chosen.values()].flatMap((m) => m.src ?? []))].filter((s) => catalog.sources[s]).map((s) => [s, catalog.sources[s]])), ...voice?.credits } }
   // The program goes first and unpacks the rest as it comes; the letters of the title next, so that the loading screen can wear them.
-  for (const p of parts) { const data = await p.data; p.data = undefined; p.bytes = data.length; p.tags = scripts(p.kind, data.toString('base64')) }
-  const packed = await code, title = `font:${page.L.font}`, lead = [`<script type="application/json" id="geco-manifest">${block(manifest)}</script>`, ...scripts('type="geco/code" id="geco-code"', packed), ...(apart ? [`<script type="geco/own" id="geco-own">${js.replace(/<\/script/gi, '<\\/script')}</script>`] : []), `<script>${await starter()}</script>`]
+  for (const p of parts) { const data = await p.data; p.data = undefined; p.bytes = data.length; p.sum = zlib.crc32?.(data) ?? createHash('md5').update(data).digest('hex'); p.tags = packs(p.kind, data.toString('base64')) }
+  // What the browser keeps between visits (engine/core/visits.ts) is good for exactly this file.
+  const packed = await code, title = `font:${page.L.font}`, mark = createHash('sha1').update(packed).update(apart ? js : '').update(JSON.stringify(manifest)); for (const p of parts) mark.update(`${p.key} ${p.sum}\n`); manifest['data:build'] = { inline: mark.digest('hex').slice(0, 16) }
+  const lead = [`<script type="application/json" id="geco-manifest">${block(manifest)}</script>`, ...packs('id="geco-code"', packed), ...(apart ? [`<script type="geco/own" id="geco-own">${js.replace(/<\/script/gi, '<\\/script')}</script>`] : []), `<script>${await starter()}</script>`]
   const soon = [...lead, ...parts.filter((p) => !p.later).sort((a, b) => (b.key === title) - (a.key === title)).flatMap((p) => p.tags)], later = parts.filter((p) => p.later).flatMap((p) => p.tags), bytes = long(soon)
   const html = `<!doctype html>
 <html lang="${page.lang}"><head>${page.head}</head>

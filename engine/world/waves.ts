@@ -34,7 +34,7 @@ interface Banks { open: Float32Array; whole: Float32Array[]; along: Float32Array
 export class Tile {
   /** Height of the water over its level: now, one moment ago and one ahead. */ e = cells(); was = cells(); next = cells(); /** How fast it rises. */ v = cells(); /** How much foam lies on it, in the same three moments. */ foam = cells(); froth = cells(); after = cells()
   /** What presses it down for the moment ahead, and how deep whatever floats there lies in it: ahead, now and a moment ago. Only where something does. */ press?: Float32Array; sinks?: Float32Array; sunk?: Float32Array; sank?: Float32Array; presses = false; pressed = false; bore = false
-  readonly H = nets(); readonly A = nets(); banks?: Banks; readonly near: (Tile | undefined)[] = []; /** Moments for which nothing has moved. */ still = 0; /** Hardly anything moves in it. */ small = false; /** Nothing in it is high enough to break. */ low = false; /** How thick its foam is at most. */ froths = 0; /** How high the waves are that the sea has there by itself. */ rough = 0; /** Moments for which there may be foam on it yet. */ white = 0
+  readonly H = nets(); readonly A = nets(); banks?: Banks; readonly near: (Tile | undefined)[] = []; /** Moments for which nothing has moved. */ still = 0; /** Hardly anything moves in it. */ small = false; /** Nothing in it is high enough to break. */ low = false; /** How thick its foam is at most. */ froths = 0; /** How high the waves are that the sea has there by itself. */ rough = 0; /** Moments for which there may be foam on it yet. */ white = 0; /** When it was last looked at. */ looked = -9
   constructor(public x: number, public z: number) {}
 }
 const keyOf = (x: number, z: number) => (x + 32768) * 65536 + (z + 32768)
@@ -51,7 +51,7 @@ export class Waves {
   }
   /** Looks again where a tile is open. A tide that has come up by a hand's breadth is no news. */
   look(t: Tile) {
-    const all = this.survey(t.x, t.z, seen), b = t.banks; t.rough = this.rough(t.x, t.z); if (all) { if (b) { t.banks = undefined; this.stale = true } return }
+    t.looked = this.turn; const all = this.survey(t.x, t.z, seen), b = t.banks; t.rough = this.rough(t.x, t.z); if (all) { if (b) { t.banks = undefined; this.stale = true } return }
     if (b) { let k = 0; while (k < seen.length && Math.abs(seen[k] - b.open[k]) < 0.05 && seen[k] > 0 === b.open[k] > 0) k++; if (k === seen.length) return; b.open.set(seen) } else t.banks = { open: seen.slice(), whole: nets(), along: nets(), across: nets(), right: nets(), down: nets(), falls: nets(), rises: nets(), gain: nets(), keep: cells(), bears: cells(), lips: [] }; this.stale = true
   }
   /** Banks have changed: what tiles know of their neighbours' is out of date. */ private stale = false

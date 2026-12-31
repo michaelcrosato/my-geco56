@@ -11,6 +11,8 @@ export function unbase64(s: string): Uint8Array {
   const f = (Uint8Array as any).fromBase64; if (f) return f.call(Uint8Array, s)
   const bin = atob(s), out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out
 }
+/** What lies packed twice in the page. */
+export async function inflated(text: string) { return new Uint8Array(await new Response(new Blob([unbase64(text) as any]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()) }
 export const blobOf = (p: Packed) => 'blob' in p ? p.blob : new Blob([unbase64(p.text) as any], { type: p.type })
 /** Unpacks a picture, k times as large as it is in the file. The browser makes it smaller beside the game when it is told so at once. */
 export async function unpack(blob: Blob, w: number, h: number, k: number): Promise<ImageBitmap> {

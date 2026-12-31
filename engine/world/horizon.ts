@@ -12,7 +12,7 @@ import { gullies } from './wide/nature'
 export interface HorizonLook { /** How much forest covers the far hills, 0..1. */ wood?: number; /** Colour of that forest, from shade to light. */ leaf?: [string, string]; erode?: number; /** Height where snow begins on far peaks, in metres. */ snow?: number }
 const FAR = 1080
 
-const known = new Kept<ReturnType<typeof ring>>(2)
+const known = new Kept<ReturnType<typeof ring>>(2, 'horizon')
 /** Its points, how they face, how much forest is on them, and how they hang together. */
 function ring(land: Land, look: HorizonLook, low: boolean) {
   const t = land.t, A = low ? 200 : 460, R = low ? 16 : 38, r0 = t.reach * 0.86, wood = look.wood ?? 0, n = A * (R + 1), seed = land.tools.seed
@@ -36,7 +36,7 @@ function ring(land: Land, look: HorizonLook, low: boolean) {
   return { P, N, W, idx }
 }
 export function horizon(g: Game, land: Land, ground: Ground, look: HorizonLook): Mesh {
-  const low = g.render.quality.name === 'low', { P, N, W, idx } = known.get([land.key, JSON.stringify(land.o.river), low, look.wood, look.erode].join('|'), () => ring(land, look, low))
+  const low = g.render.quality.name === 'low', { P, N, W, idx } = known.get([land.key, JSON.stringify(land.o.river), low, look.wood, look.erode].join('|'), () => ring(land, look, low), land.known)
   const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(P, 3)); geo.setAttribute('normal', new BufferAttribute(N, 3)); geo.setAttribute('aWood', new BufferAttribute(W, 1)); geo.setIndex(new BufferAttribute(idx, 1))
   const m = new MeshLambertMaterial(), [leafA, leafB] = (look.leaf ?? ['#23401c', '#5f8a34']).map((x) => ({ value: new Color(x) })); m.name = 'horizon'
   hook(m, { name: 'horizon', uniforms: { ...ground.uniforms, uLeafA: leafA, uLeafB: leafB, uSnow: { value: look.snow ?? 1e5 } }, attrs: 'aWood: f32', vary: 'wood: f32', defs: '#include rules, dusted, season\n', vertex: 'v.wood = in.aWood;', surface: HILLS })

@@ -31,6 +31,7 @@ export type { ControlsOptions, PlayersOptions, ActionOptions, InputSetOptions, M
 export * from './world/sky'
 export * from './world/world'
 export * from './world/level'
+export * from './world/course'
 export * from './char/character'
 export * from './char/creature'
 export { BodyMaker, LumpMaker, type FleshBuild, type FleshEarsOptions, type FleshEyesOptions, type FleshFeetOptions, type FleshHairOptions, type FleshHandsOptions, type FleshHeadOptions, type FleshHornsOptions, type FleshMouthOptions, type FleshNoseOptions, type FleshOptions, type FleshPattern, type FleshPlace, type FleshPutOptions, type FleshSkinOptions, type FleshStuff, type FleshTailOptions, type FleshWearOptions, type FleshWingsOptions, type WearKind } from './char/flesh/maker'
@@ -113,6 +114,8 @@ import { inputPlugin } from './input/input'
 import { skyPlugin } from './world/sky'
 import { worldPlugin } from './world/world'
 import { levelPlugin } from './world/level'
+import { coursePlugin } from './world/course'
+import { poolPlugin } from './world/level/pool'
 import { mistPlugin } from './world/mist'
 import { litPlugin } from './world/lit'
 import { roadsPlugin } from './world/roads'
@@ -138,7 +141,7 @@ import { flaskPlugin } from './kit/flask'
 import { supplyPlugin } from './kit/supply'
 import { restPlugin } from './kit/rest'
 import { floorPlugin } from './kit/floor'
-import { perilPlugin } from './kit/perils'
+import { perilsPlugin } from './kit/perils'
 import { shooterPlugin } from './kit/shooter'
 import { dreadPlugin } from './kit/dread'
 import { eyePlugin } from './kit/eye'
@@ -179,4 +182,4 @@ import { challengePlugin } from './kit/challenge'
 
 callsStay(Entity, Prop, Character, Creature, Hero, Vehicle, Actor, CameraRig)
 // Install order. Each plugin's own order decides when its step and frame hooks run. Attract mode comes first, because it hears of every key and finger before anybody else.
-builtinPlugins(attractPlugin, hubPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, mistPlugin, viewsPlugin, portalPlugin, portalLightPlugin, litPlugin, roadsPlugin, trafficPlugin, wantedPlugin, fleshPlugin, characterPlugin, creaturePlugin, heroPlugin, outlinePlugin, aiPlugin, combatPlugin, lockPlugin, wardPlugin, abilityPlugin, hookPlugin, toysPlugin, buddyPlugin, flaskPlugin, supplyPlugin, restPlugin, fallsPlugin, gripPlugin, floorPlugin, perilPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, atlasPlugin, vehiclePlugin, flightPlugin, runnerPlugin, bagPlugin, placingPlugin, fieldPlugin, daysPlugin, actorPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, recordPlugin, audioPlugin, uiPlugin, guidePlugin, missionPlugin, lessonsPlugin, eyePlugin, netPlugin, replayPlugin, devPlugin, challengePlugin, hubRoundPlugin)
+builtinPlugins(attractPlugin, hubPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, coursePlugin, poolPlugin, mistPlugin, viewsPlugin, portalPlugin, portalLightPlugin, litPlugin, roadsPlugin, trafficPlugin, wantedPlugin, fleshPlugin, characterPlugin, creaturePlugin, heroPlugin, outlinePlugin, aiPlugin, combatPlugin, lockPlugin, wardPlugin, abilityPlugin, hookPlugin, toysPlugin, buddyPlugin, flaskPlugin, supplyPlugin, restPlugin, fallsPlugin, gripPlugin, floorPlugin, perilsPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, atlasPlugin, vehiclePlugin, flightPlugin, runnerPlugin, bagPlugin, placingPlugin, fieldPlugin, daysPlugin, actorPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, recordPlugin, audioPlugin, uiPlugin, guidePlugin, missionPlugin, lessonsPlugin, eyePlugin, netPlugin, replayPlugin, devPlugin, challengePlugin, hubRoundPlugin)

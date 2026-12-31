@@ -355,6 +355,22 @@ export class Nav {
     this.left = Math.min(320, this.left + 320); this.work()
   }
 
+  /**
+   * @internal In the first step of a scene, which still passes behind the curtain: makes the map round those who think, first where it is nearest to somebody who plays. Otherwise all of that waits for the step in which
+   * they look round for the first time, in the middle of play, and a phone stands still for it. A part of the rules: every machine makes the same.
+   */
+  open(who: readonly { L: Layer; at: Vector3; hops: boolean }[], players: readonly Vector3[], most = 56, far = 10) {
+    const list = new Map<string, [score: number, L: Layer, cx: number, cz: number]>()
+    for (const { L, at } of who) {
+      const w = N * L.s, d = Math.min(200, ...players.map((p) => Math.hypot(p.x - at.x, p.z - at.z))) * 0.2
+      for (let cx = Math.floor((at.x - far) / w); cx <= Math.floor((at.x + far) / w); cx++) for (let cz = Math.floor((at.z - far) / w); cz <= Math.floor((at.z + far) / w); cz++) {
+        const off = Math.hypot(Math.max(cx * w - at.x, 0, at.x - (cx + 1) * w), Math.max(cz * w - at.z, 0, at.z - (cz + 1) * w)); if (off > far) continue; const k = `${L.id}/${cx}/${cz}`, was = list.get(k); if (!was || was[0] > d + off) list.set(k, [d + off, L, cx, cz])
+      }
+    }
+    if (!list.size) return; this.sync(); for (const [, L, cx, cz] of [...list.values()].sort((a, b) => a[0] - b[0]).slice(0, most)) this.patch(L, cx, cz)
+    for (const { L, at, hops } of who) { const p = L.patches.get(keyOf(Math.floor(at.x / (N * L.s)), Math.floor(at.z / (N * L.s)))); if (hops && p) this.hopsOf(L, p) }
+  }
+
   // ---- making patches ----
   /** The map for walkers of a size. */
   layer(r = 0.35, h = 1.8, step = 0.4, slope = 0.87, rules = this.g._inTick): Layer {

@@ -1,6 +1,6 @@
-# Geco
+# geco56
 
-A 3D game engine whose users are AI agents. An agent writes `games/<name>/main.ts`; Geco turns it into **one self-contained HTML file** that runs offline on phones and computers, with touch, keyboard and mouse or controllers, for one player or several, on one screen or online.
+A 3D game engine whose users are AI agents. An agent writes `games/<name>/main.ts`; geco56 turns it into **one self-contained HTML file** that runs offline on phones and computers, with touch, keyboard and mouse or controllers, for one player or several, on one screen or online.
 
 ```bash
 ./setup
@@ -15,7 +15,7 @@ A 3D game engine whose users are AI agents. An agent writes `games/<name>/main.t
 `./setup` works on a clean machine: it brings its own Node and browser if there are none. Everything stays inside this folder. No graphics card is needed: without one the processor draws the pictures, and a check takes a minute or two instead of seconds.
 
 - **Agents start with [GUIDE.md](GUIDE.md)**: one short page. `./geco docs` answers the rest: pages, every call with its options, questions in plain words.
-- **What is inside**: landscapes in 22 biomes, rooms, dungeons and cities from letters, traffic, passers-by and police for those cities, 380 animated people and creatures, more creatures grown from a word, vehicles and races, minds and crowds, combat, guns and stealth, missions, arenas, sieges and towns, cutscenes, more than 100 effects, music that follows the action, 1,600 sounds, 14 interface themes, online play without a server, and 4,700 free models, all searchable with `./geco find`.
+- **What is inside**: landscapes in 22 biomes, up to eight kilometres wide and with a map, rooms, dungeons, cities and houses with an outside from letters, traffic, passers-by and police for those cities, 380 animated people and creatures, more creatures grown from a word, bodies of one's own from a few lines, vehicles and races, minds and crowds, combat, guns and stealth, missions, arenas, sieges, towns, gardens and endless runs, mirrors, monitors and portals, cutscenes, more than 100 effects, music that follows the action, 1,600 sounds, 14 interface themes, online play without a server, and 4,700 free models, all searchable with `./geco find`.
 - **An agent sees and plays its own game**: `./geco check` puts computer and phone on one picture and lists every problem with its fix; `./geco play` plays by script; `./geco test` proves the game can be finished.
 - **Its own renderer on WebGPU**: every thing in one buffer on the card, which picks by itself what is seen and how finely; lamps by the hundred, light that bounces, mirrors, a sea of real waves, grass and sparks that the card grows and moves. On the same Mac it draws most of the example games faster than the engine did with three.js. Browsers without WebGPU get a plainer picture through WebGL2.
 - **Open underneath**: three.js, Rapier physics, the graphics card and the page itself are all within reach, and any part can be replaced by a plugin (`./geco docs engine`).

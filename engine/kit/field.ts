@@ -10,8 +10,8 @@ import { teach as teaches } from '../ai/bots'
 import type { Player } from '../input/input'
 import { say, t, texts } from '../ui/lines'
 import { tentsOf } from '../world/sky/weather'
-import { bagOf, learn, noShelf } from './bag/of'
-import { hoursOf, noHours } from './days/hours'
+import { bagOf, learn } from './bag/of'
+import { hoursOf } from './days/hours'
 import { CROP_NAMES, readCrops, type Crop, type CropName, type CropOptions, type FieldSeason } from './field/crops'
 import { Crows } from './field/crows'
 import { Earth } from './field/earth'
@@ -23,7 +23,7 @@ import { Plot, type FieldSquare, type FieldWork, type Weather } from './field/ru
 import { Beds, packet, Plants, yieldMesh } from './field/show'
 import { gardenTool, HANGS, type GardenTool } from './field/tools'
 import { Frame } from './frame'
-import { keepsOf, noKeeps } from './keep'
+import { keepsOf } from './keep'
 import { spare } from './placing/spare'
 
 export type { CropName, CropOptions, FieldSeason } from './field/crops'
@@ -231,6 +231,6 @@ export const fieldPlugin: Plugin = {
   tick(g) { hoursOf(g).tick(); for (const f of beds.get(g)!.all) f.tick() },
   frame(g, dt) { const S = beds.get(g); if (!S?.beds) return; for (const f of S.all) f.frame(dt); S.beds.frame(dt); S.flights!.frame(dt) },
   draw(g) { const S = beds.get(g); if (S?.beds && g.render.jumped) S.beds.frame(0) },
-  sceneEnd(g) { const S = beds.get(g); for (const f of S?.all ?? []) f.remove(); S?.flights?.clear(); S?.beds?.dispose(); beds.delete(g); noHours(g); noKeeps(g); noShelf(g) },
+  sceneEnd(g) { const S = beds.get(g); for (const f of S?.all ?? []) f.remove(); S?.flights?.clear(); S?.beds?.dispose(); beds.delete(g) },
 }
 /** @internal The fields of a scene. */ export const fieldsOf = (g: Game): Field[] => beds.get(g)?.all.filter((f) => f.alive) ?? []

@@ -60,6 +60,7 @@ game({
       const c = car()!, off = c.local(-c.half.x - 0.8, 0, -0.9), dents = f.title === 'Realism' ? 0 : Math.round(Math.max(0, c.damage - (c === v ? was : 0)) * N.dents), extra = tip(), pay = Math.max(0, f.pay + extra - dents); who.pos.set(off.x, off.y + 0.05, off.z); who.visible = true; void m.say(who, f.bye); s.money += pay; s.fares++
       g.sfx('coins_jingle_1'); g.hud.toast(`$${f.pay} and $${extra} on top${dents ? `, less $${dents} for dents` : ''}`, { icon: 'coin', kind: 'good' }); await m.wait(1.6); void who.goTo(to, { walk: true }); await m.wait(1.4)
     }
+    void g.prepare(() => g.character(FARES[0].model)) // she waves half a second into the game: whoever is the first of their kind takes longest to make
     const night = async () => {
       await g.wait(0.6); for (const f of FARES) { g.sky.set({ time: f.hour, weather: f.rain ? 'rain' : 'fair', amount: f.rain ?? 1 }, 8); cab.lights(f.hour > 18); await g.mission(f.title, (m) => run(m, f), { retry: true }) }
       const stats = { Fares: `${s.fares} / ${FARES.length}`, Earned: `$${s.money}`, Borrowed: `${s.stolen} cars` }; if (s.money >= N.rent) g.win({ title: 'Rent paid', text: s.stolen > 3 ? 'The landlord counts the money, then the cars outside.' : 'The landlord counts it twice.', stats, stars: s.money >= N.rent * 1.4 ? 3 : s.money >= N.rent * 1.2 ? 2 : 1, best: { Money: s.money } }); else g.lose({ text: `$${N.rent} was the rent. There is always the cab to sleep in.`, stats })

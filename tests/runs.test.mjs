@@ -40,7 +40,7 @@ test('a stopped script tells its own line and the line of the game', async () =>
   assert.match((await stop('await t.wait(0.1)\nawait t.goTo("chest")')).script, /^x\.js:2/); assert.match((await stop('t.fly()')).message, /t\.fly\(\): there is no such method\. t has: .*goTo/)
   const late = await stop('t.click("Play")\nawait t.wait(0.5)'); assert.match(late.message, /no such button[\s\S]*scene "play"; the title is one step away: await t\.start\('title'\)[\s\S]*Is an await missing/); assert.match(late.script, /^x\.js:1/)
   assert.match((await stop('await t.tap("nobody")')).message, /nothing has that tag/); assert.match((await stop('await t.tap([0, 900, 0])')).message, /outside the picture/)
-  const loop = await stop('await t.wait(0.1)\ng.after(0.1, g.state.spin); await t.wait(1)', { limit: 1 }); assert.match(loop.message, /endless loop/); assert.match(loop.script, /main\.ts:6/); await s.close()
+  const loop = await stop('g.after(0, g.state.spin); await t.wait(1)', { limit: 1 }); assert.match(loop.message, /endless loop/); assert.match(loop.script, /main\.ts:6/); await s.close()
 })
 test('tour shows the loading screen, the title, the panels, every level, a full display, pause, win and lose', async () => {
   const dir = make(LEVELS.replace('g.state.goal = GOAL;', "g.state.goal = GOAL; g.hud.goal('Walk to the north');") /* only what has a display of its own is seen with a full one */, DATA), { out, code } = await geco('tour', dir, '--quality', 'low'); assert.equal(code, 0, out); assert.match(out, /14 pictures/, out); assert.match(out, /Not shown: scene shop/); assert.ok(await pictures(path.join(dir, 'dist/shots/tour.jpg')) > 5e5)

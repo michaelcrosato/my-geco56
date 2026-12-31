@@ -1,11 +1,11 @@
 // A line to one other player. It works as soon as any way through exists, moves to a direct WebRTC connection when one forms,
 // and falls back if that breaks, without losing or reordering anything that was promised to arrive.
 import { Reader, Writer, toBytes, toText } from './codec'
-import { open, seal } from './crypto'
+import { open, seal, sha256 } from './crypto'
 import type { Board } from './signal'
 
 /** Makes the network worse on purpose, for tests: milliseconds there and back, extra random milliseconds, percent lost. */
-export interface Sim { ping?: number; jitter?: number; loss?: number }
+export interface Sim { ping?: number; jitter?: number; loss?: number; /** And milliseconds until the line to somebody who has gone is given up. */ forget?: number }
 /** What a line needs from its room. */
 export interface Wires {
   sim?: Sim
@@ -59,16 +59,19 @@ export class Line {
   /** When something last arrived. */ heard = performance.now()
   direct?: Direct
   /** Notice boards both sides reach that may carry the game. */ readonly boards: Board[] = []
-  /** They said they will be busy for a while, building a scene. */ busy = false
+  /** Milliseconds for which they said that they may be silent, because they build a scene; 0 when they have said that this is over. */ busy = 0
   readonly born = performance.now(); /** @internal */ hailed = 0
-  /** Names this line on both sides, so that neither goes on with an old one when the other has begun anew. */ tag = Math.floor(dice() * 1e9)
+  /** Names this line on both sides, so that neither goes on with an old one when the other has begun anew: what they number runs from one on. Each has a lock of its own, so nothing that comes late from an old one gets into the next. */
+  get tag() { return this.name } set tag(n: number) { this.name = n; this.lock = sha256(this.key, new Writer(8).u32(n).done()) }
+  private name = 0; private lock!: Uint8Array
+  /** The one the other side had when it knocked and got this one. */ asked = -1
   /** Bytes sent so far. */ sent = 0
   /** Called with what arrives, and when the way through changes. */
   onData: (data: Uint8Array, sure: boolean) => void = () => {}
   onMove: () => void = () => {}
   private next = 1; private got = 1; private calls = 0; private failed = 0; private pinged = 0; private closed = false
   private out: { seq: number; f: Uint8Array; at: number }[] = []; private early = new Map<number, Uint8Array>(); private parts: Uint8Array[] = []; private stash: any[] = []
-  constructor(readonly peer: string, readonly key: Uint8Array, readonly pub: string, readonly w: Wires) {}
+  constructor(readonly peer: string, readonly key: Uint8Array, readonly pub: string, readonly w: Wires, tag = Math.floor(dice() * 1e9)) { this.tag = tag }
 
   /** 'direct', 'relayed' through a public service or relay, 'tabs' on this computer, or 'none' yet. */
   get kind(): 'direct' | 'relayed' | 'tabs' | 'none' { if (this.direct?.up) return 'direct'; const b = this.best(); return !b ? 'none' : b.name === 'this computer' ? 'tabs' : 'relayed' }
@@ -100,14 +103,13 @@ export class Line {
   private go(f: Uint8Array, sure: boolean) {
     if (this.closed) return
     this.sent += f.length; if (this.direct?.up) return this.direct.send(f, sure)
-    const b = this.best(); if (b) this.w.post(this, seal(this.key, f), b)
+    const b = this.best(); if (b) this.w.post(this, seal(this.lock, f), b)
   }
   /** Bytes from a notice board. */
-  unseal(box: Uint8Array): Uint8Array | null { return open(this.key, box) }
+  unseal(box: Uint8Array): Uint8Array | null { return open(this.lock, box) }
   take(f: Uint8Array) {
     if (this.closed || !f.length) return
     this.heard = performance.now(); const r = new Reader(f), kind = r.u8()
-    if (kind !== PING && kind !== PONG) this.busy = false
     if (kind === FAST) this.onData(f.subarray(1), false)
     else if (kind === SURE) {
       const seq = r.num(); if (seq >= this.got) this.early.set(seq, f.subarray(r.n))
@@ -138,7 +140,7 @@ export class Line {
   drop() { this.direct?.end() }
   /** Tries to connect directly. */
   call() { if (typeof RTCPeerConnection !== 'function' || this.direct?.up) return; this.failed = 0; this.direct?.end(); this.direct = new Direct(this, ++this.calls); this.direct.call().catch(() => this.direct?.end()) }
-  say(m: any) { this.w.signal(this, seal(this.key, toBytes(JSON.stringify(m)))) }
+  say(m: any) { this.w.signal(this, seal(this.lock, toBytes(JSON.stringify(m)))) }
   hear(box: Uint8Array) {
     const b = this.unseal(box); if (!b || typeof RTCPeerConnection !== 'function') return
     const m = JSON.parse(toText(b)); this.heard = performance.now()

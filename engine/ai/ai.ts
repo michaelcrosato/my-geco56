@@ -129,8 +129,13 @@ export class Ai {
   /** @internal until then nobody notices anybody */ truce = -1
   /** @internal somebody came back to life: who hunts whom is asked anew, after some seconds in which nobody notices anybody */ calm(seconds: number) { this.lists.clear(); this.truce = this.g.time + seconds; for (const a of this.alarms.values()) a.calm() }
   /** @internal */ taps?: Taps
+  /** The map round those who think is made in the first step of a scene: see Nav.open(). */ private opened = false
+  private open() {
+    this.opened = true; const { g } = this; if (g.sceneName === 'title') return
+    this.nav.open(this.crowd.legs.filter((l) => l.e.alive && !l.pilot && !l.floating && !l.e.asleep).map((l) => ({ L: l.L, at: l.e.pos, hops: l.can.jump > 0 || l.can.drop > 0 })), g.players.map((p) => p.entity).filter((e): e is Entity => !!e?.alive).map((e) => e.pos))
+  }
   /** @internal */ tick(dt: number) {
-    this.nav.tick(); this.taps?.before(); const g = this.g, L = this.crowd.legs, D = this.dangers; for (let i = D.length - 1; i >= 0; i--) if (D[i].cancelled || g.time >= D[i].until + D[i]._stay) D.splice(i, 1)
+    if (!this.opened) this.open(); this.nav.tick(); this.taps?.before(); const g = this.g, L = this.crowd.legs, D = this.dangers; for (let i = D.length - 1; i >= 0; i--) if (D[i].cancelled || g.time >= D[i].until + D[i]._stay) D.splice(i, 1)
     if (g.clock.tick % 6 === 0) for (const [t, s] of this.eyes) { if (!t.alive) { this.eyes.delete(t); continue } s.now = s.next; s.by = s.then; s.next = 0; s.then = undefined }
     this.bots.tick(dt); this.pace.tick(dt); this.watch.tick(); for (const a of this.alarms.values()) a.tick(dt); for (const b of [...this.brains]) if (!b.e.asleep) b.tick(dt)
     if (g.clock.tick % 60 === 0) { for (let i = L.length - 1; i >= 0; i--) if (!g.entities.includes(L[i].e)) { L[i].end(); L.splice(i, 1) } for (const t of [...this.rings.keys()]) if (!t.alive) this.rings.delete(t) }
@@ -140,7 +145,7 @@ export class Ai {
     for (let i = 0; i < L.length; i++) { const l = L[i]; if (n > 1 && !l.pilot && (g.clock.tick + l.e.id) % n) continue; try { l.tick(l.pilot ? dt : dt * n) } catch (e) { guard(`${l.e.label} walking`, () => { throw e }) } }
     this.taps?.after(dt)
   }
-  reset() { this.alarms.clear(); this.eyes.clear(); this.watch.reset(); this.truce = -1; this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.pace.reset(); this.rings.clear(); this.lists.clear(); this.level = undefined; this.dangers.length = this.coming.length = 0; this.most = undefined; this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset(); this.taps?.reset() }
+  reset() { this.opened = false; this.alarms.clear(); this.eyes.clear(); this.watch.reset(); this.truce = -1; this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.pace.reset(); this.rings.clear(); this.lists.clear(); this.level = undefined; this.dangers.length = this.coming.length = 0; this.most = undefined; this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset(); this.taps?.reset() }
 }
 const FLY = ['fighter', 'bomber', 'drone', 'wingman', 'escort', 'cruiser']
 const BASE: Partial<BrainOptions> = { sight: 16, fov: 2.3, hearing: 1, range: 1.5, cooldown: 1.6, damage: 10, push: 5, aggression: 0.5, windup: 0.5, notice: 0.35, memory: 5, calls: 12, roam: 0 }

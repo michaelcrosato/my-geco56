@@ -1,5 +1,4 @@
 // Runs a built game in a real, invisible browser: finds one, uses the graphics card when there is one, and collects every problem.
-import { chromium } from 'playwright-core'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -21,6 +20,8 @@ export const DEVICES = {
 const FORCED = process.env.GECO_GPU === 'software', cacheFile = path.join(ROOT, '.cache', FORCED ? 'browser4-software.json' : 'browser4.json')
 /** The program in a folder of Playwright's, which is called after system and processor: chrome-linux64, chrome-linux-arm64, chrome-mac-x64, chrome-headless-shell-win64 … */
 const PROGRAMS = ['chrome', 'chrome-headless-shell', 'headless_shell', 'chrome.exe', 'chrome-headless-shell.exe', ...['Chromium', 'Google Chrome for Testing'].map((n) => `${n}.app/Contents/MacOS/${n}`)]
+/** What drives a browser: read when the first one is wanted, for most commands want none, and it takes a tenth of a second. */
+let chromium; const driver = async () => { chromium ??= (await import('playwright-core')).chromium }
 export function candidates() {
   const list = []
   if (process.env.GECO_BROWSER) list.push(process.env.GECO_BROWSER)
@@ -52,7 +53,7 @@ export const browser = () => shared ??= launch()
 /** On Linux with systemd the browser gets a memory group of its own (boxed.sh). */
 let boxed = process.platform === 'linux' && process.env.GECO_ROOM !== 'off' && !!process.env.XDG_RUNTIME_DIR && fs.existsSync(path.join(process.env.XDG_RUNTIME_DIR, 'systemd', 'private')) && ['/usr/bin/systemd-run', '/bin/systemd-run'].some((f) => fs.existsSync(f))
 async function start(x) {
-  const env = { ...process.env, ...x.env }, o = { args: [...BASE, ...brief, ...x.args], headless: true, env }, own = async (b) => { b.gpu = x.gpu; b.keeps = x.keeps; b.how = { exe: x.exe, args: x.args, env: x.env }; patient(b, x.flat); try { const c = await b.newBrowserCDPSession(); b.pid = (await c.send('SystemInfo.getProcessInfo')).processInfo.find((p) => p.type === 'browser')?.id; await c.detach() } catch { /* then it cannot be ended by force */ } return b }
+  await driver(); const env = { ...process.env, ...x.env }, o = { args: [...BASE, ...brief, ...x.args], headless: true, env }, own = async (b) => { b.gpu = x.gpu; b.keeps = x.keeps; b.how = { exe: x.exe, args: x.args, env: x.env }; patient(b, x.flat); try { const c = await b.newBrowserCDPSession(); b.pid = (await c.send('SystemInfo.getProcessInfo')).processInfo.find((p) => p.type === 'browser')?.id; await c.detach() } catch { /* then it cannot be ended by force */ } return b }
   if (boxed) try { return await own(await chromium.launch({ ...o, executablePath: path.join(import.meta.dirname, 'boxed.sh'), env: { ...env, GECO_BOXED: x.exe } })) } catch { boxed = false }
   return own(await chromium.launch({ ...o, executablePath: x.exe }))
 }
@@ -79,7 +80,7 @@ const SHORT = 2.5
 async function launch() {
   const own = !!process.env.GECO_BROWSER; let saved, last = ''; try { saved = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) } catch { /* first run */ }
   if (saved && fs.existsSync(saved.exe) && !own && !(saved.gpu === 'software' && (process.env.GECO_GPU === 'card' || saved.mesa !== mesa()))) try { return await start(saved.lean && ((await memory()).ram ?? 99) < SHORT ? { ...saved, exe: saved.lean, flat: false, keeps: false, env: {} } : saved) } catch { /* look again */ }
-  const exes = candidates()
+  await driver(); const exes = candidates()
   for (const ways of [card() ? CARD : [], process.env.GECO_GPU === 'card' ? [] : [SOFT]]) for (const exe of exes) for (const args of ways) for (const [i, x] of (args !== SOFT || own ? [{ exe }] : drivers(exe)).entries()) { let b; try {
     b = await start({ ...x, args }); const p = await b.newPage(); await p.goto(pathToFileURL(path.join(import.meta.dirname, 'blind.js')).href) // only a page of its own sees WebGPU, not an empty one
     const name = await p.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null), i = a?.info; return i ? i.isFallbackAdapter ? 'software' : [i.vendor, i.architecture, i.description].filter(Boolean).join(' ') || 'graphics card' : '' }), soft = /software|swiftshader|llvmpipe/i.test(name)
@@ -168,7 +169,7 @@ async function open(built, { device = 'desktop', tool = {}, page: size, query = 
   let asks; spy?.on('Debugger.paused', (at) => { if (asks) asks(at); else spy.send('Debugger.resume').catch(() => {}) }) // a pause that comes late, after a long piece of drawing: nobody waits for it, and the game must go on
   /** Is it the game's own code that runs, and not the engine's on its behalf? */ let ownTurn = false
   const whereStuck = async (also, stop = true) => {
-    const at = await new Promise((r) => { asks = r; setTimeout(() => r(null), 4000 * busy()).unref(); spy.send('Debugger.pause').catch(() => {}) }), go = () => { if (stop) spy.send('Runtime.terminateExecution').catch(() => {}); spy.send('Debugger.resume').catch(() => {}) }; asks = undefined; if (!at) { go(); return '' } // it is stopped also where nobody can say in time what it does
+    const long = await patience(4000) /* where the processor draws, a page may be deep in a picture for seconds before it says where it is */, at = await new Promise((r) => { asks = r; setTimeout(() => r(null), long).unref(); spy.send('Debugger.pause').catch(() => {}) }), go = () => { if (stop) spy.send('Runtime.terminateExecution').catch(() => {}); spy.send('Debugger.resume').catch(() => {}) }; asks = undefined; if (!at) { go(); return '' } // it is stopped also where nobody can say in time what it does
     const other = also && at.callFrames.map((c) => also(files.get(c.location.scriptId) ?? '', c.location)).find(Boolean), m = built.map && readMap(built.map, true), frames = m ? at.callFrames.map((c) => findPlace(m, c.location.lineNumber - built.lineOffset, c.location.columnNumber + 1)).filter(Boolean).map(([file, line]) => [path.resolve(built.cwd, file), line]) : [], own = frames.find(([file]) => built.mine(file)); ownTurn = own ? frames[0] === own : !!other && !!also(files.get(at.callFrames[0].location.scriptId) ?? '', at.callFrames[0].location)
     go(); return own ? `${path.relative(process.cwd(), own[0])}:${own[1]}  ${fs.readFileSync(own[0], 'utf8').split('\n')[own[1] - 1]?.trim().slice(0, 140)}` : other ?? ''
   }

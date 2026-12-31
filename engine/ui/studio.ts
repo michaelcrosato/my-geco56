@@ -142,7 +142,7 @@ export class Studio {
   lit<T>(stage: string, draw: (cam: PerspectiveCamera) => T): T {
     const env = PICTURES.envMap.value, blur = GLOBALS.gEnv.value.y, { cam } = this; this.stage.set(stage)
     // Nothing of the world falls into the studio: no sun, no haze, no snow.
-    const back = lend({ gSunColor: [0, 0, 0], gHemiSky: [0, 0, 0], gHemiGround: [0, 0, 0], gFog: [0, 0.02, 0, 15], gCover: [0, 0, 0, 0.004], gEyeLight: [0, 0, 0, 0], gGap: [0, 0, 0, 0], gHole: [0, 0, 0, 0], gShade: [0, 0.7], gRain: 0, gWhite: 1, gEnv: [1, blur, 0, 0], gStyle: [...GLOBALS.gStyle.value.toArray().slice(0, 3), 1] })
+    const back = lend({ gSunColor: [0, 0, 0], gHemiSky: [0, 0, 0], gHemiGround: [0, 0, 0], gFog: [0, 0.02, 0, 15], gCover: [0, 0, 0, 0.004], gEyeLight: [0, 0, 0, 0], gGap: [0, 0, 0, 0], gHole: [0, 0, 0, 0], gShade: [0, 0] /* no roof in here, or all shaders of the game would be made for one */, gRain: 0, gWhite: 1, gEnv: [1, blur, 0, 0], gStyle: [...GLOBALS.gStyle.value.toArray().slice(0, 3), 1] })
     try { if (!this.mirror) this.room(); PICTURES.envMap.value = this.mirror!; return draw(cam) }
     finally { this.holder.children.length = 0; back(); PICTURES.envMap.value = env; cam.fov = 28; cam.near = 0.05; cam.far = 200; cam.up.set(0, 1, 0) }
   }

@@ -5,7 +5,7 @@
 // back (SUM). With one look into that sum every shader finds what the air adds up to a place and how much it lets through: airLit() in gpu/parts.ts.
 // The haze itself stays what it was, a colour by direction and distance. The grid takes away what the sun would have to give it where there is shade.
 import { Data3DTexture, LinearFilter, RedFormat, RepeatWrapping, UnsignedByteType, Vector2, Vector3, Vector4, type Camera } from 'three'
-import { Rng } from '../core/math'
+import { filled } from '../fx/swirls'
 import { GLOBALS, type EyeValues } from '../gpu/globals'
 import type { Gpu } from '../gpu/gpu'
 import type { Sheet } from '../gpu/pictures'
@@ -163,20 +163,6 @@ const SUM = /* wgsl */`#include cells, maths
   }
 }`
 
-/** A block of soft noise that repeats, for swirls in dust and fog. */
-function swirls(n = 32): Data3DTexture {
-  const r = new Rng('swirls'), out = new Float32Array(n ** 3); let amp = 1, sum = 0
-  for (const cells of [4, 8, 16]) { // hills of three sizes
-    const w = cells - 1, dots = new Float32Array(cells ** 3), ease = (t: number) => t * t * (3 - 2 * t), k = cells / n; for (let i = 0; i < dots.length; i++) dots[i] = r.next()
-    for (let z = 0, i = 0; z < n; z++) { const Z = Math.floor(z * k), c = ease(z * k - Z); for (let y = 0; y < n; y++) {
-      const Y = Math.floor(y * k), b = ease(y * k - Y), p = (Z * cells + Y) * cells, q = (Z * cells + (Y + 1 & w)) * cells, P = ((Z + 1 & w) * cells + Y) * cells, Q = ((Z + 1 & w) * cells + (Y + 1 & w)) * cells
-      for (let x = 0; x < n; x++, i++) { const X = Math.floor(x * k), a = ease(x * k - X), R = X + 1 & w; out[i] += amp * (((dots[p + X] * (1 - a) + dots[p + R] * a) * (1 - b) + (dots[q + X] * (1 - a) + dots[q + R] * a) * b) * (1 - c) + ((dots[P + X] * (1 - a) + dots[P + R] * a) * (1 - b) + (dots[Q + X] * (1 - a) + dots[Q + R] * a) * b) * c) }
-    } } sum += amp; amp *= 0.5
-  }
-  let lo = Infinity, hi = -Infinity; for (const v of out) { if (v < lo) lo = v; if (v > hi) hi = v } const all = new Uint8Array(out.length); for (let i = 0; i < all.length; i++) all[i] = (out[i] - lo) / (hi - lo) * 255; const t = new Data3DTexture(all, n, n, n)
-  t.name = 'swirls'; t.format = RedFormat; t.type = UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = RepeatWrapping; t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true; return t
-}
-
 /** What one view has: the light of this picture, that of the last ones, and the sum along every column. */
 class Grid {
   /** How much of the sun reaches a cell, and how much of that shines into shade. */ sunny: [Sheet, Sheet]; now: Sheet; kept: [Sheet, Sheet]; upto: Sheet; turn = 0; used = 0; /** The turn in which the sun was last asked. */ shone = -9; /** Where its layers lay in the last picture. */ readonly old = new Vector4()
@@ -199,9 +185,14 @@ export class Air {
   private work() {
     const { gpu } = this.p, level = !!gpu.common, key = level ? 'level' : ''; let w = this.works.get(key); if (w) return w; const some = { value: [...this.grids.values()][0]?.now ?? null as any, as: 'block' as const }, onto = { sheet: this.blank() }
     const old = { value: new Vector4() }, turn = { value: 0 }, sun = new Work(gpu, { name: 'sun in the air', code: SUN, onto: { sunny: { ...onto } }, uniforms: { was: { ...some }, old, turn, fresh: { value: 0.06 }, wide: { value: 8 } } })
-    const light = new Work(gpu, { name: `light in the air${level ? ' of rooms' : ''}`, code: LIGHT, common: level, flags: { LEVEL: level, CONES: 1 }, onto: { now: { ...onto } }, uniforms: { sunny: { ...some }, turn, each: { value: new Vector2(1, 0) }, dust: { value: new Vector2() }, wide: { value: 0 }, many: { value: 0 }, power: { value: new Vector3() }, murk: { value: this.murk }, flow: { value: this.flow }, sea: { value: DRY }, bank: { value: this.bank }, swirls: { value: this.noise ??= swirls(), as: 'block' } } })
+    const light = new Work(gpu, { name: `light in the air${level ? ' of rooms' : ''}`, code: LIGHT, common: level, flags: { LEVEL: level, CONES: 1 }, onto: { now: { ...onto } }, uniforms: { sunny: { ...some }, turn, each: { value: new Vector2(1, 0) }, dust: { value: new Vector2() }, wide: { value: 0 }, many: { value: 0 }, power: { value: new Vector3() }, murk: { value: this.murk }, flow: { value: this.flow }, sea: { value: DRY }, bank: { value: this.bank }, swirls: { value: this.noise ??= this.swirls(), as: 'block' } } })
     const sum = new Work(gpu, { name: 'light up to a place', code: SUM, onto: { kept: { ...onto }, upto: { ...onto } }, uniforms: { now: { ...some }, was: { ...some }, old, fresh: { value: 0.1 }, each: light.uniforms.each } })
     this.works.set(key, w = { sun, light, sum }); return w
+  }
+  /** What dust and fog are swirled by. */
+  private swirls(n = 32) {
+    const t = new Data3DTexture(null, n, n, n); t.name = 'swirls'; t.format = RedFormat; t.type = UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = RepeatWrapping; t.minFilter = t.magFilter = LinearFilter
+    t.image.data = filled('drifts', new Uint8Array(n ** 3).fill(128), this.p.gpu.patient, () => { t.needsUpdate = true }); t.needsUpdate = true; return t
   }
   private empty?: Sheet; private blank() { return this.empty ??= this.p.gpu.pictures.sheet('no light', 1, 1, 'rgba16float', { storage: true, dim: '3d', layers: 1 }) }
   /** Asks for its shaders. */ ready(sure = false) { if (sure || this.wanted) this.work() }

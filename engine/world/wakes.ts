@@ -61,7 +61,7 @@ export class Wakes {
     const on = this.blows.find((b) => b.age < 9 && (b.x - x) ** 2 + (b.z - z) ** 2 < wide * wide * 0.25); if (on) on.age = Math.min(on.age, 1); else if (Math.abs(deep) > 0.05) this.blows.push({ x, z, reach: wide * 2, speed: Math.max(0, deep) * THROWS, age: 0 })
     if (this.fresh.length < 12) this.fresh.push({ x, z, r, depth: Math.abs(depth), foam, n: 0 })
   }
-  clear() { this.waves.clear(); this.moved.length = this.holds.length = this.fresh.length = this.blows.length = 0; this.dice = new Rng('wakes'); this.n = EVERY - 1; this.next = 0 }
+  clear() { this.waves.clear(); this.moved.length = this.holds.length = this.fresh.length = this.blows.length = 0; this.dice = new Rng('wakes'); this.n = EVERY - 1; this.next = this.owed = 0; this.known = NaN }
 
   /** On every step of the game. */
   tick() {
@@ -70,8 +70,11 @@ export class Wakes {
     waves.begin(); for (const e of g.entities) if (e.alive && !e.parent) this.weigh(e)
     for (const w of this.waters) this.boil(w); let k = 0; for (const h of this.holds) { waves.push(h.x, h.z, h.r, h.r, 0, 1, h.depth); if (h.foam > 0) waves.whiten(h.x, h.z, h.r * 0.8, h.foam); if (--h.n > 0) this.holds[k++] = h } this.holds.length = k
     waves.work(0); if (!tiles.length) return // where a gate has moved one looks at once whether the water is open, everywhere else now and then: tides come slowly
-    const t = this.moved.shift(); if (t && tiles.includes(t)) waves.look(t); else if (waves.turn % 3 === 0) waves.look(tiles[this.next = (this.next + 1) % tiles.length])
+    const at = this.moved.findIndex((t) => waves.turn - t.looked > 3 || waves.turn < t.looked) /* a raft that sails there all the time is not looked for in every moment */, t = at < 0 ? undefined : this.moved.splice(at, 1)[0]; if (t && tiles.includes(t)) waves.look(t); else if (waves.turn % 3 === 0 && (this.news(tiles.length) || waves.turn % 24 === 0)) waves.look(tiles[this.next = (this.next + 1) % tiles.length])
   }
+  /** Is something solid new, or gone, or has a water risen by a finger's breadth? Then every tile is looked at once more, one after the other. Otherwise that would find what it found before. */
+  private news(all: number) { let now = this.g.physics?.built ?? 0; for (const w of this.waters) now += (w.alive ? 1 : 0) + Math.round(w.level * 50) * 1e6; if (now !== this.known) { this.known = now; this.owed = all } if (this.owed <= 0) return false; this.owed--; return true }
+  private known = NaN; private owed = 0
   /** Water that comes up quickly is never smooth: here and there near those who play it wells up. */
   private boil(w: Water) {
     const was = this.levels.get(w) ?? w.level, fast = (w.level - was) / DT; this.levels.set(w, w.level); if (!w.alive || fast < 0.06 || w.kind === 'ice') return; const { dice } = this

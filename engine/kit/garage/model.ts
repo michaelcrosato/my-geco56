@@ -2,6 +2,8 @@
 import { BufferAttribute, BufferGeometry, ConeGeometry, DoubleSide, Group, Mesh, Object3D, SkinnedMesh, Vector3 } from 'three'
 import type { Game } from '../../game'
 import { fail, pickNamed, suggest } from '../../core/errors'
+import { flat, full } from '../../core/flat'
+import { Kept } from '../../core/kept'
 import { Rng, type Tint } from '../../core/math'
 import { Shader } from '../../gpu/shader'
 import { atDetail, LIGHT, paintMaterial, renumber, Shop, weld, type Mark, type P3, type PaintUniforms } from './bodyshop'
@@ -40,12 +42,13 @@ export interface VehicleModelOptions {
 }
 
 const PAIRS: [string, string][] = [['#e5262b', '#ffd23f'], ['#1f6fe5', '#f4f6fa'], ['#1fa850', '#ffe14d'], ['#ff7a1a', '#23303f'], ['#7a35f0', '#39e6c8'], ['#ffc814', '#d8232a'], ['#ff5fa2', '#fff2f8'], ['#0fa9c4', '#ff7a45'], ['#23262f', '#ff3b30'], ['#eef1f5', '#1f6fe5']]
-interface Shape { lods: BufferGeometry[]; /** What throws the shadow. */ shade: BufferGeometry; bones: Shop['bones']; built: Built; /** Where each of its lods has the number. */ marks: Mark[][] }
-const shapes = new Map<string, Shape>(), /** The same by all but the number: only as many digits. */ kin = new Map<string, Shape>()
+interface Shape { lods: BufferGeometry[]; /** What throws the shadow. */ shade: BufferGeometry; bones: Shop['bones']; built: Built; /** Where each of its lods has the number, and which that is. */ marks: Mark[][]; number: string }
+const shapes = new Map<string, Shape>(), /** The same by all but the number: only as many digits. */ kin = new Kept<Shape>(99, 'vehicle', (s) => { const lods = s.lods.map(flat), like = s.lods.indexOf(s.shade), shade = like < 0 ? flat(s.shade) : like; return lods.every(Boolean) && shade !== undefined ? { ...s, lods, shade } : undefined }, (x) => { const lods = x.lods.map(full); return { ...x, lods, shade: typeof x.shade === 'number' ? lods[x.shade] : full(x.shade) } })
 /** Builds what stands behind a key. One that differs from another in its number alone is taken from that one. */
 function shapeOf(make: Maker, number: string, driver: string | false, weak: boolean, like: string): Shape {
-  const twin = kin.get(like); if (twin) return { ...twin, lods: twin.lods.map((l, i) => renumber(l, twin.marks[i], number)) }
-  let built!: Built, bones!: Shop['bones']; const marks: Mark[][] = [], cut = (k: number) => atDetail(k, () => { const s = new Shop(); built = make(s, { number, driver }); bones = s.bones; marks.push(s.marks); return s.geometry() }), lods = (weak ? [0.46, 0.26] : [1, 0.5, 0.28]).map(cut), shape = { lods, shade: weak ? cut(0.12) : lods[1], bones, built, marks }; kin.set(like, shape); return shape
+  const twin = kin.get(like, () => {
+    let built!: Built, bones!: Shop['bones']; const marks: Mark[][] = [], cut = (k: number) => atDetail(k, () => { const s = new Shop(); built = make(s, { number, driver }); bones = s.bones; marks.push(s.marks); return s.geometry() }), lods = (weak ? [0.46, 0.26] : [1, 0.5, 0.28]).map(cut); return { lods, shade: weak ? cut(0.12) : lods[1], bones, built, marks, number }
+  }); return twin.number === number ? twin : { ...twin, number, lods: twin.lods.map((l, i) => renumber(l, twin.marks[i], number)) }
 }
 /** Names of the shapes a kind comes in. */
 export const vehicleStyles = (kind: VehicleKind) => Object.keys(SHAPES[kind] ?? {})

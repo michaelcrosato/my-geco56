@@ -115,7 +115,7 @@ export class Body {
       this.mass = want
       for (const c of this.colliders) c.setContactForceEventThreshold(want * 90)
     }
-    this._keep(); physics.bodies.add(this); physics.fresh.add(this); physics.dirty = true
+    this._keep(); physics.bodies.add(this); physics.fresh.add(this); physics.dirty = true; if (this.kind !== 'dynamic') physics.built++
   }
   private dress(shapes: RAPIER.ColliderDesc[]) {
     const { o, kind, physics } = this, R = RAPIER
@@ -128,7 +128,7 @@ export class Body {
     }
   }
   /** @internal Takes a shape in place of one it had, for what loses pieces while others stand on it. */
-  _swap(old?: RAPIER.Collider, shape?: RAPIER.ColliderDesc): RAPIER.Collider | undefined { const { physics: P, colliders: l } = this; P.dirty = true; if (old) { P.owners.delete(old.handle); P.world.removeCollider(old, true); l.splice(l.indexOf(old), 1) } if (!shape) return; this.dress([shape]); return l[l.length - 1] }
+  _swap(old?: RAPIER.Collider, shape?: RAPIER.ColliderDesc): RAPIER.Collider | undefined { const { physics: P, colliders: l } = this; P.dirty = true; P.built++; if (old) { P.owners.delete(old.handle); P.world.removeCollider(old, true); l.splice(l.indexOf(old), 1) } if (!shape) return; this.dress([shape]); return l[l.length - 1] }
   /** @internal It was put where it is, without a way there. */ _put = false
   /** @internal */ _keep() { this._pos.copy(this.e.pos); this._vel.copy(this.e.vel); this._quat.copy(this.e.quat); this._spin.copy(this.spin) }
   /** Pushes a dynamic body with an instant kick (kg·m/s), at a point if given. */
@@ -140,7 +140,7 @@ export class Body {
   twist(x: number, y: number, z: number) { this.spin.x += x; this.spin.y += y; this.spin.z += z }
   sleep() { this.rb.sleep() }
   /** @internal What was fixed to its place comes loose: from now on code moves it, and it takes along whoever stands on it. */
-  _loosen() { if (this.kind !== 'static') return; const R = RAPIER; this.kind = 'kinematic'; this.rb.setBodyType(R.RigidBodyType.KinematicPositionBased, true); for (const c of this.colliders) { c.setCollisionGroups(GROUPS.body); c.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS); c.setActiveCollisionTypes(R.ActiveCollisionTypes.DEFAULT | R.ActiveCollisionTypes.KINEMATIC_KINEMATIC) } }
+  _loosen() { if (this.kind !== 'static') return; this.physics.built++; const R = RAPIER; this.kind = 'kinematic'; this.rb.setBodyType(R.RigidBodyType.KinematicPositionBased, true); for (const c of this.colliders) { c.setCollisionGroups(GROUPS.body); c.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS); c.setActiveCollisionTypes(R.ActiveCollisionTypes.DEFAULT | R.ActiveCollisionTypes.KINEMATIC_KINEMATIC) } }
   /** @internal writes changes made by game code into the simulation */
   _flush() {
     const { e, rb } = this
@@ -153,7 +153,7 @@ export class Body {
       // Put there at once, or two metres off within a step: it did not fly there, and shoots away nothing that lies between.
       if (this.physics.fresh.has(this) || this._put || this._pos.distanceToSquared(e.pos) > 4) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true); this._put = false } else { rb.setNextKinematicTranslation(e.pos); rb.setNextKinematicRotation(e.quat) }
     }
-    else if (!near(e.pos, this._pos) || Math.abs(e.quat.dot(this._quat)) < 0.9999999) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true); this.physics.dirty = true }
+    else if (!near(e.pos, this._pos) || Math.abs(e.quat.dot(this._quat)) < 0.9999999) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true); this.physics.dirty = true; this.physics.built++ }
     this._keep()
   }
   /** @internal reads the simulation back into the entity */
@@ -168,7 +168,7 @@ export class Body {
     if (!this.physics.bodies.has(this)) return; if (this.e.body === this) this.e.body = undefined // whoever has done that by hand must not trip over it when the scene ends
     for (const c of this.colliders) this.physics.owners.delete(c.handle)
     this.colliders.length = 0 // whoever still holds the body must not reach into shapes that are gone: that stops the physics for good
-    this.physics.bodies.delete(this); this.physics.fresh.delete(this); this.physics.world.removeRigidBody(this.rb); this.physics.dirty = true
+    this.physics.bodies.delete(this); this.physics.fresh.delete(this); this.physics.world.removeRigidBody(this.rb); this.physics.dirty = true; if (this.kind !== 'dynamic') this.physics.built++
   }
 }
 
@@ -270,9 +270,10 @@ export class Physics {
   /** @internal Of a land of kilometres: solid only while somebody moves near by, and taken away again. Paths ask the land instead. */ readonly brief = new Set<number>()
   /** Adds level geometry that belongs to no entity. slim: a trunk or a post, which cameras look past. */
   addWorld(desc: RAPIER.ColliderDesc, slim = false) { return this.stand(desc, slim) }
-  private stand(desc: RAPIER.ColliderDesc, slim: boolean) { desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; const c = this.world.createCollider(desc); slim ? this.slim.add(c.handle) : this.slim.delete(c.handle); return c }
+  /** @internal Counts whatever solid was built, taken away or put elsewhere, loose things aside: for whoever would have to look again. */ built = 0
+  private stand(desc: RAPIER.ColliderDesc, slim: boolean) { this.built++; desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; const c = this.world.createCollider(desc); slim ? this.slim.add(c.handle) : this.slim.delete(c.handle); return c }
   /** @internal The same for what is there only while somebody is near. */ visit(desc: RAPIER.ColliderDesc, slim: boolean) { const c = this.stand(desc, slim); this.brief.add(c.handle); return c }
-  /** @internal wake: whatever lies on it notices. */ leave(c: RAPIER.Collider, wake = false) { this.brief.delete(c.handle); this.slim.delete(c.handle); this.world.removeCollider(c, wake) }
+  /** @internal wake: whatever lies on it notices. */ leave(c: RAPIER.Collider, wake = false) { this.built++; this.brief.delete(c.handle); this.slim.delete(c.handle); this.world.removeCollider(c, wake) }
   private slim = new Set<number>(); /** @internal Is this the trunk of a tree, or a mast? */ trunk(handle: number) { return this.slim.has(handle) } private bulk = new WeakMap<RAPIER.Collider, boolean | number>(); private lens = new RAPIER.Ball(0.18); private hero?: Entity
   /** What is big enough to be in somebody's way: the level, landscapes, and whatever is as big as a gate, also while it moves; a roof however thin, with its long rims, and the floor he stands on, but not a deck beside which he falls or swims. Not people and creatures, trees, posts and loose things. */
   private bars = (c: RAPIER.Collider) => {

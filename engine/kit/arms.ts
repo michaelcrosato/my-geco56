@@ -3,6 +3,7 @@ import { Color, DoubleSide, Float32BufferAttribute, Group, Matrix4, Mesh, MeshSt
 import type { Game } from '../game'
 import type { Character } from '../char/character'
 import { canvas } from '../core/canvas'
+import { Kept, nameOf } from '../core/kept'
 import { toColor, type Tint } from '../core/math'
 
 export interface SleeveOptions {
@@ -20,6 +21,7 @@ export const POSE = {
   rest: [[0.2, 0.2, 0.2, 0], [0.35, 0.5, 0.25, 0.03], [0.45, 0.6, 0.3, 0], [0.55, 0.7, 0.35, -0.02], [0.6, 0.75, 0.4, -0.06]] as Fingers,
   fist: flat([0.55, 0.6, 0.7, 0], [1.35, 1.6, 0.9, 0]), /** One finger stays straight. */ point: [[0.6, 0.6, 0.6, 0], [0.04, 0.06, 0.04, 0], [1.35, 1.6, 0.9, 0], [1.35, 1.6, 0.9, 0], [1.35, 1.6, 0.9, 0]] as Fingers, /** Round a handle, or another hand. */ clasp: flat([0.45, 0.35, 0.3, 0], [0.75, 0.95, 0.5, 0]), pinch: [[0.35, 0.25, 0.3, 0], [0.75, 0.75, 0.35, 0], [0.8, 0.8, 0.4, 0], [0.95, 0.9, 0.5, 0], [1.05, 1, 0.5, 0]] as Fingers,
 }
+/** How a hand closes round something: to feel for it finger by finger takes a tenth of a second. */ const grips = new Kept<Fingers>(200, 'grip')
 const FINGERS = ['thumb', 'index', 'middle', 'ring', 'little'], THICK = [0.0095, 0.0078, 0.0078, 0.0074, 0.0066], MOST = [[0.75, 0.8, 0.95], [1.45, 1.75, 1.1], [1.5, 1.75, 1.1], [1.5, 1.75, 1.1], [1.5, 1.75, 1.1]]
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), _m = new Matrix4(), _n = new Matrix4(), ONE = new Vector3(1, 1, 1), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0)
 /** Looks that are drawn, not photographed, get rounder and simpler hands. */
@@ -75,6 +77,10 @@ export class Arm {
   }
   /** Closes every finger round a thing until it touches: tris are its corners, nine numbers each, seen from the palm (mirrored for the left). */
   close(tris: Float32Array, o: { trigger?: Vector3; skip?: number[]; along?: boolean } = {}): Fingers {
+    const hand = [...this.palm.elements]; for (const n of FINGERS) { for (let k = 1; k < 4; k++) hand.push(...this.bones[n + k].position.toArray(), ...this.rest[n + k].toArray()); hand.push(this.long[n + 3]) }
+    return grips.get(nameOf(tris, hand, o.trigger?.toArray() ?? [], [-1, ...o.skip ?? [], o.along ? -2 : -3]), () => this.closes(tris, o)).map((f) => [...f] as Bend)
+  }
+  private closes(tris: Float32Array, o: { trigger?: Vector3; skip?: number[]; along?: boolean }): Fingers {
     const near: number[] = []; for (let i = 0; i < tris.length; i += 9) { let ok = false; for (let k = 0; k < 9 && !ok; k += 3) ok = Math.abs(tris[i + k]) < 0.12 && Math.abs(tris[i + k + 1]) < 0.12 && tris[i + k + 2] > -0.12 && tris[i + k + 2] < 0.16; if (!ok) { const lo = (a: number) => Math.min(tris[i + a], tris[i + 3 + a], tris[i + 6 + a]), hi = (a: number) => Math.max(tris[i + a], tris[i + 3 + a], tris[i + 6 + a]); ok = lo(0) < 0.09 && hi(0) > -0.09 && lo(1) < 0.09 && hi(1) > -0.09 && lo(2) < 0.13 && hi(2) > -0.09 } if (ok) near.push(i) }
     const J = [new Vector3(), new Vector3(), new Vector3(), new Vector3()], P = new Vector3(), out = POSE.open.map((x) => [...x] as Bend)
     const touches = (i: number, from: number, f: Bend) => { this.chain(i, f, J); for (let s = from; s < 3; s++) for (let k = 1; k <= 3; k++) { P.lerpVectors(J[s], J[s + 1], k / 3 - (s === 2 && k === 3 ? 0.12 : 0)); const r = THICK[i] * (s === 2 ? 0.92 : 1); if (hits(tris, near, P, r)) return s + 1 } return 0 }

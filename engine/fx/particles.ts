@@ -1,10 +1,11 @@
 // Every flat particle in the game, in one draw call: moved here on the processor, sorted for each eye, shaped and lit by one shader.
 // A "style" is one row of a table texture: colours, size, wear, brightness over life, and how it takes light. Particles only carry which row they use.
 import { CustomBlending, DataTexture, DynamicDrawUsage, FloatType, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, NearestFilter, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat, UnsignedIntType, Vector4, ZeroFactor, type Camera } from 'three'
-import { clamp, Rng, fxRng } from '../core/math'
+import { clamp, fxRng } from '../core/math'
 import { GLOBALS } from '../gpu/globals'
 import { Shader } from '../gpu/shader'
 import { part, type Uniforms } from '../gpu/wgsl'
+import { filled } from './swirls'
 
 /** Numbers kept for each particle, for each row's motion, and for each emitter; and how many whole numbers of 4 bytes the graphics card gets for a particle. */
 export const P = 20, PH = 13, EM = 14
@@ -156,23 +157,6 @@ fn cage(on: vec3f) -> f32 { let n = vec3f(-0.5, -0.809017, 0.309017); var p = on
 
 const NO_SWARM = new Array(16).fill(0)
 
-/** Swirling air: a small block of curling directions that repeats. */
-function swirls() {
-  const N = 32, W = N - 1, r = new Rng('swirl'), pot = [0, 1, 2].map(() => { const p = new Float32Array(N * N * N); for (let i = 0; i < p.length; i++) p[i] = r.next() - 0.5; return p }), row = new Float32Array(N + 6)
-  // Each is made soft along all three ways, twice: rows of numbers that lie 1, N and N * N apart, and go on at the other end.
-  for (const p of pot) for (let pass = 0; pass < 2; pass++) for (const step of [1, N, N * N]) for (let u = 0; u < N * N; u++) {
-    const from = step === 1 ? u * N : step === N ? (u >> 5) * N * N + (u & W) : u; for (let i = 0; i < N + 6; i++) row[i] = p[from + (i - 3 & W) * step]
-    for (let i = 0; i < N; i++) p[from + i * step] = (row[i] + row[i + 1] + row[i + 2] + row[i + 3] + row[i + 4] + row[i + 5] + row[i + 6]) / 7
-  }
-  const out = new Float32Array(N * N * N * 3), [a, b, c] = pot; let sum = 0
-  for (let z = 0, i = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, i += 3) {
-    const q = (z * N + y) * N, X = q + (x + 1 & W), x0 = q + (x - 1 & W), Y = (z * N + (y + 1 & W)) * N + x, y0 = (z * N + (y - 1 & W)) * N + x, Z = ((z + 1 & W) * N + y) * N + x, z0 = ((z - 1 & W) * N + y) * N + x
-    out[i] = c[Y] - c[y0] - (b[Z] - b[z0]); out[i + 1] = a[Z] - a[z0] - (c[X] - c[x0]); out[i + 2] = b[X] - b[x0] - (a[Y] - a[y0]); sum += out[i] ** 2 + out[i + 1] ** 2 + out[i + 2] ** 2
-  }
-  const k = 1 / Math.sqrt(sum / (N * N * N)); for (let i = 0; i < out.length; i++) out[i] *= k
-  return out
-}
-
 /** Called when a particle that leaves things behind, or bursts at its end, does so. scale is how much bigger than usual it is. */
 export type Shed = (x: number, y: number, z: number, vx: number, vy: number, vz: number, em: number, scale: number) => void
 
@@ -187,11 +171,12 @@ export class Particles {
   /** Functions called while particles live or when they end. Rows point at them by number + 1. */
   readonly sheds: { rate: number; fn: Shed }[] = []
   private readonly table: Float32Array; readonly tab: DataTexture; private readonly inst: InstancedInterleavedBuffer; /** The same bytes as fractions. */ private readonly fine: Float32Array
-  private readonly bucket: Uint16Array; private readonly heads = new Uint32Array(4097); /** Made with the rest, not when the first spark flies: that is when the picture must not wait. */ private readonly field = swirls(); private time = 0
+  private readonly bucket: Uint16Array; private readonly heads = new Uint32Array(4097); /** Which way the air curls. */ private readonly field: Float32Array; private time = 0
   /** How many were drawn in the last view. */
   drawn = 0
   rows = 0
-  constructor(readonly cap: number, shared: Uniforms) {
+  constructor(readonly cap: number, shared: Uniforms, hold = false) {
+    this.field = filled('curls', new Float32Array(32 ** 3 * 3), hold)
     this.d = new Float32Array(cap * P); this.bucket = new Uint16Array(cap)
     this.table = new Float32Array(WIDE * MAX_ROWS * 4); this.tab = new DataTexture(this.table, WIDE, MAX_ROWS, RGBAFormat, FloatType); this.tab.minFilter = this.tab.magFilter = NearestFilter; this.tab.needsUpdate = true
     // 32 bytes for each: place and size, then packed two by two its direction and turn, age and seed, style and opacity.
@@ -199,7 +184,7 @@ export class Particles {
     ;['a', 'b'].forEach((k, i) => geo.setAttribute(k, Object.assign(new InterleavedBufferAttribute(this.inst, 4, i * 4), { gpuType: UnsignedIntType })))
     // In the alpha of the picture they leave how much of the solid scene still shows, so that ink lines are not drawn over smoke.
     this.mesh = new Mesh(geo, new Shader({ name: 'particles', code: CODE, uniforms: { ...shared, table: { value: this.tab } }, depthWrite: false, transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneMinusSrcAlphaFactor, side: 2 }))
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 60; this.mesh.name = 'particles'; this.mesh.matrixAutoUpdate = false
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 60; this.mesh.name = 'particles'; this.mesh.userData.curls = this.field; this.mesh.matrixAutoUpdate = false
     for (let i = 0; i < MAX_EMITTERS; i++) this.em[i * EM + 3] = 1
   }
   /** Writes one row of the table and gives its number. */

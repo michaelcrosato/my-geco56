@@ -1,8 +1,10 @@
 // Models made in code: bevelled, painted, softly shaded pieces joined into one mesh that is drawn as cheaply as a library model.
-import { BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Euler, Shape, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
+import { BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Euler, Shape, SphereGeometry, TorusGeometry, Vector2, Vector3, type Material } from 'three'
 import type { Game, Plugin } from '../game'
 import { check, fail, suggest, legless } from '../core/errors'
+import { flat, full, type Flat } from '../core/flat'
 import { clamp, fbm, noise3, Rng, toColor, type Tint } from '../core/math'
+import { keep, take } from '../core/visits'
 import { boxGeometry, Prop, type PropOptions, type Steered } from '../world/props'
 import type { Hero } from '../char/hero'
 import { hook, type Hook } from '../gpu/shader'
@@ -266,8 +268,15 @@ function measure(m: Maker, wobble = 0): Measured {
   }
   return { lo, hi, rad: Math.sqrt(rad), tri }
 }
-/** Joins the pieces of a maker into meshes, one per part, with shading painted in. */
-export function finishSculpt(m: Maker, o: SculptOptions, rays: number, { lo, hi, rad, tri }: Measured = measure(m, o.wobble)): Object3D {
+/** Joins the pieces of a maker into meshes, one per part, with shading painted in. The browser keeps them for the next visit: see core/visits.ts. */
+export function finishSculpt(m: Maker, o: SculptOptions, rays: number, size: Measured = measure(m, o.wobble), name = m.worn ? '' : nameOf(m, o, rays)): Object3D {
+  if (!name) return join(m, o, rays, size); const at = `model ${name}`, old = take(at) as Kept[] | undefined; if (old) return again(old)
+  const t = performance.now(), root = join(m, o, rays, size); keep(at, () => { const l = root.children.map((x) => { const { name, position: p } = x, shape = flat((x as Mesh).geometry); return shape && { name, at: [p.x, p.y, p.z], shape } }); return l.every(Boolean) ? l : undefined }, performance.now() - t); return root
+}
+/** A part of a finished model as plain numbers. */ interface Kept { name: string; at: V3; shape: Flat }
+function again(l: Kept[]): Object3D { const root = new Object3D(); for (const { name, at, shape } of l) root.add(meshOf(full(shape), name, ...at)); return root }
+function meshOf(g: BufferGeometry, name: string, x: number, y: number, z: number, worn?: Material) { const mesh = new Mesh(g, worn ?? sculptMaterial()); mesh.name = name; mesh.position.set(x, y, z); mesh.castShadow = mesh.receiveShadow = true; return mesh }
+function join(m: Maker, o: SculptOptions, rays: number, { lo, hi, rad, tri }: Measured): Object3D {
   const root = new Object3D(), rng = new Rng(`${o.seed ?? 1}v`), shade = o.shade ?? 0.8, fade = o.fade ?? 0.25, vary = o.vary ?? 0.12, parts = new Map<string, Raw[]>(); for (const r of m.raws) { const l = parts.get(r.part); l ? l.push(r) : parts.set(r.part, [r]) }
   const plates = o.plates ?? Math.max(0.1, rad / 10), H = hi - lo || 1, smooth = new Map([...parts].map(([name, raws]) => [name, raws.map(smoothNormals)]))
   // What glows is as bright in a corner as anywhere, so nobody asks for that.
@@ -290,7 +299,7 @@ export function finishSculpt(m: Maker, o: SculptOptions, rays: number, { lo, hi,
       for (let v = 0; v < col.length; v++) col[v] = clamp(col[v], 0, 1.5)
     }; for (let q = 0; q < dim.length; q += 2) first += (dim[q + 1] - dim[q]) / 3
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 3)); g.setAttribute('color', new Late(col, 3, { of: open ?? NONE, from: 0, n: col.length, put: paint })); g.setAttribute('gMat', new BufferAttribute(mat, 3)); g.setIndex(new BufferAttribute(verts / 3 < 65535 ? new Uint16Array(idx) : idx, 1))
-    if (fit) g.setAttribute('gFit', new BufferAttribute(fit, 4)); const mesh = new Mesh(g, m.worn ?? sculptMaterial()); mesh.name = name || 'body'; mesh.position.copy(pivot); mesh.castShadow = mesh.receiveShadow = true; root.add(mesh)
+    if (fit) g.setAttribute('gFit', new BufferAttribute(fit, 4)); const mesh = meshOf(g, name || 'body', pivot.x, pivot.y, pivot.z, m.worn); root.add(mesh)
     if (m.worn && idx.length > 6000) { // from further away without what is smaller than a hand: bolts, latches, labels
       const from = new Map<number, number>(), keep: number[] = []; let at = 0; raws.forEach((r, q) => { const c = done[q], e = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let i = 0; i < c.pos.length; i++) { e[i % 3] = Math.min(e[i % 3], c.pos[i]); e[3 + i % 3] = Math.max(e[3 + i % 3], c.pos[i]) } if (r.glow || Math.max(e[3] - e[0], e[4] - e[1], e[5] - e[2]) > 0.13) for (let i = 0; i < c.idx.length; i++) keep.push(idx[at + i]); at += c.idx.length })
       const list = keep.map((v) => { let n = from.get(v); if (n === undefined) from.set(v, n = from.size); return n }), far = new BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) { const w = a.itemSize; far.setAttribute(k, new Late(new Float32Array(from.size * w), w, { of: a as BufferAttribute, from: 0, n: from.size * w, put: (d, all) => { for (const [v, n] of from) for (let c = 0; c < w; c++) d[n * w + c] = all[v * w + c] } })) }
@@ -366,7 +375,10 @@ let made = new Map<string, Block[]>(), before = new Map<string, Block[]>(), wait
 /** A name for what a maker has put together: the same pieces, the same name. */
 function nameOf(m: Maker, o: SculptOptions, rays: number) {
   let a = 0x811c9dc5 | 0, b = 0x1b873593, n = 0; for (const r of m.raws) for (const l of [new Int32Array(r.pos.buffer, r.pos.byteOffset, r.pos.length), r.idx]) for (let i = 0; i < l.length; i++) { const x = l[i]; a = Math.imul(a ^ x, 0x01000193); b = Math.imul((b << 13 | b >>> 19) ^ x, 0x85ebca6b) + n++ | 0 }
-  return `${a}/${b}/${n}/${rays}/${JSON.stringify([o, m.raws.map((r) => [r.part, r.color, r.top, r.rough, r.metal, r.glow, r.plated, r.flat, r.crease]), [...m.pivots].map(([k, v]) => [k, v.x, v.y, v.z])])}`
+  // What else goes into it: as a number too, for a name that is stored had better be short.
+  let c = 5381, d = 52711; const more = JSON.stringify([o, m.raws.map((r) => [r.part, r.color, r.top, r.rough, r.metal, r.glow, r.plated, r.skin, r.flat, r.crease]), [...m.pivots].map(([k, v]) => [k, v.x, v.y, v.z])]); for (let i = 0; i < more.length; i++) { const x = more.charCodeAt(i); c = Math.imul(c, 33) ^ x; d = Math.imul(d ^ x, 0x01000193) }
+  for (const r of m.raws) for (const l of [r.nor, r.fit, r.shade]) if (l) for (const x of new Int32Array(l.buffer, l.byteOffset, l.length)) c = Math.imul(c, 33) ^ x
+  return `${a}/${b}/${n}/${rays}/${c}/${d}/${more.length}`
 }
 /** A model made with g.model. Place it as often as you like: tower.put({ pos: [3, 4] }). */
 export class Sculpture {
@@ -397,7 +409,7 @@ export const sculptPlugin: Plugin = {
   name: 'sculpt',
   install(g) {
     g.model = (make, o = {}) => { check(o, 'SculptOptions', 'g.model'); if (typeof make === 'string') fail(`g.model('${make}'): g.model draws a model of your own.`, `One of the library is placed by its name: g.prop('${make}', { pos: [4, 2] }).`); if (typeof make !== 'function') fail('g.model() needs a function that builds the model.', "Example: g.model((m) => { m.paint('#c84'); m.box(1, 2, 1).at(0, 1) })."); const m = new Maker(o.seed ?? 1); make(m)
-      const size = measure(m, o.wobble), rays = { low: 8, medium: 12, high: 20, ultra: 28 }[g.render.quality.name] ?? 14, name = nameOf(m, o, rays), old = before.get(name)?.pop(), l = made.get(name); let b = old?.whole ? old : undefined; if (!b) waiting.push(b = new Block(() => finishSculpt(m, o, rays, size)))
+      const size = measure(m, o.wobble), rays = { low: 8, medium: 12, high: 20, ultra: 28 }[g.render.quality.name] ?? 14, name = nameOf(m, o, rays), old = before.get(name)?.pop(), l = made.get(name); let b = old?.whole ? old : undefined; if (!b) waiting.push(b = new Block(() => finishSculpt(m, o, rays, size, name)))
       if (l) { if (l.length < KEEP) l.push(b) } else if (made.size < KEEP) made.set(name, [b]); return new Sculpture(g, b, o, `sculpt${count++}`) }
     Prop.prototype.part = function (this: Prop, name: string) { let f: Object3D | undefined; const names: string[] = []; this.object.traverse((x) => { if (x.name === name) f ??= x; if (x.name) names.push(x.name) }); return f ?? fail(`${this.label} has no part called "${name}".`, `Its parts: ${[...new Set(names)].join(', ') || 'none'}.`) }
   },

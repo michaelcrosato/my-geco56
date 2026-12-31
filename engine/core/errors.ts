@@ -1,5 +1,5 @@
 // Every mistake a game can make ends here: say what went wrong, where, and how to fix it.
-import { SCHEMAS } from '../generated/schemas'
+import { SCHEMAS, told as aboutOption } from '../generated/schemas'
 
 /** An error a game author can act on. The message always ends with the fix. */
 export class GecoError extends Error {
@@ -88,7 +88,7 @@ export function pickNamed<T>(table: Record<string, T>, name: string, kind: strin
 // ---- option checking, driven by the TypeScript interfaces (see tools/gen-schemas.mjs) ----
 
 type TypeSpec = string | { lit: (string | number | boolean)[] } | { any: TypeSpec[] } | { ref: string } | { arr: TypeSpec; /** How many, for [x, y, z]. */ n?: number }
-export type Schema = { props: Record<string, { t: TypeSpec; o?: 1; d?: string }>; open?: 1; doc?: string }
+export type Schema = { props: Record<string, { t: TypeSpec; o?: 1; /** an angle */ r?: 1 }>; open?: 1; doc?: string }
 
 // Words other engines use for the same thing.
 const ALSO: Record<string, string[]> = {
@@ -141,7 +141,7 @@ export function inPlaceOf(type: string, key: string): string {
   const props = (SCHEMAS as Record<string, Schema>)[type]?.props, shown = /^Hud(\w+)Options$/.exec(type)?.[1]; if (!props) return ''
   if (key === 'player' && shown) return `Every player has a display: write p.hud.${shown.toLowerCase()}(…), with p out of g.players.`
   const names = Object.keys(props), also = (ALSO[key] ?? ALSO[key.toLowerCase()] ?? []).find((n) => names.includes(n))
-  return also ? `Use "${also}"${props[also].d ? `: ${props[also].d}` : '.'}` : suggest(key, names) || `Options are: ${names.join(', ')}.`
+  return also ? `Use "${also}"${aboutOption(type, also) ? `: ${aboutOption(type, also)}` : '.'}` : suggest(key, names) || `Options are: ${names.join(', ')}.`
 }
 /**
  * Checks an options object against the interface it is typed with, by name.
@@ -169,15 +169,15 @@ export function check<T>(value: T, type: string, where: string): T {
       const lits = literals(p.t).filter((x) => typeof x === 'string') as string[]
       if (typeof v === 'number' && Number.isNaN(v)) bad(key, `option "${key}" is NaN.`, 'A calculation before this call went wrong, often undefined + number or 0 / 0. Log the values that feed it.')
       else if (typeof v === 'string' && lits.length) bad(key, `"${key}" cannot be "${v}".`, (suggest(v, lits) || `Use one of: ${lits.join(', ')}.`) + (matches(1, p.t) ? ' Or give a number.' : ''))
-      else bad(key, `option "${key}" should be ${describe(p.t)}, but got ${kindOf(v)} ${short(v)}.`, p.d ? `${key}: ${p.d}` : `Pass ${describe(p.t)}.`)
+      else bad(key, `option "${key}" should be ${describe(p.t)}, but got ${kindOf(v)} ${short(v)}.`, aboutOption(type, key) ? `${key}: ${aboutOption(type, key)}` : `Pass ${describe(p.t)}.`)
       continue
     }
-    if (p.d && /\bradians\b(?! per)/.test(p.d)) for (const x of [v].flat()) if (Number.isInteger(x) && Math.abs(x) > 6) warn(`${where}: "${key}" is ${short(v)}, which looks like degrees.`, `Angles are in radians: deg(${x}) from 'geco', or ${+(x * Math.PI / 180).toFixed(2)}. A full turn is TAU.`)
+    if (p.r) for (const x of [v].flat()) if (Number.isInteger(x) && Math.abs(x) > 6) warn(`${where}: "${key}" is ${short(v)}, which looks like degrees.`, `Angles are in radians: deg(${x}) from 'geco', or ${+(x * Math.PI / 180).toFixed(2)}. A full turn is TAU.`)
     const ref = refIn(p.t, v)
     if (ref) check(v, ref, `${where} → ${key}`)
     else if (Array.isArray(v)) { const each = refOf(p.t); if (each) v.forEach((x, i) => { if (x && typeof x === 'object' && !Array.isArray(x)) check(x, each, `${where} → ${key}[${i}]`) }) }
   }
-  for (const [key, p] of Object.entries(schema.props)) if (!p.o && !told.has(key) && (value as any)[key] === undefined) fail(`${where}: "${key}" is missing.`, p.d ? `${key}: ${p.d}` : `Add ${key}: ${describe(p.t)}.`)
+  for (const [key, p] of Object.entries(schema.props)) if (!p.o && !told.has(key) && (value as any)[key] === undefined) fail(`${where}: "${key}" is missing.`, aboutOption(type, key) ? `${key}: ${aboutOption(type, key)}` : `Add ${key}: ${describe(p.t)}.`)
   return value
 }
 function short(v: any) { try { const s = JSON.stringify(v); return s && s.length < 60 ? s : '' } catch { return '' } }

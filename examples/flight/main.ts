@@ -24,10 +24,10 @@ game({
     const me = g.vehicle(kestrel(g, '#e0712c'), { kind: 'ship', control: true, team: 'wing', hp: 120, shield: 70, jets: JETS, arms: ['pulse', { kind: 'cannon', color: '#ffb84a' }, 'missile'], color: '#fff', accent: '#8fd8ff' })
     for (const [i, name] of ['Juno', 'Brick'].entries()) g.vehicle(kestrel(g, i ? '#3fae7a' : '#3a8fe0'), { kind: 'ship', pos: [i ? -26 : 26, 3, -20], team: 'wing', name, brain: 'wingman', jets: JETS })
 
-    const MAKE = { fighter: () => thorn(g), drone: () => thorn(g), sniper: () => thorn(g), bomber: () => maul(g) }, NAME = { fighter: 'Thorn', drone: 'Drone', sniper: 'Needle', bomber: 'Maul' }
-    const spawn = (kind: keyof typeof MAKE, i: number) => {
+    const small = thorn(g), large = maul(g), SHIP = { fighter: small, drone: small, sniper: small, bomber: large }, NAME = { fighter: 'Thorn', drone: 'Drone', sniper: 'Needle', bomber: 'Maul' }
+    const spawn = (kind: keyof typeof SHIP, i: number) => {
       const far = g.range(520, 640), a = g.range(-0.6, 0.6), at: [number, number, number] = [home.pos.x + Math.sin(a) * far + i * 22, g.range(-30, 90), home.pos.z + Math.cos(a) * far], big = kind === 'bomber'
-      const v = g.vehicle(MAKE[kind](), { kind: 'ship', name: NAME[kind], pos: at, rot: Math.PI + a, team: 'enemy', tag: 'enemy', hp: big ? 90 : kind === 'drone' ? 18 : 42, speed: big ? 42 : kind === 'drone' ? 74 : 64, scale: kind === 'drone' ? 0.6 : 1, brain: big ? { kind, foe: (e: any) => e === home || (!home.alive && e === me) } : kind, jets: big ? [[1.1, 0.1, -4.8], [-1.1, 0.1, -4.8]] : [[0, 0, -2.4]] })
+      const v = g.vehicle(SHIP[kind], { kind: 'ship', name: NAME[kind], pos: at, rot: Math.PI + a, team: 'enemy', tag: 'enemy', hp: big ? 90 : kind === 'drone' ? 18 : 42, speed: big ? 42 : kind === 'drone' ? 74 : 64, scale: kind === 'drone' ? 0.6 : 1, brain: big ? { kind, foe: (e: any) => e === home || (!home.alive && e === me) } : kind, jets: big ? [[1.1, 0.1, -4.8], [-1.1, 0.1, -4.8]] : [[0, 0, -2.4]] })
       g.fx('teleport', v.pos, { scale: 3 }); return v
     }
     const say = (who: string, text: string) => g.speak(who, text)

@@ -7,7 +7,7 @@ import { bend, roundsOf, type Round } from './flow'
 import type { Frame } from './frames'
 import { addKerbs } from './kerb'
 import { Lighting } from './light'
-import type { P3, Sheet, Stills } from './mesh'
+import { curve, type P3, type Sheet, type Stills } from './mesh'
 import type { Panels } from './panels'
 import type { Pieces } from './pieces'
 import type { Ribs } from './ribs'
@@ -44,14 +44,6 @@ export const HEAD = 0.28
 export interface Bay { x: number; y: number; z: number; nx: number; nz: number; dx: number; dz: number; yaw: number; /** Free metres to the left and right of its middle. */ left: number; right: number; room: number; floor: number; cell: LevelCell; hole?: Hole; pool: boolean; run: Run; s: number }
 
 const _mid = (a: number, b: number) => (a + b) / 2
-/** The upper edge of an opening from left to right. */
-export function curve(h: { s0: number; s1: number; y0: number; y1: number; top: HoleTop; line?: [number, number][] }): [number, number][] {
-  if (h.line) return h.line; const w = h.s1 - h.s0, c = _mid(h.s0, h.s1), out: [number, number][] = []
-  if (h.top === 'flat') return [[h.s0, h.y1], [h.s1, h.y1]]
-  if (h.top === 'cut') { const k = Math.min(w * 0.2, 0.45); return [[h.s0, h.y1 - k], [h.s0 + k, h.y1], [h.s1 - k, h.y1], [h.s1, h.y1 - k]] }
-  if (h.top === 'arch') { const rise = Math.min(w / 2, (h.y1 - h.y0) * 0.45); for (let i = 0; i <= 14; i++) { const a = Math.PI * (1 - i / 14); out.push([c + Math.cos(a) * w / 2, h.y1 - rise + Math.sin(a) * rise]) } return out }
-  const rise = Math.min(w * 0.8, (h.y1 - h.y0) * 0.5), R = (rise * rise + w * w / 4) / w; for (let i = 0; i <= 8; i++) { const x = i / 8 * w / 2; out.push([h.s0 + x, h.y1 - rise + Math.sqrt(Math.max(0, R * R - (R - x) ** 2))]) } for (let i = 7; i >= 0; i--) out.push([2 * c - out[i][0], out[i][1]]); return out
-}
 /** A side of a rectangle as a wall, seen from outside or from within. Sides count as in DIRS. */
 export function sideOf(b: { x0: number; z0: number; x1: number; z1: number }, e: number, within = false): Run {
   const k = within ? -1 : 1, nx = DIRS[e][0] * k, nz = DIRS[e][1] * k, dx = nz, dz = -nx, end = within ? 'in' : 'out'

@@ -67,7 +67,7 @@
       if (scene !== s.scene.at) begin(s); else note(s.step)
       while (bytes > 9e7 && T.steps.size > 200) { const k = T.steps.keys().next().value; bytes -= T.steps.get(k).ents.length * 260; T.steps.delete(k) }
     }
-    g._enter = async (...a) => { setup = true; const was = inside; inside = true; try { await enter(...a) } finally { inside = was; setup = false } }
+    g._enter = async (...a) => { setup = true; const was = inside; inside = true; scene = -1; try { await enter(...a) } finally { inside = was; setup = false; scene = -1 /* also when it is the same one once more, for whoever plays it again to get back in */ } }
     // The engine's own parts may look at the clock.
     for (const [o, k] of [[g.physics, 'step'], [g.physics, 'flush'], [g.net, '_tick'], [g.inputs, 'source'], [g.inputs.devices, 'sample']]) { const f = o[k]; o[k] = function (...a) { quiet++; try { return f.apply(this, a) } finally { quiet-- } } }
     // Clocks, chance and the screen, read by a rule.
@@ -115,8 +115,8 @@
     }, 100)
   }
   /** First step of the scene, and a sum for each step; the one before the first stands for the scene as it was built. */
-  T.digest = () => ({ scene, sums: [...T.sums] })
+  T.digest = () => { const s = g.net.session, r = s?.h.room; return { scene: s?.stale || s?.starting ? -1 : scene, term: r?.term, sums: [...T.sums] } }
   T.step = (n) => { const c = T.steps.get(n); return c && { ents: c.ents.map(([id, now]) => [id, T.names.get(id) ?? '#' + id, now]), state: c.state.map(([k, v]) => [k, v]), rng: c.rng, solids: c.solids } }
   T.fields = FIELDS
-  T.status = () => { const n = g.net, s = n.session, l = [...(n.room?.lines.values() ?? [])]; return { status: n.status, why: n.why, code: n.code, host: n.host, step: s?.step ?? 0, last: s?.log.last ?? 0, scene: s?.scene?.at ?? 0, name: g.sceneName, delay: n.delay, ping: n.ping, dry: s?.pace.dry ?? 0, differ: s?.differ, checks: s?.prints?.size ?? 0, progress: n.progress, sent: l.reduce((k, x) => k + x.sent, 0), lines: l.length, players: g.players.map((p) => ({ name: p.name, bot: p.bot, local: p.local, still: p.bot && !!p.entity && !p.think })), over: g.over, late: s ? [...s.guests.values()].reduce((k, x) => k + x.feed.late, 0) : 0, time: g.time } }
+  T.status = () => { const n = g.net, s = n.session, l = [...(n.room?.lines.values() ?? [])]; return { status: n.status, why: n.why, code: n.code, host: n.host, term: s?.h.room.term ?? 0, back: !!(s?.stale || s?.starting || s?.entering), step: s?.step ?? 0, last: s?.log.last ?? 0, scene: s?.scene?.at ?? 0, name: g.sceneName, delay: n.delay, ping: n.ping, dry: s?.pace.dry ?? 0, differ: s?.differ, checks: s?.prints?.size ?? 0, progress: n.progress, sent: l.reduce((k, x) => k + x.sent, 0), lines: l.length, players: g.players.map((p) => ({ name: p.name, bot: p.bot, local: p.local, still: p.bot && !!p.entity && !p.think })), over: g.over, late: s ? [...s.guests.values()].reduce((k, x) => k + x.feed.late, 0) : 0, time: g.time } }
 })()

@@ -57,9 +57,10 @@ export function screenRay(rig: CameraRig, x: number, y: number) {
 /** Where a point of the screen meets the level plane at height y0. */
 export function onPlane(rig: CameraRig, x: number, y: number, y0: number, out: Vector3) { const r = screenRay(rig, x, y); _plane.constant = -y0; return r.intersectPlane(_plane, out) && out.distanceTo(r.origin) < 2000 ? out : undefined }
 
-/** What g.use() made usable, with a tag or without. */
-const usable = (g: Game) => ((g as any)._usable ?? []) as { e: Entity; done: boolean }[]
-const matters = (g: Game, e: Entity) => e.alive && e._ob.visible && (e.maxHp > 0 || e.tags.size > 0 || e._has('click') || e._has('interact') || usable(g).some((u) => u.e === e && !u.done))
+const can = new Set<Entity>()
+/** What g.use() made usable, with a tag or without. Asked once for each look: there may be hundreds of things, and dozens to use. */
+const usable = (g: Game) => { can.clear(); for (const u of ((g as any)._usable ?? []) as { e: Entity; done: boolean }[]) if (!u.done) can.add(u.e); return can }
+const matters = (use: Set<Entity>, e: Entity) => e.alive && e._ob.visible && (e.maxHp > 0 || e.tags.size > 0 || e._has('click') || e._has('interact') || use.has(e))
 /**
  * Finds what a point of the screen is on. ground is the first thing solid enough to stand on (with aim: the first thing of any kind);
  * over is the thing there. A near miss counts when it is within slack pixels, and things without a body are found by where they appear.
@@ -74,11 +75,11 @@ export function look(g: Game, rig: CameraRig, x: number, y: number, o: { aim: bo
     const y0 = o.self?.pos.y ?? (rig.target instanceof Vector3 ? rig.target.y : 0), t = dir.y < -1e-3 ? (y0 - from.y) / dir.y : 1e9
     ground.copy(from).addScaledVector(dir, t > 0 && t < 400 ? t : 80)
   }
-  const direct = any?.entity && any.entity !== o.self && matters(g, any.entity) && sizeOf(any.entity).r < 12 ? any.entity : undefined
+  const use = usable(g), direct = any?.entity && any.entity !== o.self && matters(use, any.entity) && sizeOf(any.entity).r < 12 ? any.entity : undefined
   let best = direct, depth = any?.dist ?? Infinity, near = o.slack, sure = false
   const perMetre = o.high / 2 / Math.tan(rig.three.fov * Math.PI / 360)
   for (const e of g.entities) {
-    if (e === o.self || (o.self && e.parent === o.self) || (e.body && direct) || !matters(g, e)) continue
+    if (e === o.self || (o.self && e.parent === o.self) || (e.body && direct) || !matters(use, e)) continue
     const s = sizeOf(e), r = s.r * Math.max(e.scale.x, e.scale.y); if (r > 12) continue
     _c.copy(e.drawnAt); _c.y += s.up * e.scale.y; const along = _p.copy(_c).sub(from).dot(dir); if (along < 0.2 || along - r > depth + 0.3) continue
     const miss = Math.max(0, (_p.copy(from).addScaledVector(dir, along).distanceTo(_c) - r * 0.75) * perMetre / along)

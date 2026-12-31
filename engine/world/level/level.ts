@@ -20,7 +20,7 @@ import { SOLID } from './lattice'
 import { DIRS, isOpen, mouthsOf, readMap, rowsOf, type LevelCell, type LevelRoom, type MapText, type Read } from './map'
 import { Shell, type Paint, type Skin } from './shell'
 import { Stills, type Still } from './mesh'
-import { nightView, spaceView, Surfaces, type Surf } from './surface'
+import { darkness, surfacesOf, nightView, spaceView, Surfaces, type Surf } from './surface'
 import { Glow } from './glow'
 import { addFrames } from './frames'
 import { addSigns, addSoot, addWorks } from './works'
@@ -157,7 +157,7 @@ export interface LevelHoldOptions {
 export interface PlaceOptions { /** Turned, scaled and lifted so that it lies well: x, y, z say where it rests. */ pose?: Pose; /** What it stands on. */ on?: LevelThing; room?: number; /** Counted among the things of this room, though it is drawn with the open air. */ of?: LevelRoom; floor?: number; scale?: number; solid?: boolean; low?: boolean; top?: boolean; far?: number; tint?: Color; /** Lies on its side. */ roll?: number; /** Longer or shorter along the wall. */ stretch?: number }
 /** How a thing lies: its size then, how it is turned, and where its origin comes to be. */
 export interface Pose { size: [number, number, number]; k: number; pitch: number; roll: number; lift: number; along: number; aside: number; /** Turned about its own upright axis first. */ spin?: number }
-let surfaces: Surfaces | undefined, lit: Level | undefined
+let lit: Level | undefined
 /** Below that a room is new, and shows no years at all. */
 const NEW = 0.2
 /** Things that have been stained or eaten by rust for good, and what stands in a new room in their place. */
@@ -168,9 +168,6 @@ const HOME = new Color('#ffd7a0')
 const DARK = new Set(['isolation', 'holding', 'switchroom', 'genshed', 'coldstore', 'attic'])
 /** The faint light that is always there: with all power, and with none. */
 const NIGHT = [0.1, 0.9]
-/** How dark the sky is, 0 by day to 1 at night. */
-export const darkness = (g: Game): number => { const now = (g as any).sky?.now?.dark; if (typeof now === 'number') return now; const s = g.render.sun.position; return clamp(1.4 - s.y / Math.max(1e-3, s.length()) * 5) }
-export const surfacesOf = (g: Game) => surfaces?.g === g ? surfaces : surfaces = new Surfaces(g)
 const made = new Map<string, { root: Object3D; size: [number, number, number]; /** Height of its lowest point over its origin. */ low: number; round: boolean }>()
 
 /** The windows of a style in rooms as high as a game wants them. Those high up under the ceiling come down with it, as large as they were. */

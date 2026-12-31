@@ -45,6 +45,11 @@ struct Out { @builtin(position) at: vec4f, @location(0) uv: vec2f }
 @vertex fn corner(@builtin(vertex_index) i: u32) -> Out { let p = vec2f(f32(i32(i & 1u) * 4 - 1), f32(i32(i >> 1u) * 4 - 1)); return Out(vec4f(p, 0, 1), vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5)); }
 @fragment fn paint(v: Out) -> @location(0) vec4f { return textureSampleLevel(big, soft, v.uv, 0); }`
 
+/** The same for all layers of a stack at once, where the card may write to it by itself: a handful of commands instead of a pass for each layer and size. */
+const HALVE_STACK = (f: string) => /* wgsl */`
+@group(0) @binding(0) var big: texture_2d_array<f32>; @group(0) @binding(1) var soft: sampler; @group(0) @binding(2) var small: texture_storage_2d_array<${f}, write>;
+@compute @workgroup_size(8, 8) fn halve(@builtin(global_invocation_id) i: vec3u) { let s = textureDimensions(small); if (i.x < s.x && i.y < s.y) { textureStore(small, i.xy, i.z, textureSampleLevel(big, soft, (vec2f(i.xy) + 0.5) / vec2f(s), i.z, 0)); } }`
+
 /** A picture that only the card has: something to draw on and to wear, with no pixels here. Any material can use it as a texture. */
 export class Sheet extends Texture {
   /** Gone once it is disposed of: whoever still wears it then sees an empty picture. */ declare card: Pic; readonly isSheet = true; tex!: GPUTexture; /** To draw on. */ readonly faces: GPUTextureView[] = []
@@ -54,7 +59,7 @@ export class Sheet extends Texture {
 }
 
 export class Pictures {
-  private held = new WeakMap<Texture, Held>(); private targets = new WeakMap<RenderTarget, Canvas & Owned & { key: string }>(); private samplers = new Map<string, GPUSampler>(); private halvers = new Map<string, GPURenderPipeline>(); private module?: GPUShaderModule; private block?: GPUShaderModule
+  private held = new WeakMap<Texture, Held>(); private targets = new WeakMap<RenderTarget, Canvas & Owned & { key: string }>(); private samplers = new Map<string, GPUSampler>(); private halvers = new Map<string, GPURenderPipeline>(); private stackers = new Map<string, GPUComputePipeline>(); private module?: GPUShaderModule; private block?: GPUShaderModule
   private trash: { destroy(): void }[] = []; private filterable!: boolean; device!: GPUDevice; private standIn = false
   /** All sheets, in the order in which they were made. Hardly any game disposes of the sheets and targets that it makes anew in every scene: so they are held loosely, and what nobody else knows any more goes when the browser tidies up. */
   private readonly sheets = new Set<Owned & { ref: WeakRef<Sheet> }>(); private readonly orphans = new FinalizationRegistry<Owned>((x) => this.forget(x))
@@ -62,7 +67,7 @@ export class Pictures {
   constructor(device: GPUDevice, standIn = false) { this.start(device, standIn) }
   /** Begins on a device; again when the last one was lost. Sheets are made anew, empty; pictures of materials are sent when they are next needed. standIn: WebGL2 plays the device. */
   start(device: GPUDevice, standIn = false) {
-    this.device = device; this.standIn = standIn; this.filterable = device.features.has('float32-filterable'); this.held = new WeakMap(); this.targets = new WeakMap(); this.samplers.clear(); this.halvers.clear(); this.coming.clear(); this.loose = []; this.spare = 0; this.module = this.block = undefined; this.trash = []; this.count = this.bytes = 0; for (const x of [...this.sheets]) { const s = x.ref.deref(); if (s) s.anew(); else this.sheets.delete(x) }
+    this.device = device; this.standIn = standIn; this.filterable = device.features.has('float32-filterable'); this.held = new WeakMap(); this.targets = new WeakMap(); this.samplers.clear(); this.halvers.clear(); this.stackers.clear(); this.coming.clear(); this.loose = []; this.spare = 0; this.module = this.block = undefined; this.trash = []; this.count = this.bytes = 0; for (const x of [...this.sheets]) { const s = x.ref.deref(); if (s) s.anew(); else this.sheets.delete(x) }
   }
   /** Paints all sheets once more, in the order in which they were made. */
   repaint() { for (const x of [...this.sheets]) x.ref.deref()?.again?.() }
@@ -144,19 +149,20 @@ export class Pictures {
     const block = key.endsWith(' block'), format = key.replace(' block', '') as GPUTextureFormat, module = block ? this.block ??= this.device.createShaderModule({ label: 'halve block', code: HALVE_BLOCK }) : this.module ??= this.device.createShaderModule({ label: 'halve', code: HALVE })
     return { label: `halve ${key}`, layout: 'auto', vertex: { module, entryPoint: 'corner' }, fragment: { module, entryPoint: 'paint', targets: [{ format }] } }
   }
+  private stacker(f: string): GPUComputePipelineDescriptor { return { label: `halve ${f} stack`, layout: 'auto', compute: { module: this.device.createShaderModule({ label: 'halve stack', code: HALVE_STACK(f) }), entryPoint: 'halve' } } }
   /** Shaders for smaller copies that are on their way, and the pictures that wait for them. */ private readonly coming = new Map<string, { tex: GPUTexture; f: GPUTextureFormat; only?: number }[]>()
-  /** Has the shaders translated that make smaller copies of pictures of these makes ('… block' for one with depth), while nobody waits for them. */
+  /** Has the shaders translated that make smaller copies of pictures of these makes ('… block' for one with depth, '… stack' for sheets with layers and storage), while nobody waits for them. */
   ahead(...makes: string[]): Promise<void>[] {
-    const { device } = this; return this.standIn ? [] : makes.filter((k) => !this.halvers.has(k) && !this.coming.has(k)).map((k) => {
+    const { device } = this; return this.standIn ? [] : makes.filter((k) => !this.halvers.has(k) && !this.stackers.has(k) && !this.coming.has(k)).map((k) => {
       const list: { tex: GPUTexture; f: GPUTextureFormat; only?: number }[] = []; this.coming.set(k, list)
-      return device.createRenderPipelineAsync(this.halver(k)).then((p) => { if (this.device === device && !this.halvers.has(k)) this.halvers.set(k, p) }, () => { /* then it is made when it is needed, and says what is wrong */ }).then(() => { if (this.coming.get(k) !== list) return; this.coming.delete(k); for (const x of list) this.halve(x.tex, undefined, x.f, false, x.only) })
+      return (k.endsWith(' stack') ? device.createComputePipelineAsync(this.stacker(k.slice(0, -6))).then((p) => { if (this.device === device && !this.stackers.has(k)) this.stackers.set(k, p) }) : device.createRenderPipelineAsync(this.halver(k)).then((p) => { if (this.device === device && !this.halvers.has(k)) this.halvers.set(k, p) })).catch(() => { /* then it is made when it is needed, and says what is wrong */ }).then(() => { if (this.coming.get(k) !== list) return; this.coming.delete(k); for (const x of list) this.halve(x.tex, undefined, x.f, false, x.only) })
     })
   }
   /** Makes the smaller copies of a picture. */
   halve(tex: GPUTexture, into?: GPUCommandEncoder, /** How its colours are meant, if not as it is made. */ f: GPUTextureFormat = tex.format, /** Nobody reads them before the next picture: it may wait for its shader. */ calm = false, /** Of a stack only this layer. */ only?: number) {
     if (this.standIn) { const e: any = into ?? this.device.createCommandEncoder(); e.halve(tex); if (!into) this.device.queue.submit([e.finish()]); return }
-    const wait = calm && this.coming.get(tex.dimension === '3d' ? `${tex.format} block` : f); if (wait) { wait.push({ tex, f, only }); return }
-    if (tex.dimension === '3d') return this.halveBlock(tex, into); const { device } = this; let pipe = this.halvers.get(f)
+    const stack = tex.depthOrArrayLayers > 1 && tex.dimension !== '3d' && only === undefined && f === tex.format && (tex.usage & GPUTextureUsage.STORAGE_BINDING) !== 0, wait = calm && this.coming.get(tex.dimension === '3d' ? `${tex.format} block` : stack ? `${f} stack` : f); if (wait) { wait.push({ tex, f, only }); return }
+    if (tex.dimension === '3d') return this.halveBlock(tex, into); if (stack) return this.halveStack(tex, into); const { device } = this; let pipe = this.halvers.get(f)
     if (!pipe) this.halvers.set(f, pipe = device.createRenderPipeline(this.halver(f)))
     const e = into ?? device.createCommandEncoder(), soft = this.sampler(SOFT)
     for (let layer = only ?? 0, end = only === undefined ? tex.depthOrArrayLayers : only + 1; layer < end; layer++) for (let i = 1; i < tex.mipLevelCount; i++) {
@@ -164,6 +170,12 @@ export class Pictures {
       const p = e.beginRenderPass({ colorAttachments: [{ view: one(i), loadOp: 'clear', storeOp: 'store' }] }); p.setPipeline(pipe); p.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: one(i - 1) }, { binding: 1, resource: soft }] })); p.draw(3); p.end()
     }
     if (!into) device.queue.submit([e.finish()])
+  }
+  private halveStack(tex: GPUTexture, into?: GPUCommandEncoder) {
+    const { device } = this, key = `${tex.format} stack`; let pipe = this.stackers.get(key); if (!pipe) this.stackers.set(key, pipe = device.createComputePipeline(this.stacker(tex.format)))
+    const e = into ?? device.createCommandEncoder(), soft = this.sampler(SOFT), layout = pipe.getBindGroupLayout(0), all = (level: number) => tex.createView({ dimension: '2d-array', baseMipLevel: level, mipLevelCount: 1 }), p = e.beginComputePass(); p.setPipeline(pipe)
+    for (let i = 1; i < tex.mipLevelCount; i++) { p.setBindGroup(0, device.createBindGroup({ layout, entries: [{ binding: 0, resource: all(i - 1) }, { binding: 1, resource: soft }, { binding: 2, resource: all(i) }] })); p.dispatchWorkgroups(Math.ceil(Math.max(1, tex.width >> i) / 8), Math.ceil(Math.max(1, tex.height >> i) / 8), tex.depthOrArrayLayers) }
+    p.end(); if (!into) device.queue.submit([e.finish()])
   }
   /** The same for a block: each point is the mean of eight. */
   private halveBlock(tex: GPUTexture, into?: GPUCommandEncoder) {

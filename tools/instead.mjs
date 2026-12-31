@@ -96,7 +96,7 @@ let given; const exported = () => given ??= [...fs.readFileSync(path.join(ROOT, 
 let three; const threes = () => three ??= new Set(['core', 'module'].flatMap((f) => /export\s*\{([^}]*)\}\s*;?\s*$/.exec(fs.readFileSync(path.join(ROOT, `node_modules/three/build/three.${f}.js`), 'utf8'))?.[1].split(',').map((x) => x.trim().split(' ').at(-1)) ?? []))
 let tables, also
 /** Every list of options, by its name, as the check that runs with the game reads it, and the words that others use for them. */
-const schemas = () => tables ??= JSON.parse(/= (\{.*\})/.exec(fs.readFileSync(path.join(ROOT, 'engine/generated/schemas.ts'), 'utf8'))[1])
+const schemas = () => tables ??= (() => { const [all, why] = [...fs.readFileSync(path.join(ROOT, 'engine/generated/schemas.ts'), 'utf8').matchAll(/JSON\.parse\(('.*')\)/g)].map((m) => JSON.parse(Function(`return ${m[1]}`)())); for (const [n, w] of Object.entries(why)) for (const [k, d] of Object.entries(w)) all[n].props[k].d = d; return all })()
 const theirs = () => also ??= Function(`return ${/const ALSO[^=]*= (\{[\s\S]*?\n\})/.exec(fs.readFileSync(path.join(ROOT, 'engine/core/errors.ts'), 'utf8'))[1]}`)()
 const namesOf = (cls) => { const out = []; for (let c = cls; c && api()[c]; c = api()[c].up) out.push(...api()[c].members.map((m) => m.name)); return out }, has = (cls) => `${cls} has: ${namesOf(cls).join(', ')}.`
 /** For a word that a class does not have and nobody else uses either: what is close to it, all there is if that is little, or where to look. */

@@ -1,6 +1,6 @@
 // The corners of shapes. three.js asks for each of them through a handful of calls, and scenes are built from hundreds of thousands, just when a game starts and the browser has not translated any of these calls yet.
 // Here are the same sums, to the last digit, straight from the lists in which the corners lie. What lies there in another way than as plain numbers is still left to three.js. Comes before anything that makes a shape.
-import { BatchedMesh, Box3, BufferAttribute, BufferGeometry, Sphere, Vector3, type InterleavedBuffer, type InterleavedBufferAttribute, type Matrix3, type Matrix4 } from 'three'
+import { BatchedMesh, Box3, BufferAttribute, BufferGeometry, SkinnedMesh, Sphere, Vector3, type InterleavedBuffer, type InterleavedBufferAttribute, type Matrix3, type Matrix4 } from 'three'
 
 export type Any = BufferAttribute | InterleavedBufferAttribute
 /** The list of an attribute that holds plain numbers, three or more for each corner. */
@@ -79,3 +79,30 @@ geometry.toNonIndexed = function (this: BufferGeometry) {
 const part = (m: any, id: number) => { const i = m._geometryInfo[id], { position } = m.geometry.attributes, l = plain(position), ix = m.geometry.index, I = order(ix); return i && l && (!ix || I) ? { i, l, s: position.itemSize as number, I } : undefined }
 batch.getBoundingBoxAt = function (this: BatchedMesh, id: number, to: Box3) { const k = part(this, id); if (k && !k.i.boundingBox) k.i.boundingBox = round(new Box3(), k.l, k.i.count, k.s, k.I, k.i.start); return getBoundingBoxAt.call(this, id, to) }
 batch.getBoundingSphereAt = function (this: BatchedMesh, id: number, to: Sphere) { const k = part(this, id); if (k && !k.i.boundingSphere) { const b = new Sphere(); this.getBoundingBoxAt(id, _b); _b.getCenter(b.center); b.radius = Math.sqrt(reach(k.l, k.i.count, k.s, b.center, k.I, k.i.start)); k.i.boundingSphere = b } return getBoundingSphereAt.call(this, id, to) }
+
+/** Where the corners of a mesh with bones lie in the pose it is in, three numbers each: good until somebody asks again. Nothing where three.js has to do it: shapes that change by themselves, and rare kinds of lists. */
+let lies = new Float64Array(0)
+function posed(m: SkinnedMesh): Float64Array | undefined {
+  const { geometry: g, skeleton: K } = m, { position: P, skinIndex: I, skinWeight: W } = g.attributes as Record<string, Any>; if (!K || !P || !I || !W || I.itemSize !== 4 || W.itemSize !== 4 || g.morphAttributes.position && m.morphTargetInfluences) return
+  const n = P.count, p = numbers(P, 0, n), q = numbers(I, 0, n), w = numbers(W, 0, n); if (!p || !q || !w || P.itemSize < 3) return
+  const B = m.bindMatrix.elements, V = m.bindMatrixInverse.elements, back = K.boneInverses.map((x) => x.elements), now = K.bones.map((x) => x.matrixWorld.elements); if (lies.length < n * 3) lies = new Float64Array(n * 3)
+  const num = (r: { S: Float32Array; by: number }, k: number) => r.by ? Math.max(r.S[k] / r.by, -1) : r.S[k]
+  for (let i = 0, a = p.p, b = q.p, c = w.p, o = 0; i < n; i++, a += p.span, b += q.span, c += w.span, o += 3) {
+    const x = num(p, a), y = num(p, a + 1), z = num(p, a + 2), X = B[0] * x + B[4] * y + B[8] * z + B[12], Y = B[1] * x + B[5] * y + B[9] * z + B[13], Z = B[2] * x + B[6] * y + B[10] * z + B[14], O = B[3] * x + B[7] * y + B[11] * z + B[15]; let tx = 0, ty = 0, tz = 0
+    for (let k = 0; k < 4; k++) {
+      const much = num(w, c + k); if (much === 0) continue; const j = num(q, b + k), e = back[j], f = now[j]; if (!e || !f) return
+      const ex = e[0] * X + e[4] * Y + e[8] * Z + e[12] * O, ey = e[1] * X + e[5] * Y + e[9] * Z + e[13] * O, ez = e[2] * X + e[6] * Y + e[10] * Z + e[14] * O, eo = e[3] * X + e[7] * Y + e[11] * Z + e[15] * O
+      tx += (f[0] * ex + f[4] * ey + f[8] * ez + f[12] * eo) * much; ty += (f[1] * ex + f[5] * ey + f[9] * ez + f[13] * eo) * much; tz += (f[2] * ex + f[6] * ey + f[10] * ez + f[14] * eo) * much
+    }
+    const d = 1 / (V[3] * tx + V[7] * ty + V[11] * tz + V[15]); lies[o] = (V[0] * tx + V[4] * ty + V[8] * tz + V[12]) * d; lies[o + 1] = (V[1] * tx + V[5] * ty + V[9] * tz + V[13]) * d; lies[o + 2] = (V[2] * tx + V[6] * ty + V[10] * tz + V[14]) * d
+  } return lies
+}
+const boned = SkinnedMesh.prototype, { computeBoundingBox: boxOf, computeBoundingSphere: ballOf } = boned
+boned.computeBoundingBox = function (this: SkinnedMesh) {
+  const l = posed(this); if (!l) return boxOf.call(this); const b = this.boundingBox ??= new Box3(), n = this.geometry.attributes.position.count * 3; let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity
+  for (let i = 0; i < n; i += 3) { const x = l[i], y = l[i + 1], z = l[i + 2]; x0 = Math.min(x0, x); y0 = Math.min(y0, y); z0 = Math.min(z0, z); x1 = Math.max(x1, x); y1 = Math.max(y1, y); z1 = Math.max(z1, z) } b.min.set(x0, y0, z0); b.max.set(x1, y1, z1)
+}
+boned.computeBoundingSphere = function (this: SkinnedMesh) {
+  const l = posed(this); if (!l) return ballOf.call(this); const b = this.boundingSphere ??= new Sphere(), n = this.geometry.attributes.position.count * 3; b.makeEmpty(); for (let i = 0; i < n; i += 3) b.expandByPoint(_v.set(l[i], l[i + 1], l[i + 2]))
+}
+const _v = new Vector3()

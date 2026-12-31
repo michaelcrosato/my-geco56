@@ -7,6 +7,7 @@ import { clamp, damp, fxRng, toVec, type Place } from '../core/math'
 import { aside } from '../core/aside'
 import type { Gate } from '../physics/gates'
 import { seamless, type RecipeOptions } from './dsp'
+import { echo, type Echo } from './echo'
 import { make, ROOMS, type Made, type Order } from './makers'
 import { ALSO, LIBRARY, traitsOf, type Traits } from './names'
 import { RECIPES } from './recipes'
@@ -55,7 +56,7 @@ export class Graph {
   /** What is dulled under a roof: rain and wind. */ readonly roof: BiquadFilterNode
   readonly tune: BiquadFilterNode; readonly tuneGain: GainNode; readonly duck: GainNode
   readonly roomIn: GainNode; readonly roomOut: GainNode; readonly out: GainNode; readonly meter: AnalyserNode
-  room?: ConvolverNode; private kind = ''; private rooms = new Map<string, AudioBuffer>()
+  room?: Echo; private kind = ''; private rooms = new Map<string, AudioBuffer>()
   constructor(readonly ctx: BaseAudioContext) {
     const c = ctx, gain = (v = 1) => { const g = c.createGain(); g.gain.value = v; return g }, low = () => { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 20000; f.Q.value = -3; return f }
     for (const b of ['sfx', 'ui', 'voice', 'ambience', 'music', 'outside', 'aside', 'pad'] as Bus[]) this.bus[b] = gain()
@@ -72,9 +73,9 @@ export class Graph {
   get end(): AudioNode { return this.meter }
   setRoom(kind: Exclude<RoomKind, 'auto'>, longest: number, bank: Bank) {
     const c = this.ctx, r = ROOMS[kind], old = this.room, now = c.currentTime; this.kind = kind
-    this.roomOut.gain.setTargetAtTime(0, now, 0.08); if (old) { this.room = undefined; setTimeout(() => { this.roomIn.disconnect(old); old.disconnect() }, 600) }
+    this.roomOut.gain.setTargetAtTime(0, now, 0.08); if (old) { this.room = undefined; setTimeout(() => { this.roomIn.disconnect(old.in); old.end() }, 600) }
     if (!r || kind === 'none') return
-    const use = (b: AudioBuffer, wait: number) => { const n = this.room = c.createConvolver(); n.normalize = false; n.buffer = b; this.roomIn.connect(n).connect(this.roomOut); this.roomOut.gain.setTargetAtTime(r[2], c.currentTime + wait, 0.1) }, had = this.rooms.get(kind)
+    const use = (b: AudioBuffer, wait: number) => { const e = this.room = echo(c, b); this.roomIn.connect(e.in); e.out.connect(this.roomOut); this.roomOut.gain.setTargetAtTime(r[2], c.currentTime + wait, 0.1) }, had = this.rooms.get(kind)
     if (had) use(had, old ? 0.25 : 0); else bank.queue(['room', kind, c.sampleRate, longest], (s) => { const b = samples(c, s); this.rooms.set(kind, b); if (this.kind === kind && !this.room) use(b, 0.1) }, true)
   }
 }

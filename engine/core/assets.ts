@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import { library } from '../char/motion/clips'
 import type { Game } from '../game'
-import { unpacked } from './aside'
+import { aside, helped, here, unpacked } from './aside'
 import { closest, fail } from './errors'
 import type { First } from './first'
 import { loading } from './loading'
@@ -41,11 +41,11 @@ export interface AssetMeta {
 export interface ModelData { name: string; root: Object3D; clips: AnimationClip[]; meta: AssetMeta; /** Its shape may still be in the making, beside the game: finishes it now, for whoever has to read it. */ whole?(): void; /** Points on its outside until then, for whoever measures it. */ outline?: Object3D }
 
 const te = new TextDecoder()
-/** Is all of an element here? Then the next script of the file stands behind it. What else may be there by then, a game has hung into the page. */
-const ended = (el: Element) => { for (let e = el.nextElementSibling as HTMLScriptElement | null; e; e = e.nextElementSibling as HTMLScriptElement | null) if (e.tagName === 'SCRIPT' && (e.type.startsWith('geco/') || e.text.startsWith('__gecoLoad.got('))) return true; return false }
+/** Is all of an element here? Then the next part of the file stands behind it. What else may be there by then, a game has hung into the page. */
+const ended = (el: Element) => { for (let e = el.nextElementSibling as HTMLScriptElement | null; e; e = e.nextElementSibling as HTMLScriptElement | null) if (e.tagName === 'TEMPLATE' ? 'asset' in e.dataset || 'piece' in e.dataset : e.tagName === 'SCRIPT' && e.text.startsWith('__gecoLoad.got(')) return true; return false }
 /** The elements that carry a part: a long one is cut into pieces, with small scripts between them. Nothing if some are still to come. */
-function pieces(el: HTMLElement, whole: boolean): HTMLElement[] | undefined {
-  const all = [el]; let n = Number(el.dataset.more ?? 0), e: Element | null = el; while (n > 0 && (e = e.nextElementSibling)) if ((e as HTMLScriptElement).type === 'geco/more') { all.push(e as HTMLElement); n-- }
+function pieces(el: HTMLTemplateElement, whole: boolean): HTMLTemplateElement[] | undefined {
+  const all = [el]; let n = Number(el.dataset.more ?? 0), e: Element | null = el; while (n > 0 && (e = e.nextElementSibling)) if (e.tagName === 'TEMPLATE' && 'piece' in (e as HTMLElement).dataset) { all.push(e as HTMLTemplateElement); n-- }
   return n || !whole && !ended(all[all.length - 1]) ? undefined : all
 }
 async function inflate(b: Uint8Array): Promise<Uint8Array> {
@@ -69,7 +69,7 @@ export class Assets {
   private models = new Map<string, ModelData>()
   private textures = new Map<string, Picture>(); /** @internal */ pictures!: Pictures; private painting: Promise<unknown> = Promise.resolve()
   private clips = new Map<string, AnimationClip>()
-  private raw = new Map<string, Promise<Uint8Array>>(); private here = new Map<string, HTMLElement[]>(); private awaited = new Map<string, ((all?: HTMLElement[]) => void)[]>(); private open = 0
+  private raw = new Map<string, Promise<Uint8Array>>(); private here = new Map<string, HTMLTemplateElement[]>(); private awaited = new Map<string, ((all?: HTMLTemplateElement[]) => void)[]>(); private open = 0
   /** What the game has asked for so far, as 'kind:name': the tools tell from it what is packed for nothing. */ readonly used = new Set<string>()
   /** Called with 0..1 while loading. */
   onProgress: (p: number) => void = (p) => loading.unpacked(p)
@@ -79,7 +79,7 @@ export class Assets {
   }
   /** Looks for what has come since the last time. */
   private arrive() {
-    const whole = this.whole; for (const el of document.querySelectorAll<HTMLElement>('script[data-asset]')) if (!this.here.has(el.dataset.asset!)) { const all = pieces(el, whole); if (all) this.here.set(el.dataset.asset!, all) }
+    const whole = this.whole; for (const el of document.querySelectorAll<HTMLTemplateElement>('template[data-asset]')) if (!this.here.has(el.dataset.asset!)) { const all = pieces(el, whole); if (all) this.here.set(el.dataset.asset!, all) }
     for (const [key, list] of [...this.awaited]) { const all = this.here.get(key); if (all || whole) { this.awaited.delete(key); for (const f of list) f(all) } }
   }
   /** Is all of the file here? */ get whole() { return page()?.whole ?? true }
@@ -90,7 +90,7 @@ export class Assets {
   /** Names of every asset of a kind in this file. */
   names(kind: AssetKind): string[] { const p = kind + ':'; return Object.keys(this.manifest).filter((k) => k.startsWith(p)).map((k) => k.slice(p.length)) }
   /** The elements that carry an asset, as soon as they are here, or nothing if the file has come to its end without them. */
-  private tags(key: string): Promise<HTMLElement[] | undefined> { const all = this.here.get(key); return all || this.whole ? Promise.resolve(all) : new Promise((r) => { const l = this.awaited.get(key); if (l) l.push(r); else this.awaited.set(key, [r]) }) }
+  private tags(key: string): Promise<HTMLTemplateElement[] | undefined> { const all = this.here.get(key); return all || this.whole ? Promise.resolve(all) : new Promise((r) => { const l = this.awaited.get(key); if (l) l.push(r); else this.awaited.set(key, [r]) }) }
   /** The bytes of an asset, unpacked. */
   bytes(kind: AssetKind, name: string): Promise<Uint8Array> {
     const key = `${kind}:${name}`, t = kind === 'texture' && this.textures.get(name); if (t) return t.file().then(async (b) => new Uint8Array(await b.arrayBuffer()))
@@ -102,10 +102,15 @@ export class Assets {
   /** The text of an asset in the page, and whether it is packed once more. once: it need not stay there. */
   private async text(kind: AssetKind, name: string, once: boolean): Promise<[text: string, z: boolean]> {
     const key = `${kind}:${name}`, all = key in this.manifest || INNER.includes(key) ? await this.tags(key) : undefined; if (!all) throw this.missing(kind, name)
-    const text = all.length > 1 ? all.map((el) => el.textContent).join('') : all[0].textContent!; if (once) { for (const el of all) el.remove(); this.here.delete(key) } return [text, all[0].hasAttribute('data-z')]
+    const text = all.length > 1 ? all.map((el) => el.content.textContent).join('') : all[0].content.textContent!; if (once) { for (const el of all) el.remove(); this.here.delete(key) } return [text, all[0].hasAttribute('data-z')]
   }
   /** Reads an asset out of the page. */
-  private async take(kind: AssetKind, name: string, once: boolean): Promise<Uint8Array> { const [text, z] = await this.text(kind, name, once); this.open++; try { const b = unbase64(text); return z ? await inflate(b) : b } finally { this.open-- } }
+  private async take(kind: AssetKind, name: string, once: boolean): Promise<Uint8Array> {
+    const [text, z] = await this.text(kind, name, once); this.open++
+    try {
+      if (z && text.length > 2e5 && name !== 'thread' && helped('bytes') === 'soon') await Promise.race([here, new Promise((r) => setTimeout(r, 150))]) // the threads are about to come, and the page has the rest of the file to read meanwhile
+      const got = z && text.length > 6000 /* less is done sooner than sent */ && await new Promise<Uint8Array | undefined>((r) => { if (!aside('bytes', text, r)) r(undefined) }); if (got) return got; const b = unbase64(text); return z ? await inflate(b) : b } finally { this.open-- }
+  }
   async json(kind: AssetKind, name: string) { return JSON.parse(te.decode(await this.bytes(kind, name))) }
   /** Stops with a message that says which names exist. */
   need(kind: AssetKind, name: string, where: string): AssetMeta { const m = this.meta(kind, name); if (!m) throw this.missing(kind, name, where); return m }
@@ -139,13 +144,16 @@ export class Assets {
     this.painting = this.pictures.openAll(step); this.painting.catch(() => {}) // painted() says it
     const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder as any)
     this.clips = library; for (const k of keys) if (k.startsWith('data:clips/')) Object.assign(this.manifest, library.open(await this.bytes('data', k.slice(5)))) // those of people come in one piece
-    await Promise.all([...fonts.filter((k) => !first.includes(k)).map(face), ...glb.map(async (k) => {
+    const model = async (k: string) => {
       const [kind, name] = [k.slice(0, k.indexOf(':')) as AssetKind, k.slice(k.indexOf(':') + 1)], bytes = await this.take(kind, name, false)
-      const gltf = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '')
+      const gltf = await loader.parseAsync((bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) as ArrayBuffer, '')
       if (kind === 'clip') { const c = gltf.animations[0]; if (c) { c.name = name; this.clips.set(name, c) } }
       else this.models.set(name, { name, root: gltf.scene, clips: gltf.animations, meta: this.manifest[k] })
       step()
-    })])
+    }
+    // One after the other until the threads beside the page are there, which unpack the rest while the page reads what is unpacked.
+    const lane = async () => { for (let k; k = glb.shift();) await model(k) }, lanes = (n: number) => Promise.all(Array.from({ length: n }, lane)); let more: Promise<unknown> | undefined
+    if (helped('bytes') === 'soon') { void here.then(() => { more = lanes(8); more.catch(() => {}) }); await Promise.all([...fonts.filter((k) => !first.includes(k)).map(face), lanes(2)]); await more } else await Promise.all([...fonts.filter((k) => !first.includes(k)).map(face), lanes(8)])
   }
   /** @internal The parts of the engine are there, and the game begins: the pictures of all models have been laid out for them, which is no use yet. */
   begin() { for (const m of this.models.values()) for (const k of m.meta.needs ?? []) this.used.delete(k) }

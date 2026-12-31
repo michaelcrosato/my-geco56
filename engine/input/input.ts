@@ -167,7 +167,10 @@ export class Input {
   rumble(strength = 0.5, seconds = 0.15) { this.g.inputs.devices.rumble(this.player, clamp(strength), seconds) }
   /** Plays the part of the player: for bots and tests. Values stay until you set them again; press and tap last one step. */
   set(o: InputSetOptions) {
-    check(o, 'InputSetOptions', 'input.set'); const f: Forced = this.forced ??= { hold: new Set(), press: new Set(), down: false, tap: 0 }
+    check(o, 'InputSetOptions', 'input.set')
+    // Online the computer moves this one on every machine alike, also the hero of somebody who is just running through what they missed. What a button of the game's own presses meanwhile, only this machine would know.
+    if (this.player.bot && !this.g._inTick && this.g.net?.session?.on) return
+    const f: Forced = this.forced ??= { hold: new Set(), press: new Set(), down: false, tap: 0 }
     if (o.move) { f.move = o.move; f.dir = undefined }
     if (o.dir !== undefined) f.dir = o.dir ? new Vector3(o.dir.x, 0, o.dir.z) : new Vector3()
     if (o.yaw !== undefined) f.yaw = o.yaw
