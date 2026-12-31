@@ -34,7 +34,7 @@ export class Sun extends Object3D {
   /** Metres from the eye up to which there are shadows. */ far = 80
   /** How many maps share that way. */ count = 3
   /** One map serves all of it: fewer draw calls. */ single = false
-  /** Over this share of the way that the last map serves its shadows fade. */ ebb = 0.1
+  /** @internal Over this share of the way that the last map serves its shadows fade. */ ebb = 0.1
   /** What the eye looks at is so far away: the sharpest map reaches it. */ focus = 5
   /** Pixels along the side of a map. */ size = 2048
   readonly parts = Array.from({ length: SUN_PARTS }, () => new Part()); /** How many maps the last view took. */ taken = 0
