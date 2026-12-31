@@ -43,6 +43,7 @@ export interface Stroke {
 }
 /** Square by square what newer ones have said: between which two amounts a place has to stay, two numbers for each place, or only two if they hold for all of the square. Is the first one below 0, whatever is no more than that goes. */
 export type Bounds = Map<number, Float32Array>
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 /** What is kept of a number is rounded: so much more or less is the same. */ const SAME = 1e-6
 /** What becomes of an amount there. */
 const within = (B: Float32Array, i: number, v: number) => v <= SAME - B[i] ? 0 : v < B[i] ? B[i] : v > B[i + 1] ? B[i + 1] : v
@@ -67,6 +68,7 @@ export class Cells {
   /** The step it is now. */ now = 0
   /** How well something grows at a place, 0 to 1; asked once for each. Without it, everywhere alike. */ may?: (x: number, z: number) => number
   /** The walls that stand in a box, if there are any: is one of them at a place, or between two that lie beside each other? It may be thinner than they are apart. */ walls?: (x0: number, z0: number, x1: number, z1: number) => Wall | undefined
+  /** Is told of every place that it has just come to, by square and number, or of a whole square: for other regions that it takes away there. */ eats?: (k: number, q: number) => void
   /** All of it goes by itself after a while. Then growth is a fire that passes: it is only handed on by what has just begun to burn. */ passes = false; /** For so many steps a place burns; 0 as long as nothing grows. */ private burns = 0
   /** cell: metres of a place. n: squares along the land. x0, z0: its corner. */
   constructor(readonly cell: number, readonly n: number, readonly x0: number, readonly z0: number, readonly seed = 0) { this.even = new Float32Array(n * n); this.back = new Uint8Array(n * n); this.tiles = new Array(n * n).fill(undefined) }
@@ -140,8 +142,8 @@ export class Cells {
     const to = on ? amount * k : 1 - amount * k, { even, now } = this; if (on ? this.rim < to : this.rim > to) this.rim = to
     for (let i = 0; i < even.length; i++) {
       const B = later?.get(i), many = !!B && B.length > 2, at = (q: number) => Math.max(B![q], Math.min(B![q + 1], to)), one = B ? at(0) : to; let t = this.tiles[i]
-      if (!t) { if (on ? even[i] >= to : even[i] <= to) continue; if (!many) { if (on ? even[i] < one : even[i] > one) { even[i] = one; this.back[i] = on ? 0 : 1; this.news(i) } continue } t = this.open(i) }
-      let some = false; for (let q = 0; q < ALL; q++) { const b = t.a[q], a = many ? at(q * 2) : one; if (on ? b < a : b > a) { this.put(t, q, b, a); if (b < 0.5 !== a < 0.5) { t.when[q] = on ? now : -now; if (t.since) t.since[q] = on ? LONG : 0 } some = true } } if (some) { t.hot = now; this.edges.add(t); this.touched(t); if (k >= 1 && t.a.every((v) => v === to)) this.close(t, to) }
+      if (!t) { if (on ? even[i] >= to : even[i] <= to) continue; if (!many) { if (on ? even[i] < one : even[i] > one) { if (even[i] < 0.5 && one >= 0.5) this.eats?.(i, -1); even[i] = one; this.back[i] = on ? 0 : 1; this.news(i) } continue } t = this.open(i) }
+      let some = false; for (let q = 0; q < ALL; q++) { const b = t.a[q], a = many ? at(q * 2) : one; if (on ? b < a : b > a) { this.put(t, q, b, a); if (b < 0.5 !== a < 0.5) { t.when[q] = on ? now : -now; if (t.since) t.since[q] = on ? LONG : 0; if (on) this.eats?.(i, q) } some = true } } if (some) { t.hot = now; this.edges.add(t); this.touched(t); if (k >= 1 && t.a.every((v) => v === to)) this.close(t, to) }
     } this.turn++; if (k >= 1) this.front.clear()
   }
   /**
@@ -159,7 +161,7 @@ export class Cells {
       const nx = Math.max(X - x, 0, x - X - side), nz = Math.max(Z - z, 0, z - Z - side), fx = Math.max(Math.abs(X - x), Math.abs(X + side - x)), fz = Math.max(Math.abs(Z - z), Math.abs(Z + side - z)), near = Math.sqrt(nx * nx + nz * nz), most = Math.sqrt(fx * fx + fz * fz)
       if (near > reach + out + far || !line && most < was - far) continue; const way = line && nearby(line, X + side / 2, Z + side / 2, r + far + side * 0.71); if (way && !way.length) continue
       if (!t && !B && !half && !line && most < Math.min(r, reach) - far) { // all of it lies within
-        for (const O of older) { const l = O.get(k); if (!l) O.set(k, new Float32Array(on ? [full, 1] : [all ? -1 : 0, full])); else for (let i = 0; i < l.length; i += 2) told(l, i, on, full, all ? 1 : 0) } if (on ? this.even[k] < full : this.even[k] > full) { this.even[k] = full; this.back[k] = on ? 0 : 1; this.news(k); this.wake(k) } continue
+        for (const O of older) { const l = O.get(k); if (!l) O.set(k, new Float32Array(on ? [full, 1] : [all ? -1 : 0, full])); else for (let i = 0; i < l.length; i += 2) told(l, i, on, full, all ? 1 : 0) } if (on ? this.even[k] < full : this.even[k] > full) { if (this.even[k] < 0.5 && full >= 0.5) this.eats?.(k, -1); this.even[k] = full; this.back[k] = on ? 0 : 1; this.news(k); this.wake(k) } continue
       }
       if (!t && !older.length && (on ? this.even[k] >= full : this.even[k] <= full)) continue
       t ??= this.open(k); const { a, when, rough } = t, tell = older.length ? older.map((O) => roomIn(O, k)) : NOTHING, many = B && B.length > 2 ? 2 : 0; let some = false, lo = 2, hi = -1
@@ -169,7 +171,7 @@ export class Cells {
           if (half) { const a1 = Math.abs(dx * c - dz * s) - half[0] + r, b1 = Math.abs(dx * s + dz * c) - half[1] + r, a2 = a1 > 0 ? a1 : 0, b2 = b1 > 0 ? b1 : 0; past = Math.sqrt(a2 * a2 + b2 * b2) + Math.min(Math.max(a1, b1), 0) - r } else if (way) { past = along(way, px, pz) - r; went = WENT }
           const e = rough[q] * torn; let w = 0.5 - (Math.max(went - reach, past) + e) / soft; if (w > 0 && (!only || only(px, pz))) {
             const again = brief && Math.min(1, 0.5 - (Math.max(went - was, past) + e) / soft) >= Math.min(1, w); w = w >= 1 ? 1 : w * w * (3 - 2 * w); let to = on ? amount * w : all && w >= 0.5 ? 0 : 1 - amount * w; if (B) to = within(B, q * many, to); for (const l of tell) told(l, q * 2, on, to, all ? w : 0)
-            if (all && b <= w + SAME && !(B && B[q * many] > 0)) to = 0; if ((on ? to > b : to < b) && !again) { this.put(t, q, b, to); some = true; if (b < 0.5 !== to < 0.5) { when[q] = on ? now : -now; if (t.since) t.since[q] = on ? now || 1 : 0; t.hot = now; this.edges.add(t) } }
+            if (all && b <= w + SAME && !(B && B[q * many] > 0)) to = 0; if ((on ? to > b : to < b) && !again) { this.put(t, q, b, to); some = true; if (b < 0.5 !== to < 0.5) { when[q] = on ? now : -now; if (t.since) t.since[q] = on ? now || 1 : 0; t.hot = now; this.edges.add(t); if (on) this.eats?.(k, q) } }
           }
           const h = a[q]; if (h < lo) lo = h; if (h > hi) hi = h
         }
@@ -198,7 +200,7 @@ export class Cells {
         lo = 2; hi = -1; for (let j = 0, o = 0, m = WIDE + 1; j < SIDE; j++, m += 2) for (let i = 0; i < SIDE; i++, o++, m++) {
           const f = burns && OLD[m] ? 0 : may[o], b = P[m]; let a = b; if (f > 0) {
             const by = s ? (s[m - 1] & 1 ? 0 : P[m - 1] - b) + (s[m] & 1 ? 0 : P[m + 1] - b) + (s[m - WIDE] & 2 ? 0 : P[m - WIDE] - b) + (s[m] & 2 ? 0 : P[m + WIDE] - b) : P[m - 1] + P[m + 1] + P[m - WIDE] + P[m + WIDE] - 4 * b
-            a += q * f * (D * by + (back ? -K * b * (1 - b) * (1 - b) : K * b * b * (1 - b))); a = a < LEAST ? 0 : a > 1 - LEAST ? 1 : a; const d = Math.abs(a - b); if (d > moved) moved = d; if (b < 0.5 !== a < 0.5) { t.when[o] = back ? -now : now; if (t.since) t.since[o] = back ? 0 : now; t.hot = now; this.edges.add(t) } if (a !== b) this.put(t, o, b, a)
+            a += q * f * (D * by + (back ? -K * b * (1 - b) * (1 - b) : K * b * b * (1 - b))); a = a < LEAST ? 0 : a > 1 - LEAST ? 1 : a; const d = Math.abs(a - b); if (d > moved) moved = d; if (b < 0.5 !== a < 0.5) { t.when[o] = back ? -now : now; if (t.since) t.since[o] = back ? 0 : now; t.hot = now; this.edges.add(t); if (!back) this.eats?.(k, o) } if (a !== b) this.put(t, o, b, a)
           }
           if (a < lo) lo = a; if (a > hi) hi = a
         }
@@ -220,6 +222,44 @@ export class Cells {
     for (let j = 0, m = 0; j < WIDE; j++) for (let i = 0; i < WIDE; i++, m++) { const x = X + at(i), z = Z + at(j); let s = 0; if (i <= SIDE && (!P[m] || !P[m + 1] || wall?.(x, z, x + cell, z))) s = 1; if (j <= SIDE && (!P[m] || !P[m + WIDE] || wall?.(x, z, x, z + cell))) s |= 2; if (s) any = true; shut[m] = s }
     if (any) t.shut = shut; return f
   }
+  /** Another region has come to a place, or to all of a square (q below 0), and takes it away there. now: the step it is. */
+  lose(k: number, q: number, now: number) {
+    let t = this.tiles[k]; if (!t) { if (!this.even[k]) return; if (q < 0) { this.even[k] = 0; this.back[k] = 1; this.news(k); this.wake(k); return } t = this.open(k) } let some = false
+    for (let i = q < 0 ? 0 : q; i < (q < 0 ? ALL : q + 1); i++) { const b = t.a[i]; if (!b) continue; this.put(t, i, b, 0); if (b >= 0.5) { t.when[i] = -now; t.hot = now; this.edges.add(t) } if (t.since) t.since[i] = -now; some = true } if (some) { this.touched(t); this.wake(k) }
+  }
+  /** What has grown in this step does not get on where another region lies that takes it away: on char nothing creeps back before that has healed. */
+  yields(o: Cells) {
+    const { now } = this; for (const k of this.front) {
+      const t = this.tiles[k], u = o.tiles[k]; if (k % BEAT !== now % BEAT || !t || !u && o.even[k] < 0.5) continue; let some = false; for (let q = 0; q < ALL; q++) { const b = t.a[q]; if (!b || u && u.a[q] < 0.5) continue; this.put(t, q, b, 0); if (b >= 0.5) { t.when[q] = -now; t.hot = now; this.edges.add(t) } if (t.since) t.since[q] = -now; some = true } if (some) this.touched(t)
+    }
+  }
+  /** The same once more, for whoever wants to know what becomes of it. */
+  copy(): Cells {
+    const c = new Cells(this.cell, this.n, this.x0, this.z0, this.seed); c.even.set(this.even); c.back.set(this.back); c.rim = this.rim; c.now = this.now; c.passes = this.passes; c.many = this.many
+    this.tiles.forEach((t, k) => { if (t) c.tiles[k] = { ...t, a: t.a.slice(), when: t.when.slice(), since: t.since?.slice(), back: t.back.slice() } }); return c
+  }
+  /**
+   * All of it in letters, for whoever keeps it: how much lies at each place, in 63 parts, and where things go by themselves also how long ago each has caught fire: in fours of steps from 1 on, 63 for long ago, 0 for not at all.
+   * One after the other: which number it is, and at how many places on end.
+   */
+  write(): string[] {
+    const { now, even, tiles } = this, all = (one: (k: number) => number, of: (t: Tile, q: number) => number) => {
+      let s = '', v = 0, n = 0; const add = (w: number, many: number) => { if (w !== v) { if (n) { s += LETTERS[v]; for (; n > 31; n = Math.floor(n / 32)) s += LETTERS[32 + n % 32]; s += LETTERS[n] } v = w; n = 0 } n += many }
+      for (let k = 0; k < even.length; k++) { const t = tiles[k]; if (!t) add(one(k), ALL); else for (let q = 0; q < ALL; q++) add(of(t, q), 1) } add(-1, 0); return s
+    }
+    const l = [all((k) => Math.round(even[k] * 63), (t, q) => Math.round(t.a[q] * 63))]; if (this.passes) l.push(all((k) => even[k] > 0 ? 63 : 0, (t, q) => { const s = t.since![q]; return s > 0 ? Math.min(63, 1 + ((now - s) >> 2)) : s === LONG ? 63 : 0 })); return l
+  }
+  /** Lays it as it was written down, and what burned then burns on. */
+  read([much, young]: readonly string[]) {
+    const { even, tiles, now } = this, all = (s: string, to: (k: number, q: number, n: number, w: number) => void) => {
+      for (let i = 0, k = 0, q = 0; i < s.length;) { const w = LETTERS.indexOf(s[i++]); let n = 0; for (let m = 1, d = 32; d > 31; m *= 32) { d = LETTERS.indexOf(s[i++]); n += d % 32 * m } for (; n > 0 && k < even.length;) { const m = Math.min(n, ALL - q); to(k, q, m, w); n -= m; q += m; if (q === ALL) { q = 0; k++ } } }
+    }; this.front.clear(); this.edges.clear()
+    all(much, (k, q, n, w) => {
+      const a = w / 63; if (n === ALL) { if (tiles[k]) { tiles[k] = undefined; this.many-- } even[k] = a; this.back[k] = 0; this.news(k); return } const t = this.open(k); if (!q) { t.when.fill(0); t.back.fill(0); t.hot = 0 }
+      t.a.fill(a, q, q + n); t.since?.fill(0, q, q + n); if (q + n === ALL) this.touched(t)
+    })
+    if (young) all(young, (k, q, n, w) => { if (!w || !tiles[k] && n === ALL) return; const t = this.open(k); if (w === 63) { t.since!.fill(LONG, q, q + n); return } const s = Math.max(1, now - (w - 1) * 4); for (let e = q; e < q + n; e++) { t.since![e] = s; if (t.a[e] >= 0.5) t.when[e] = s } t.hot = Math.max(t.hot, s); this.edges.add(t) }); this.stir()
+  }
   /** Everything gets so much more of it, up to a share: snow that falls. */
   rise(by: number, most: number) {
     if (this.rim < most) this.rim = Math.min(most, this.rim + by); const { even } = this
@@ -233,6 +273,8 @@ export class Cells {
   }
 }
 const WIDE = SIDE + 2, /** A square with a row of its neighbours all around. */ P = new Float64Array(WIDE * WIDE), OLD = new Uint8Array(WIDE * WIDE + WIDE), CUT = new Uint8Array(WIDE * WIDE), /** Since ever: such a place takes no part in growth before it is rid of it. */ LONG = -1e9
+/** Nothing more comes to a place, or to all of a square if q is below 0: another region has taken it away there. */
+export function shut(B: Bounds, k: number, q: number) { if (q < 0) { B.set(k, new Float32Array([-1, 0])); return } const l = roomIn(B, k); l[q * 2] = -1; l[q * 2 + 1] = 0 }
 const NONE: readonly Bounds[] = [], NOTHING: readonly Float32Array[] = []
 /** The pieces of a line of points that come within r of a place: x, z, x, z of each, and how far along the line it begins. */
 function nearby(l: readonly number[], x: number, z: number, r: number): number[] {

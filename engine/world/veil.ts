@@ -6,7 +6,7 @@ import { Entity } from '../core/entity'
 import { check, fail, pickNamed, warn } from '../core/errors'
 import { clamp, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS, PICTURES } from '../gpu/globals'
-import { BEAT, Cells, ROUND, SIDE, type Bounds, type Stroke } from './veil/cells'
+import { BEAT, Cells, ROUND, shut, SIDE, type Bounds, type Stroke } from './veil/cells'
 import { LOOKS, type Look, type VeilLook } from './veil/looks'
 import { Shown } from './veil/shown'
 import { Ice } from './veil/ice'
@@ -16,6 +16,7 @@ import type { Surface } from './ground'
 import type { Level } from './level/level'
 import type { LevelRoom } from './level/map'
 import { patches } from './bake'
+import { keepsOf } from '../kit/keep'
 
 export type { VeilLook }
 export interface VeilOptions {
@@ -29,6 +30,8 @@ export interface VeilOptions {
   lasts?: number
   /** Health that it takes in a second. A fire sets those alight whom its flames catch, and they burn on for a moment: they can leap over it, a roll or water puts them out. Every other look takes it from whoever stands in it. Default 0: rules of your own ask .front(hero) and .at(hero). */
   hurts?: number
+  /** Regions that go where this one comes: g.veil('burnt', { grows: 2, clears: [rot, snow] }) is a fire that eats rot and melts snow. Default: none; regions lie on each other, the youngest on top. */
+  clears?: Veil[]
   /** Whom it hurts, by tag: 'player'. Default: everybody who has health. */
   by?: string
   /** Only between these heights, [from, to], as on one storey of a house. Default: everywhere above and below a place, but for cellars deep under a house (level under): what is spread in one first lies in there alone, and everything else keeps out of them. */
@@ -84,7 +87,7 @@ interface Roomy { min: { x: number; z: number }; max: { x: number; z: number } }
 const _v = new Vector3(), _p = new Vector3(), ALL: readonly [number, number] = [-1e6, 1e6], levels = (g: Game) => ((g as any)._levels?.() ?? []) as Level[]
 /** An edge on its way: await it, or stop it where it is. Around somebody it goes along until it is stopped or they are gone. */
 export class VeilStroke implements PromiseLike<void> {
-  /** Has it got as far as it was asked to? */ done = false; private was = -1e9; /** @internal */ _k = 0; /** How far its edge runs until all of it is there. */ private readonly to: number; /** @internal Metres around its middle that it can reach. */ readonly _wide: number
+  /** Has it got as far as it was asked to? */ done = false; /** @internal How far it had got the last time. */ _was = -1e9; /** @internal */ _k = 0; /** How far its edge runs until all of it is there. */ private readonly to: number; /** @internal Metres around its middle that it can reach. */ readonly _wide: number
   /** @internal n: the how manieth thing it is that its veil was told. */ constructor(readonly veil: Veil, /** @internal */ readonly o: Stroke, /** @internal */ readonly ticks: number, readonly on: Entity | undefined, /** @internal */ readonly _n: number) {
     const { half, line, r, soft, torn } = o, far = half ? Math.sqrt(half[0] ** 2 + half[1] ** 2) : line ? long(line) + r : r; this.to = half || line ? far + soft / 2 + torn : r; this._wide = far + soft + torn
   }
@@ -98,9 +101,9 @@ export class VeilStroke implements PromiseLike<void> {
   }
   /** @internal Lays it as far as it has got: around somebody all of it, wherever they are now. */
   _lay(c: Cells): boolean {
-    const { o, on } = this; if (on) { const p = on.place; if (!this.veil._spans(p.y)) return false /* down in a cellar, or up on another storey */; o.x = p.x; o.z = p.z; this.was = -1e9 }
+    const { o, on } = this; if (on) { const p = on.place; if (!this.veil._spans(p.y)) return false /* down in a cellar, or up on another storey */; o.x = p.x; o.z = p.z; this._was = -1e9 }
     // Evenly, but for the first quarter of a second, in which it comes up out of nothing.
-    o.reach = this._k >= 1 ? 1e6 : this.to * this._k - o.soft / 2 * (1 - Math.min(1, this._k * Math.max(1, this.ticks / 15))); c.press(o, this.was, this.veil._under(this)); this.was = o.reach; return true
+    o.reach = this._k >= 1 ? 1e6 : this.to * this._k - o.soft / 2 * (1 - Math.min(1, this._k * Math.max(1, this.ticks / 15))); c.press(o, this._was, this.veil._under(this)); this._was = o.reach; return true
   }
   /** @internal Do both want something else where they may meet? */ _against(x: VeilStroke) { const { o } = this, q = x.o; return q.on !== o.on && (q.x - o.x) ** 2 + (q.z - o.z) ** 2 < (x._wide + this._wide) ** 2 }
 }
@@ -109,18 +112,18 @@ const long = (l: readonly number[]) => { let s = 0; for (let i = 2; i < l.length
 /** Lists that are filled anew each time. */ const UNDER: Bounds[] = [], WENT: VeilStroke[] = []
 
 export class Veil {
-  /** What it looks like, by the name it was made with. */ readonly look?: VeilLook; readonly alive: boolean = true; /** Health that it takes in a second, see the option. Change it at any time. */ hurts: number; private readonly by?: string
+  /** What it looks like, by the name it was made with. */ readonly look?: VeilLook; readonly alive: boolean = true; /** Health that it takes in a second, see the option. Change it at any time. */ hurts: number; private readonly by?: string; private readonly clears: readonly Veil[]; /** Those that take it away where they come. */ private readonly eaters: Veil[] = []; /** Its place among what is kept. */ private readonly kept: () => void
   /** @internal */ readonly _o: Look; /** @internal The ice on the water under it, if it freezes any. */ readonly _ice?: Ice; /** @internal */ _strokes: VeilStroke[] = []; private flood?: Flood; /** How many things it was told. */ private told = 0; /** Something new is on its way: it has to hear what is held. */ private anew = false; private made?: Cells; private shown?: Shown; private speed: number; private readonly stops: ReadonlySet<string>; private readonly lasts: number
   /** Between which heights it lies, given or found out. */ private between = ALL; private readonly said: boolean; /** In a level under another one, on the land with all its houses, or everywhere. Nobody has said as long as there is none. */ private home?: Level | 'above' | 'all'; private deep?: number
   /** @internal */ constructor(readonly g: Game, o: VeilOptions) {
     const base: Look = o.look ? pickNamed(LOOKS, o.look, 'look', 'g.veil') : { ...LOOKS.dry, kind: 'plain', surface: undefined, cover: ['#ffffff', 0], dye: ['#ffffff', 0], sat: 1, light: 1, grass: ['#ffffff', 0], tall: 1, thick: 1, leaf: ['#ffffff', 0], leaves: 1 }, l = this._o = structuredClone(base), hex = (t: Tint) => `#${toColor(t).getHexString()}`; this.look = o.look
     if (o.tint !== undefined) { l.dye = [hex(o.tint), Math.max(0.6, base.dye[1])]; if (!o.look) { l.grass = [hex(o.tint), 0.7]; l.leaf = [hex(o.tint), 0.7] } } if (o.cover !== undefined) { l.cover = [hex(o.cover), base.cover[1] || 0.92]; if (o.look !== 'frost') l.grass = [hex(o.cover), Math.max(0.6, l.grass[1])]; if (!o.look) l.leaf = [hex(o.cover), 0.8] } if (o.glow !== undefined) l.edge = [hex(o.glow), base.edge[1] || 4]
     if (o.saturation !== undefined) l.sat = o.saturation; if (o.light !== undefined) l.light = o.light; if (o.leaves !== undefined) l.leaves = clamp(o.leaves); if (o.grass !== undefined) { l.tall = Math.max(0, o.grass); l.thick = o.grass > 1 ? 2 : Math.min(1, 0.4 + o.grass * 0.6) } if (o.dark !== undefined) { l.dark = clamp(o.dark); l.who = Math.max(l.who, l.dark) } if (o.grip !== undefined) l.grip = o.grip; if (o.freezes !== undefined) l.freezes = o.freezes; if (l.freezes) this._ice = new Ice(this)
-    this.speed = o.grows ?? 0; this.lasts = o.lasts ?? 0; this.hurts = o.hurts ?? 0; this.by = o.by; if (o.lasts !== undefined && !(o.lasts > 0)) fail(`g.veil(): lasts is ${o.lasts}.`, 'Give the seconds until a place has got rid of it, or leave it out: then it stays.'); for (const s of o.stops ?? []) pickNamed(GROUNDS, s, 'ground', "g.veil({ stops: ['…'] })", 'What a place is made of says g.surfaceAt(x, z).'); this.stops = new Set(o.stops ?? (o.look === 'burnt' ? ['water', 'rock', 'stone', 'metal', 'path', 'sand', 'gravel', 'snow', 'ice'] : [])); this.said = !!o.between; if (o.between) this.between = [o.between[0] - 0.3, o.between[1]]
+    this.speed = o.grows ?? 0; this.lasts = o.lasts ?? 0; this.hurts = o.hurts ?? 0; this.by = o.by; this.clears = o.clears ?? []; for (const v of this.clears) if (!(v instanceof Veil)) fail('g.veil(): clears takes other regions.', "Example: const rot = g.veil('corrupt'), fire = g.veil('burnt', { grows: 2, clears: [rot] })."); else v.eaters.push(this); this.kept = keepsOf(g).put(`veil ${o.look ?? 'own'}`, { get: () => this.note(), set: (was) => { if (was) this.lay(was) }, again: (was) => { if (was) this.lay(was); else this.clear() } /* what has spread meanwhile might leave them no way out */ }); if (o.lasts !== undefined && !(o.lasts > 0)) fail(`g.veil(): lasts is ${o.lasts}.`, 'Give the seconds until a place has got rid of it, or leave it out: then it stays.'); for (const s of o.stops ?? []) pickNamed(GROUNDS, s, 'ground', "g.veil({ stops: ['…'] })", 'What a place is made of says g.surfaceAt(x, z).'); this.stops = new Set(o.stops ?? (o.look === 'burnt' ? ['water', 'rock', 'stone', 'metal', 'path', 'sand', 'gravel', 'snow', 'ice'] : [])); this.said = !!o.between; if (o.between) this.between = [o.between[0] - 0.3, o.between[1]]
   }
   /** @internal Its numbers. They are laid out when they are first needed, for the land may be made after it. */
   get _cells(): Cells {
-    if (this.made) return this.made; const { g } = this, { x, z, wide, cell } = extent(g), n = Math.max(1, Math.ceil(wide / (cell * SIDE))), c = this.made = new Cells(cell, n, x - n * cell * SIDE / 2, z - n * cell * SIDE / 2, g._veils.indexOf(this) * 5 + 1), { stops } = this; c.passes = this.lasts > 0
+    if (this.made) return this.made; const { g } = this, { x, z, wide, cell } = extent(g), n = Math.max(1, Math.ceil(wide / (cell * SIDE))), c = this.made = new Cells(cell, n, x - n * cell * SIDE / 2, z - n * cell * SIDE / 2, g._veils.indexOf(this) * 5 + 1), { stops } = this; c.passes = this.lasts > 0; if (this.clears.length) c.eats = (k, q) => { for (const v of this.clears) if (v !== this && v.alive) v._loses(k, q) }
     if (stops.size) c.may = (x, z) => stops.has(this.ground(x, z)) ? 0 : 1
     c.walls = (x0, z0, x1, z1) => {
       const near: { l: Level; y: number }[] = []; for (const l of levels(g)) { const { x, z } = l.origin, w = l.size.w / 2, d = l.size.d / 2, y = this.storey(l); if (y !== undefined && x0 < x + w && x1 > x - w && z0 < z + d && z1 > z - d) near.push({ l, y: y + 0.5 }) } if (!near.length) return undefined
@@ -193,14 +196,29 @@ export class Veil {
   }
   private sum?: { turn: number; at: number; is: number }
   /** Takes all of it away for good, over some seconds. */
-  remove(seconds = 0) { for (const s of [...this._strokes]) s.stop(); if (seconds > 0) { this.all(false, { seconds }, 'clear'); this.going = true; return } (this as { alive: boolean }).alive = false; this.shown?.end(); this._drop(); const l = this.g._veils, i = l.indexOf(this); if (i >= 0) l.splice(i, 1) }
+  remove(seconds = 0) { for (const s of [...this._strokes]) s.stop(); if (seconds > 0) { this.all(false, { seconds }, 'clear'); this.going = true; return } (this as { alive: boolean }).alive = false; this.shown?.end(); this.kept(); this._drop(); const l = this.g._veils, i = l.indexOf(this); if (i >= 0) l.splice(i, 1) }
   private going = false
 
   // ---- inside ----
+  /** @internal Another region has come to a place and takes it away there, also from what is still on its way. */
+  _loses(k: number, q: number) { this._cells.lose(k, q, this.g.clock.tick); if (this.flood?.on) shut(this.flood.later, k, q); for (const s of this._strokes) if (!s.on && s.o.on) shut(s.o.later ??= new Map(), k, q) }
+  /** What a checkpoint keeps of it, in plain values. Edges that are on their way have got there: whoever lights a fire keeps what it will thaw. */
+  private note() {
+    const { flood: f, home: h, g } = this, way = this._strokes.filter((s) => !s.on); let c = this.made; if (c && way.length) { c = c.copy(); for (const s of way) c.press({ ...s.o, reach: 1e6 }, s._was) }
+    return { land: c ? [c.n, c.cell] : null, much: c?.write() ?? null, rim: c?.rim ?? 0, grows: this.speed, hurts: this.hurts, home: typeof h === 'object' ? levels(g).indexOf(h) : h ?? null, flood: f ? [+f.on, f.amount, f.ticks, f.k] : null }
+  }
+  /** Puts it back as it was kept, and forgets what is on its way; what somebody holds goes on. */
+  private lay(was: ReturnType<Veil['note']>) {
+    const c = this._cells, { land, much, home: h, flood: f } = was; if (!this.alive || land && (land[0] !== c.n || land[1] !== c.cell) /* another land by now */) return; for (const s of [...this._strokes]) if (!s.on) s.stop(); this.speed = was.grows; this.hurts = was.hurts; this.home = typeof h === 'number' ? levels(this.g)[h] : (h as 'above' | 'all' | null) ?? undefined; this.sorts()
+    this.flood = undefined; c.now = this.g.clock.tick; if (much) c.read(much); else c.flood(false, 1, 1); c.rim = was.rim; this.anew = true; if (!f) return
+    // Where it is less by now than the flood has laid, or more than it has left, somebody had seen to that.
+    const [on, amount, ticks, k] = f, later: Bounds = new Map(), to = on ? amount * k : 1 - amount * k, two = (a: number) => on ? [0, a < to - 0.03 ? a : 1] : [a > to + 0.03 ? a : 0, 1]
+    c.tiles.forEach((t, i) => { if (t ? t.a.some((a) => Math.abs(a - to) > 0.03) : Math.abs(c.even[i] - to) > 0.03) later.set(i, new Float32Array(t ? Array.from(t.a).flatMap(two) : two(c.even[i]))) }); this.flood = { on: !!on, amount, ticks, k, n: ++this.told, later }
+  }
   /** @internal */ _tick() {
     const { g, speed, lasts, flood: f } = this; if (!this.made && !f && !this._strokes.length && !(this.look === 'snow' && this.g.sky.now.white > 0)) return; const c = this._cells, { tick } = g.clock; c.now = tick; if (this.home === 'above' && (tick < 3 || tick % 60 === 0)) this.sorts()
     if (this.anew) { this.anew = false; this.held(c) } if (f) { f.k = Math.min(1, f.k + 1 / f.ticks); c.flood(f.on, f.amount, f.k, f.later); if (f.k >= 1) { this.flood = undefined; if (this.going) { this.remove(); return } if (speed && f.later.size) c.stir() } }
-    if (this.look === 'snow') this.weather(c); if (lasts) c.fade(BEAT / 60 / lasts); for (const s of [...this._strokes]) if (!s.on) s._go(c); this.holds(c); if (speed && !this.flood /* all of the land gets it, or loses it: nothing runs ahead */) c.grow(speed); if (this.hurts && tick % 15 === 0) this.harms(tick % 30 === 0); if (tick % 120 === 0) { c.cool(1440, !this.flood && !this._strokes.length); if (speed < 0 && !c.growing && !c.many && c.even[0] > 0 && c.even.every((v) => v === c.even[0])) warn(`A veil of ${this.look ?? 'your own'} has to draw back (grows: ${speed}), but it lies everywhere alike: there is no edge for it to draw back from.`, 'Clear a place first: ash.clear([0, 0], { r: 4 }). Or let all of it go: ash.clear({ seconds: 20 }).') }
+    if (this.look === 'snow') this.weather(c); if (lasts) c.fade(BEAT / 60 / lasts); for (const s of [...this._strokes]) if (!s.on) s._go(c); this.holds(c); if (speed && !this.flood /* all of the land gets it, or loses it: nothing runs ahead */) { c.grow(speed); for (const v of this.eaters) if (v.alive && v.made) c.yields(v.made) } if (this.hurts && tick % 15 === 0) this.harms(tick % 30 === 0); if (tick % 120 === 0) { c.cool(1440, !this.flood && !this._strokes.length); if (speed < 0 && !c.growing && !c.many && c.even[0] > 0 && c.even.every((v) => v === c.even[0])) warn(`A veil of ${this.look ?? 'your own'} has to draw back (grows: ${speed}), but it lies everywhere alike: there is no edge for it to draw back from.`, 'Clear a place first: ash.clear([0, 0], { r: 4 }). Or let all of it go: ash.clear({ seconds: 20 }).') }
   }
   /** Whom it catches: those who stand on it, or as high in its flames as one leaps over. half: half a second has gone by. */
   private harms(half: boolean) {

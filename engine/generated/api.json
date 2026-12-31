@@ -9277,8 +9277,8 @@
     },
     {
      "name": "surfaceAt",
-     "sig": "surfaceAt(at: number | Place, z?: number): string  or  surfaceAt(at: number | Place, z?: number): string",
-     "doc": "What the ground is made of at a place, or what somebody stands on, for footsteps and rules: g.surfaceAt(hero) === 'ice', or g.surfaceAt(x, z). What the ground is made of at a place, or what somebody stands on.",
+     "sig": "surfaceAt(at: number | Place, z?: number): string",
+     "doc": "What the ground is made of at a place, or what somebody stands on, for footsteps and rules: g.surfaceAt(hero) === 'ice', or g.surfaceAt(x, z).",
      "file": "engine/world/world.ts"
     },
     {
@@ -46342,6 +46342,11 @@
      "type": "number",
      "optional": true,
      "doc": "Health that it takes in a second. A fire sets those alight whom its flames catch, and they burn on for a moment: they can leap over it, a roll or water puts them out. Every other look takes it from whoever stands in it. Default 0: rules of your own ask .front(hero) and .at(hero)."
+    },
+    "clears": {
+     "type": "Veil[]",
+     "optional": true,
+     "doc": "Regions that go where this one comes: g.veil('burnt', { grows: 2, clears: [rot, snow] }) is a fire that eats rot and melts snow. Default: none; regions lie on each other, the youngest on top."
     },
     "by": {
      "type": "string",
