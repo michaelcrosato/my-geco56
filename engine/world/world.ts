@@ -388,12 +388,20 @@ class World extends Scenery {
    * Changes the heights of the land within a box, but not under floors that stand there, nor under squares and decks that lie there: earth would come up through them. mine: what it is done for, by metres from its edge. Between two that lie at
    * different heights the ground goes over from one to the other.
    */
-  private mould(box: Box, change: () => void, mine?: (x: number, z: number) => number) {
+  private mould(box: Box, change: () => void, mine?: (x: number, z: number) => number) { this.along(box, () => this.shape(box, change, mine)) }
+  private shape(box: Box, change: () => void, mine?: (x: number, z: number) => number) {
     const { soil } = this, edge = Math.max(1.2, soil.step * 1.5), far = 4, near = [...this.floors.map((f) => ({ x: f.x, z: f.z, w: f.w / 2, d: f.d / 2, off: (x: number, z: number) => from(f, x, z) })), ...this.laid.map((l) => { const r = l.half ? Math.sqrt(l.half[0] ** 2 + l.half[1] ** 2) : l.r; return { x: l.x, z: l.z, w: r, d: r, off: (x: number, z: number) => Math.max(0, beyond(l, x, z)) } })]
       .map((q) => ({ off: (x: number, z: number) => Math.max(0, q.off(x, z) - edge), box: [q.x - q.w - edge - far, q.z - q.d - edge - far, q.x + q.w + edge + far, q.z + q.d + edge + far] as Box })).filter(({ box: b }) => b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1]); if (!near.length) { change(); return }
     // The land may be in pieces, some of which are made later: each remembers how high it was before, and gives what lies on it that back.
     const all: Box = [0, 1, 2, 3].map((i) => (i < 2 ? Math.min : Math.max)(...near.map(({ box: b }) => b[i]))) as Box, was = new WeakMap<Grid, Grid['h']>(); soil.stamp(all, (t) => { was.set(t, t.h.slice()) }, []); change()
     soil.stamp(all, (t) => { const old = was.get(t)!; was.delete(t); for (const { off, box: b } of near) t.each(...b, (k, x, z) => { const a = off(x, z), c = mine ? Math.max(0, mine(x, z) - edge) : far; if (!a && !c) t.h[k] = Math.min(t.h[k], old[k]); else if (a < far && c) t.h[k] += (old[k] - t.h[k]) * (1 - smooth(0, Math.min(far, a + c), a)) }) })
+  }
+  /** Whoever stands within a box while the land changes there goes up and down with the ground, as with a land that is made later: people, creatures, vehicles, what is loose, and what was given its place as [x, z]. Not who stands on something else, or is high in the air. */
+  private along(box: Box, change: () => void) {
+    const on = this.g.entities.filter((e) => {
+      const { x, y, z } = e.pos, free = (e as { grounded?: boolean }).grounded !== undefined || e.body?.kind === 'dynamic'; if (e.parent || !free && !e._rests || x < box[0] || z < box[1] || x > box[2] || z > box[3]) return false
+      const under = this.g.physics.ground(x, z, y + 0.6, e); return under ? !under.entity && (!free || y - under.y < 1.5) : e._rests
+    }).map((e): [Entity, number] => [e, this.height(e.pos.x, e.pos.z)]); change(); for (const [e, was] of on) { const by = this.height(e.pos.x, e.pos.z) - was; if (by) e._raise(by) }
   }
   /** Takes away the wild trees that would hide paths, level sites and the start from a camera that looks down along yaw at the given pitch (radians). An 'iso' or 'top' camera does this by itself when the scene starts; call it for a camera you move yourself. */
   open(yaw: number, pitch = 0.7) {
@@ -446,7 +454,7 @@ class World extends Scenery {
     const level = o.level ?? Math.round(Math.min(rim[8] - 0.25, rim[0] + 0.3) * 64) / 64; if (level > rim[31] + 0.5) return new Water(g, o, terrain) // stands above the land: somebody's fountain
     if (level > rim[0] + 1.3) warn(`g.water(): the pool at ${at} stands ${(level - rim[0]).toFixed(1)} m above the land on its low side, so a dam holds it.`, `Leave out level (it would be ${Math.round((Math.min(rim[8] - 0.25, rim[0] + 0.3)) * 10) / 10}), or level the place first: flat: [{ at: ${at}, r: ${Math.ceil(r + 4)} }].`)
     const mark = this.landmarks.find((l) => s.edge(l.x, l.z) < l.r * 0.6); if (mark) warn(`g.water(): the pool at ${at} floods the landmark '${mark.name}'.`, 'Pick another place with world.spots(1, { room: 12 }), or leave the landmark out: landmarks: [...].')
-    const deep = o.kind === 'ice' ? 0.03 : o.depth ?? clamp(r * 0.28, 0.6, 2.2), out = s.far + 16; this.soil.stamp([p.x - out, p.z - out, p.x + out, p.z + out], (t) => digPool(t, s, level, deep))
+    const deep = o.kind === 'ice' ? 0.03 : o.depth ?? clamp(r * 0.28, 0.6, 2.2), out = s.far + 16, bed: Box = [p.x - out, p.z - out, p.x + out, p.z + out]; this.along(bed, () => this.soil.stamp(bed, (t) => digPool(t, s, level, deep)))
     plants.cut((t) => s.edge(t.x, t.z) < t.r * 0.5 + (t.tree ? 0.7 : 0)); plants.settle(p.x, p.z, s.far + 16); this.touch(true)
     if (o.plants !== false) dress(plants, this.height, s, level, this.grows(o), !!this.def.lilies && (o.kind ?? 'lake') === 'lake', new Rng(`pond/${this.seed}/${at}`))
     return new Water(g, { ...o, level }, terrain, { shore: s })
@@ -461,7 +469,7 @@ class World extends Scenery {
       const top = still(line[0]), end = still(line[line.length - 1]); if (top !== null) y[0] = Math.min(y[0], top); for (let i = 1; i < y.length; i++) y[i] = Math.min(y[i], y[i - 1]); if (end !== null) for (let i = 0; i < y.length; i++) y[i] = Math.max(y[i], end + 0.015)
       line = line.map((q, i) => ({ x: q.x, z: q.z, y: Math.round(y[i] * 256) / 256 }))
     }
-    const deep = o.kind === 'ice' ? 0.03 : o.depth ?? clamp(w * 0.15, 0.3, 1.2), ends: [boolean, boolean] = [still(line[0]) !== null, still(line[line.length - 1]) !== null], out = w / 2 + 16, xs = line.map((q) => q.x), zs = line.map((q) => q.z); this.soil.stamp([Math.min(...xs) - out, Math.min(...zs) - out, Math.max(...xs) + out, Math.max(...zs) + out], (t) => digBed(t, line, w, deep, free, ends))
+    const deep = o.kind === 'ice' ? 0.03 : o.depth ?? clamp(w * 0.15, 0.3, 1.2), ends: [boolean, boolean] = [still(line[0]) !== null, still(line[line.length - 1]) !== null], out = w / 2 + 16, xs = line.map((q) => q.x), zs = line.map((q) => q.z), bed: Box = [Math.min(...xs) - out, Math.min(...zs) - out, Math.max(...xs) + out, Math.max(...zs) + out]; this.along(bed, () => this.soil.stamp(bed, (t) => digBed(t, line, w, deep, free, ends)))
     const near = (t: Taken) => { const r = w / 2 + t.r * 0.5 + (t.tree ? 0.7 : 0.1); return line.some((q) => (q.x - t.x) ** 2 + (q.z - t.z) ** 2 < r * r && this.height(q.x, q.z) < q.y) }
     plants.cut(near); for (let i = 0; i < line.length; i += 6) plants.settle(line[i].x, line[i].z, w / 2 + 16); this.touch(true)
     if (o.plants !== false) dressBed(plants, this.height, line, w, this.grows(o), new Rng(`brook/${this.seed}/${Math.round(line[0].x)}/${Math.round(line[0].z)}`))

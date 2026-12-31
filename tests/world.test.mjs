@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
+import { bare } from '../tools/bare.mjs'
 
 const BIOMES = ['meadow', 'forest', 'pinewood', 'autumn', 'jungle', 'swamp', 'desert', 'canyon', 'savanna', 'beach', 'island', 'snow', 'tundra', 'volcano', 'alien', 'moon', 'farmland', 'graveyard', 'wasteland', 'mushroom', 'crystal', 'cherry']
 
@@ -113,6 +114,17 @@ test('what is scattered with a tag is counted, taken away and set down like all 
     lawn.remove(); g.render.setQuality('medium'); await __geco.run(0.1); out.grown = w.fields.length; return out
   })
   assert.deepEqual(r.first, [9, 9]); assert.ok(r.moved && r.off[0] < 0.02 && r.off[1] < 0.3, `they stand ${r.off} m off the ground that was raised`); assert.deepEqual(r.free, [false, true]); assert.equal(r.count, 0); assert.deepEqual(r.left, [0, 0, 0, 0]); assert.equal(r.grown, r.fields); assert.deepEqual([...await s.errors(), ...s.complaints], []); await s.close()
+})
+
+test('whoever stands on ground that is changed goes with it, up and down, in small lands and large ones; what stands on something else or was given a height of its own does not', async () => {
+  for (const size of [300, 1600]) {
+    const s = await bare(`const w = g.state.w = g.world({ biome: 'autumn', size: ${size}, hills: 1.5, trees: 0, details: 0, landmarks: false, water: false }); g.character('ranger_f', { control: true, pos: [0, 2], tag: 'hero', hp: 100 }); g.creature('wolf', { pos: [6, 4], tag: 'wolf' }); g.vehicle('car', { pos: [-7, 4], tag: 'car' }); g.prop('barrel', { pos: [3, -3], tag: 'barrel' }); g.box({ pos: [-3, -4], size: 0.7, body: 'dynamic', tag: 'loose' })
+      const y = w.height(10, -8); g.box({ pos: [10, y + 5, -8], size: [4, 10, 4], body: 'static', tag: 'tower' }); g.character('knight_m', { pos: [10, y + 10, -8], tag: 'guard' })`, { config: `controls: ['hero']`, assets: '' }), { g } = s, { w } = g.state, who = ['hero', 'wolf', 'car', 'barrel', 'loose'].map((n) => g.find(n)), tower = g.find('tower'), guard = g.find('guard'), over = (e) => e.pos.y - w.height(e.pos.x, e.pos.z)
+    const step = async (what, change) => { const was = who.map(over), at = [tower.pos.y, guard.pos.y], y = w.height(0, 0); change(); const by = w.height(0, 0) - y; assert.ok(Math.abs(by) > 1.5, `${what}, ${size} m: the ground hardly moves, ${by} m`); who.forEach((e, i) => assert.ok(Math.abs(over(e) - was[i]) < 0.02, `${what}, ${size} m: "${[...e.tags][0]}" is ${(over(e) - was[i]).toFixed(2)} m off`)); assert.deepEqual([tower.pos.y, guard.pos.y], at, what); await s.run(0.6); for (const e of who) assert.ok(Math.abs(over(e)) < 0.8, `${what}, ${size} m, later: "${[...e.tags][0]}" is ${over(e).toFixed(2)} m off`) }
+    const high = w.height(0, 0); await step('a runway before the first step', () => { w.runway([20, 20], [20, 120], { height: high + 5 }) }); await s.run(1)
+    await step('a level place', () => { w.flatten([0, 0], 14, w.height(0, 0) - 3) }); await step('a square', () => { g.pave('square', { at: [0, 0], r: 12, height: w.height(0, 0) + 2 }) }); assert.equal(g.find('hero').hp, 100, 'nobody has fallen')
+    assert.deepEqual(s.errors(true), []); await s.close()
+  }
 })
 
 test('everything the guide names exists, in both styles', async () => {
