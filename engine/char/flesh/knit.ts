@@ -19,7 +19,7 @@ export interface Hinge { at: V3; dir: V3; r: number; bone: number; half: number;
 export interface Pull { bone: number; at: V3; r: V3; much: number }
 /** The share of the way from the middle of a mouth to its side from which on its lips close. */ export const CORNER = 0.68
 /** The lower half of a mouth: skin that lies more than the angle from under a hinge across the head goes with the jaw, as far as it is before that. wide: how far the mouth goes to each side; beyond that the skin between the lips is whole. */
-export interface Jaw { bone: number; y: number; z: number; from: number; wide: number; /** Radians over which it goes from the one to the other between the lips, and beside them. */ near: number; far: number; /** Radians by which the lips stand apart in the middle while he is modelled; in the corners they meet. Left out: they are sewn up. */ gap?: number; /** Metres before the hinge from which on it goes along fully. */ ahead: number; /** What takes a share of what goes with the jaw: the lower lip. */ pulls?: Pull[] }
+export interface Jaw { bone: number; y: number; z: number; from: number; wide: number; /** Radians over which it goes from the one to the other between the lips, and beside them. */ near: number; far: number; /** Radians by which the lips stand apart in the middle while he is modelled; in the corners they meet. Left out for a muzzle, whose jaw drops as a whole, and for lips that are sewn up. */ gap?: number; /** Metres before the hinge from which on it goes along fully. */ ahead: number; /** What takes a share of what goes with the jaw: the lower lip. */ pulls?: Pull[] }
 /** A limb, the trunk or the head: which bones move what belongs to it. line: along its middle, for patterns. */
 export interface Chain { root: number; soft: number; hinges: Hinge[]; pulls?: Pull[]; jaw?: Jaw; line: V3[]; front: V3; /** Metres round it. */ girth: number; /** A skirt hides it: trunk and legs. */ hides?: boolean }
 /** A part of the space that is made in cells of its own size: within r of c, or of the line from there to e, and beyond d along n. */
@@ -124,7 +124,7 @@ function lift(folds: Fold[], x: number, y: number, z: number): number {
 /** Something worn as it would be if all its openings were wider and its ends higher: what lies under that is never seen, whoever bends. */
 const shorter = (b: Blob, m: number): Blob => b.carve ? { ...b, r: b.r.map((r) => r + m) } : b.cut ? { ...b, cut: [b.cut[0] + m, b.cut[1]] } : b
 
-/** One more whenever something else comes out of the same plan: browsers keep what was made. */ export const EDITION = 5
+/** One more whenever something else comes out of the same plan: browsers keep what was made. */ export const EDITION = 6
 /** Degrees of detail. */ export const LEVELS = COARSE.length
 /** Makes one degree of detail: 0 is the finest. */
 export function knit(plan: Plan, level: number): Knit {
