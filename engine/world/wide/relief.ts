@@ -24,7 +24,7 @@ function bowls(x: number, z: number, wide: number, seed: number) {
     const r = wide * (0.14 + 0.24 * v), dx = x - (i + 0.25 + 0.5 * u) * wide, dz = z - (j + 0.25 + 0.5 * v) * wide, d = Math.sqrt(dx * dx + dz * dz) / r; if (d < 1.8) h += r * 0.24 * (d < 1 ? Math.max(-1, d * d * 1.7 - 1.1) : 0.6 * (1 - smooth(1, 1.8, d)))
   } return h
 }
-/** So large is the land for which the shape of a biome was drawn: from the middle to the edge. */ const DRAWN = 300
+/** So large is the land for which the shape of a biome was drawn: from the middle to the edge. */ export const DRAWN = 300
 /** Around the middle, where players start, it is as gentle as in a small land. */ const HOME: [number, number] = [150, 620]
 
 /** A burning mountain: where it stands, how far its foot reaches, how high its rim and how wide its crater are. */

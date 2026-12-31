@@ -175,6 +175,7 @@ export class Scatter {
 class Scenery { constructor(readonly plants: Plants) {} }
 
 /** Up to so many metres all of a land is worked out at once; a larger one in pieces: see wide.ts. */ const SMALL = 1200
+/** Where a lake is full of these, so is the river that feeds it. */ const THICK = new Set<WaterKind>(['swamp', 'slime', 'toxic', 'lava'])
 /** So many metres one sees over it. */ const FAR = 14000
 const _g = { x: 0, z: 0 }
 /** A floor that lies on the land: its middle, how wide and deep it is, and the height of the ground under it. */
@@ -213,7 +214,7 @@ class World extends Scenery {
     this.sow()
     if (level !== null && b.water !== 'ice') { this.sea = new Water(g, { level, kind: b.water, ...b.tone, waves: o.waves ?? b.waves }, terrain); waters.push(this.sea); if (!terrain.wide) { if (land.river) this.sea.course(land.river, land.o.river!.width); const wide = land.o.river?.width ?? 0, wet = [...land.lakes.map((l) => ({ x: l.x, z: l.z, r: l.r * 1.4 })), ...(land.river ?? []).filter((_, i) => i % 4 === 0).map((p) => ({ x: p.x, z: p.z, r: wide * 2 + 12 }))]; if (wet.length) this.sea.places = wet } }
     if (b.water === 'ice' && terrain.wide && level !== null) waters.push(new Water(g, { kind: 'ice', level }, terrain)); else if (b.water === 'ice') for (const l of land.lakes) if (l.shore) waters.push(new Water(g, { kind: 'ice', level: level!, area: { at: [l.x, 0, l.z], r: l.r } }, terrain, { shore: l.shore }))
-    for (const r of land.rivers) { waters.push(new Water(g, { kind: b.water === 'lava' ? 'lava' : 'river', path: [], ...b.tone }, terrain, { line: r })); spring(this.plants, r, new Rng(`spring/${seed}/${r[0].x}`)) }
+    for (const r of land.rivers) { waters.push(new Water(g, { kind: b.water && THICK.has(b.water) ? b.water : 'river', path: [], ...b.tone }, terrain, { line: r })); spring(this.plants, r, new Rng(`spring/${seed}/${r[0].x}`)) }
     { const c = land.o.cone; if (c) { const y = Math.round(land.mean(c.x, c.z, 20)); land.level(c.x, c.z, c.hole * 0.72, c.hole * 1.05, y); waters.push(this.pour({ kind: 'lava', area: { at: [c.x, 0, c.z], r: c.hole * 0.55 }, level: y - 0.4 })) } }
     lap('water', timing); if (!terrain.wide) b.extra?.(this); this.rim = new Rim(g, land, (x, z) => (land.plan ?? this).height(x, z)); lap('fence', timing)
     this.shine(); if (o.sky !== false) this.light(o)
