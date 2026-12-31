@@ -21,7 +21,7 @@ const SLOTS: Record<string, number> = { skin: 1, hair: 2, top: 3, sleeves: 3, cl
 /** A move on the card: where its pictures begin, how many there are, its seconds, and how fast it walks. */
 interface Move { row: number; frames: number; dur: number; speed: number; loop: boolean }
 /** A figure: its shapes from near to far, one for each material, and its colours. */
-interface Figure { levels: { geo: BufferGeometry; mat: Material }[][]; rest: Float32Array; colors: Record<string, string>; /** Carries a pack and wears no coat. */ pack: boolean; tall: number; /** Its hips lie so much higher than those the moves were made for. */ hips: number }
+interface Figure { levels: { geo: BufferGeometry; mat: Material }[][]; rest: Float32Array; colors: Record<string, string>; /** Carries a pack and wears no coat. */ pack: boolean; tall: number; /** Metres to the top of what it has on its head. */ high: number; /** Its hips lie so much higher than those the moves were made for. */ hips: number }
 /** Weak devices take the simpler shapes so much sooner. */ const COARSE: Record<string, number> = { low: 0.5, medium: 0.7 }
 const figures = new Map<string, Figure>(), _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4()
 
@@ -80,7 +80,7 @@ function figure(g: Game, name: string): Figure {
     levels.push(parts.map((p) => { const { bones, boneInverses: inv } = p.skeleton, k = bones.findIndex((b) => rig.index.has(b.name)), M = new Matrix4().copy(zero[rig.index.get(bones[k].name)!]).invert().multiply(inv[k]).multiply(p.bindMatrix); return { geo: plain(p, M, bones.map(own), !!meta.colors?.cloak && !pack, pack), mat: p.material as Material } }))
   }
   const own = new Map<string, Object3D>(); root.traverse((o) => own.set(o.name, o)); const big = own.get(rig.names[0])!.parent!.scale.x, s = meta.kin ? big : 1 /* what carries his bones is so much larger */; rig.names.forEach((b, i) => { const o = own.get(b)!; _v.copy(o.position).multiplyScalar(s).toArray(rest, i * 16); rest[i * 16 + 3] = rig.parent[i]; const e = zero[i].elements; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) rest[i * 16 + 4 + r * 4 + c] = e[c * 4 + r] * s })
-  rig.baseQ.toArray(rest, N * 16); rig.baseP.toArray(rest, N * 16 + 4); figures.set(name, f = { levels, rest, colors: meta.colors ?? {}, pack, tall: meta.tall ?? 1.8, hips: Math.hypot(rest[0], rest[1], rest[2]) / Math.hypot(rig.restP[0], rig.restP[1], rig.restP[2]) || 1 }); return f
+  let top = meta.tall ?? 1.8; md.outline?.traverse((o) => { const p = (o as Mesh).geometry?.attributes.position; if (p) for (let i = 0; i < p.count; i++) top = Math.max(top, p.getY(i)) }); rig.baseQ.toArray(rest, N * 16); rig.baseP.toArray(rest, N * 16 + 4); figures.set(name, f = { levels, rest, colors: meta.colors ?? {}, pack, tall: meta.tall ?? 1.8, high: top, hips: Math.hypot(rest[0], rest[1], rest[2]) / Math.hypot(rig.restP[0], rig.restP[1], rig.restP[2]) || 1 }); return f
 }
 /** The two bones between which what hangs on a bone is shared, mostly one and the same. */ type Kin = [number, number]
 /** A piece of a body in measures that all levels share. */
@@ -124,6 +124,7 @@ export class Extras {
     this.table = new Float32Array(row * (N + 1) * 4); let at = 0; for (const d of rows) { this.table.set(d, at); at += d.length } const half = Uint16Array.from(this.table, (v) => DataUtils.toHalfFloat(v)); this.film = new DataTexture(half, N + 1, row, RGBAFormat, HalfFloatType); this.film.minFilter = this.film.magFilter = NearestFilter; this.film.generateMipmaps = false; this.film.needsUpdate = true
   }
   /** How long the legs of such a figure are beside those that the moves were made for. */ stride(kind: number) { return this.figures[kind].hips }
+  /** Metres to the top of its hat. */ high(kind: number) { return this.figures[kind].high }
   /** Is this move there? */ has(move: string) { return this.moves.has(move) }
   /** Seconds a move takes, and metres per second it walks at its own pace; 0: it stays where it is. */
   about(move: string): Readonly<Move> | undefined { return this.moves.get(move) }
