@@ -126,6 +126,8 @@ test('whoever stands on ground that is changed goes with it, up and down, in sma
     g.respawn(g.find('hero')); await s.run(0.3); assert.ok(Math.abs(over(g.find('hero'))) < 0.1, `he comes back ${over(g.find('hero')).toFixed(2)} m off the ground`)
     assert.deepEqual(s.errors(true), []); await s.close()
   }
+  // What was there before the land is lifted once, and not once more by all that makes it.
+  const s = await bare(`g.prop('barrel', { pos: [-3, 2], tag: 'barrel' }); g.state.w = g.world({ biome: 'autumn', size: 200, flat: [{ at: [0, 0], r: 9, height: 4, ground: 'square' }] })`), { pos } = s.g.find('barrel'); assert.ok(Math.abs(pos.y - s.g.state.w.height(pos.x, pos.z)) < 0.01, `${pos.y}`); await s.close()
 })
 
 test('everything the guide names exists, in both styles', async () => {
