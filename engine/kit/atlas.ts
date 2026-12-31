@@ -220,5 +220,5 @@ export const atlasPlugin: Plugin = {
 /** @internal Somebody has walked into it. */ export const foundAt = (g: Game, q: MapPlace, p: Player) => find(g, kitOf(g), q, p)
 function find(g: Game, K: Kit, q: MapPlace, p: Player) {
   ((g.state as any).$found ??= []).push(q.name); if (q.quiet) return; const all = K.places.filter((x) => !x.quiet), n = all.filter((x) => x.found).length
-  void g.hud.banner(title(q), q.o.text ? shown(q.o.text) : all.length > 1 ? t`Discovered: ${n} of ${all.length}` /* a place on the map; below its name */ : t`Discovered` /* a place on the map; below its name */); g.music?.stinger?.('discovery'); g.emit('found', q, p)
+  g.hud.arrives(title(q), q.o.text ? shown(q.o.text) : all.length > 1 ? t`Discovered: ${n} of ${all.length}` /* a place on the map; below its name */ : t`Discovered` /* a place on the map; below its name */, p); g.music?.stinger?.('discovery'); g.emit('found', q, p)
 }

@@ -407,13 +407,18 @@ const PLANT: Hook = {
 #if SHADOW // leaves, the dark heart of a crown, toy crowns and bark each stay clear of their own shadow
     p -= n * select(select(select(0.05, min(0.6, 0.09 * r), leaf > 0.1), min(1.2, 0.17 * r), leaf > 0.2), min(0.45, 0.08 * r), leaf > 0.9);
 #endif`,
+  world: /* wgsl */`
+#if VEIL // a crown that comes back grows out of its branches
+    if (in.aPic.w > 0.1) { w -= normalize(wn) * (drawnIn(id) * 0.75 * length(vec3f(o.a.y, o.b.y, o.c.y))); }
+#endif`,
   surface: /* wgsl */`
-    let t = textureSample(tPic, tPicS, v.pic.xy, i32(v.pic.z + 0.5)); let leaf = v.pic.w; let kind = v.pic.z; let wide = f32(textureDimensions(tPic).x); let d = fwidth(v.pic.xy) * wide; var a = t.g * (1.0 + max(0.0, log2(max(d.x, d.y))) * 0.28); // far leaves are thinner in the picture than they look
+    let leaf = v.pic.w; let kind = v.pic.z; var pic = v.pic.xy; var there = 1.0;
+#if VEIL
+    if (leaf > 0.1) { let left = leavesLeft(v.id, v.at); there = left.a; s.glow += left.rgb; if (leaf > 0.9 && (kind < 1.5 || abs(kind - 9.0) < 1.5 || abs(kind - 12.0) < 0.5)) { pic = (pic - 0.5) * (1.0 + 2.6 * bud) + 0.5; there *= step(max(abs(pic.x - 0.5), abs(pic.y - 0.5)), 0.5); } else { there *= smoothstep(0.62, 0.38, bud); } } // buds are small twigs in the middle of their card; the dark heart of a crown comes back behind them
+#endif
+    let t = textureSample(tPic, tPicS, pic, i32(kind + 0.5)); let wide = f32(textureDimensions(tPic).x); let d = fwidth(pic) * wide; var a = there * t.g * (1.0 + max(0.0, log2(max(d.x, d.y))) * 0.28); // far leaves are thinner in the picture than they look
     if (leaf > 0.9 && (kind < 1.5 || abs(kind - 9.0) < 0.5 || abs(kind - 12.0) < 0.5)) { let coarse = step(wide, 200.0); a *= smoothstep(0.06 + 0.16 * coarse, 0.34 + 0.24 * coarse, abs(dot(normalize(spot.slope), spot.view))); } // twigs seen from the side would be stripes, all the more where weak devices filter less
     let see = select(1.0, smoothstep(0.3, 0.9, length(apart)), leaf > 0.1); // a leaf right before the lens would only be a blot; crowns in the way fade as a whole (render/veil.ts)
-#if VEIL
-    if (leaf > 0.1) { let left = leavesLeft(v.id, v.at); a *= left.a; s.glow += left.rgb; }
-#endif
 #if A2C
     s.alpha = clamp((a - 0.45) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0) * see; if (s.alpha < 0.02) { discard; }
 #else
@@ -429,12 +434,15 @@ const PLANT: Hook = {
 #else
     s.albedo = dusted(s.albedo, up, clamp(light * 0.6, 0.0, 1.0));
 #endif
+#if VEIL
+    s.albedo = mix(s.albedo, tinted(s.albedo, vec3f(0.36, 0.5, 0.12)) * 1.1, 0.7 * bud); // young leaves are pale
+#endif
     s.glow += s.albedo * max(0.0, leaf - 1.0) * m.shine; s.leaf = max(1e-4, 0.9 * min(leaf, 1.0)); // light wraps round everything that grows, but shines only through leaves
     spot.shadeAt += (g.sunDir * 0.55 + normalize(v.face) * 0.6) * v.lift; // twigs would throw stripes of shadow on themselves, so they look for shade a little nearer to the sun`,
   ready: 's.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));',
   holes: `if (textureSample(tPic, tPicS, v.pic.xy, i32(v.pic.z + 0.5)).g < 0.45 || (v.pic.w > 0.9 && abs(dot(normalize(cross(dpdx(v.rel), dpdy(v.rel))), g.look)) < 0.4)) { discard; }
 #if VEIL
-  if (v.pic.w > 0.1 && leavesLeft(v.id, v.at).a < 0.5) { discard; }
+  if (v.pic.w > 0.1 && leavesLeft(v.id, v.at).a * (1.0 - bud) < 0.5) { discard; }
 #endif`,
 }
 /** The material of everything that grows. shine: how strongly glowing plants shine. */

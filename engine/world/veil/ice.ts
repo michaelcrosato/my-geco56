@@ -11,11 +11,11 @@ import { SIDE, type Cells } from './cells'
 export class Ice {
   private readonly g: Game; private readonly sheets = new Map<number, Sheet>(); private next = 0; private pools: Water[] = []; private asked = -1; /** Another number for other water. */ private sum = 0
   constructor(/** The veil that it lies under. */ private readonly of: Veil) { this.g = of.g }
-  /** The height of the ice at a place, if there is any: the same triangles that people stand on. */
+  /** The height of the ice at a place, if there is any: the same triangles that people stand on. A sheet goes on under the shore, and there it is none. */
   at(x: number, z: number): number | undefined {
     if (!this.pools.length) return undefined; const c = this.of._cells, u = (x - c.x0) / c.cell - 0.5, v = (z - c.z0) / c.cell - 0.5, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0) return undefined; const s = this.sheets.get((j >> 5) * c.n + (i >> 5))
     if (!s) { if (!this.wide || c.at(x, z) < FIRM) return undefined; const h = this.top(x, z); return h > this.bed(x, z) ? h : undefined }
-    const a = u - i, b = v - j, k = (j & 31) * WIDE + (i & 31), p = s.y[k + 1], q = s.y[k + WIDE], r = a + b < 1 ? s.y[k] : s.y[k + WIDE + 1]; return p === p && q === q && r === r ? a + b < 1 ? r + a * (p - r) + b * (q - r) : r + (1 - a) * (q - r) + (1 - b) * (p - r) : undefined
+    const a = u - i, b = v - j, k = (j & 31) * WIDE + (i & 31), p = s.y[k + 1], q = s.y[k + WIDE], r = a + b < 1 ? s.y[k] : s.y[k + WIDE + 1], h = a + b < 1 ? r + a * (p - r) + b * (q - r) : r + (1 - a) * (q - r) + (1 - b) * (p - r); return h > this.bed(x, z) ? h : undefined
   }
   private get wide() { return !!this.g.land?.soil.wide }
   /** How high the water stands at a place, if it is some that can freeze. */

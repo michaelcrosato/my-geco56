@@ -62,7 +62,7 @@ declare module '../game' {
   }
 }
 const WORDS = texts({ /* on a button: what one does with a square of a garden, max 14 */ dig: 'Dig', sow: 'Sow', water: 'Water', reap: 'Harvest', weed: 'Pull weeds', clear: 'Clear' })
-const _v = new Vector3(), _w = new Vector3()
+const _v = new Vector3(), _w = new Vector3(), _s = new Vector3()
 
 export class Field {
   /** Its middle, on the ground. */ readonly pos: Vector3; readonly yaw: number; readonly cell: number; readonly cols: number; readonly rows: number
@@ -270,7 +270,7 @@ export const fieldPlugin: Plugin = {
     teaches('gardener', (a, _o, dt) => { if (!of(a.player).tick(dt)) { a.legs.wander(5, { walk: true, rest: [1, 4] }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt) } }); const under = (at: Vector3) => { for (const f of fieldsOf(g)) { const s = f.at(at); if (s && Math.abs(at.y - f.pos.y) < 1) return [f, s] as const } return undefined }
     g._plots = { sees: (rig, x, y, ground) => { for (const f of fieldsOf(g)) if (f.sees(rig, x, y, ground)) return }, asks: (who, at) => { const u = under(at); return !!u && !!u[0].tapped(u[1], who) }, taps: (who, at) => { const u = under(at); return u?.[0].worker(who).taps(u[1]) }, draws: (who, at) => { const u = under(at); u?.[0].worker(who).waits(u[1]) }, next: (who) => { for (const f of fieldsOf(g)) { const x = f.workers.get(who)?.next(); if (x) return x } return undefined } }
     g._gardens = (p, rest) => fieldsOf(g).length > 0 && (rest ? of(p).rests(0.2) : of(p).tick(0.2))
-    const was = g.surfaceAt; g.surfaceAt = (x, z) => { for (const f of beds.get(g)?.all ?? []) { const s = f.alive && f.ground(x, z); if (s) return s } return was?.(x, z) ?? 'stone' }; g._warm = (x, z) => { for (const f of beds.get(g)?.all ?? []) if (f.alive && f.warm && f.at([x, z])) return true; return false }
+    const was = g.surfaceAt; g.surfaceAt = (at, z) => { const x = typeof at === 'number' ? at : toVec(at, _s, undefined, 'g.surfaceAt').x, q = typeof at === 'number' ? z! : _s.z; for (const f of beds.get(g)?.all ?? []) { const s = f.alive && f.ground(x, q); if (s) return s } return was?.(at, z) ?? 'stone' }; g._warm = (x, z) => { for (const f of beds.get(g)?.all ?? []) if (f.alive && f.warm && f.at([x, z])) return true; return false }
   },
   sceneStart(g) { beds.set(g, { all: [] }) },
   tick(g) { hoursOf(g).tick(); for (const f of beds.get(g)!.all) { f.tick(); if (g.tool.catalog && g.clock.tick === 30) f.blocked() } },

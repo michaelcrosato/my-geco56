@@ -11,6 +11,7 @@ import { hook } from '../gpu/shader'
 import { part, type Flags } from '../gpu/wgsl'
 import { Work } from '../gpu/work'
 import { trail } from './trail'
+import { FIRST, ROW } from './veil/looks'
 
 export type GrassKind = 'grass' | 'wheat' | 'reed' | 'flower' | 'daisy' | 'tulip' | 'lavender' | 'bell' | 'clover' | 'sprout'
 /** Petals, ears and heads when nobody asks for a colour. */
@@ -80,7 +81,7 @@ export class GrassField {
     const flags = { ...source.flags, TINY: tiny, HEAD: HEADS.indexOf(o.kind === 'daisy' || o.kind === 'clover' ? 'flower' : o.kind) + 1, ONE_FACE: 1, THIN: 1, OWN_VEIL: 1 }, m = this.material = new MeshLambertMaterial({ side: DoubleSide }); m.name = 'grass ' + o.kind
     hook(m, {
       name: 'grass', uniforms: native ? Object.fromEntries(Object.entries(this.uniforms).filter(([k]) => !/^t[A-Z]/.test(k))) /* only who sows it looks at pictures of the land */ : this.uniforms, flags, attrs: native ? 'own: f32, p0: vec4u, p1: vec4u, p2: vec2u' : 'own: f32, seed: vec4f, rank: f32, cell: vec3f', vary: 'ink: vec4f, up: f32\n#if HEAD\nhead: vec4f\n#endif\n#if VEIL\nwhite: f32\n#endif', defs: GRASS,
-      vertex: `${native ? 'let plant = unpacked(in.p0, in.p1, in.p2);' : 'let root = rootOf(in.seed, in.cell); var plant = plantAt(in.seed, in.rank, in.cell.z, root, seenFrom(root), g.eye, trodden(root));\n#if GLEAM\nplant.shine = shineAt(gridUv(root.xz));\n#endif'}\nlet b = cornerOf(plant, vec4f(in.position, in.own)); p = b.p; n = b.n; v.ink = b.ink; v.up = in.position.y;\n#if HEAD\nv.head = b.head;\n#endif\n#if VEIL\nv.white = plant.rime;\n#endif`,
+      vertex: `${native ? 'let plant = unpacked(in.p0, in.p1, in.p2);' : 'let root = rootOf(in.seed, in.cell); var plant = plantAt(in.seed, in.rank, in.cell.z, root, seenFrom(root), g.eye, trodden(root));\n#if GLEAM\nplant.shine = shineAt(gridUv(root.xz));\n#endif'}\nlet b = cornerOf(plant, vec4f(in.position, in.own)); p = b.p; n = b.n; v.ink = b.ink; v.up = in.position.y;\n#if HEAD\nv.head = b.head;\n#endif\n#if VEIL\nv.white = select(plant.rime, -plant.heat, plant.heat > 0.02);\n#endif`,
       surface: GRASS_SURFACE, ready: 's.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));',
     })
     // Rings round the eye: where each begins, how detailed its plants are, and how many of them it needs. Only the nearest blades have joints.
@@ -188,8 +189,8 @@ part('plant', /* wgsl */`
 #if PRINTS
 #include prints
 #endif
-/// All of a plant that is the same for its corners. tall 0: none grows here. wide: half a blade; bend: where the wind and what walks here lean its tip; side: across the blade; up: which way the ground faces; r1, r2, lot: numbers of its own; wave: how hard the gust blows; petal: which colour; soil: what the ground and the grass from afar look like; rime: how white it is of snow and frost, where a region lies on it (veil.ts); own: how much of its own colours it has left there.
-struct Plant { root: vec3f, tall: f32, wide: f32, bend: vec2f, side: vec2f, up: vec3f, r1: f32, r2: f32, lot: f32, wave: f32, soil: vec3f, petal: f32, shine: vec3f, rime: f32, own: f32 }
+/// All of a plant that is the same for its corners. tall 0: none grows here. wide: half a blade; bend: where the wind and what walks here lean its tip; side: across the blade; up: which way the ground faces; r1, r2, lot: numbers of its own; wave: how hard the gust blows; petal: which colour; soil: what the ground and the grass from afar look like; rime: how white it is of snow and frost, where a region lies on it (veil.ts); own: how much of its own colours it has left there; heat: how high the flames stand that it burns with.
+struct Plant { root: vec3f, tall: f32, wide: f32, bend: vec2f, side: vec2f, up: vec3f, r1: f32, r2: f32, lot: f32, wave: f32, soil: vec3f, petal: f32, shine: vec3f, rime: f32, own: f32, heat: f32 }
 /// Where a seed of a square (x, z of its corner, which way round it lies) stands.
 fn rootOf(seed: vec4f, cell: vec3f) -> vec3f { let way = i32(cell.z); var q = seed.xy - 0.5; if ((way & 1) == 1) { q.x = -q.x; } if ((way & 2) == 2) { q.y = -q.y; } if (way > 3) { q = q.yx; } let xz = cell.xy + (q + 0.5) * ${CELL.toFixed(1)}; return vec3f(xz.x, groundY(xz), xz.y); }
 /// Grows it. seed.zw: two numbers of its own. rank: how soon it goes as the eye moves away. dist: how far away it looks, whatever the lens. trodden: which way and how far something presses it down, 0..1.
@@ -198,11 +199,12 @@ fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f,
   var want = select(below.a, landMask(xz).b * 1.4 - 0.25, m.uLeaf.z > 0.5) * step(m.uLeaf.z, 1.5) * mix(1.0, smoothstep(0.5, 0.62, spots.g * 0.6 + spots.r * 0.4), m.uBlade.w);
 #if VEIL // each blade gives way at a moment of its own: so a meadow falls, and stands up again, one by one
   P.rime = smoothstep(0.0, 0.6, g.cover.x); var high = 1.0; var few1 = 1.0; var hue = vec4f(0); let own = fract(k * 3.77 + seed.w); for (var v = 0u; v < veils(); v++) {
-    let x = veilHere(v, root).x; if (x <= 0.0) { continue; } let t = smoothstep(own * 0.65, own * 0.65 + 0.35, x); let r = veilRow(v, 9u); let c = veilRow(v, 8u); high *= mix(1.0, r.x, t); few1 *= mix(1.0, min(r.y, 1.0)
+    let x = veilHere(v, root); if (x.x <= 0.0) { continue; } let t = smoothstep(own * 0.65, own * 0.65 + 0.35, x.x); let r = veilRow(v, 9u); let c = veilRow(v, 8u); high *= mix(1.0, r.x, t); few1 *= mix(1.0, min(r.y, 1.0)
 #if !TINY
       * mix(0.3, 1.0, step(1.0, r.y)) // flowers go before the grass does
 #endif
       , t); P.rime = mix(P.rime, r.z, t); P.own *= 1.0 - c.a * t; hue = vec4f(mix(hue.rgb, c.rgb * (0.75 + 0.5 * r2), t), 1.0 - (1.0 - hue.a) * (1.0 - c.a * t));
+    let burns = bookFloat(${FIRST}u + v * ${ROW}u + 49u); if (burns > 0.0 && x.y > 0.01) { let hot = smoothstep(own * 0.45, own * 0.45 + 0.25, veilEdge(v, root.xz, burns)); P.heat = max(P.heat, hot); high = max(high, hot * (0.95 + 0.7 * r2)); few1 = mix(few1, 1.0, hot); }
     if (r.y > 1.0) { want = max(want, t * 0.85 * m.uLeaf.w * smoothstep(0.55, 0.3, landMask(xz).g) * smoothstep(0.75, 0.86, groundN(xz).y) * mix(1.0, smoothstep(0.45, 0.6, spots.g * 0.6 + spots.r * 0.4), min(1.0, m.uBlade.w + 0.3))); }
   } want *= few1;
 #endif
@@ -228,9 +230,12 @@ fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f,
 #endif
   // gusts roll over the field as waves
   P.wave = smoothstep(0.34, 0.72, textureSampleLevel(tNoise, tNoiseS, xz * 0.0085 - g.wind.xy * g.time * 0.021 * (0.6 + 0.4 * g.wind.w), 0).r); let flut = sin(g.time * (4.0 + 2.0 * r1) + k * 40.0 + dot(xz, g.wind.xy) * 0.8) * 0.09;
-  let down = min(1.0, length(trodden)); let bend = dir * lean + g.wind.xy * (0.12 + 0.72 * P.wave + flut) * g.wind.z * m.uBlade.z * (1.0 - 0.7 * down) + trodden * 2.6; tall *= 1.0 - 0.45 * down;
+  let down = min(1.0, length(trodden)); var bend = dir * lean + g.wind.xy * (0.12 + 0.72 * P.wave + flut) * g.wind.z * m.uBlade.z * (1.0 - 0.7 * down) + trodden * 2.6; tall *= 1.0 - 0.45 * down;
 #if VEIL
   tall *= high; P.soil = mix(P.soil, hue.rgb, hue.a); if (tall < 0.012) { tall = 0.0; }
+#endif
+#if VEIL // flames flicker, and are wider than the blades they stand on
+  bend += vec2f(sin(g.time * (9.0 + 4.0 * r1) + k * 40.0), cos(g.time * (8.0 + 5.0 * r2) + k * 60.0)) * (0.3 * P.heat); P.wide *= 1.0 + 1.1 * P.heat;
 #endif
   P.bend = bend * min(1.0, 1.25 / max(length(bend), 1e-3)); P.tall = tall; P.up = groundN(xz); P.r1 = r1; P.r2 = r2; P.lot = fract(r1 * 7.7 + k); P.petal = floor(fract(r1 * 3.7 + spots.b) * 3.999); return P;
 }
@@ -246,7 +251,18 @@ fn trodden(root: vec3f) -> vec2f { var t = vec2f(0); for (var i = 0; i < 4; i++)
 fn seenFrom(at: vec3f) -> f32 { return distance(at, g.eye) * 1.7320508 / g.proj[1][1]; }
 fn unpacked(a: vec4u, b: vec4u, c: vec2u) -> Plant {
   let size = unpack2x16float(a.w); let up = unpack2x16snorm(b.z); let r = unpack4x8unorm(b.w); let soil = unpack4x8unorm(c.x); let shine = unpack4x8unorm(c.y);
-  return Plant(bitcast<vec3f>(a.xyz), size.x, size.y, unpack2x16float(b.x), unpack2x16snorm(b.y), vec3f(up.x, sqrt(max(0.0, 1.0 - dot(up, up))), up.y), r.x, r.y, r.z, r.w, soil.rgb * soil.rgb, round(soil.a * 3.0), shine.rgb * shine.rgb * 6.0, floor(shine.a * 15.99) / 15.0, fract(shine.a * 15.99) * 1.03);
+  return Plant(bitcast<vec3f>(a.xyz), size.x, size.y, unpack2x16float(b.x), unpack2x16snorm(b.y), vec3f(up.x, sqrt(max(0.0, 1.0 - dot(up, up))), up.y), r.x, r.y, r.z, r.w, soil.rgb * soil.rgb,
+#if VEIL
+    round(fract(soil.a * 63.75 + 0.001) * 4.0),
+#else
+    round(soil.a * 3.0),
+#endif
+    shine.rgb * shine.rgb * 6.0, floor(shine.a * 15.99) / 15.0, fract(shine.a * 15.99) * 1.03,
+#if VEIL
+    floor(soil.a * 63.75 + 0.001) / 63.0);
+#else
+    0.0);
+#endif
 }
 struct Blade { p: vec3f, n: vec3f, ink: vec4f, head: vec4f }
 /// One corner of a plant. piece: x and z in widths, y 0..1 from the root to the tip, w whose colour it has.
@@ -297,6 +313,9 @@ fn cornerOf(P: Plant, piece: vec4f) -> Blade {
 #if GLEAM
   let sl = max3(P.shine); if (sl > 0.002) { ink = mix(ink, (ink * 1.5 + 0.015) * P.shine / sl, min(0.75, sl)); glow += sl * (0.55 + 0.45 * t); }
 #endif
+#if VEIL // it burns: bright at its foot, the colour of that fire further up
+  if (P.heat > 0.02) { var hue = vec3f(1, 0.3, 0.06); for (var v = 0u; v < veils(); v++) { if (bookFloat(${FIRST}u + v * ${ROW}u + 49u) > 0.0) { hue = veilRow(v, 6u).rgb; } } hue /= max(max3(hue), 0.01); let up = saturate(t * (1.05 - 0.3 * sin(g.time * 11.0 + P.lot * 50.0))); let pale = pow(max(hue, vec3f(1e-4)), vec3f(mix(0.2, 0.5, smoothstep(0.0, 0.8, up)))); let white = 0.85 * min(pale.x, min(pale.y, pale.z)); ink = mix(ink, (pale - white) / (1.0 - white) /* paler where it is hotter, whatever its colour, and never white */, P.heat); glow = mix(glow, mix(2.1, 1.15, up), P.heat); }
+#endif
   return Blade(p, n, vec4f(ink, glow), head);
 }
 #if HEAD
@@ -342,18 +361,27 @@ fn inSight(P: Plant) -> bool {
   var dist = 1e9; var eye = vec3f(0); for (var e = 0; e < i32(m.uSow.y); e++) { let d = distance(root, m.uEyes[e].xyz) * m.uEyes[e].w; if (d < dist) { dist = d; eye = m.uEyes[e].xyz; } } // the eye that sees it largest
   if (dist > m.uRing.z) { return; } var P = plantAt(seed, (f32(n) + 0.5) / m.uSow.x, job.z, root, dist, eye, trailAt(root.xz, 0.7 + 0.6 * seed.w)); if (P.tall < 0.012 || !inSight(P)) { return; }
 #if LAND
-  P.shine = shineAt(gridUv(root.xz)) * m.uSow.z;
+  P.shine += shineAt(gridUv(root.xz)) * m.uSow.z;
 #endif
   let l = u32(dot(vec4f(1), step(m.uTurns, vec4f(dist)))); let at = atomicAdd(&args[l].many, 1u); if (at >= u32(m.uMost[l])) { atomicSub(&args[l].many, 1u); return; }
   let o = (u32(m.uFirst[l]) + at) * ${WORDS}u; plants[o] = bitcast<u32>(root.x); plants[o + 1u] = bitcast<u32>(root.y); plants[o + 2u] = bitcast<u32>(root.z); plants[o + 3u] = pack2x16float(vec2f(P.tall, P.wide)); plants[o + 4u] = pack2x16float(P.bend); plants[o + 5u] = pack2x16snorm(P.side); plants[o + 6u] = pack2x16snorm(P.up.xz);
-  plants[o + 7u] = pack4x8unorm(vec4f(P.r1, P.r2, P.lot, P.wave)); plants[o + 8u] = pack4x8unorm(vec4f(sqrt(P.soil), P.petal / 3.0)); plants[o + 9u] = pack4x8unorm(vec4f(sqrt(P.shine / 6.0), (floor(P.rime * 15.0 + 0.5) + P.own * 0.96) / 16.0));
+  plants[o + 7u] = pack4x8unorm(vec4f(P.r1, P.r2, P.lot, P.wave)); plants[o + 8u] = pack4x8unorm(vec4f(sqrt(P.soil),
+#if VEIL
+    (P.petal + 4.0 * floor(P.heat * 63.0 + 0.5)) / 255.0));
+#else
+    P.petal / 3.0));
+#endif
+  plants[o + 9u] = pack4x8unorm(vec4f(sqrt(P.shine / 6.0), (floor(P.rime * 15.0 + 0.5) + P.own * 0.96) / 16.0));
 }`
 const GRASS_SURFACE = /* wgsl */`
   s.albedo = v.ink.rgb;
 #if VEIL
-  snowLeft = v.white;
+  snowLeft = max(v.white, 0.0);
 #endif
 #if HEAD
   { let px = fwidth(length(v.head.xy)); if (v.head.w > 0.5) { let c = bloom(v.head.xy, v.head.z, s.albedo, px); if (c.a < 0.0) { discard; } s.albedo = c.rgb; } }
 #endif
-  s.glow = s.albedo * mix(vec3f(1), s.albedo, 0.7) * v.ink.a; s.leaf = m.uLeaf.x; s.free = smoothstep(0.1, 0.9, v.up); s.normal = normalize(v.face); spot.flat = s.normal;`
+  s.glow = s.albedo * mix(vec3f(1), s.albedo, 0.7) * v.ink.a; s.leaf = m.uLeaf.x; s.free = smoothstep(0.1, 0.9, v.up); s.normal = normalize(v.face); spot.flat = s.normal;
+#if VEIL
+  s.albedo *= 1.0 - 0.92 * max(-v.white, 0.0); // the sun does not light a flame
+#endif`

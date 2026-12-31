@@ -421,7 +421,6 @@ declare module '../game' {
     /** A person or animal with a skeleton: walks, runs, jumps, fights, talks. With control: true the player steers it and the camera follows. */
     character(model: string, o?: CharacterOptions): Character
     /** @internal */ flashEntity?(e: Entity, info: Hurt): void
-    /** What the ground is made of at a place, for footsteps. */ surfaceAt?(x: number, z: number): string
   }
 }
 export const characterPlugin: Plugin = {

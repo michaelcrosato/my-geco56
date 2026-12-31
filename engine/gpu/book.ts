@@ -4,7 +4,7 @@ import type { Gpu } from './gpu'
 import { part } from './wgsl'
 
 /** Words that belong to nobody else: what veil.ts and prints.ts say of all they have. Behind them everybody gets as many leaves as asked for. */
-export const COVER = 512, /** Words of a leaf. */ LEAF = 1280
+export const COVER = 528, /** Words of a leaf. */ LEAF = 1280
 part('book', /* wgsl */`
 #if GL
 @group(0) @binding(9) var landBook: texture_2d<f32>;

@@ -8937,7 +8937,7 @@
     {
      "name": "prints",
      "sig": "prints: Prints",
-     "doc": "Prints in snow, ash, sand and mud, and those of wet soles: g.prints.near(hero, 8) gives { who, kind, foot, place, yaw, age, surface, left }, the newest first; g.prints.of(thief), g.prints.next(print) to follow a trail, g.prints.lay(points, { kind: 'paw' }) for one that is there already. They come by themselves; g.prints.on = false, or prints: false for g.world, turns them off.",
+     "doc": "Prints in snow, ash, sand, mud, dry and rotten ground, and those of wet soles: g.prints.near(hero, 8) gives { who, kind, foot, place, yaw, age, surface, left }, the newest first; g.prints.of(thief), g.prints.next(print) to follow a trail, g.prints.lay(points, { kind: 'paw' }) for one that is there already. They come by themselves; g.prints.on = false, or prints: false for g.world, turns them off.",
      "file": "engine/world/prints.ts"
     },
     {
@@ -9282,8 +9282,8 @@
     },
     {
      "name": "surfaceAt",
-     "sig": "surfaceAt(x: number, z: number): string  or  surfaceAt(x: number, z: number): string",
-     "doc": "What the ground is made of at a place, for footsteps and rules. What the ground is made of at a place, for footsteps.",
+     "sig": "surfaceAt(at: number | Place, z?: number): string",
+     "doc": "What the ground is made of at a place, or what somebody stands on, for footsteps and rules: g.surfaceAt(hero) === 'ice', or g.surfaceAt(x, z).",
      "file": "engine/world/world.ts"
     },
     {
@@ -10200,7 +10200,7 @@
     {
      "name": "surface",
      "sig": "surface: Soil",
-     "doc": "What it was left in: 'snow', 'ash', 'sand', 'mud', 'dust', or 'wet' for a wet sole on a hard floor."
+     "doc": "What it was left in: 'snow', 'ash', 'sand', 'mud', 'dust' of dry earth, 'rot', or 'wet' for a wet sole on a hard floor."
     },
     {
      "name": "who",
@@ -23194,9 +23194,19 @@
      "doc": "Lays it on all of the land: ash.fill(), or slowly: snow.fill({ seconds: 20, amount: 0.6 })."
     },
     {
+     "name": "front",
+     "sig": "front(p: Place | Entity): number",
+     "doc": "How much of its moving edge is at a place just now, 0 to 1: the flames of a fire, and not the char that they leave: if (fire.front(hero) > 0.3) …. It stays there for a second or two after it has come."
+    },
+    {
      "name": "grows",
      "sig": "grows: number",
      "doc": "Metres in a second by which it spreads by itself; below 0 it draws back."
+    },
+    {
+     "name": "hurts",
+     "sig": "hurts: number",
+     "doc": "Health that it takes in a second, see the option. Change it at any time."
     },
     {
      "name": "look",
@@ -23210,8 +23220,8 @@
     },
     {
      "name": "share",
-     "sig": "share(at?: Place | Entity, r?: number): number",
-     "doc": "The share of the land that it covers, 0 to 1; or of a circle: ash.share(village, 30)."
+     "sig": "share(at?: Place | Entity | Roomy, r?: number): number",
+     "doc": "The share of the land that it covers, 0 to 1, or of the floors where there is no land; of a circle: ash.share(village, 30); or of a room: rot.share(level.roomAt(hero)!)."
     },
     {
      "name": "spread",
@@ -26377,7 +26387,7 @@
     "tracks": {
      "type": "boolean",
      "optional": true,
-     "doc": "Follows prints in snow, ash, sand and mud, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }."
+     "doc": "Follows prints in snow, ash, sand, mud, dry and rotten ground, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }."
     },
     "calls": {
      "type": "number",
@@ -32694,7 +32704,7 @@
     "tracks": {
      "type": "boolean",
      "optional": true,
-     "doc": "Follows prints in snow, ash, sand and mud, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }.",
+     "doc": "Follows prints in snow, ash, sand, mud, dry and rotten ground, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }.",
      "from": "BrainOptions"
     },
     "calls": {
@@ -46356,12 +46366,27 @@
     "stops": {
      "type": "Surface[]",
      "optional": true,
-     "doc": "Ground it does not grow over: ['water', 'path', 'rock']. The walls of a level always stop it. Default: water and rock for 'burnt', nothing for the others."
+     "doc": "Ground it does not grow over, as g.surfaceAt names it: ['water', 'path', 'stone']. The walls of a level always stop it. Default for 'burnt' all that does not burn: water, rock, stone, metal, sand, gravel, paths, snow and ice, so a paved square is a fire-break; nothing for the others."
     },
     "lasts": {
      "type": "number",
      "optional": true,
      "doc": "Seconds after which it is gone by itself where nothing renews it, as scorched ground heals. With grows it passes over the land as a ring, and the land comes back behind it: g.veil('burnt', { grows: 2, lasts: 14 }). Default: it stays."
+    },
+    "hurts": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health that it takes in a second. A fire sets those alight whom its flames catch, and they burn on for a moment: they can leap over it, a roll or water puts them out. Every other look takes it from whoever stands in it. Default 0: rules of your own ask .front(hero) and .at(hero)."
+    },
+    "clears": {
+     "type": "Veil[]",
+     "optional": true,
+     "doc": "Regions that go where this one comes, and do not grow on over it: g.veil('burnt', { grows: 2, clears: [rot, snow] }) is a fire that eats rot and melts snow, g.veil({ tint: '#2c4a44', light: 0.6, clears: [fire] }) wet ground that stops one. Default: none; regions lie on each other, the youngest on top."
+    },
+    "by": {
+     "type": "string",
+     "optional": true,
+     "doc": "Whom it hurts, by tag: 'player'. Default: everybody who has health."
     },
     "between": {
      "type": "[number, number]",
@@ -46411,7 +46436,7 @@
     "grip": {
      "type": "number",
      "optional": true,
-     "doc": "How firmly feet hold on hard floors there: 1 as ever, 0.2 ice. Default 0.45 for 'frost', else 1."
+     "doc": "How firmly feet hold on hard floors there: 1 as ever, 0.2 ice. Default 0.3 for 'frost', as the ice of a lake, else 1."
     },
     "freezes": {
      "type": "boolean",
@@ -46446,7 +46471,7 @@
     "seconds": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds until it has got that far. Default: some ten metres in a second; 0 at once."
+     "doc": "Seconds until it has got that far: it runs as fast all the way, and is there when they are over. Default: some ten metres in a second; 0 at once."
     },
     "amount": {
      "type": "number",
@@ -47999,7 +48024,7 @@
    "doc": ""
   },
   "Soil": {
-   "is": "'snow' | 'dust' | 'mud' | 'ash' | 'sand' | 'wet'",
+   "is": "'snow' | 'dust' | 'mud' | 'ash' | 'sand' | 'wet' | 'rot'",
    "doc": "Ground that keeps prints, and 'wet' for water on a hard floor."
   },
   "SolidKind": {
@@ -48035,7 +48060,7 @@
    "doc": ""
   },
   "Surface": {
-   "is": "'snow' | 'rock' | 'ice' | 'dirt' | 'mud' | 'water' | 'leaves' | 'grass' | 'sand' | 'path' | 'gravel'",
+   "is": "'metal' | 'wood' | 'stone' | 'snow' | 'rock' | 'ice' | 'dirt' | 'mud' | 'water' | 'leaves' | 'grass' | 'sand' | 'path' | 'gravel' | 'carpet'",
    "doc": ""
   },
   "SwarmName": {

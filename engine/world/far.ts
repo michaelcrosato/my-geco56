@@ -109,7 +109,7 @@ function picture([tFlat, tSlope]: Sheet[], half: number, R: number, grown: boole
       var t = textureSample(tFlat, tFlatS, uv, v.side.x); var e = textureSample(tSlope, tSlopeS, uv, v.side.x); let ux = dpdx(uv); let uy = dpdy(uv); if (v.next > 0.0) { t = mix(t, textureSampleGrad(tFlat, tFlatS, uv, v.side.y, ux, uy), v.next); e = mix(e, textureSampleGrad(tSlope, tSlopeS, uv, v.side.y, ux, uy), v.next); }
       let d = vec2f(ux.x, uy.x) * f32(textureDimensions(tFlat).x); var a = t.a * (1.0 + max(0.0, 0.5 * log2(max(dot(d, d), 1e-6))) * 0.3);
 #if VEIL // of the photo of a tree the foot stays: that is its trunk
-      let left = leavesLeft(v.id, v.at); a *= max(left.a, smoothstep(0.62, 0.7, uv.y) * smoothstep(0.12, 0.05, abs(uv.x - 0.5))); s.glow += left.rgb;
+      let left = leavesLeft(v.id, v.at); a *= max(left.a * (1.0 - 0.5 * bud), smoothstep(0.62, 0.7, uv.y) * smoothstep(0.12, 0.05, abs(uv.x - 0.5))); s.glow += left.rgb;
 #endif
 #if A2C
       a = clamp((a - 0.4) / max(fwidth(a), 0.05) + 0.5, 0.0, 1.0); if (a < 0.02) { discard; }
