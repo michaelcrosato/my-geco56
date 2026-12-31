@@ -28,7 +28,7 @@ test('what a kit puts on g and its plugins are listed, and nothing else in the e
   const src = (f) => fs.readFileSync(path.join(ROOT, 'engine', f), 'utf8'), index = src('index.ts')
   for (const [k, x] of Object.entries(KITS)) {
     const files = x.from ?? [`kit/${k}`], code = files.map((f) => src(f + '.ts')).filter((c) => /export const \w+Plugin: Plugin/.test(c)).join('\n'), from = code.search(/export const \w+Plugin: Plugin/), on = new Set([...code.slice(from).matchAll(/\bg\.(\w+)\s*=[^=]/g)].map((m) => m[1]).concat([...code.slice(from).matchAll(/defineProperty\(g, '(\w+)'/g)].map((m) => m[1])))
-    const known = new Set([...x.puts, ...x.lists ?? [], ...x.also ?? [], 'surfaceAt' /* wraps what is there */, '_plots', '_gardens' /* asked for with ?. */]); assert.deepEqual([...on].filter((n) => !known.has(n)), [], `${k} puts more on g than tools/kits.mjs says`)
+    const known = new Set([...x.puts, ...x.lists ?? [], ...x.also ?? [], 'surfaceAt' /* wraps what is there */, '_plots', '_gardens', '_warm' /* asked for with ?. */]); assert.deepEqual([...on].filter((n) => !known.has(n)), [], `${k} puts more on g than tools/kits.mjs says`)
     for (const [name, order] of Object.entries(x.plugins)) { assert.match(code, new RegExp(`export const ${name}Plugin: Plugin = \\{\\s*name: '${name}', order: ${order}\\b`), `${name}Plugin`); assert.match(index, new RegExp(`import \\{[^}]*\\b${name}Plugin\\b[^}]*\\} from './(${files.join('|')})'`)) }
   }
   // Built without them, nothing of their own folders is left but what others share with them.

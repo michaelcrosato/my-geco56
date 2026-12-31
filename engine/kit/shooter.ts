@@ -139,7 +139,7 @@ declare module '../char/character' {
   interface Character {
     /** The guns it carries, and the one in its hands. */ guns: Gun[]; gun?: Gun
     /** Looking down the sights, 0..1. */ aiming: number
-    /** Gives it a gun, which a player's fire, aim, reload, next and prev actions work. */ arm(o: GunOptions | GunKind): Gun
+    /** Gives it a gun, which the actions fire, aim, reload, next and prev work. */ arm(o: GunOptions | GunKind): Gun
     /** Takes another of its guns in hand. */ draw(gun: Gun | number): void
     /** Gives it a torch that shines where it looks; the light action switches it. */ torch(o?: TorchOptions): Torch
     /** Looks at what it holds, as the action 'inspect' does. */ inspect(): void

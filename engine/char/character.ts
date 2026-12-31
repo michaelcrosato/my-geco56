@@ -147,7 +147,7 @@ export class Character extends Entity {
     const d = R.ColliderDesc.capsule(Math.max(0.01, h / 2 - r), r).setTranslation(0, h / 2 + 0.02, 0).setCollisionGroups(GROUPS.character).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS).setActiveCollisionTypes(R.ActiveCollisionTypes.DEFAULT | R.ActiveCollisionTypes.KINEMATIC_KINEMATIC)
     const c = P.world.createCollider(d, b.rb); b.colliders.push(c); P.owners.set(c.handle, this)
   }
-  /** Hands the controls and the camera of a player over to it. */
+  /** Hands a player's controls and camera over to it. */
   possess(p: Player, camera?: CameraMode | CameraOptions | false) { letsGo(p, this); return this.steered(p, camera) }
   private steered(p: Player, camera?: CameraMode | CameraOptions | false) {
     this.player = p; p.entity = this; this.addTag('player')
@@ -230,7 +230,7 @@ export class Character extends Entity {
   }
   /** What play() shows now, or that move if it still plays. */
   playing(move?: string): string | undefined { const l = this.anim.actions; for (let i = l.length - 1; i >= 0; i--) { const a = l[i]; if (!a.ending && a.name && (!move || a.name === move)) return a.name } return undefined }
-  /** Ends what play() shows and a dance of do(), or only that move. */
+  /** Ends a play() or a dance, or only that move. */
   stop(move?: string | number, fade = 0.15) {
     if (typeof move === 'number') { fade = move; move = undefined } if (!(fade >= 0) || move !== undefined && typeof move !== 'string') fail(`${this.modelName}.stop() was given ${String(move ?? fade)}.`, "hero.stop() ends every move, hero.stop('dance') that one, hero.stop('dance', 0.4) in 0.4 seconds.")
     this.skills.by?.quits(move); if (move === undefined) this.anim.stop(undefined, fade); else for (const a of [...this.anim.actions]) if (a.name === move) this.anim.stop(a, fade)
@@ -348,7 +348,7 @@ export class Character extends Entity {
   }
   /** What it holds there. */
   holding(slot: HoldPlace): Object3D | undefined { return this.held.get(HOLDS[slot]) }
-  /** World position of head, handL, shinR … or any bone. */
+  /** Where its head, handL, shinR … or any bone is. */
   part(name: string, out = new Vector3()) {
     const { bones, index, info, names } = this.rig, role = PARTS[name] ?? name, i = bones[role] ?? index.get(info?.bones?.[role] ?? role) ?? -1; if (i >= 0) return this._look.plain && this.g._inTick ? this._look.plain(this.cues.now, names[i], out) : this.anim.bones[i].getWorldPosition(out)
     if (!(role in bones) && !LIMBS.includes(role)) fail(`${this.label}.part('${name}'): nobody has a part of that name.`, `${closest(name, [...LIMBS, ...Object.keys(PARTS), ...names]).length ? suggest(name, [...LIMBS, ...Object.keys(PARTS), ...names]) + ' ' : ''}There are: head neck chest belly hips, and with L or R: shoulder arm forearm hand thigh shin foot toe; bones go by their own names.`)

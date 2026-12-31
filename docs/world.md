@@ -10,7 +10,7 @@
 - cold: `snow` (frozen lake to walk on), `tundra` (heather, lakes)
 - strange: `volcano` (lava river), `alien`, `mushroom` (giant, glowing), `crystal` (night), `graveyard` (night, fog), `moon` (space sky)
 
-Options: `{ size: 120, seed: 'b', hills: 0.4, trees: 0.5, grass: 0.6, time: 'sunset', weather: 'snow', water: false, edge: 'cliffs' }`. Any weather goes: `'snow'` settles on ground, trees, far hills. Ash, frost or fire on a part of it: page `regions`. `style: 'toy'` makes everything round and plain, for `toy_` and `low_` models; `materials: { path: 'cobblestone' }` takes ground from the library. `landmarks: ['arch', 'ruin']` picks what stands at the ends of the trails: `giant_tree giant_autumn giant_cherry ruin temple arch stone_circle cairn waterfall camp hut farm hay graves torii oasis kopje spires crystal_heart ice_crystals shroom_ring tree_circle baobab_lone cabin_rocks tower obelisk windmill shipwreck bones`.
+Options: `{ size: 120, seed: 'b', hills: 0.4, trees: 0.5, grass: 0.6, time: 'sunset', weather: 'snow', water: false, edge: 'cliffs' }`. Any weather goes: `'snow'` settles on all of it. Snow, ash or fire on a part: page `regions`. `style: 'toy'`: round and plain, for `toy_` and `low_` models; `materials: { path: 'cobblestone' }` takes ground from the library. `landmarks: ['arch', 'ruin']` picks what stands at the ends of the trails: `giant_tree giant_autumn giant_cherry ruin temple arch stone_circle cairn waterfall camp hut farm hay graves torii oasis kopje spires crystal_heart ice_crystals shroom_ring tree_circle baobab_lone cabin_rocks tower obelisk windmill shipwreck bones`.
 
 ## Realistic
 ```ts
@@ -31,7 +31,7 @@ world.flatten([30, 20], 9)   // level and bare, returns the height
 world.path([[0, 0], [15, 12], [30, 20]], { width: 3 })
 world.clear([10, 5], 4)      // no plants here
 ```
-Sites and roads you know belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them. `ground: 'square'` paves one: page `places`.
+Known sites and roads belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them. `ground: 'square'` paves one: page `places`.
 
 Questions: `g.groundAt(x, z)`, `world.normal`, `world.slope` (rise per metre; people walk up to about 1), `world.surface(x, z)` → `'grass' 'path' 'rock' 'sand' 'water' …`, `world.inside(x, z)`.
 

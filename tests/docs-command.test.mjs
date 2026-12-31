@@ -131,7 +131,7 @@ test('a list is answered as far as it is known', () => {
 })
 test('a long answer stops at a border and says how to go on', () => {
   const all = topics().map((t) => t.name), seen = []; let ask = all.join(' '), turns = 0
-  while (ask) { const a = docs(ask); assert.ok(a.length <= LIMIT, `${a.length} characters`); seen.push(...all.filter((t) => a.includes(fs.readFileSync(path.join(ROOT, 'docs', t + '.md'), 'utf8').trim()))); ask = /The rest: \.\/geco docs (.*)$/.exec(a)?.[1]; assert.ok(++turns < 15) /* one answer more for every twenty-seven thousand characters of pages: there are 68 now */ }
+  while (ask) { const a = docs(ask); assert.ok(a.length <= LIMIT, `${a.length} characters`); seen.push(...all.filter((t) => a.includes(fs.readFileSync(path.join(ROOT, 'docs', t + '.md'), 'utf8').trim()))); ask = /The rest: \.\/geco docs (.*)$/.exec(a)?.[1]; assert.ok(++turns < 16) /* one answer more for every twenty-seven thousand characters of pages: there are 72 now */ }
   assert.deepEqual(seen, all)
 })
 test('the guide sends nobody to more than one answer holds', () => {

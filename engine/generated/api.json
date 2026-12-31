@@ -4225,7 +4225,7 @@
     {
      "name": "arm",
      "sig": "arm(o: GunOptions | GunKind): Gun",
-     "doc": "Gives it a gun, which a player's fire, aim, reload, next and prev actions work."
+     "doc": "Gives it a gun, which the actions fire, aim, reload, next and prev work."
     },
     {
      "name": "blocking",
@@ -4390,7 +4390,7 @@
     {
      "name": "part",
      "sig": "part(name: string, out?: Vector3): Vector3",
-     "doc": "World position of head, handL, shinR … or any bone."
+     "doc": "Where its head, handL, shinR … or any bone is."
     },
     {
      "name": "peek",
@@ -4415,7 +4415,7 @@
     {
      "name": "possess",
      "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
-     "doc": "Hands the controls and the camera of a player over to it."
+     "doc": "Hands a player's controls and camera over to it."
     },
     {
      "name": "push",
@@ -4490,7 +4490,7 @@
     {
      "name": "stop",
      "sig": "stop(move?: string | number, fade?: number)",
-     "doc": "Ends what play() shows and a dance of do(), or only that move."
+     "doc": "Ends a play() or a dance, or only that move."
     },
     {
      "name": "strafe",
