@@ -2,6 +2,7 @@
 import { CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three'
 import type { Game } from '../game'
 import type { Character } from '../char/character'
+import type { Cue } from '../char/motion/cue'
 import { gripDrawn, wayDrawn } from '../char/motion/limbs'
 import type { CameraRig } from '../render/camera'
 import { clamp, fxRng, noise2, wrapAngle } from '../core/math'
@@ -44,6 +45,8 @@ const GESTURES: Record<Gesture, { seconds: number; there: number; till: number; 
   shake: { seconds: 1.4, there: 0.2, till: 0.8, palm: [1, 0, 0], thumb: [0, 1, 0.1], fingers: POSE.clasp, at: [0.05, -0.17, 0.48] },
 }
 
+/** Is a hand of his on somebody else, or held out to him? */
+export const touches = (q: Cue) => !!q.mate || q.body.name === 'wakes' || q.body.name === 'reaches_down'
 export class FirstPerson {
   /** Whether it is on the screen. */ on = false
   /** Moves with the eye; +Z ahead, +X left. */ readonly root = new Object3D()
@@ -109,7 +112,7 @@ export class FirstPerson {
   /** Of either hand, the right one first: how far it is out there, and where, as seen from the eye. */ private readonly met = [-1, 1].map((s) => ({ s, w: 0, pos: new Vector3(), quat: new Quaternion(), fingers: POSE.open }))
   /** In a move that takes two his hand is seen where the rules have it, on the hand or the knee of the other one, and not where it only looks as if. */
   private meets(i: number, dt: number) {
-    const M = this.met[i], c = this.who, q = c.cues.now, h = q.mate || q.body.name === 'wakes' ? q.holds[i ? 'handL' : 'handR'] : null; let k = 0
+    const M = this.met[i], c = this.who, q = c.cues.now, h = touches(q) ? q.holds[i ? 'handL' : 'handR'] : null; let k = 0
     if (h) {
       const g = h.grip, eye = this.root.position, at = gripDrawn(g, _v), out = wayDrawn(g, g.out, _w).normalize(), away = out.x * (at.x - eye.x) + out.y * (at.y - eye.y) + out.z * (at.z - eye.z); _p.copy(this.root.quaternion).invert(); const elbow = _y.set(0.44 * M.s, -0.5, 0.12) /* below the picture, wherever he looks */
       const pos = at.sub(eye).applyQuaternion(_p); pos.multiplyScalar(Math.min(1, 0.58 / pos.length())) /* no further off than his arm goes: over there it looks the same */; if (pos.z > 0.16 && away < 0.12 /* else it lies on his back, behind him */) {
@@ -156,7 +159,7 @@ export class FirstPerson {
     const L = this.left, Rr = this.right; if (!L || !Rr) { this.root.updateMatrixWorld(true); return }
     this.meets(0, dt); this.meets(1, dt); this.root.scale.setScalar(this.met[0].w > 0 || this.met[1].w > 0 ? 1 : NEAR)
     // The right arm holds the thing, or reaches out.
-    const r = this.reaching; let show = !!h; if (r && (r.t += dt) > r.seconds) { r.thing?.removeFromParent(); this.reaching = undefined }
+    const r = this.reaching; let show = !!h; if (r && (r.t += dt / (r.way === 'five' || r.way === 'shake' ? c.cues.now.body.stretch /* before a child he goes down on his knee first */ : 1)) > r.seconds) { r.thing?.removeFromParent(); this.reaching = undefined }
     const G = r && GESTURES[r.way], ru = r ? r.t / r.seconds : 0, out = G ? hump(0, G.there, G.till, 1, ru) : 0, hand = h && !this.lamp && (h.kind === 'thing' || h.way !== 'blade' && h.way !== 'tool') ? L : h ? undefined : Rr, busy = !!r && out > 0.001
     if (h) { const H = this.hold.right!; rig.updateMatrix(); _m.compose(H.pos, H.quat, ONE).premultiply(rig.matrix).decompose(_v, _q, _w.clone()); Rr.place(_v, _q, new Vector3(-0.25 * (0.7 + 0.3 * wide) - (h.way === 'blade' || h.way === 'tool' ? 0.05 : 0), -0.52 + tall + rig.position.y * 0.2, 0.04 + deep), 0); Rr.aim(H.fingers) }
     // The left one: at the weapon, at the magazine, with the torch, or away.
