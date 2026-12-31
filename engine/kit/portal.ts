@@ -137,12 +137,14 @@ function rim(g: Game, w: number, h: number, round: boolean, look: 'ring' | 'fram
 class Twin {
   readonly root = new Group(); private readonly pairs: [from: Dressed, to: Dressed][] = []; seen = 0
   constructor(readonly e: Entity) {
-    this.root.name = 'twin'; e.object /* drawn by itself from now on, not with others of its kind */.traverse((o) => {
-      const m = o as Dressed; if (!m.isMesh || m.name === 'pane' || (m as { isBatchedMesh?: boolean }).isBatchedMesh || (m as { isInstancedMesh?: boolean }).isInstancedMesh) return; const s = m as unknown as SkinnedMesh; let q: Mesh
+    this.root.name = 'twin'; for (const m of dressed(e.object /* drawn by itself from now on, not with others of its kind */)) {
+      const s = m as unknown as SkinnedMesh; let q: Mesh
       if (s.isSkinnedMesh) { const k = new SkinnedMesh(m.geometry, m.material); k.bindMode = 'detached'; k.bind(s.skeleton, s.bindMatrix); k.bindMatrixInverse.identity(); q = k } else q = new Mesh(m.geometry, m.material)
       q.matrixAutoUpdate = q.matrixWorldAutoUpdate = false; q.frustumCulled = false; q.castShadow = m.castShadow; q.receiveShadow = m.receiveShadow; q.layers.mask = m.layers.mask; q.renderOrder = m.renderOrder; q.userData.noCollide = true; this.root.add(q); this.pairs.push([m, q])
-    })
+    }
   }
+  /** Does he still wear and hold what he did when this was made? Weapons are changed in doors too. */
+  get whole(): boolean { const l = dressed(this.e._ob); return l.length === this.pairs.length && l.every((m, i) => m === this.pairs[i][0]) }
   /** Where he comes out now; and by which planes he is cut off here and there. */
   follow(way: Matrix4, here: number, there: number) {
     for (const [m, q] of this.pairs) {
@@ -155,6 +157,8 @@ class Twin {
   end() { this.root.removeFromParent(); for (const [m] of this.pairs) if (m.paint) { m.paint.gate = 0; m.paint.lined = false } }
 }
 type Dressed = Mesh & { paint?: Paint }
+/** All meshes of a thing that are cut off where it stands in an opening. */
+function dressed(root: Object3D): Dressed[] { const l: Dressed[] = []; root.traverse((o) => { const m = o as Dressed & { isBatchedMesh?: boolean; isInstancedMesh?: boolean }; if (m.isMesh && m.name !== 'pane' && !m.isBatchedMesh && !m.isInstancedMesh) l.push(m) }); return l }
 /** A batch of creatures of which one stands in an opening. */
 type Halved = object & { halved?: boolean; paint?: Paint }
 /** What is known of a camera: where it was in the last picture; whom it follows, and the openings out of which he has come and it has not, the last one first; how far it keeps from its place to see him through that; and for how many seconds it still looks after him before it goes elsewhere. */
@@ -174,7 +178,7 @@ class Straddle {
       if (e.parent || !e._ob.visible || e.body?.kind === 'static' || e === p.body || e.tags.has('shot') || twins.get(e)?.seen === this.turn) continue; const { gate: x } = p, up = e.mover ? (e.height ?? 1.8) / 2 : 0, c = _a.copy(e._ob.position); c.y += up; const d = x.before(c), big = e.mover ? x.flat ? up + 0.2 : (e.radius ?? 0.4) + up /* as far as an arm reaches */ : gatesOf(g)!.size(e)
       if (Math.abs(d) > big || !x.holds(c, 0.1)) continue; const way = p.pane.way(_m), here = this.plane(x), there = this.plane(x.other), row = e._row
       if (row !== undefined && row >= 0 && g.herd.mesh.getVisibleAt(row)) { const { mesh } = g.herd, own = mesh.each[row].paint!; own.gate = here; rows.push(own); mesh.getMatrixAt(row, _n); herd.copy1(row, mesh.getGeometryIdAt(row), _n.premultiply(way), Object.assign(Object.create(own) as Paint, { gate: there })) }
-      let t = twins.get(e); if (!t) { twins.set(e, t = new Twin(e)); if (t.root.children.length) g.scene.add(t.root) } t.seen = this.turn; t.follow(way, here, there)
+      let t = twins.get(e); if (t && !t.whole) { t.end(); t = undefined } if (!t) { twins.set(e, t = new Twin(e)); if (t.root.children.length) g.scene.add(t.root) } t.seen = this.turn; t.follow(way, here, there)
     }
     herd.end(); (g.herd.mesh as Halved).halved = (herd as Halved).halved = rows.length > 0; for (const [e, t] of twins) if (t.seen !== this.turn) { t.end(); twins.delete(e) }
   }
