@@ -29,7 +29,7 @@ const WIDE = Array.from({ length: NETS }, (_, l) => (SIDE >> l) + 2), nets = () 
 const ROUND = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const
 
 /** Where a tile is not open water. For each net: how much of a cell is water, how freely waves cross it along x and along z, and how freely they pass from it to the cell beside it, below it and across its two lower corners. A wall shuts all nets, a pole only its share. */
-interface Banks { open: Float32Array; whole: Float32Array[]; along: Float32Array[]; across: Float32Array[]; right: Float32Array[]; down: Float32Array[]; falls: Float32Array[]; rises: Float32Array[]; /** How strongly each cell is pulled: the less of it is water, the harder. */ gain: Float32Array[]; /** What is left of the speed of the water there after a moment: waves run up to the beach nearly as they came, and end on its last metres. */ keep: Float32Array; /** How high a wave can stand there before it breaks. */ bears: Float32Array; /** Cells in a wall beside open water. */ lips: number[] }
+interface Banks { open: Float32Array; whole: Float32Array[]; along: Float32Array[]; across: Float32Array[]; right: Float32Array[]; down: Float32Array[]; falls: Float32Array[]; rises: Float32Array[]; /** How strongly each cell is pulled: the less of it is water, the harder. */ gain: Float32Array[]; /** What is left of the speed of the water there after a moment: waves run up to the beach nearly as they came, and end on its last metres. */ keep: Float32Array; /** How high a wave can stand there before it breaks. */ bears: Float32Array; /** Cells in a wall beside open water. */ lips: number[]; /** The number of this shore, which another one with the same open cells has as well. */ id: number }
 
 export class Tile {
   /** Height of the water over its level: now, one moment ago and one ahead. */ e = cells(); was = cells(); next = cells(); /** How fast it rises. */ v = cells(); /** How much foam lies on it, in the same three moments. */ foam = cells(); froth = cells(); after = cells()
@@ -37,6 +37,7 @@ export class Tile {
   readonly H = nets(); readonly A = nets(); banks?: Banks; readonly near: (Tile | undefined)[] = []; /** Moments for which nothing has moved. */ still = 0; /** Hardly anything moves in it. */ small = false; /** Nothing in it is high enough to break. */ low = false; /** How thick its foam is at most. */ froths = 0; /** How high the waves are that the sea has there by itself. */ rough = 0; /** Moments for which there may be foam on it yet. */ white = 0; /** When it was last looked at. */ looked = -9
   constructor(public x: number, public z: number) {}
 }
+/** The nets of a shore for which nothing has been worked out yet, and what they are called. */ const NONE = nets(), NETTED = ['whole', 'along', 'across', 'right', 'down', 'falls', 'rises', 'gain'] as const
 const keyOf = (x: number, z: number) => (x + 32768) * 65536 + (z + 32768)
 
 export class Waves {
@@ -52,12 +53,18 @@ export class Waves {
   /** Looks again where a tile is open. A tide that has come up by a hand's breadth is no news. */
   look(t: Tile) {
     t.looked = this.turn; const all = this.survey(t.x, t.z, seen), b = t.banks; t.rough = this.rough(t.x, t.z); if (all) { if (b) { t.banks = undefined; this.stale = true } return }
-    if (b) { let k = 0; while (k < seen.length && Math.abs(seen[k] - b.open[k]) < 0.05 && seen[k] > 0 === b.open[k] > 0) k++; if (k === seen.length) return; b.open.set(seen) } else t.banks = { open: seen.slice(), whole: nets(), along: nets(), across: nets(), right: nets(), down: nets(), falls: nets(), rises: nets(), gain: nets(), keep: cells(), bears: cells(), lips: [] }; this.stale = true
+    if (b) { let k = 0; while (k < seen.length && Math.abs(seen[k] - b.open[k]) < 0.05 && seen[k] > 0 === b.open[k] > 0) k++; if (k === seen.length) return; b.open.set(seen); b.id = this.shoreAt(t, seen) } else t.banks = { open: seen.slice(), id: this.shoreAt(t, seen), whole: NONE, along: NONE, across: NONE, right: NONE, down: NONE, falls: NONE, rises: NONE, gain: NONE, keep: NONE[0], bears: NONE[0], lips: [] }; this.stale = true
   }
   /** Banks have changed: what tiles know of their neighbours' is out of date. */ private stale = false
+  /** Shores that were seen in each tile, the last few of them, and what was worked out for so many tiles with such shores, by all of their numbers. At the rim of the waves tiles fall asleep and wake again every second, and all of it would be worked out anew each time. */
+  private readonly shored = new Map<number, { open: Float32Array; id: number }[]>(); private readonly known = new Map<string, Omit<Banks, 'open'>[]>(); private last = 0
+  private shoreAt(t: Tile, open: Float32Array): number {
+    const key = keyOf(t.x, t.z); let l = this.shored.get(key); if (!l) { if (this.shored.size > 199) this.shored.clear(); this.shored.set(key, l = []) } const had = l.find((x) => x.open.every((v, k) => v === open[k])); if (had) return had.id
+    if (l.length > 3) l.shift(); l.push({ open: open.slice(), id: ++this.last }); return this.last
+  }
   private drop(i: number) { const [t] = this.tiles.splice(i, 1); this.at.delete(keyOf(t.x, t.z)); for (let k = 0; k < 8; k++) { const o = t.near[k]; if (o) o.near[7 - k] = undefined; t.near[k] = undefined } if (t.banks) this.stale = true; if (this.spare.length < 24) this.spare.push(t) }
   /** Calm water, as at the start of a scene: how long the title has run before is another thing on every machine. */
-  clear() { this.tiles.length = 0; this.at.clear(); this.spare.length = this.turn = 0; this.stale = false }
+  clear() { this.tiles.length = 0; this.at.clear(); this.spare.length = this.turn = 0; this.stale = false; this.shored.clear(); this.known.clear() }
 
   /** Begins a moment: what has been worked out becomes what is, and from now on presses count for the one after it. */
   begin() {
@@ -110,7 +117,9 @@ export class Waves {
   }
   /** Works out for all nets of the tiles with banks how open they are. */
   private shores() {
-    this.stale = false; const some = this.tiles.filter((t) => t.banks); for (const t of some) { const b = t.banks!; for (const F of [b.whole, b.along, b.across]) for (let y = 0, i = 0; y < SIDE; y++) for (let x = 0, j = (y + 1) * WIDE[0] + 1; x < SIDE; x++, i++, j++) F[0][j] = b.open[i] }
+    this.stale = false; const some = this.tiles.filter((t) => t.banks), name = this.tiles.map((t) => `${keyOf(t.x, t.z)}:${t.banks?.id ?? 0}`).sort().join(), had = this.known.get(name)
+    if (had) { for (const t of some) Object.assign(t.banks!, had.find((x) => x.id === t.banks!.id)); return } if (this.known.size > 7) this.known.delete(this.known.keys().next().value!); for (const { banks: b } of some) { for (const F of NETTED) b![F] = nets(); b!.keep = cells(); b!.bears = cells(); b!.lips = [] }
+    for (const t of some) { const b = t.banks!; for (const F of [b.whole, b.along, b.across]) for (let y = 0, i = 0; y < SIDE; y++) for (let x = 0, j = (y + 1) * WIDE[0] + 1; x < SIDE; x++, i++, j++) F[0][j] = b.open[i] }
     for (let l = 0; l < NETS; l++) {
       if (l) for (const { banks: b } of some) { const n = SIDE >> l, w = WIDE[l], W = WIDE[l - 1], F = b!.whole[l - 1], X = b!.along[l - 1], Z = b!.across[l - 1]
         for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const j = (y + 1) * w + x + 1, a = (2 * y + 1) * W + 2 * x + 1, c = a + W; b!.along[l][j] = (X[a] * X[a + 1] + X[c] * X[c + 1]) / 2; b!.across[l][j] = (Z[a] * Z[c] + Z[a + 1] * Z[c + 1]) / 2; let s = 0; for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) s += TAPS[v] * TAPS[u] * F[(2 * y + v) * W + 2 * x + u]; b!.whole[l][j] = s } }
@@ -120,6 +129,7 @@ export class Waves {
         const o = b!.whole[l], G = b!.gain[l]; for (let j = 0; j < o.length; j++) G[j] = o[j] > 0.001 ? PULL[l] / o[j] : 0 }
     }
     for (const { banks: b } of some) { const { open: o, keep, bears, lips } = b!; lips.length = 0; for (let i = 0; i < o.length; i++) { keep[i] = o[i] >= 1 ? KEEP : o[i] > 0.25 ? 0.995 : o[i] > 0 ? 0.895 + 0.4 * o[i] : 0; bears[i] = o[i] < 1 ? 0.06 + 0.5 * o[i] : 9; const x = i % SIDE; if (o[i] < 0.02 && (x && o[i - 1] >= 0.02 || x < SIDE - 1 && o[i + 1] >= 0.02 || i >= SIDE && o[i - SIDE] >= 0.02 || i < SIDE * (SIDE - 1) && o[i + SIDE] >= 0.02)) lips.push(i) } }
+    this.known.set(name, some.map(({ banks }) => { const { open: _, ...rest } = banks!; return rest }))
   }
 
   /**
