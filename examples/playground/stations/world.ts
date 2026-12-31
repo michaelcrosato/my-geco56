@@ -58,7 +58,7 @@ export const world: Station[] = [
       y.g.puddle('ice', { at: y.to(0, 0, 0), size: [9.4, 2] }); const flat = { air: true, round: 0 }; for (let i = 0; i < 5; i++) y.block('paving', [0, 0.012, -1.175 + 2.35 * i], [9.4, 0.024, 0.33], flat); for (const x of [-4.86, 4.86]) y.block('paving', [x, 0.013, 3.525], [0.34, 0.024, 9.73], flat) // all four of them between flagstones
     } }),
   station({ id: 'mud', at: [-18, -4.55], face: RIGHT, from: [6.6, 0], with: 'ice', moves: ['go'], show: 'run 2.4, jump 0.2, until land, run 0.6, stop 0.4', build: (y) => { y.g.puddle('mud', { at: y.to(0, 0, 0), size: [9.4, 2] }) } }),
-  station({ id: 'oil', at: [-18, -2.2], face: RIGHT, from: [6.6, 0], with: 'ice', moves: ['slip'], show: 'sprint 0.9, back+sprint 0.4, stop 1.9, run 0.5, stop 0.6', build: (y) => { y.g.puddle('oil', { at: y.to(0, 0, 0), size: [9.4, 2] }) } }),
+  station({ id: 'oil', at: [-18, -2.2], face: RIGHT, from: [6.6, 0], with: 'ice', moves: ['slip'], show: 'sprint 0.9, back+sprint 0.4, stop 1.9, run 0.5, stop 0.6', build: (y) => { y.g.puddle('oil', { at: y.to(1, 0, 0), size: [7.4, 2] }); y.block('paving', [-3.7, 0.012, 0], [2, 0.024, 2.02], { air: true, round: 0 }) } }), // whoever slides off it comes to rest on stone, and not on the belt
   station({ id: 'coals', at: [-18, 0.15], face: RIGHT, from: [6.6, 0], with: 'ice', moves: ['hot_foot'], show: 'run 1, stop 0.8, run 1.6, stop 0.5',
     build(y) {
       const bed = y.model([0, 0, 0], (m) => {
