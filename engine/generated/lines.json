@@ -1118,7 +1118,7 @@
 "left_handed.ys7y": {"line":"Left-handed","note":"switch: the stick of a phone is on the right","of":["-menu"]},
 "left_left.78o1": {"line":{"one":"{count} left","other":"{count} left"},"note":"foes of this wave","of":[".siege"]},
 "leg_up.gim8": {"line":"Leg up","max":14,"note":"button: a friend at a wall","of":[".buddies"]},
-"let_go.2eiz": {"line":"Let go","note":"beside a button that is held down: what to do now; a long note was not held to its end","of":[".abilities",".aim",".rhythm",":rhythm"]},
+"let_go.2eiz": {"line":"Let go","max":14,"note":"button: of the hand of a friend whom one leads; beside a button that is held down: what to do now; a long note was not held to its end","of":["moveNamed()",".abilities",".aim",".rhythm",":rhythm"]},
 "let_us_feast.bs9z": {"line":"Let us feast","note":"something that happens to a town: its name, what the adviser says, what a button does","of":[".town",":town"]},
 "letters.lhx6": {"line":"Letters","max":14,"note":"a letter box: read what has come","of":[".days"]},
 "lettuce.dx1r": {"line":"Lettuce","max":14,"note":"something that grows in a garden, on cards and in counts","of":[".field"]},

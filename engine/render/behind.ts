@@ -37,6 +37,7 @@ export const OPERATOR = {
   /** Seconds that a post may stand between the two, or a wall that it is going up to look over. */ patience: [0.5, 0.6],
   /** Radians that it looks down by itself without a second thought. What is steeper has to be worth it, until it has been squeezed for so many seconds, as in a pit or in a lane; and so many later it goes straight above him if that helps. */ steep: [0.8, 0.5, 0.9],
   /** Radians a second that it rises or sinks at most to look past something: while he is on his feet, and while he hangs, swims or flies. */ rise: [1.6, 2.6],
+  /** Two who greet, hug or help each other it sees from so many radians round, and by such a share nearer; radians a second it goes there at most, and back. */ beside: [0.85, 0.16, 1.4, 0.9],
   /** Radians a second it turns out of a corner, with some room and with next to none, once it has found nothing better for so many seconds; at once if no height is of any use, but not for a mouse. */ corner: [1, 1.8, 0.35], /** And at most, where it swings round a corner after him. */ wide: 2.5,
 }
 /** What the view needs from somebody, whoever he is: a character, a creature, a model of a game's own. */
@@ -47,6 +48,8 @@ type Where = 'ground' | 'down' | 'air' | 'hold' | 'water' | 'rides'
 const HOLDS = new Set(['wall', 'hang', 'pull', 'climb', 'rope', 'rail', 'zip', 'glide'])
 /** Where it looks for room: so many radians higher, one beside the other, and the place among them of where it would like to be; and so many round, at a few heights. The steepest it ever looks down. */
 const RISE = [-0.36, -0.24, -0.12, 0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.05, 1.2], N = RISE.length, HOME = 3, ROUND = [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1, 2.7, -2.7], AT = [0, 0.3, 0.7], STEEP = 1.38
+/** From behind his back nobody sees what his hands do in these. */
+const FACED = new Set(['high_five', 'handshake', 'hug', 'pet', 'help_up', 'fives', 'fived', 'shakes', 'shaken', 'hugs', 'hugged', 'pets', 'petted', 'wakes', 'helps_up', 'helped_up'])
 const ALWAYS = () => true, NEVER = () => false
 /** Radians that the view has to look down from so far away, if something so many metres under what it looks at and so many beyond it shall be no further from the middle of the picture than k times its distance. */
 const needs = (down: number, on: number, far: number, k: number) => { const a = down - k * on, b = on + k * down, c = k * far / Math.sqrt(a * a + b * b); return c < 1 ? Math.acos(c) - Math.atan2(b, a) : -9 }
@@ -176,10 +179,10 @@ export class Behind {
 
     const locked = rig.locked?.alive ? rig.locked : undefined, foe = (locked ?? (rig.rival?.alive ? rig.rival : undefined)) as Walks | undefined; this.brawl = damp(this.brawl, locked ? 1 : rig.duel, 2.6, dt)
     // Whoever runs towards the view needs more room before them, and so does whoever is fast.
-    const way = rig.yaw + A.swing, [off, down] = OPERATOR.towards, tilt = A.tilt + (this.tilt.x + this.afloat + down * this.toward) * (1 - A.firm), pitch = clamp(rig.pitch + tilt + 0.11 * this.brawl, -1.4, 1.3); this.facesUs(dt, v, way, this.swings ? 0 : speed, run, !!foe)
+    const way = rig.yaw + A.swing + this.aside(dt, T, foe ? 1 : A.firm), [off, down] = OPERATOR.towards, tilt = A.tilt + (this.tilt.x + this.afloat + down * this.toward) * (1 - A.firm), pitch = clamp(rig.pitch + tilt + 0.11 * this.brawl, -1.4, 1.3); this.facesUs(dt, v, way, this.swings ? 0 : speed, run, !!foe)
     // Of a swimmer one sees little, and of a diver less: it comes nearer.
     const near = this.dives ? 1 : this.on === 'water' ? 0.45 : 0; this.near = fresh ? near : damp(this.near, near, 2.4, dt); this.afloat = fresh ? 0 : damp(this.afloat, this.on === 'water' && !this.dives ? 0.16 : 0, 3, dt)
-    let dist = rig.distance * (1 - 0.36 * this.near) * A.far * (1 + sway[2] * still) * (1 + off * this.toward) * (1 + OPERATOR.sprint[1] * this.quick * (1 - this.brawl)) * (locked ? 1.2 : 1 + 0.14 * this.brawl), side = o.shoulder ?? 0, lift = 0
+    let dist = rig.distance * (1 - 0.36 * this.near) * (1 - OPERATOR.beside[1] * Math.abs(this.beside.x)) * A.far * (1 + sway[2] * still) * (1 + off * this.toward) * (1 + OPERATOR.sprint[1] * this.quick * (1 - this.brawl)) * (locked ? 1.2 : 1 + 0.14 * this.brawl), side = o.shoulder ?? 0, lift = 0
     if (foe && this.brawl > 0.01) { side = this.face(foe, o.shoulder, dist, way, dt); const giant = clamp((foe.height ?? 1.8) / 1.8 - 1, 0, 1.6) * this.brawl; dist *= 1 + 0.2 * giant; lift = 0.07 * giant } else { this.apart.multiplyScalar(fresh ? 0 : Math.exp(-4 * dt)); this.open = 0; if (o.shoulder === undefined) side = 0.62 * this.brawl * this.hand }
     const S = this.seat.copy(aim); if (side) { S.x -= Math.cos(rig.yaw) * side; S.z += Math.sin(rig.yaw) * side }
 
@@ -212,6 +215,14 @@ export class Behind {
     }
     if (o.collide !== false && !foe) this.stays(dt, at, T.height ?? 1.8, fresh, way, pitch + lift); rig.focus = d; return fov
   }
+
+  /** Two who have hold of each other are seen from the side on which there is more room, rather from the one of their right hands. It goes there while he walks up to the other one, and back when they part; the stick means the same ways all the time, and a hand on the view has it back at once. Where the game asks for a view of its own it stays with that, and in a fight with the foe. */
+  private aside(dt: number, T: Walks, firm: number): number {
+    const [far, , there, back] = OPERATOR.beside, q = T.cues?.now, { rig } = this, on = !!q && rig.idle > 0.4 && firm < 0.3 && (FACED.has(q.body.name) || !!q.job && FACED.has(q.job.name)); if (rig.fresh || !far || !on && !this.besides) return this.beside.set(this.besides = 0)
+    if (on && !this.besides) { const room = (s: number) => this.clear(this.chest, rig.yaw + s * far, this.usual), r = room(1), l = room(-1); this.besides = Math.max(l, r) < 0.6 * this.dist ? 0 : l > r + 0.4 ? -1 : 1 }
+    this.beside.calmly(on ? this.besides : 0, on ? 9 : 5, dt, (on ? there : back) / far); if (!on && Math.abs(this.beside.x) < 0.01) this.beside.set(this.besides = 0); return this.beside.x * far
+  }
+  /** To which side it goes for that, 1 is the one of his right hand, and how far it has gone, -1..1. */ private besides = 0; private readonly beside = new Ease()
 
   /** Small things may pass before the lens, but not stay there: what has hidden him for a while is in the way like a wall, until he has gone on or somebody has turned the view. */
   private stays(dt: number, at: Vector3, tall: number, fresh: boolean, way: number, base: number) {

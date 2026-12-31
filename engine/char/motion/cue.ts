@@ -70,7 +70,7 @@ export class Note implements Cue {
   pickup?: Entity; hit?: V3
   part?: Cue['part']
   overhead = 0
-  tune?: Cue['tune']; mate?: Mate; readonly two: Mate = { h: 1, low: 1, off: 0, up: 0 }
+  tune?: Cue['tune']; mate?: Mate; readonly two: Mate = { h: 1, low: 1, off: 0, up: 0, bows: 1 }
   ledge?: Cue['ledge']; readonly lip = { rise: 0, gap: 0 }
   water?: Cue['water']; readonly pool = { bed: 0, depth: 0, room: 0 }
   /** To be put into job, landing and look. */ readonly hands = showing(); readonly end = { t: 0, y: 0, speed: 0 }; readonly eyes = xyz()

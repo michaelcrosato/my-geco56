@@ -4265,12 +4265,12 @@
     {
      "name": "do",
      "sig": "do(move: string, at?: Entity | LevelThing): Promise<boolean>",
-     "doc": "Does a move as a player would, not only for the eye: hero.do('sit', bench)."
+     "doc": "Does a move as a player would: hero.do('sit', bench). False: it cannot be, or was given up."
     },
     {
      "name": "doing",
      "sig": "doing: Doing",
-     "doc": "What it is doing: 'run', 'jump', 'wall', 'swing' …."
+     "doc": "What it is doing."
     },
     {
      "name": "draw",
@@ -4320,7 +4320,7 @@
     {
      "name": "hold",
      "sig": "hold(slot: HoldPlace, what?: Held | Entity | null, o?: HeldOptions): Object3D",
-     "doc": "Puts something in a hand or on the body: hero.hold('right', sword), hero.hold('shoulderL', parrot). Nothing empties it."
+     "doc": "Puts something in a hand or on the body: hero.hold('right', sword). Nothing empties it."
     },
     {
      "name": "holding",
@@ -4340,7 +4340,7 @@
     {
      "name": "jumpUp",
      "sig": "jumpUp(height?: number, how?: string): boolean",
-     "doc": "Jumps, if it can. how is passed on to on('jump'): 'ground', 'air', 'wall' …."
+     "doc": "Jumps, if it can. how goes to on('jump'): 'ground', 'air', 'wall' …."
     },
     {
      "name": "jumps",
@@ -4385,7 +4385,7 @@
     {
      "name": "pacing",
      "sig": "pacing: number",
-     "doc": "Flat speed in metres per second."
+     "doc": "Flat speed, in m/s."
     },
     {
      "name": "part",
@@ -4455,7 +4455,7 @@
     {
      "name": "sleeves",
      "sig": "sleeves(o: SleeveOptions)",
-     "doc": "Dresses the arms seen in first person: hero.sleeves({ sleeve: '#2f3d2c', glove: '#26231f' })."
+     "doc": "Dresses the arms seen in first person: hero.sleeves({ sleeve: '#2f3d2c' })."
     },
     {
      "name": "speed",
@@ -4561,6 +4561,11 @@
      "name": "weight",
      "sig": "weight: number",
      "doc": "How hard it is to push aside; 0: a ghost."
+    },
+    {
+     "name": "why",
+     "sig": "why(move: string): string",
+     "doc": "Why the last do() of a move was false: hero.why('hug')."
     }
    ],
    "up": "Entity"
@@ -12967,6 +12972,11 @@
    "doc": "How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, and how high the shoulders of the other one are, in those of his own; how far away, and how much higher he stands, in metres.",
    "members": [
     {
+     "name": "bows",
+     "sig": "bows: number",
+     "doc": "The share of a usual bow to him that leaves their heads apart."
+    },
+    {
      "name": "h",
      "sig": "h: number",
      "doc": ""
@@ -17511,6 +17521,11 @@
      "doc": ""
     },
     {
+     "name": "clings",
+     "sig": "clings: readonly [bone: Bone, x: number, y: number, z: number]",
+     "doc": "How his hands hold on by themselves: round his neck, on his shoulders, or at his back, as far as they go."
+    },
+    {
      "name": "cradled",
      "sig": "cradled: boolean",
      "doc": "An animal that goes upright: it lies on its back."
@@ -17524,6 +17539,11 @@
      "name": "e",
      "sig": "e: Nimble",
      "doc": ""
+    },
+    {
+     "name": "ground",
+     "sig": "ground: number",
+     "doc": "How high the ground is from which he is taken up, or on which he is laid: nothing of him goes into it."
     },
     {
      "name": "half",
@@ -17586,6 +17606,11 @@
      "doc": ""
     },
     {
+     "name": "slips",
+     "sig": "slips: number",
+     "doc": "Of no help, and laid down from a shoulder: he slides into both arms first, and is there at such a share of the way. The place of his feet then."
+    },
+    {
      "name": "springs",
      "sig": "springs: number",
      "doc": ""
@@ -17607,7 +17632,7 @@
     },
     {
      "name": "takes",
-     "sig": "takes: 0.72 | 0.42",
+     "sig": "takes: 1 | 0.42 | 1.5",
      "doc": "Seconds in which he is laid down, or stands on his feet again."
     },
     {
@@ -17629,6 +17654,11 @@
      "name": "up",
      "sig": "up: boolean",
      "doc": "He is off the ground."
+    },
+    {
+     "name": "upright",
+     "sig": "upright: boolean",
+     "doc": "He sits upright behind a wide head, which has no room for his beside it."
     },
     {
      "name": "was",
@@ -47366,6 +47396,10 @@
   },
   "BodyShape": {
    "is": "'box' | 'auto' | 'cone' | 'none' | 'ball' | 'hull' | 'capsule' | 'cylinder' | 'mesh'",
+   "doc": ""
+  },
+  "Bone": {
+   "is": "'middle' | 'head' | 'neck' | 'chest' | 'hips' | 'footL' | 'footR' | 'armL' | 'armR' | 'handL' | 'handR' | 'forearmL' | 'forearmR' | 'thighL' | 'thighR' | 'calfL' | 'calfR'",
    "doc": ""
   },
   "BossAttack": {

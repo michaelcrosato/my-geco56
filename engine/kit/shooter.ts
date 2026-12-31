@@ -9,7 +9,7 @@ import { finishSculpt, Maker, Sculpture } from '../render/sculpt'
 import type { Player } from '../input/input'
 import type { CameraRig } from '../render/camera'
 import type { SleeveOptions } from './arms'
-import { FirstPerson, type Gesture, type Held } from './view'
+import { FirstPerson, touches, type Gesture, type Held } from './view'
 import { Outward } from './outward'
 import { Torch, type TorchOptions } from './torch'
 import { deedsFrame, deedsReady, deedsStart, deedsTick, installDeeds } from './deeds'
@@ -144,7 +144,7 @@ declare module '../char/character' {
     /** Gives it a torch that shines where it looks; the light action switches it. */ torch(o?: TorchOptions): Torch
     /** Looks at what it holds, as the action 'inspect' does. */ inspect(): void
     /** A hand in first person reaches out; 'bind' bandages an arm. */ reach(at: Entity | Vector3, way?: 'push' | 'take' | 'climb' | 'bind'): void
-    /** Dresses the arms seen in first person: hero.sleeves({ sleeve: '#2f3d2c', glove: '#26231f' }). */ sleeves(o: SleeveOptions): void
+    /** Dresses the arms seen in first person: hero.sleeves({ sleeve: '#2f3d2c' }). */ sleeves(o: SleeveOptions): void
     /** Inside a hiding place, see g.hide. */ hiding?: Entity
     /** @internal */ _carry(): void
     /** @internal */ _fp?: FirstPerson; /** @internal */ _out?: Outward; _arms?: SleeveOptions; /** What is in his hand and no gun, for his own eyes. */ _shows?: Held
@@ -185,7 +185,7 @@ export const shooterPlugin: Plugin = {
     for (const t of g.torches.values()) t.frame(dt)
     for (const p of g.players) {
       const near = p.camera.mode === 'first' ? 0.05 : 0.1; if (p.camera.three.near === (near === 0.05 ? 0.1 : 0.05) /* only what the camera brought along, not a game's own */) { p.camera.three.near = near; p.camera.three.updateProjectionMatrix() }
-      const c = p.entity as Character | undefined; if (c instanceof Character && !c._fp && (c.cues.now.mate || c.cues.now.body.name === 'wakes') && seeing(c)) c._carry(); const f = c?._fp; if (!c || !f) continue; const cam = p.camera, gun = c.gun, a = c.aiming * c.aiming * (3 - 2 * c.aiming), t = g.torches.get(c), scoped = gun?.o.kind === 'sniper' && a > 0.85
+      const c = p.entity as Character | undefined; if (c instanceof Character && !c._fp && touches(c.cues.now) && seeing(c)) c._carry(); const f = c?._fp; if (!c || !f) continue; const cam = p.camera, gun = c.gun, a = c.aiming * c.aiming * (3 - 2 * c.aiming), t = g.torches.get(c), scoped = gun?.o.kind === 'sniper' && a > 0.85
       f.frame(dt, cam, { aim: gun ? c.aiming : 0, reload: gun?.reloading ?? 0, reloadFor: gun?.o.reload ?? 1, sprint: c.sprinting, lampOn: !!t?.on, empty: !!gun && o_mag(gun) && gun.loaded === 0 && gun.reloading <= 0 }); f.on = seeing(c) && c.alive && !scoped && !cam.inShot && !c.hiding && !g.demo; if (seeing(c)) (c._out ??= new Outward(g, c)).frame(gun ? kindOf(gun) : 'one')
       const zoom = gun ? 1 + (gun.o.zoom - 1) * a : 1; if (zoom > 1.001) { cam.three.fov = Math.atan(Math.tan((cam.o.fov ?? 74) * Math.PI / 360) / zoom) * 360 / Math.PI; cam.three.updateProjectionMatrix() }
     }

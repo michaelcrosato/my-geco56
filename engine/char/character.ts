@@ -19,7 +19,7 @@ import { Face } from './face'
 import { Cape } from './cape'
 import { Mantle } from './mantle'
 import { madePose } from './poses'
-import { letsGo, Skills, type HeroOptions } from './skills'
+import { letsGo, Skills, type Girth, type HeroOptions } from './skills'
 import { Veil } from './veil'
 import { heldObject, HOLDS, isHeld, WORN, type Held, type HeldOptions, type HoldPlace } from './held'
 import type { Gate } from '../physics/gates'
@@ -88,7 +88,7 @@ const OWN: [string, RegExp][] = [['idle', /idle|stand|breath/i], ['walk', /walk/
 const PARTS: Record<string, string> = { right: 'handR', left: 'handL', top: 'head', face: 'head', belly: 'spine', back: 'chest', seat: 'hips', shoulderL: 'armL', shoulderR: 'armR', shinL: 'calfL', shinR: 'calfR' }, LIMBS = ['forearmL', 'forearmR', 'toeL', 'toeR']
 const _v = new Vector3(), _w = new Vector3(), _s = new Sphere()
 
-const reaches = new Map<string, number>(), slim = (r: Rig) => r.id === 'universal' // from the wrist to the middle of the hand
+const reaches = new Map<string, number>(), girths = new Map<string, Girth>(), slim = (r: Rig) => r.id === 'universal' // from the wrist to the middle of the hand
 
 /** Somebody with a skeleton: walks, runs, jumps, fights, talks. */
 export class Character extends Entity {
@@ -109,7 +109,7 @@ export class Character extends Entity {
   set rest(move: string) { if (move === this.resting) return; this.resting = move; if (!this.can(move)) warn(...this.lacks(move, `rest = '${move}'`)) }
   modelName: string
   /** @internal Hidden while nothing of it can be seen: then nobody goes through its bones. */ pivot = Object.assign(new Object3D(), { rests: true }); model: Object3D
-  /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games: hero.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach: number; readonly _strap?: number; /** @internal How long its legs are, in its heights. */ readonly _legLength: number; /** @internal Metres that he sticks out ahead of him further than people usually do, and how long his arms are in his heights, if not as long as theirs. */ readonly _stout: number = 0; readonly _arm?: number;
+  /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games: hero.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach: number; readonly _strap?: number; /** @internal How long its legs are, in its heights. */ readonly _legLength: number; /** @internal Metres that he sticks out ahead of him further than people usually do, and how long his arms are in his heights, if not as long as theirs. */ readonly _stout: number = 0; readonly _arm?: number; /** @internal Where he ends. */ readonly _girth: Girth;
   private _habits?: Record<Habit, boolean>
   /** @internal Which habits it has. hero.habits = false, hero.habits.idle = false: docs heroes. */ get habits(): Record<Habit, boolean> { return this._habits ??= chosen(this.opts.habits, `${this.label}: habits`) }
   set habits(o: Habit[] | HabitsOptions | boolean) { this._habits = chosen(o, `${this.label}.habits`) }
@@ -135,7 +135,7 @@ export class Character extends Entity {
     // Each half by itself: tests and tools still try what was before with { motion: 'before' }, 'rules' or 'look'.
     this._rules = renewed(g, 'rules') ? new Runner(this) : new WalkToday(this)
     this._look = renewed(g, 'look') ? new Poser(this) : new ShowToday(this)
-    this._legLength = this.legLength(); this._reach = this.hands(); if (this.clip('rope_hang')?.name.startsWith('made:')) this._strap = Math.min(1, this.eye * 1.36 / this.height) + 0.1
+    this._legLength = this.legLength(); this._reach = this.hands(); this._girth = this.girth(); if (this.clip('rope_hang')?.name.startsWith('made:')) this._strap = Math.min(1, this.eye * 1.36 / this.height) + 0.1
     if (o.hold) { const h = isHeld(o.hold) ? { right: o.hold } : check(o.hold, 'HoldOptions', 'g.character hold'); for (const [slot, what] of Object.entries(h)) if (what) this.hold(slot as any, what) }
     if (o.control) this.steered(o.control === true ? g.player : o.control, o.camera)
     this._tell(); this._tell() /* both copies */; this._look.begin()
@@ -180,6 +180,15 @@ export class Character extends Entity {
     let y = reaches.get(this.modelName); if (y !== undefined) return y; const c = this.clip('ledge_hang'), real = c && (c.name.startsWith('made:') || /ledge_hang/.test(c.name)); y = slim(this.rig) ? 1.17 : 0.98
     if (real && this.rig.bones.handL >= 0) { this.anim.base = [{ clip: c, w: 1 }]; this.anim.pose(); this._ob.updateMatrixWorld(true); const up = (this.anim.bones[this.rig.bones.handL].getWorldPosition(_v).y - this._ob.getWorldPosition(_w).y) / this.height; if (up > 0.3 && up < 2) y = up + (slim(this.rig) ? 0.078 : 0.01); this.anim.base = [] }
     y = Math.round(y * 1000) / 1000; reaches.set(this.modelName, y); return y
+  }
+  /** Where he ends as he stands at rest, by the places at which such a model wears things. Measured once for each. */
+  private girth(): Girth {
+    let w = girths.get(this.modelName); if (w) return w; const { root, meta } = this.g.assets.model(this.modelName), { names, bones: B } = this.rig, own = this.height / this.fit; root.updateMatrixWorld(true); const undo = new Matrix4().copy(root.matrixWorld).invert()
+    const seen = (bone: string | undefined, pos: readonly number[] = [0, 0, 0]) => { const b = bone && root.getObjectByName(bone); return b ? new Vector3(pos[0], pos[1], pos[2]).applyMatrix4(b.matrixWorld).applyMatrix4(undo).divideScalar(own) : undefined }, worn = (slot: HoldPlace) => { const s = meta.sockets?.[slot] ?? this.spot(slot); return s?.pos && seen(s.bone, s.pos) }, fine = (x: number) => Math.round(x * 1000) / 1000
+    const chest = worn('chest'), back = worn('back'), face = worn('face'), hips = seen(names[B.hips]), neck = seen(names[B.head]) /* from which the head goes up */, [wide = 0, , deep = 0] = meta.size ?? []
+    // Of toys and cartoons the head is the widest, or all of them is a ball.
+    const head = Math.max(0.05, neck ? (face?.z ?? 0) - neck.z : 0.066, neck ? 0.8 * (this.eye / this.height - neck.y) : 0, /^to/.test(meta.style ?? '') ? Math.min(wide, deep, (wide + deep) / 2) / 2 / own : 0)
+    w = { chest: fine(chest?.z ?? 0.073), back: fine(-(back?.z ?? -0.073)), breast: fine(chest?.y ?? 0.75), hips: fine(hips?.y ?? 0.52), head: fine(head), crown: fine(Math.min((neck?.y ?? 0.87) + head, 1 - 0.9 * head)), pokes: fine(neck?.z ?? 0) }; girths.set(this.modelName, w); return w
   }
   // ---- moves ----
   /** @internal */ _clip(move: string) { return this.clip(move) }
@@ -242,21 +251,22 @@ export class Character extends Entity {
   /** Walks or runs that way for this step: call it on every one. Length 0..1 sets how fast. */
   move(dir: { x: number; z: number }, run = true) { this._rules.move(dir, run) }
   get grounded() { return this.mover.grounded }
-  /** Flat speed in metres per second. */
+  /** Flat speed, in m/s. */
   get pacing() { return Math.hypot(this.vel.x, this.vel.z) }
   /** What it drives or rides. */
   get vehicle(): Vehicle | undefined { const v = this.parent as Vehicle | undefined; return v?.rider === this ? v : undefined }
-  /** What it is doing: 'run', 'jump', 'wall', 'swing' …. */
+  /** What it is doing. */
   get doing() { return this.skills.doing }
-  // By the names of the new moves (motion/law.ts). Hidden from the docs until the new rules know them all.
-  /** Does a move as a player would, not only for the eye: hero.do('sit', bench). */
+  // By the names of the moves (motion/law.ts).
+  /** Does a move as a player would: hero.do('sit', bench). False: it cannot be, or was given up. */
   do(move: string, at?: Entity | LevelThing): Promise<boolean> { return this._rules.do?.(move, at && 'entity' in at ? at.entity : at) ?? Promise.resolve(false) }
-  /** @internal Why a move does not start now, in a few words. '' if it would. */ why(move: string) { return this._rules.why?.(move) ?? 'these rules know no moves by name' }
+  /** Why the last do() of a move was false: hero.why('hug'). */
+  why(move: string): string { return this._rules.why?.(move) ?? 'these rules know no moves by name' }
   /** @internal The move he makes now: its name, its beat and how long it has lasted. */ get motion(): { name: string; beat: string; t: number } { return this._rules.motion ?? this.cues.now.body }
   /** @internal Is he in that move, or was he within so many seconds? */ did(move: string, seconds = 0) { return this._rules.did?.(move, seconds) ?? this.motion.name === move }
   /** @internal What a hand holds on to: a thing, or true for what is no thing. */ holds(hand: 'left' | 'right') { const h = this.cues.now.holds[hand === 'left' ? 'handL' : 'handR'], on = h?.grip.host; return h ? on && 'matrix' in on ? on.e : on ?? true : undefined }
   /** @internal */ _fresh() { this._rules.fresh() }
-  /** Jumps, if it can. how is passed on to on('jump'): 'ground', 'air', 'wall' …. */
+  /** Jumps, if it can. how goes to on('jump'): 'ground', 'air', 'wall' …. */
   jumpUp(height = this.jumpHeight, how = 'ground') { return this._rules.leap(height, how) }
   /** @internal */ _level(x: number, z: number) { return this._swims(x, z, this.height, 0.35) }
   /** A dash, or a roll that cannot be hurt. */
@@ -289,6 +299,7 @@ export class Character extends Entity {
   /** @internal What it does while a game moves it by hand. */ get perch() { return this._look.perch }
   /** @internal How often it was put somewhere at once, without a way there: the cue asks. */ _put = 0; _snap() { super._snap(); this._put++ }
   /** @internal */ _place(alpha: number) { super._place(alpha); this.pivot.position.y = this.mover.lift }
+  /** @internal Metres that his eyes are lower than when he stands, for a view through them. */ get _sunk() { return this.parent ? 0 : this._rules.sunk ?? 0 }
   /** @internal Metres to the nearest eye. */ far = 0
   /** @internal draws it: often when d metres from the nearest eye are few, rarely when they are many, never when out of sight */
   _animate(dt: number, d: number, seen: boolean, frame: number, again = false) {
@@ -311,7 +322,7 @@ export class Character extends Entity {
   /** @internal */ get clinging() { return !!this.nerves?.clinging }
 
   // ---- hands ----
-  /** Puts something in a hand or on the body: hero.hold('right', sword), hero.hold('shoulderL', parrot). Nothing empties it. */
+  /** Puts something in a hand or on the body: hero.hold('right', sword). Nothing empties it. */
   hold(slot: HoldPlace, what?: Held | Entity | null, o: HeldOptions = {}): Object3D | undefined {
     if (!Object.hasOwn(HOLDS, slot)) fail(`${this.label}.hold('${slot}'): there is no such place.`, suggest(String(slot), Object.keys(HOLDS))); slot = HOLDS[slot]
     /* What was there goes only when it is clear that the new thing can be held. */ const drops = () => { const had = this.held.get(slot); if (had) { had.removeFromParent(); this.held.delete(slot); this.pets?.delete(had); this.lets(had.userData.entity) } }; if (!what) { drops(); return }

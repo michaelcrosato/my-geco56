@@ -119,6 +119,8 @@ export interface HeroOptions {
 }
 /** Whom a player steered until now stands still: he takes over somebody else. */
 export function letsGo(p: Player, to: Entity) { const was = p.entity as (Nimble & { move?(way: { x: number; z: number }): void }) | undefined; if (!was || was === to || was.player !== p) return; was.player = undefined; was.removeTag('player'); was.move?.({ x: 0, z: 0 }) }
+/** @internal Where somebody ends as he stands at rest, in his heights, from the line through his middle: how far his chest and his back stand out and how high that is, how high his hips are; and his head, which is a ball: how wide, how high its middle is, and how far ahead of him. */
+export interface Girth { readonly chest: number; readonly back: number; readonly breast: number; readonly hips: number; readonly head: number; readonly crown: number; readonly pokes: number; /** How far the muzzle of an animal goes on ahead of that ball. */ readonly snout?: number }
 /** What the moves need to know about a body. Characters, creatures and heroes have it. */
 export interface Nimble extends Entity {
   readonly mover?: Mover; readonly height: number; readonly radius: number
@@ -130,6 +132,7 @@ export interface Nimble extends Entity {
   /** Has all its jumps again. */ _fresh(): void
   /** How high its hands reach, in body heights. */ readonly _reach: number; /** How long its legs are, the same way; and its arms, if they are not as usual. */ readonly _legLength?: number; readonly _arm?: number
   /** Metres that it is thicker ahead of it than people usually are. */ readonly _stout?: number
+  /** Where it ends, for whoever comes so near that they touch. */ readonly _girth?: Girth
   /** The same for a line it hangs from by a strap, where its arms are shorter than its head. */ readonly _strap?: number
 }
 /** Something to climb: a ladder or a rope. */
@@ -152,7 +155,7 @@ export interface Maker {
   /** What [use] does now to what he has or is at, in a word for its button, or nothing; and whether it is for nothing else meanwhile. */ readonly says?: string; readonly alone: boolean; /** Has he such a move, with all that it shows? */ knows(move: string): boolean
   /** What he carries: metres from his middle ahead to its own, half its width, and the hands it takes. */ readonly carries?: { readonly ahead: number; readonly half: number; readonly limbs: readonly unknown[] }
   /** A crate before him that his hands reach: he takes hold of it with the button that uses things. */ readonly crate?: Entity
-  /** Both begin a move that takes two, at once: what each of them makes, and what happens when they have hold of each other. False if they have no such moves. */ makes(at: Entity, lead: string, mate: string, does?: () => void): boolean; /** Are they still at it? */ readonly made: boolean; /** What he does reaches somebody else, or a toy, and not only himself: nobody plays him on ahead of the world (net/hub/ahead.ts). */ readonly bound: boolean; /** Does he make one with this one, carry him, or go up to him for it? */ with(e: Entity): boolean
+  /** Both begin a move that takes two, at once: what each of them makes, and what happens when they have hold of each other. False if they have no such moves. */ makes(at: Entity, lead: string, mate: string, does?: () => void): boolean; /** Are they still at it? */ readonly made: boolean; /** Has somebody else hold of him: is he carried, or at a move that takes two? */ readonly taken: boolean; /** What he does reaches somebody else, or a toy, and not only himself: nobody plays him on ahead of the world (net/hub/ahead.ts). */ readonly bound: boolean; /** Does he make one with this one, carry him, or go up to him for it? */ with(e: Entity): boolean
 }
 /** @internal For the rules of before, skills that carry out their moves by themselves stand here (motion/skills-today.ts). */
 export const before: { Skills?: new (e: Nimble, o: HeroOptions, where: string) => Skills } = {}

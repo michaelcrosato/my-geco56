@@ -63,6 +63,6 @@ function cat(y: Yard, at: [number, number, number]) {
   g.brain(e, { states: {
     strolls: (b) => { e.wander(4); if (b.t > 1 && who()) return 'comes' },
     comes: (b) => { const h = who(); if (!h) return 'strolls'; e.chase(h, { near: 0.62 }); if (h.dist(e) < 0.95) return 'purrs' },
-    purrs: { enter: () => { purr = g.sfx({ wave: 'saw', freq: 27, seconds: 1.48, loop: true, filter: 'low', cutoff: 700, gust: [1.35, 0.6], volume: 0.13 }, { at: e, loop: true, fade: 0.4 }); g.fx('hearts', e, { scale: 0.6 }); const h = who(); if (h) round(h, 1.9); back = g.camera.hint({ at: e, r: 9, distance: 2.7, pitch: 0.24 }) /* as long as it purrs */ }, exit: () => { purr?.stop(0.5); back?.() }, tick: (b) => { const h = who(); if (!h || h.dist(e) > 1.4) return 'strolls'; e.face(h); if (b.every('heart', 2.6)) g.fx('hearts', e, { scale: 0.4 }) } },
+    purrs: { enter: () => { purr = g.sfx({ wave: 'saw', freq: 27, seconds: 1.48, loop: true, filter: 'low', cutoff: 700, gust: [1.35, 0.6], volume: 0.13 }, { at: e, loop: true, fade: 0.4 }); g.fx('hearts', e, { scale: 0.6 }); const h = who(); if (h) { round(h, 1.9); void h.do('pet', e) } back = g.camera.hint({ at: e, r: 9, distance: 2.7, pitch: 0.24 }) /* as long as it purrs */ }, exit: () => { purr?.stop(0.5); back?.() }, tick: (b) => { const h = g.player.entity as Character | undefined; if (!h?.alive || !h.crouching || h.dist(e) > 1.4) return 'strolls'; e.face(h); if (b.every('hand', 3.6)) void h.do('pet', e); if (b.every('heart', 2.6)) g.fx('hearts', e, { scale: 0.4 }) } },
   } })
 }

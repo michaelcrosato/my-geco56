@@ -44,6 +44,7 @@ export interface Seen {
 const REGIONS: readonly Region[] = ['legs', 'trunk', 'armL', 'armR', 'head'], LEGS = 1, TRUNK = 2, ARM_L = 4, ARM_R = 8, HEAD = 16, ALL = 31, UPPER = 30
 /** Clips that were recorded for the left hand. All others work with the right one, push off with the right foot and have the wall on their right. */
 const LEFT = new Set(['interact', 'pickup_table', 'open_chest', 'eat', 'drink', 'cast', 'punch', 'yes'])
+/** Off his feet: a recording of realistic people knows nothing of it. */ const THROWN = new Set(['knockdown', 'pitched', 'flung', 'bonk', 'slumped', 'spring_up'])
 /** Whoever falls further than he had leapt looks like anybody who falls. */ const FALLS: MoveLook = { stance: 'drop', instead: 'fall', side: 'foot' }
 const SLIDE_OUT = 0.66, _ramp = new Vector3()
 const GOES = 0, PLAYS = 1, STANDS = 2, HIPS = [0], EVERY = Array.from({ length: 22 }, (_, i) => i)
@@ -186,7 +187,7 @@ export class Poser implements Look {
     this.draw(before, now, alpha, dt, care); if (k < 1) { anim.bones.forEach((b, i) => { b.quaternion.slerp(kept[i], e) }); hips.position.lerp(sat, e); P.position.lerp(stood.at, e); P.quaternion.slerp(stood.turn, e); P.scale.lerp(stood.size, e) }
   }
   /** Does he do what the look of before knows nothing of? */
-  private called({ body, job, mate, rider, load, toy, ail }: Cue) { return this.able && this.c.nerves!.human && this.c.alive && (ASKED.has(body.name) || !!job && ASKED.has(job.name) || !!(mate || rider || load || toy) || ail === 'drunk' || ail === 'dizzy') }
+  private called({ on, body, job, mate, rider, load, toy, ail }: Cue) { return this.able && this.c.nerves!.human && this.c.alive && (on === 'down' || THROWN.has(body.name) || ASKED.has(body.name) || !!job && ASKED.has(job.name) || !!(mate || rider || load || toy) || ail === 'drunk' || ail === 'dizzy') }
   private draw(before: Cue, now: Cue, alpha: number, dt: number, care: Care) {
     if (now.leaps !== this.still) { this.still = now.leaps; this.snap() }
     this.posture.swift = this.swift[0] + (this.swift[1] - this.swift[0]) * alpha; this.posture.knee = this.limbs.knee
@@ -625,7 +626,7 @@ export class Poser implements Look {
       }
     }
     const floor = hit ? clamp((this.fall.surface - p.at[13]) / Math.hypot(p.at[4], p.at[5], p.at[6]), -h, 0.12 * h)
-      : q.on === 'air' ? air : !lies ? -9 :
+      : q.on === 'air' ? air : q.rider?.sunk ? clamp((q.rider.ground - p.at[13]) / Math.hypot(p.at[4], p.at[5], p.at[6]), -h, 0.2 * h) : !lies ? -9 :
         riding ? clamp((q.pos.y - p.at[13]) / Math.hypot(p.at[4], p.at[5], p.at[6]), -0.86 * h, 0.16 * h) : 0
     if (floor < -h || ny < 1e-4) {
       for (const [i] of TOES) this.releaseToe(G, i, 0, dt)

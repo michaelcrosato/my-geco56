@@ -18,7 +18,7 @@ import { ailOf, astray } from './ills'
 import { seenOf } from './knobs'
 import { ASKED, HELP, LAW, NAMES } from './law'
 import { allMoves, moveNamed, movesToCome, stanceOf, type Act, type End, type HeroMove, type LimbName, type Side, type Stance, type V3 } from './move'
-import { able, bodyOf, crosses, joins } from './pairs'
+import { able, bodyOf, crosses, joins, sinks } from './pairs'
 import { dashed, PEOPLE, struck, thrown } from './people'
 import './sets'
 import { barAhead } from './sets/climb'
@@ -36,7 +36,7 @@ const made = new Map<string, Lists>(), PLACES: readonly Stance[] = ['ground', 'a
 const STATES: Partial<Record<Doing, true>> = { dash: true, wall: true, hang: true, pull: true, climb: true, rope: true, rail: true, zip: true, hook: true, swing: true, glide: true, pound: true, slide: true }
 /** Moves that say it themselves when they begin, with more to it. */ const SAID = new Set(['jump', 'stomp', 'dash', 'fish'])
 /** What he rests on while he makes no move. */
-const RESTS = new Set(['go', 'crouch', 'fall', 'swim'])
+const RESTS = new Set(['go', 'crouch', 'fall', 'swim']), /** Face to face with somebody. */ FACED = new Set(['fives', 'fived', 'shakes', 'shaken', 'hugs', 'hugged'])
 /** What leads to one another at a sprint: flights, what comes of them by itself, and what a press begins. */
 const LEAPS = new Set(['jump', 'double', 'triple', 'long', 'spin_jump']), LINKS = new Set(['dash', 'slide', 'roll', 'dive', ...LEAPS]), LED = new Set([...LINKS, 'belly', 'roll_on', 'roll_out', 'land_roll', 'air_jump'])
 /** The flight that begins when somebody else throws him up, and what on('jump') hears of moves that have another name there. */
@@ -50,19 +50,20 @@ const ROLLS = entry('roll', CARRIED.roll), DASHES = entry('dash', CARRIED.dash),
 /** Runs into a wall at this share of his run: that ends a dive, and hurts. */ const HEAD_ON = 1.27
 /** How hard a blow has to be to loosen a hand of his, to make him stagger, and to knock him down: shares of all his health. */ const SHAKE = 0.08, STAGGER = 0.45, DOWN = 0.85
 /** The rope of a hook has him. */ const ROPED = new Set<string>(['hook', 'swing'])
-/** With all of his body he only waits in these, for somebody who may never come. */ const QUITS = new Set(['cups', 'reaches_down', 'cower'])
+/** With all of his body he only waits in these, for somebody who may never come. */ const QUITS = new Set(['cups', 'reaches_down', 'cower']); /** And these he only plays: they would be over by themselves, but not soon. */ const PLAYED = new Set(['dizzy', 'drunk', 'sick'])
+/** From these he gets up, when that is asked for by name. */ const LYING = new Set(['asleep', 'downed'])
 /** Has it no end of its own? */ const endless = (x: Entry) => x.ends[x.ends.length - 1] === Infinity
 /** Moves made by name that a hand before his eyes can show. What he uses shows itself (kit/combat.ts). */ const GESTURES = new Set(['wave', 'beckon', 'point', 'give', 'fives', 'fived', 'shakes', 'shaken'])
 /** He goes up to somebody first: if nothing comes of that he has not done it. */ const MEETS = new Set(['high_five', 'handshake', 'hug', 'pet', 'help_up', 'carry', 'shoulder', 'lead', 'leg_up', 'boost', 'throw', 'tackle', 'hand_up', 'take_hand'])
 /** Moves that only lead to what was asked for: to which one, and whether it was done if they end without that. */ const WAITS: Record<string, readonly [next: string, done: boolean]> = { reaches_down: ['pulls_up', false], wakes: ['helps_up', true] }
-interface Order { x: Entry; at?: Entity; done(ok: boolean): void; on: boolean }
+interface Order { /** What he was asked for, and at which move of that he is. */ move: string; x: Entry; at?: Entity; done(ok: boolean): void; on: boolean }
 const UP = { x: 0, y: 1, z: 0 }
 
 export class Runner implements Rules, Maker {
   readonly b: Body; private lists!: Lists; private readonly both: (Lists | undefined)[] = [undefined, undefined]; private version = -1
-  spun = 0; private order?: Order; private blow = 0; private kicked?: Entity; private readonly from = { x: 0, y: 0, z: 0 }; /** Where he was when the last step ended. */ private readonly at = { x: 0, y: 0, z: 0 }
+  spun = 0; private readonly born: number; private order?: Order; /** Why the last thing that he was asked for could not be, or was not finished. */ private refused?: { move: string; no: string }; private blow = 0; private kicked?: Entity; private readonly from = { x: 0, y: 0, z: 0 }; /** Where he was when the last step ended. */ private readonly at = { x: 0, y: 0, z: 0 }
   constructor(readonly c: Nimble, readonly ways: Ways = PEOPLE, private readonly handling: 'flow' | 'crisp' | HandlingOptions | undefined = (c as Character).opts?.handling) {
-    const b = this.b = new Body(c, ways); b.becomes = (name) => { const x = this.find(name); if (x && 'legs' in x.m) { this.passes(x); this.puts(x) } else this.to(x) }; if (handling && typeof handling === 'object') b.hand = tuned(handling)
+    this.born = c.g.clock.tick; const b = this.b = new Body(c, ways); b.becomes = (name) => { const x = this.find(name); if (x && 'legs' in x.m) { this.passes(x); this.puts(x) } else this.to(x) }; if (handling && typeof handling === 'object') b.hand = tuned(handling)
     c.skills.by = this; this.sort(); b.body.set(this.find('go')!); b.m.spares = (e, mass) => b.flows && !!c.skills.hands && mass >= EASY && crate(e); c.on('touch', (e: Entity) => { if (e) this.kicks(e) })
   }
 
@@ -175,17 +176,20 @@ export class Runner implements Rules, Maker {
   /** hero.do: a move that is asked for by name begins with the next step, as if every button were pressed just now. */
   private orders() {
     // The same work once more, on another thing: what he found the last time is over, and so is the move he is still in, but not this order.
-    const o = this.order; if (!o || o.on) return; const { b } = this; b.target = o.at; b.found = undefined; b.pad.willing = true; const no = this.against(o.x); if (!no) { if ('legs' in o.x.m && b.busy && b.job.x === o.x) { const { found } = b; this.puts(undefined, true); b.found = found } o.on = true; this.begins(o.x); if (this.order === o && 'legs' in o.x.m && endless(o.x)) this.finish(true) /* nobody waits for the end of a dance */ } b.pad.willing = false; b.found = undefined /* the next press of [use] is about something else */; if (no) this.finish(false)
+    const o = this.order; if (!o || o.on) return; const { b } = this; b.target = o.at; b.found = undefined; b.undone = false; b.pad.willing = true; const no = this.against(o.x), waits = !!no && this.c.g.clock.tick - this.born < 30 /* asked as he comes into the world: he finds his feet first, and so does the other one */; if (!no) { if ('legs' in o.x.m && b.busy && b.job.x === o.x) { const { found } = b; this.puts(undefined, true); b.found = found } o.on = true; this.begins(o.x); if (this.order === o && 'legs' in o.x.m && endless(o.x)) this.finish(true) /* nobody waits for the end of a dance */ } b.pad.willing = false; b.found = undefined /* the next press of [use] is about something else */; if (waits) return; this.refused = no ? { move: o.move, no } : undefined; if (no) this.finish(false)
   }
-  private finish(ok: boolean) { const o = this.order; this.order = this.b.target = undefined; if (o) { this.c.g.clock.woke = true; o.done(ok) } }
+  private finish(ok: boolean, by?: Entry) {
+    const o = this.order; this.order = this.b.target = undefined; if (!o) return; if (!ok && o.on) this.refused = { move: o.move, no: by && !RESTS.has(by.name) && by !== o.x ? `it began, and '${by.name}' came in between` : o.x.m.beats && 'come' in o.x.m.beats ? 'he set out for it and did not get there' : 'it began, and he did not get to the end of it' }
+    this.c.g.clock.woke = true; o.done(ok)
+  }
   /** Whoever looks through his own eyes sees a hand do it. */
   private gesture(name: string) { const { b, c } = this; if (b.steered && c.player!.input.view === 'first' && GESTURES.has(name)) (c as unknown as { reach?(at: Entity | Vector3, how?: string): void }).reach?.(b.pair?.other(b).e ?? b.target ?? c, seenOf(name)) }
   /** One thing that his hands were asked for leads to the next: that one was meant. If it has no end of its own, he has done it as soon as he is at it. */
   private passes(x: Entry) { const o = this.order; if (!o?.on || o.x !== this.b.job.x) return; if (endless(x)) this.finish(true); else o.x = x }
   /** The move that was asked for is over: did it run to its end? Whoever has gone up to somebody and now makes a move with him that has an end is done with that one. */
   private done(x: Entry, ok: boolean, next?: Entry) {
-    const o = this.order, l = this.b.body; if (!o?.on || o.x !== x) return; const waits = WAITS[x.name]; if (waits) { if (next?.name === waits[0]) o.x = next; else this.finish(ok && waits[1]); return }
-    if (ok && 'legs' in x.m && !l.t && (isFinite(l.seconds) || l.name in WAITS) && !RESTS.has(l.name)) o.x = l.x; else this.finish(ok && !(MEETS.has(x.name) && (RESTS.has(l.name) || l.t)))
+    const o = this.order, l = this.b.body; if (!o?.on || o.x !== x) return; ok &&= !this.b.undone; const waits = WAITS[x.name]; if (waits) { if (next?.name === waits[0]) o.x = next; else this.finish(ok && waits[1], next ?? l.x); return }
+    if (ok && 'legs' in x.m && !l.t && (isFinite(l.seconds) || l.name in WAITS) && !RESTS.has(l.name)) o.x = l.x; else this.finish(ok && !(MEETS.has(x.name) && (RESTS.has(l.name) || l.t)), next ?? l.x)
   }
   /** With the whole body, or with the hands while the legs go on. */
   private begins(x: Entry) { if ('legs' in x.m) this.puts(x); else this.to(x, true) }
@@ -428,9 +432,15 @@ export class Runner implements Rules, Maker {
   /** Went through an opening, not put somewhere by hand. */ private gone = false; through(x: Gate) { this.gone = true; crosses(this.b, x) }
   /** Somebody else has moved him until now: from here on he goes by himself. */ private arrives() { copy(this.at, this.c.pos); this.b.m.grounded = true; this.b.m.air = 0; this.sort() }
   get made() { return !!this.b.pair }
+  get taken() { return !!this.b.pair || !!this.b.rider }
   get bound() { const { pair, rider, load, work, body } = this.b; return !!pair || !!rider || !!bodyOf(load?.e) || !!work && (!!bodyOf(work.e) || !!toyOf(this.b, work.e)) || body.name === 'cups' || body.name === 'reaches_down' }
   with(e: Entity) { const { pair, load, rider, work, lead } = this.b; return pair?.other(this.b).e === e || load?.e === e || rider?.b.e === e || !!lead && work?.e === e }
   get work() { return this.b.work }
+  get sunk() {
+    const { b } = this, { body: l, pair, seat } = b, { name, x: { m, beats }, i } = l, { eye = 0.93 * b.h } = this.c as unknown as { eye?: number }; if (b.on === 'down') return eye * (1 - (m.tall! >= 0.5 ? m.tall! : name === 'downed' /* he sits */ ? 0.45 : 0.2))
+    if (name === 'seated') return Math.max(0, b.waist - seat.up); if (name === 'lying') return Math.max(0, eye - seat.up - 0.12 * b.h); if (name === 'kneeling' || name === 'wakes') return 0.44 * b.waist; if (name === 'helps_up') return i > 1 ? 0 : 0.2 * b.waist
+    if (pair && FACED.has(name) && i < beats.length - 1) return sinks(b, pair.other(b)) /* on a knee before somebody small, until they part */; return this.c.crouching ? 0.35 * eye : 0
+  }
   get says() { const { b } = this, { job, body } = b; return b.busy && job.x.m.button?.(b) || (b.toy?.n ? moveNamed('rides')! : body.x.m).button?.(b) || undefined }
   get alone() { const { b } = this; return b.busy && b.job.x.m.button ? b.free < 1 : !b.toy?.n }
   get carries() { return this.b.load }
@@ -446,7 +456,7 @@ export class Runner implements Rules, Maker {
   }
   fresh() { const { b } = this; b.jumps = this.c.jumps - 1; b.rising = false; b.fell = 0; b.touched = this.c.g.clock.tick }
   stop() { if (this.c.skills.state) this.to(undefined, true) }
-  quits(move?: string) { const { b } = this, { job, body } = b; if (b.busy && endless(job.x) && (!move || move === job.name)) this.puts(undefined, true); if (QUITS.has(body.name) && (!move || move === body.name)) this.to(undefined, true) }
+  quits(move?: string) { const { b } = this, { job, body } = b; if (b.busy && (endless(job.x) || PLAYED.has(job.name)) && (!move || move === job.name)) this.puts(undefined, true); if (move === body.name && LYING.has(move)) this.to(this.find('comes_to'), true); else if (QUITS.has(body.name) && (!move || move === body.name)) this.to(undefined, true) }
   as(state: 'hook' | 'swing' | '') { this.sort(); this.to(state ? this.find(state === 'hook' ? 'hook' : 'hook_swing') : undefined, true) }
   /** Seconds in which his hands take hold of nothing. */ get again() { return this.b.again } set again(s: number) { this.b.again = s }
   get busy() { const { b } = this, l = b.body; return b.flows && !RESTS.has(l.name) && stanceOf(l.x.m) === 'ground' && l.x.ends.length > 0 && !(l.x.m.open && l.past(l.x.m.open)) }
@@ -458,7 +468,7 @@ export class Runner implements Rules, Maker {
   do(move: string, at?: Entity): Promise<boolean> {
     this.sort(); const x = this.find(move); if (!x) fail(`${this.c.label}.do('${move}'): ${this.unknown(move)}`, 'hero.why(name) tells what a move waits for.'); if (!able(this.b) && ASKED.has(move)) return this.mimes(x!)
     this.shows(x!)
-    this.finish(false); return new Promise((done) => { this.order = { x: x!, at, done, on: false } })
+    this.finish(false); return new Promise((done) => { this.order = { move: x!.name, x: x!, at, done, on: false } })
   }
   private unknown(move: string) { return movesToCome().has(move) ? 'that move is planned, and not written yet.' : `there is no such move. ${suggest(move, [...this.lists.by.keys()])}` }
   knows(move: string): boolean {
@@ -468,7 +478,7 @@ export class Runner implements Rules, Maker {
   why(move: string): string {
     this.sort(); const { b } = this, x = this.find(move); if (!x) return this.unknown(move); const m = x.m, l = b.body; if (l.x === x || b.job.x === x) return 'he is doing it'
     if (!this.c.skills.tells(move, m.of, b.flows)) return `it is switched off: skills: ['${m.of}'] brings it`
-    const S = Object.entries(m.starts ?? {}).filter(([, on]) => [on].flat().includes(b.on as never)); if (!m.starts) return ASKED.has(move) ? `it is asked for by its name: do('${move}')` : 'other moves lead to it'; if (!S.length) return `it begins ${[...new Set(Object.values(m.starts).flat())].map((s) => WHERE[s!]).join(' or ')}, and he is ${WHERE[b.on]}`
+    const S = Object.entries(m.starts ?? {}).filter(([, on]) => [on].flat().includes(b.on as never)); if (!m.starts) return !ASKED.has(move) ? 'other moves lead to it' : this.refused?.move === move ? this.refused.no : `it is asked for by its name: do('${move}')`; if (!S.length) return `it begins ${[...new Set(Object.values(m.starts).flat())].map((s) => WHERE[s!]).join(' or ')}, and he is ${WHERE[b.on]}`
     if (b.locked && !this.c.skills.state) return l.name === 'roll' || l.name === 'dash' ? `${l.name} is not over yet` : 'something holds him'; if (!S.some(([act]) => this.open(l, act as Act))) return `${l.name} is not over yet`; const no = this.against(x); return no === AFTER ? `only right after ${Object.keys(m.after!).join(' or ')}` : no ?? ''
   }
 }

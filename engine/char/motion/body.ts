@@ -100,6 +100,9 @@ export class Body implements Moving {
   get shortArms() { return this.e._reach <= 0.9 }
   /** From there to the middle of a palm that is stretched out: short for toys. */ get arm() { return (this.e._arm ?? (this.shortArms ? 0.225 : 0.365)) * this.h }
   /** Metres from his feet to his hips when he stands, as far as rules know. */ get hips() { return (this.shortArms ? 0.18 : 0.52) * this.full }
+  /** How high they really are: a giant whom nobody plays has a mover no higher than a door. */ get waist() { const w = this.e._girth; return w ? w.hips * this.h : this.hips }
+  /** Metres from his middle to where he ends, ahead with his chest or his belly, and behind him. */ get fore() { const { h, stout } = this, w = this.e._girth; return Math.max((w?.chest ?? 0.073) * h, stout && 0.082 * h + stout) } get aft() { return (this.e._girth?.back ?? 0.073) * this.h }
+  /** His head is a ball, as far as rules know: so wide, its middle so high over his feet and so far ahead of him. */ get skull() { return (this.e._girth?.head ?? 0.066) * this.h } get crown() { return (this.e._girth?.crown ?? 0.93) * this.h } get pokes() { return (this.e._girth?.pokes ?? 0) * this.h } get snout() { return (this.e._girth?.snout ?? 0) * this.h }
   get on(): Stance { const s = stanceOf(this.body.x.m); return s === 'ground' || s === 'air' ? this.m.grounded ? 'ground' : 'air' : s }
   /** What mud, haste and cold leave of his speed. */ private get share() { return this.e.pace * this.e._slow }
   get walk() { return this.e.walkSpeed * this.share } get run() { return this.e.speed * this.share } get sprint() { return this.e.sprintSpeed * this.share }
@@ -150,7 +153,7 @@ export class Body implements Moving {
   /** What a move has found when it was asked, for its begin: never look for a thing twice. */ found?: unknown
   /** What hero.do was given with the move that he makes: the bench to sit on. */ target?: Entity
   /** Where he sits or lies, seen from the place of his feet: see Cue.seat; yaw: the way he looks there, in the world. */ readonly seat = { up: 0.5, back: 0.24, aside: 0, lies: 0.24, turn: 0, yaw: 0, edge: 0.2, floor: 0.41, rise: 0, pillow: 0 }
-  /** What his hands work on, and what they carry. */ work?: Work; load?: Burden; /** How somebody else carries him. */ rider?: Rider; /** With whom he makes a move that takes two. */ pair?: Pair
+  /** What his hands work on, and what they carry. */ work?: Work; load?: Burden; /** How somebody else carries him. */ rider?: Rider; /** With whom he makes a move that takes two; and since he was last asked for something, has such a move been given up before it was done? */ pair?: Pair; undone = false
   /** Where he is led. */ lead?: Lead; /** What ails him. */ ail?: Ail; /** What he stands or sits on to get along. */ toy?: Toy
 
   /** Seconds that he still keeps his speed because one move led to the next, how many have in one go, and what he did last on the ground or in the air, with the step on which that ended. */ linked = 0; links = 0; readonly last = { name: '', at: NEVER }
