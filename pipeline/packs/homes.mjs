@@ -8,8 +8,8 @@ const LOOK = {
   house_small_2: [[0.62, 0.52, 0.5], null, [0.75, 0.68, 0.62]], house_small_3: [[0.85, 0.72, 0.6], [1, 0.86, 0.66], null], house_2: [[0.5, 0.46, 0.5], [0.96, 0.98, 1], [0.42, 0.34, 0.3]], house_3: [[0.9, 0.66, 0.6], [0.72, 0.84, 0.92], [0.7, 0.6, 0.55]], house_4: [[0.66, 0.56, 0.52], [1, 0.8, 0.6], [0.5, 0.42, 0.38]],
   tavern: [[0.78, 0.6, 0.54], [1, 0.94, 0.84], [0.5, 0.4, 0.34]], smithy: [[0.55, 0.5, 0.52], null, [0.62, 0.55, 0.5]], tower_watch: [[0.5, 0.52, 0.62], null, [0.6, 0.52, 0.48]], chapel: [[0.5, 0.52, 0.62], null, [0.55, 0.48, 0.44]], warehouse: [[0.7, 0.6, 0.55], [0.9, 0.84, 0.74], [0.6, 0.52, 0.46]], gatehouse: [[0.5, 0.52, 0.62], null, [0.6, 0.52, 0.48]], windmill: [[0.62, 0.5, 0.46], [1, 0.97, 0.92], [0.62, 0.55, 0.5]],
 }
-class Home extends Site {
-  /** Walls around a rectangle of w x d cells of 2 m whose middle is at [x, z]. lines: { front, right, back, left }, each a word of letters; _ leaves a gap. */
+export class Home extends Site {
+  /** Walls around a rectangle of w x d cells of 2 m whose middle is at [x, z]. lines: { front, right, back, left }, each a word of letters; _ leaves a gap. open: one walks in where a line is missing (solids.mjs). */
   async storey(kind, level, w, d, lines, { x = 0, z = 0, lit = 0.35, leaf = 'door_wood_2', corners = true } = {}) {
     const y = level * FLOOR
     for (const [side, line] of Object.entries(lines)) {
@@ -40,7 +40,7 @@ class Home extends Site {
     return this
   }
 }
-const PLANS = {
+export const PLANS = {
   house_small_1: [{ tags: 'cottage hut home' }, async (h) => { await h.storey('plaster', 0, 2, 2, { front: 'DW', right: '.t', back: 'w<', left: '>.' }); await h.roof(1, 2, 2, 'x'); await h.put('chimney_stone', [1.1, 3.6, -0.9], 90, { max: 300 }); await h.curb(2, 2, { skip: ['front'] }); await h.put('vine_2', [2.02, 1.6, 0.4], 90) }],
   house_small_2: [{ tags: 'cottage hut home stone' }, async (h) => { await h.storey('stone', 0, 2, 3, { front: 'Ot', right: 'w.w', back: '.w', left: '.w.' }); await h.roof(1, 2, 3, 'z'); await h.put('chimney_cobble', [-1.2, 3.4, -1.6], 0, { max: 300 }) }],
   house_small_3: [{ tags: 'cottage hut home farm' }, async (h) => {
@@ -74,7 +74,7 @@ const PLANS = {
     for (const s of [-1, 1]) await h.storey('stone', 0, 1, 5, {}, { corners: false }); await h.curb(3, 5, { skip: ['front'] })
   }],
   stable: [{ tags: 'barn horse farm shed' }, async (h) => {
-    await h.storey('plaster', 0, 4, 2, { right: '..', back: '.w.w', left: '..' }); await h.roof(1, 4, 2, 'x', { max: 2600 }); for (const x of [-1.33, 1.33]) { await h.put('corner_wood_wide', [x, 0, 2], 0); await h.put('beam_brace', [x, 0, 2], 90, { scale: 0.7 }) } for (const x of [-4, -2, 0, 2]) await h.put('floor_beam', [x + 1, 2.95, 1], 0, {})
+    await h.storey('plaster', 0, 4, 2, { right: '..', back: '.w.w', left: '..' }, { open: true }); await h.roof(1, 4, 2, 'x', { max: 2600 }); for (const x of [-1.33, 1.33]) { await h.put('corner_wood_wide', [x, 0, 2], 0); await h.put('beam_brace', [x, 0, 2], 90, { scale: 0.7 }) } for (const x of [-4, -2, 0, 2]) await h.put('floor_beam', [x + 1, 2.95, 1], 0, {})
     for (const x of [-2.6, 2.6]) await h.put('fence_wood', [x, 0, 1.9], 0, { max: 300 }); await h.put('barrel', [3.5, 0, 0.8], 0, { max: 380 }); await h.put('sack', [-3.3, 0, 0.3], 20, { max: 300 }); await h.put('sack', [-2.8, 0, -0.4], 80, { max: 300 }); await h.put('bucket_wood', [0.6, 0, 2.6], 0, { max: 260 }); await h.put('cart', [6.1, 0, 0.4], 0, { max: 1200 })
   }],
   warehouse: [{ tags: 'barn storage depot trade harbour' }, async (h) => { await h.storey('plaster', 0, 4, 5, { front: '.OO.', right: '.w.w.', back: '.ww.', left: '.w.w.' }, { lit: 0.15 }); await h.storey('plaster', 1, 4, 5, { front: '>ll<', right: '>.w.<', back: '>..<', left: '>.w.<' }, { lit: 0.15 }); await h.roof(2, 4, 5, 'z', { max: 3200 }); await h.curb(4, 5, { skip: ['front'] }); await h.put('crate_large', [3.2, 0, 6], 8, { max: 500 }); await h.put('crate_wood', [-3.2, 0, 5.8], 30, { max: 400 }); await h.put('barrel', [-2.4, 0, 6.2], 0, { max: 380 }) }],

@@ -27,6 +27,7 @@ export interface AssetMeta {
   /** Metres: width, height, depth. */ size?: [number, number, number]
   tris?: number
   /** Best collision shape. */ col?: string
+  /** Convex pieces that a building is solid by, instead: Piece in physics/physics.ts. */ solid?: number[][]
   /** 'character' has the shared human skeleton and all shared moves, 'creature' has moves of its own. */ type?: 'prop' | 'character' | 'creature' | 'vehicle' | 'weapon' | 'tile'
   /** Skeleton family; decides which shared clips fit. */ rig?: string
   /** Metres a second at which somebody walks who is told no speed. */ walk?: number

@@ -5,6 +5,7 @@ import { check, fail, legless } from '../core/errors'
 import { farIn, partsOf, type Part, type Slot } from '../render/batch'
 import type { MaterialLike } from '../render/materials'
 import type { BodyOptions } from '../physics/physics'
+import type { ModelData } from '../core/assets'
 import type { Lamp } from '../render/renderer'
 import type { Tint } from '../core/math'
 import type { HeroOptions } from '../char/skills'
@@ -156,6 +157,14 @@ declare module '../game' {
     /** Your own geometry, drawn in batches like everything else. */ mesh(geometry: BufferGeometry, o?: ShapeOptions): Prop
   }
 }
+/** A model as one sees it from close by, without its simpler versions. */
+export const nearOf = (md: ModelData) => { const c = md.root.clone(true); for (const k of [...c.children]) if (/_lod\d$/.test(k.name)) c.remove(k); return c }
+/** Steepest slope, in radians, on which whoever plays finds hold on the roofs of the library: they are steeper than the hills one walks on. */
+export const TILES = 1
+/** Makes a model of the library solid as one sees it: by its pieces if the catalogue has them, else by its shape. */
+export function solidAs(g: Game, e: Entity, md: ModelData, o: BodyOptions = {}) {
+  const { solid, col } = md.meta; if (solid) e.data.steep = TILES; return g.physics.add(e, { shape: (col === 'none' ? 'box' : col ?? 'auto') as BodyOptions['shape'], ...o }, solid ?? nearOf(md))
+}
 /** What a tree bumps into: its trunk, not its crown. */
 const trunkOf = ([r, h]: [number, number] = [0.3, 2.5]) => new Mesh(new CylinderGeometry(r, r, h, 8).translate(0, h / 2, 0))
 export const propsPlugin: Plugin = {
@@ -187,11 +196,11 @@ export const propsPlugin: Plugin = {
       if (opt.tall && md.meta.size) opt.scale = opt.tall / md.meta.size[1]
       if (!opt.name) opt.name = name; delete opt.lit
       const mat = o.mat !== undefined ? g.materials.get(o.mat, `g.prop('${name}') mat`) : null
-      const real = () => { const c = md.root.clone(true); for (const k of [...c.children]) if (/_lod\d$/.test(k.name)) c.remove(k); if (mat) c.traverse((x) => { if ((x as Mesh).isMesh) (x as Mesh).material = mat }); return c }
+      const real = () => { const c = nearOf(md); if (mat) c.traverse((x) => { if ((x as Mesh).isMesh) (x as Mesh).material = mat }); return c }
       if (o.control !== undefined) return g._hero(opt, real, `g.prop('${name}')`); legless(o, `g.prop('${name}')`)
       const e = new Prop(g, opt, `${name}|${mat?.uuid ?? ''}|${o.shadow !== false}`, () => { const p = partsOf(md.root, o.shadow !== false); if (mat) for (const x of p) x.material = mat; return p }, real)
       const col = md.meta.col ?? 'auto'; e.tree = col === 'trunk'
-      if (o.body !== 'none' && !(o.body === undefined && col === 'none')) g.physics.add(e, { shape: (col === 'trunk' ? 'cylinder' : o.body === 'dynamic' && col === 'mesh' ? 'hull' : col === 'none' ? 'box' : col) as any, ...o }, col === 'trunk' && !o.shape ? trunkOf(md.meta.trunk) : real())
+      if (md.meta.solid && !o.shape && (o.body ?? 'static') === 'static') solidAs(g, e, md, o); else if (o.body !== 'none' && !(o.body === undefined && col === 'none')) g.physics.add(e, { shape: (col === 'trunk' ? 'cylinder' : o.body === 'dynamic' && col === 'mesh' ? 'hull' : col === 'none' ? 'box' : col) as any, ...o }, col === 'trunk' && !o.shape ? trunkOf(md.meta.trunk) : real())
       e._batch(); e.how = md.meta as any
       if (o.lit) {
         const at = md.meta.light ?? [0, (md.meta.size?.[1] ?? 1) * 0.8, 0], fire = /candle|torch|fire|brazier|candelabra|chandelier|lantern/.test(name), k = typeof o.scale === 'number' ? o.scale : opt.scale as number ?? 1, p = new Vector3(at[0], at[1], at[2]).multiplyScalar(k).applyQuaternion(e.quat).add(e.pos)

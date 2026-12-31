@@ -1,6 +1,7 @@
 // Levels as houses, seen from the land they stand on: closed over every plan, each with a face of its own, open to whoever walks in. Most of it needs no browser.
 import test, { after } from './part.mjs'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { bare } from '../tools/bare.mjs'
 import { play } from './harness.mjs'
 
@@ -126,4 +127,24 @@ test('on a land: neighbours lift no earth into a house, trails lead round it to 
 })
 test('houses of a city that one can enter have faces, and a game that names nothing else has all they are made of', async () => {
   const s = await bare(`g.plane({ size: 300 }); g.state.l = g.building({ style: 'city', enterable: true, at: [0, -20], size: [14, 11], floors: 2 })`), l = s.g.state.l; assert.deepEqual(s.errors(true), []); assert.equal(l.homes.length, 1); assert.equal(l.homes[0].look.roof.form, 'flat'); const { T, wrong } = shape(l.front); assert.equal(wrong, 0); assert.equal(open(l, T), 0); s.close()
+})
+test('houses, stalls and carts of the library are solid as one sees them, and the catalogue has what their plans give now', async () => {
+  const { solids, off } = await import('../pipeline/solids.mjs'), at = new URL('../assets/catalog/models-hero.json', import.meta.url), { assets } = JSON.parse(fs.readFileSync(at, 'utf8')), all = await solids(); assert.equal(all.size, 27)
+  for (const [name, list] of all) { const { solid } = assets[`model:${name}`]; assert.deepEqual(solid, list, `${name}: node pipeline/solids.mjs writes its pieces anew`); if (!/house|build|tavern|chapel|smithy|stable|mill|tower/.test(name)) continue
+    for (const [i, r] of (await off(name, list, () => {})).entries()) assert.ok(r.low > -0.32 && r.high < 0.28 && r.air < 0.13 && r.gone < 0.11, `${name} from ${i ? 'the sides' : 'above'}: ${JSON.stringify(r)}`) }
+})
+test('in a village of the library roofs carry, eaves hold hands, walls and shut doors stop; lamps and doors stand clear of all houses, and whoever goes from door to door arrives', async () => {
+  const s = await bare(`g.plane({ size: 400 }); g.state.v = g.village({ houses: 13, seed: 4, models: ['house_1', 'chapel', 'house_4', 'smithy', 'house_small_2', 'stable', 'tavern', 'house_2'] }); g.character('adventurer_f', { control: true, skills: true, pos: [150, 150] }); g.state.folk = Array.from({ length: 10 }, (_, i) => g.character('knight_m', { pos: [Math.sin(i) * 6, Math.cos(i) * 6] }))`, { config: `controls: ['jump', 'sprint', 'crouch']` }), { g } = s, { v, folk } = g.state, h = g.player.entity, i = g.player.input, P = g.physics, one = (n) => v.houses.find((x) => x.name === n)
+  const put = async (e, x, y, z, steps = 40) => { const p = e.local(x, 0, z); i.set({ move: [0, 0], hold: [] }); h.pos.set(p.x, y, p.z); h.vel.set(0, 0, 0); h._snap(); await s.tick(steps) }, push = async (e, x, z, steps) => { const a = e.local(0, 0, 0), b = e.local(x, 0, z), l = Math.hypot(b.x - a.x, b.z - a.z); i.set({ dir: { x: (b.x - a.x) / l, z: (b.z - a.z) / l } }); await s.tick(steps) }
+  const own = (e) => { const c = Math.cos(e.yaw), n = Math.sin(e.yaw), x = h.pos.x - e.pos.x, z = h.pos.z - e.pos.z; return [x * c - z * n, h.pos.y, x * n + z * c] }
+  // On the ridge of a house and of its wing, on the nave of the chapel: there he stands, and nowhere else.
+  for (const [name, x, z, high] of [['house_1', 0, 0, 10.8], ['house_4', 0, 0, 10.8], ['house_4', 5.5, 1, 6.65], ['chapel', 0, -2, 10.8], ['tavern', 0, 0, 11.95]]) { await put(one(name), x, high + 0.6, z); const [, y] = own(one(name)); assert.ok(h.grounded && Math.abs(y - high) < 0.25, `${name} at ${x}, ${z}: he stands at ${y.toFixed(2)}, its ridge is at ${high}`) }
+  // Into the side of the wing of house_4, and into the shut doors of the chapel.
+  await put(one('house_4'), 9, 0.1, 0.7); await push(one('house_4'), -1, 0, 100); assert.ok(own(one('house_4'))[0] > 7.2 && own(one('house_4'))[0] < 7.8, `at the wing: ${own(one('house_4'))}`)
+  await put(one('chapel'), 0, 0.1, 11.5); await push(one('chapel'), 0, -1, 100); assert.ok(own(one('chapel'))[2] > 8.2, `at the doors of the chapel: ${own(one('chapel'))}`)
+  // Past the eaves with the stick at the house: his hands are where the roof ends, and with it held he is up on the tiles.
+  await put(one('house_small_2'), 3.62, 1.5, 0.5, 0); h.vel.y = 1; let held = 0; const e = one('house_small_2'), b = e.local(-1, 0, 0); i.set({ dir: { x: b.x - e.pos.x, z: b.z - e.pos.z } }); for (let n = 0; n < 50; n++) { await s.tick(1); if (['hang', 'pull'].includes(h.doing)) held = Math.max(held, h.skills.by.b.brim) } assert.ok(Math.abs(held - 2.8) < 0.12, `his hands are at ${held}`); await s.tick(40); assert.ok(h.pos.y > 3 && h.grounded, `then he is at ${own(e)}`)
+  i.set({ dir: { x: 0, z: 0 } }); h.pos.set(150, 0, 150); const by = (x, y, z) => { const q = P.world.projectPoint({ x, y, z }, true, P.R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, undefined, (c) => v.houses.includes(P.owners.get(c.handle))); return q.isInside ? 0 : Math.hypot(q.point.x - x, q.point.y - y, q.point.z - z) }
+  for (const d of v.doors) assert.ok(by(d.x, 0.9, d.z) > 0.4, `the place before a door is ${by(d.x, 0.9, d.z).toFixed(2)} m from a wall`); const lamps = [...g.entities].filter((e) => e.is('lamp')); assert.ok(lamps.length > 9); for (const { pos: p } of lamps) assert.ok(by(p.x, 0.9, p.z) > 0.35)
+  let trips = 0, came = 0; folk.forEach(async (c, k) => { for (let n = k; ; n += 3) { trips++; if (await c.goTo(v.doors[n % v.doors.length], { near: 1.2, seconds: 40 })) came++ } }); await s.tick(60 * 30); assert.ok(came > 30 && trips - came <= folk.length, `${came} of ${trips} ways were gone to their end`); assert.deepEqual(s.errors(true), []); s.close()
 })

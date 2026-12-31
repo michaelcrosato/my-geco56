@@ -47,6 +47,8 @@ export interface BodyOptions {
   /** Passes through characters. */
   ghost?: boolean
 }
+/** One of the convex pieces that a building is solid by, in its own space: a box by its lowest and its highest corner, or, with more than six numbers, the points of a hull. The library has them for its houses as `solid` (pipeline/solids.mjs). */
+export type Piece = readonly number[]
 export interface RayHit { point: Vector3; normal: Vector3; dist: number; entity?: Entity; /** Openings it went through on its way: see through. */ via?: Gate[] }
 export interface RayOptions {
   /** How far to look, in metres. Default 200. */
@@ -250,6 +252,14 @@ export class Physics {
     const hull = R.ColliderDesc.convexHull(points)
     return [hull ?? R.ColliderDesc.cuboid(h.x, h.y, h.z).setTranslation(c.x, c.y, c.z)]
   }
+  /** @internal Convex pieces so large; at a place and turned there, for whoever has none of his own. */
+  pieces(list: readonly Piece[], s: Vector3, at?: Vector3, yaw = 0): RAPIER.ColliderDesc[] {
+    const R = RAPIER, turn = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }
+    return list.map((p) => {
+      const box = p.length === 6, d = box ? R.ColliderDesc.cuboid((p[3] - p[0]) / 2 * s.x, (p[4] - p[1]) / 2 * s.y, (p[5] - p[2]) / 2 * s.z) : R.ColliderDesc.convexHull(Float32Array.from(p, (v, i) => v * s.getComponent(i % 3)))!
+      _v.set(0, 0, 0); if (box) _v.set((p[0] + p[3]) / 2, (p[1] + p[4]) / 2, (p[2] + p[5]) / 2).multiply(s); if (at) { _v.applyQuaternion(_q.copy(turn as Quaternion)).add(at); d.setRotation(turn) } return d.setTranslation(_v.x, _v.y, _v.z)
+    })
+  }
   private soup(geos: { geo: BufferGeometry; m: Matrix4 }[], scale: Vector3) {
     let nv = 0, ni = 0
     for (const { geo } of geos) { nv += geo.attributes.position.count; ni += geo.index ? geo.index.count : geo.attributes.position.count }
@@ -261,11 +271,11 @@ export class Physics {
     }
     return { points, index }
   }
-  /** Gives an entity a body. shapeObject is what the shape is measured from (default: its model). */
-  add(e: Entity, o: BodyOptions, shapeObject: Object3D = e.object): Body | undefined {
+  /** Gives an entity a body. shapeObject is what the shape is measured from (default: its model), or the pieces of it. */
+  add(e: Entity, o: BodyOptions, shapeObject: Object3D | readonly Piece[] = e.object): Body | undefined {
     const kind = o.body ?? 'static'; if (kind === 'none' || o.shape === 'none' || !SOLID && kind === 'static') return
     e.body?.remove(); if (kind === 'dynamic' && e._rests && !e.tags.has('sinks')) { const top = e.g.water?.height(e.pos.x, e.pos.z) ?? -Infinity; if (top > e.pos.y) { e.pos.y = top; e._snap() } } // what is loose and given by [x, z] lies on the water, not on its bed
-    return e.body = new Body(this, e, o, this.shapesOf(shapeObject, o.shape ?? 'auto', e.scale, kind === 'dynamic'))
+    return e.body = new Body(this, e, o, Array.isArray(shapeObject) ? this.pieces(shapeObject, e.scale) : this.shapesOf(shapeObject as Object3D, o.shape ?? 'auto', e.scale, kind === 'dynamic'))
   }
   /** @internal Of a land of kilometres: solid only while somebody moves near by, and taken away again. Paths ask the land instead. */ readonly brief = new Set<number>()
   /** Adds level geometry that belongs to no entity. slim: a trunk or a post, which cameras look past. */
