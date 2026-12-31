@@ -66,14 +66,14 @@ export class Mason {
   /** A block, by its middle and its size. */
   block(mat: Mat, [x, y, z]: V3, [w, h, d]: V3, o: BlockOptions = {}) {
     const fine = o.round ?? 0.02, round = fine < 0.05 && this.low ? 0 : fine, turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.tip ?? 0, o.turn ?? 0, 0, 'YXZ')), R = this.g.physics.R
-    if (!o.bare) this.heap(mat, boxGeometry(w, h, d, round, MAT[mat].tile).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), turn, new THREE.Vector3(1, 1, 1))))
+    if (!o.bare) this.heap(mat, boxGeometry(w, h, d, round, MAT[mat].tile).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), turn, new THREE.Vector3(1, 1, 1))), true)
     if (!o.air) this.body(mat, R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z).setRotation(turn)); return this
   }
   /** Something round that stands upright, by the middle of its foot: a tower, or with another radius at its top a roof. */
   drum(mat: Mat, [x, y, z]: V3, r: number, h: number, o: { top?: number; sides?: number; air?: boolean } = {}) {
     const top = o.top ?? r, geo = new THREE.CylinderGeometry(Math.max(top, 0.01), Math.max(r, 0.01), h, Math.min(o.sides ?? 28, this.low ? 18 : 99)), { uv, normal } = geo.attributes, { tile } = MAT[mat], round = Math.max(1, Math.round(2 * Math.PI * Math.max(r, top) / tile)), R = this.g.physics.R
     for (let i = 0; i < uv.count; i++) if (Math.abs(normal.getY(i)) > 0.99) uv.setXY(i, uv.getX(i) * 2 * r / tile, uv.getY(i) * 2 * r / tile); else uv.setXY(i, uv.getX(i) * round, uv.getY(i) * Math.hypot(h, r - top) / tile)
-    this.heap(mat, geo.translate(x, y + h / 2, z)); if (!o.air) this.body(mat, top === r ? R.ColliderDesc.cylinder(h / 2, r).setTranslation(x, y + h / 2, z) : R.ColliderDesc.convexHull(all(geo))!); return this
+    geo.translate(x, y + h / 2, z); if (!o.air) this.body(mat, top === r ? R.ColliderDesc.cylinder(h / 2, r).setTranslation(x, y + h / 2, z) : R.ColliderDesc.convexHull(all(geo))!); this.heap(mat, geo, true); return this
   }
   /** A flat ring, or a piece of one, by the middle of its foot: the ledge of a tower, a balcony. From one radius to another, so high, from one direction to another as yaw goes. */
   ring(mat: Mat, [x, y, z]: V3, [r0, r1]: readonly [number, number | ((u: number) => number)], h: number, [from, to]: readonly [number, number] = [0, 2 * Math.PI], o: { air?: boolean } = {}) {
@@ -88,7 +88,7 @@ export class Mason {
   private pull(mat: Mat, s: THREE.Shape, deep: number) { const geo = new THREE.ExtrudeGeometry(s, { depth: deep, bevelEnabled: false }), { uv } = geo.attributes, { tile } = MAT[mat]; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / tile, uv.getY(i) / tile); return geo }
   /** A shape of your own, in the places of the world. Colours at its corners are shades of that of the surface. */
   shape(mat: Mat, geo: THREE.BufferGeometry, o: { air?: boolean } = {}) {
-    const R = this.g.physics.R; this.heap(mat, geo); if (!o.air) this.body(mat, R.ColliderDesc.trimesh(all(geo), geo.index ? new Uint32Array(geo.index.array) : Uint32Array.from({ length: geo.attributes.position.count }, (_, k) => k), R.TriMeshFlags.FIX_INTERNAL_EDGES)); return this
+    const R = this.g.physics.R; this.heap(mat, geo, o.air); if (!o.air) this.body(mat, R.ColliderDesc.trimesh(all(geo), geo.index ? new Uint32Array(geo.index.array) : Uint32Array.from({ length: geo.attributes.position.count }, (_, k) => k), R.TriMeshFlags.FIX_INTERNAL_EDGES)); return this
   }
   /** A window that is lit in the evening: a flat outline before the wall, by the middle of its foot, and the way it looks. */
   pane(outline: readonly (readonly [number, number])[], [x, y, z]: V3, face: number) {
@@ -110,9 +110,9 @@ export class Mason {
     const there = cells.flatMap((k) => this.tops.get(k) ?? []).filter(([y, x0, z0, x1, z1]) => Math.abs(y - b.y) < 0.02 && x0 < b.x - edge && x1 > a.x + edge && z0 < b.z - edge && z1 > a.z + edge); let up = 0; while (there.some(([y]) => Math.abs(y - b.y - up) < 0.0009)) up += 0.001
     for (const k of cells) { let l = this.tops.get(k); if (!l) this.tops.set(k, l = []); l.push([b.y + up, a.x, a.z, b.x, b.z]) } return up
   }
-  /** Puts a shape to those of its surface: every corner by itself, in the colour of its stone, darker and greener where that has long stood in the grass. */
-  private heap(mat: Mat, geo: THREE.BufferGeometry) {
-    const { base, color, light = 1, old }: Look = MAT[mat], f = geo.clone(), box = new THREE.Box3().setFromBufferAttribute(f.attributes.position as THREE.BufferAttribute), { x, z } = box.getCenter(new THREE.Vector3()), n = f.attributes.position.count, tint = new Float32Array(n * 3), own = light * (1 + (this.dice.next() - 0.5) * (old ? 0.12 : 0.05)); _c.set(color)
+  /** Puts a shape to those of its surface: every corner by itself, in the colour of its stone, darker and greener where that has long stood in the grass. ours: nobody else needs it, so it is not copied first. */
+  private heap(mat: Mat, geo: THREE.BufferGeometry, ours = false) {
+    const { base, color, light = 1, old }: Look = MAT[mat], f = ours ? geo : geo.clone(), box = new THREE.Box3().setFromBufferAttribute(f.attributes.position as THREE.BufferAttribute), { x, z } = box.getCenter(new THREE.Vector3()), n = f.attributes.position.count, tint = new Float32Array(n * 3), own = light * (1 + (this.dice.next() - 0.5) * (old ? 0.12 : 0.05)); _c.set(color)
     const foot = this.g.terrainHeight?.(x, z) ?? 0, shade = f.attributes.color as THREE.BufferAttribute | undefined /* a shape may bring shades of its own */
     for (let i = 0; i < n; i++) { const k = old ? 1 - 0.34 * smooth(1.5, -0.3, f.attributes.position.getY(i) - foot) : 1; tint[i * 3] = _c.r * own * k * (shade?.getX(i) ?? 1); tint[i * 3 + 1] = _c.g * own * (0.25 + 0.75 * k) * (shade?.getY(i) ?? 1); tint[i * 3 + 2] = _c.b * own * k * (0.3 + 0.7 * k) * (shade?.getZ(i) ?? 1) }
     if (box.min.y < foot + 0.25 && mat !== 'flag' /* they lie on ways */) { const at = f.attributes.position, low: [number, number][] = []; for (let i = 0; i < n; i++) if (at.getY(i) < foot + 0.4) low.push([at.getX(i), at.getZ(i)]); if (low.length > 2) this.floors.push(hull(low)) }
