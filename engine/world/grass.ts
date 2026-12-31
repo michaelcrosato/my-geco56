@@ -141,14 +141,14 @@ export class GrassField {
         if (n === FAR.length) continue; FAR[n] = d; AT[n * 2] = i; AT[n * 2 + 1] = j; n++
       }
     }
-    if (B) { if (this.g.tool.hold || GrassField.turn % 16 === 0) this.reckon(list); return this.ask(B, n, list) } for (const r of this.rings) r.n = 0
+    for (const r of this.rings) r.n = 0; if (B) { this.ask(B, n, list); if (this.g.tool.hold) this.reckon(list); for (const r of this.rings) (r.mesh.geometry as DrawnBy).drawnBy!.about = r.n; return }
     for (let k = 0; k < n; k++) {
       let l = 0; while (l < this.rings.length - 1 && FAR[k] >= this.rings[l].to) l++; const r = this.rings[l], i = AT[k * 2], j = AT[k * 2 + 1]; if (r.n * 3 + 3 > r.cells!.array.length) continue
       const a = r.cells!.array as Float32Array; a[r.n * 3] = i * CELL; a[r.n * 3 + 1] = j * CELL; a[r.n * 3 + 2] = wayOf(i, j); r.n++
     }
     for (const r of this.rings) { (r.mesh.geometry as InstancedBufferGeometry).instanceCount = r.n; r.mesh.visible = r.n > 0; r.cells!.clearUpdateRanges(); r.cells!.addUpdateRange(0, r.n * 3); r.cells!.needsUpdate = true }
   }
-  /** About how much of it will be drawn: what is in sight of each square, and what stands so far away. Only the card knows it exactly, and only tools ask: while somebody plays now and then is enough. */
+  /** About how much of it will be drawn: what is in sight of each square, and what stands so far away. Only the card knows it exactly, and only tools ask: while somebody plays what ask() finds on its way is good enough. */
   private reckon(list: readonly Eye[]) {
     const { rings, meadow: M } = this, up = (this.o.tall ?? 0.42) / 2; for (const r of rings) r.n = 0
     for (let e = 0; e < list.length; e++) { const { n, z, sides, at, high, flat, far } = M.seen[e], Y = list[e].at.y; for (let q = 0; q < n; q++) {
@@ -159,12 +159,12 @@ export class GrassField {
   /** Lets the card grow the plants of the squares found, the nearest first: so near blades hide those behind them before these cost anything. For one eye they come in this order. */
   private ask(B: Beds, n: number, list: readonly Eye[]) {
     const { render } = this.g; if (render.off) return // what it would write to went with the card
-    for (let q = 0; q < n; q++) SQUARES[q] = Math.floor(FAR[q] * 8) * 65536 + q; if (list.length > 1) SQUARES.subarray(0, n).sort(); const { jobs, sow } = B, u = sow.uniforms, { queue } = render.gpu.device; if ('landBook' in sow.o.lists!) sow.lend({ landBook: render.gpu.book.buffer }); let k = 0
+    for (let q = 0; q < n; q++) SQUARES[q] = Math.floor(FAR[q] * 8) * 65536 + q; if (list.length > 1) SQUARES.subarray(0, n).sort(); const { jobs, sow } = B, u = sow.uniforms, { queue } = render.gpu.device; if ('landBook' in sow.o.lists!) sow.lend({ landBook: render.gpu.book.buffer }); const { rings } = this; let k = 0, l = 0
     for (let q = 0; q < n; q++) {
-      const at = SQUARES[q] % 65536, i = AT[at * 2], j = AT[at * 2 + 1], d = Math.floor(SQUARES[q] / 65536) / 8, want = Math.ceil(this.per * this.share(d)), x = i * CELL, z = j * CELL, way = wayOf(i, j)
+      const at = SQUARES[q] % 65536, i = AT[at * 2], j = AT[at * 2 + 1], d = Math.floor(SQUARES[q] / 65536) / 8, want = Math.ceil(this.per * this.share(d)), x = i * CELL, z = j * CELL, way = wayOf(i, j); while (l < rings.length - 1 && d >= rings[l].to) l++; rings[l].n += want * SEEN
       for (let first = 0; first < want && k * 4 < jobs.length; first += 64) { const a = k++ * 4; jobs[a] = x; jobs[a + 1] = z; jobs[a + 2] = way; jobs[a + 3] = first }
     }
-    for (const r of this.rings) { r.mesh.visible = k > 0; (r.mesh.geometry as DrawnBy).drawnBy!.about = r.n } if (!k) return
+    for (const r of rings) r.mesh.visible = k > 0; if (!k) return
     list.forEach(({ three: c, at, frustum, coarse }, i) => { if (i >= EYES) return; u.uEyes.value[i].set(at.x, at.y, at.z, Math.tan(c.fov * Math.PI / 360) / 0.57735 * coarse); for (let s = 0; s < 4; s++) { const p = frustum.planes[s]; u.uSides.value[i * 4 + s].set(p.normal.x, p.normal.y, p.normal.z, p.constant) } }); u.uSow.value.y = Math.min(EYES, list.length); u.uSow.value.z = u.uShine?.value ?? 0
     queue.writeBuffer(B.jobsOn, 0, jobs, 0, k * 4); queue.writeBuffer(B.argsOn, 0, B.args); sow.run(k)
   }
@@ -185,6 +185,7 @@ interface Meadow { far: number; tall: number; readonly seen: Seen[] }
 /** z: how much nearer the eye's lens brings them. sides: the six planes round its picture. For each square its place in the grid, how high the ground is there, how far off it lies on the level, squared, and how far off in all, as large as it looks. */
 interface Seen { turn: number; n: number; z: number; readonly sides: Float64Array; readonly at: Int32Array; readonly high: Float64Array; readonly flat: Float64Array; readonly far: Float64Array }
 const meadows = new WeakMap<GroundSource['height'], Meadow>(), HIGH = new Float64Array(4096), FLAT = new Float64Array(4096), AWAY = new Float64Array(4096), PLACE = new Int32Array(8192)
+/** Of a square of which anything is in sight so much is, on the mean. */ const SEEN = 0.6
 /** Does a ball lie outside of what these planes enclose? */
 function outside(S: Float64Array, x: number, y: number, z: number, r: number) { for (let k = 0; k < 24; k += 4) if (S[k] * x + S[k + 1] * y + S[k + 2] * z + S[k + 3] < -r) return true; return false }
 /** Finds these squares, once for all fields. What counts is how large a plant looks, so a long lens brings the meadow nearer. Only the ground inside the picture is searched. */
