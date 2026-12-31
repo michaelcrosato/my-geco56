@@ -30,6 +30,7 @@ export interface Rules {
   // Moves by name: only the new rules know them.
   do?(move: string, at?: Entity): Promise<boolean>
   why?(move: string): string
+  /** How high an edge may be that he gets over by one leap, or with a leg up. */ climbs?(friend?: Entity): number
   /** Has he such a move, with all that it shows? */ knows?(move: string): boolean
   did?(move: string, seconds: number): boolean
   /** As it is now, also in the middle of a step, when the cue still tells of the one before. */ readonly motion?: { name: string; beat: string; t: number }

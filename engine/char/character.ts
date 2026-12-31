@@ -262,6 +262,8 @@ export class Character extends Entity {
   do(move: string, at?: Entity | LevelThing): Promise<boolean> { return this._rules.do?.(move, at && 'entity' in at ? at.entity : at) ?? Promise.resolve(false) }
   /** Why the last do() of a move was false: hero.why('hug'). */
   why(move: string): string { return this._rules.why?.(move) ?? 'these rules know no moves by name' }
+  /** Metres: how high the edge of a wall may be that it gets over by one leap, hero.climbs(), and with a leg up by a friend: hero.climbs(bear). A wall between the two takes both of them. */
+  climbs(friend?: Entity): number { return this._rules.climbs?.(friend) ?? this.jumpHeight }
   /** @internal The move he makes now: its name, its beat and how long it has lasted. */ get motion(): { name: string; beat: string; t: number } { return this._rules.motion ?? this.cues.now.body }
   /** @internal Is he in that move, or was he within so many seconds? */ did(move: string, seconds = 0) { return this._rules.did?.(move, seconds) ?? this.motion.name === move }
   /** @internal What a hand holds on to: a thing, or true for what is no thing. */ holds(hand: 'left' | 'right') { const h = this.cues.now.holds[hand === 'left' ? 'handL' : 'handR'], on = h?.grip.host; return h ? on && 'matrix' in on ? on.e : on ?? true : undefined }

@@ -69,9 +69,38 @@ test('somebody with a big head gives a leg up: she is not in his helmet, and she
   const L = await lawn(`g.box({ pos: [0, 1.6, 21], size: [3, 3.2, 2], body: 'static' })`, { other: 'toy_knight' }), { h, b } = L, wide = b._girth.head * b.height
   for (const [push, after] of [[0, 9], [1, 0.45], [-1, 0.45]]) {
     h.pos.set(0, 0, 18.2); h.yaw = 0; b.pos.set(0, 0, 19.25); b.yaw = Math.PI; h._snap(); b._snap(); await L.go(0.3); let ok, near = 9, up = 0, t = 0; void h.do('leg_up', b).then((x) => { ok = x })
-    const each = () => { t += 1 / 60; up = Math.max(up, h.pos.y); if (L.name(h) !== 'climbs') return; const m = b.part('head'); m.y += wide; for (const p of ['head', 'chest']) near = Math.min(near, h.part(p).distanceTo(m) - wide) }; await L.go(Math.min(after, 1.2), { each }); if (push) await L.go(0.9, { dir: V(0, push), each }); else await L.go(0.6, { each })
+    const each = () => { t += 1 / 60; up = Math.max(up, h.pos.y); if (L.name(h) !== 'climbs') return; const m = b.part('head'); m.y += wide; for (const p of ['head', 'chest']) near = Math.min(near, h.part(p).distanceTo(m) - wide) }; await L.go(Math.min(after, 1.2), { each }); if (push) await L.go(0.9, { dir: V(0, push), each }); await L.go(2, { each: () => { each(); return ok === undefined /* it is answered when she has ground under her feet again */ } })
     assert.ok(near > 0.03, `stick ${push}: her head or her chest is ${cm(-near)} in his`); assert.ok(push < 0 ? ok === false && up < 1.5 : ok && up > 3.1, `stick ${push}: ${ok}, up to ${up.toFixed(2)}`); await L.go(1.5)
   } await L.close()
+})
+
+/** Somebody small and a giant, a grown woman and a toy: who, by whom. */
+const BY = [['kid', 'big'], ['kid', 'kid'], ['adventurer_f', 'ranger_m'], ['adventurer_f', 'big'], ['toy_knight', 'big']], CAST = `g.body('kid', { build: 'child', tall: 1.05 }); g.body('big', { build: 'giant', tall: 2.35 });`
+test('with a friend one always gets clearly higher than alone, by a giant higher than by one of her own size; climbs() says how high, do() says whether she is up there, and why() why not', async () => {
+  const gets = {}; for (const [who, by] of BY) {
+    const s = await bare(`${CAST} g.plane({ size: [300, 0, 300], mat: 'olive' }); g.state.h = g.character('${who}', { pos: [0, 0], control: true, skills: true, team: 'us' }); g.state.b = g.character('${by}', { pos: [0, 2], rot: Math.PI, skills: true, team: 'us' })`, { config: `controls: ['jump', 'crouch', 'interact']`, tool: { quality: 'high' } }), { g } = s, { h, b } = g.state; let x = -100
+    for (const skills of [true, false]) {
+      if (!skills) for (const word of ['ledge', 'tricks', 'wallrun']) h.skills[word] = false; await s.tick(10); const say = `${who} by ${by}${skills ? '' : ', who only leaps'}`, alone = h.climbs(), help = h.climbs(b); gets[`${who} ${by} ${skills}`] = help; assert.ok(help > alone + 0.35 * h.height, `${say}: ${help.toFixed(2)} m, and alone ${alone.toFixed(2)}`)
+      for (const [i, high] of [1.9, help - 0.04, help + 0.4].entries()) {
+        x += 25; g.box({ pos: [x, high / 2, 20.8], size: [8, high, 1.6], body: 'static' }); for (const [e, z, yaw] of [[h, 18.2, 0], [b, 19.2, Math.PI]]) { e.vel.set(0, 0, 0); e.pos.set(x, 0, z); e.yaw = yaw; e._snap() } await s.tick(20)
+        let ok, y = 0, top = 0; void h.do('leg_up', b).then((v) => { ok = v; y = h.pos.y }); for (let t = 0; t < 400 && ok === undefined; t++) { await s.tick(1); top = Math.max(top, h.pos.y) } const up = Math.abs(y - high) < 0.06; assert.equal(ok, i < 2, `${say}, ${high.toFixed(2)} m: ${ok}, ${h.why('leg_up')}`); assert.equal(up, ok, `${say}: do() said ${ok}, and she is at ${y.toFixed(2)} of ${high.toFixed(2)} m`)
+        if (!i) assert.ok(top < Math.max(high, b.height) + 0.5 * h.height, `${say}: no higher than it takes, and that was ${top.toFixed(2)} m`); if (!ok) assert.match(h.why('leg_up'), /higher than [\d.]+ m, which is as high as/, say); await s.tick(40)
+      }
+    } assert.deepEqual(s.errors(), []); await s.close()
+  }
+  for (const k of ['true', 'false']) assert.ok(gets[`adventurer_f big ${k}`] > gets[`adventurer_f ranger_m ${k}`] + 0.2 && gets[`kid big ${k}`] > gets[`kid kid ${k}`] + 1, JSON.stringify(gets))
+  // Whoever throws is told when the other one is up there, or down again.
+  const L = await lawn(`g.box({ pos: [0, 1.65, 22], size: [6, 3.3, 4], body: 'static' }); g.box({ pos: [30, 5, 22], size: [6, 10, 4], body: 'static' })`), { h, b } = L
+  for (const [x, up] of [[0, true], [30, false]]) { h.pos.set(x, 0, 19.2); h.yaw = Math.PI; b.pos.set(x, 0, 17.6); b.yaw = 0; h._snap(); b._snap(); await L.go(0.3); let at; void h.do('boost', b).then((ok) => { at = [ok, b.pos.y > 3.2, b.grounded] }); await L.go(5, { each: () => !at }); assert.deepEqual(at, [up, up, true], `boost: ${at}`) } await L.close()
+})
+
+test('the giant\'s hands are under her foot until she flies, she leaves them no faster and no slower than she came, and is not in his head', async () => {
+  const s = await bare(`${CAST} g.plane({ size: [300, 0, 300], mat: 'olive' }); g.box({ pos: [0, 2.2, 22], size: [6, 4.4, 3], body: 'static' }); g.state.h = g.character('kid', { pos: [0, 18.2], control: true, skills: true, team: 'us' }); g.state.b = g.character('big', { pos: [0, 19.2], rot: Math.PI, skills: true, team: 'us' })`, { config: `controls: ['jump', 'interact']`, tool: { quality: 'high' } }), { g } = s, { h, b } = g.state
+  await s.tick(20); let ok, was, held = 0, off = 0, up = [], near = 9; void h.do('leg_up', b).then((v) => { ok = v })
+  for (let t = 0; t < 300 && ok === undefined; t++) {
+    await s.tick(1); s.frame(STEP, 1); const { name, beat } = h.motion, v = was && (h.pos.y - was) / STEP; was = h.pos.y; if (name === 'climbs' && beat === 'up' || name === 'boosted') { up.push([name, v]); const head = b.part('head'), foot = h.part('footL'); if (Math.abs(foot.x - head.x) + Math.abs(foot.z - head.z) < 0.3) near = Math.min(near, foot.y - head.y) }
+    if (name === 'climbs' && beat === 'up') { const S = b._look.seen; if (S.held.handL && S.held.handR) held++; off = Math.max(off, S.short) }
+  } const i = up.findIndex(([n]) => n === 'boosted'), jolt = Math.abs(up[i + 1][1] - up[i - 1][1]); assert.ok(ok && held > 20 && off < 0.08, `${ok}: his hands had her for ${held} pictures, at most ${cm(off)} off`); assert.ok(jolt < 2.5, `she leaves them at ${up[i + 1][1].toFixed(1)} m/s and came at ${up[i - 1][1].toFixed(1)}`); assert.ok(near > 0.1, `her foot is ${cm(near)} over the middle of his head`); await s.close()
 })
 
 test('rough: a tackle and a throw lay him on his back, and a blow of the game falls with them; a driver is dragged out of his car', async () => {
@@ -180,6 +209,21 @@ test('two friends: whom nobody plays comes along, makes a step of his hands at a
   h.pos.set(0, 3.2, 12); b.pos.set(0, 3.2, 13.4); h.yaw = 0; h._snap(); b._snap(); await L.go(1); void b.do('downed'); await L.go(1.6); assert.equal(says(), 'Help up'); await L.go(0.1, { press: ['interact'] }); await until(() => L.name(b) === 'go' && !h.skills.by.made); assert.equal(L.name(b), 'go')
   await L.go(1); void h.do('downed'); await L.go(1); assert.equal(L.name(h), 'downed'); await until(() => L.name(h) === 'go', 8); assert.equal(L.name(h), 'go', 'he helps her by himself'); assert.deepEqual(said, ['Leg up', 'Pull up', 'Help up', 'Help up'], 'told of each deed once, by its own name'); await L.go(3); void h.do('dance'); await L.go(1); assert.equal(b.skills.by.job, 'dance'); await L.go(0.4, { dir: V(1, 0) }); assert.equal(h.skills.by.job, ''); await L.go(0.4); assert.equal(b.skills.by.job, '', 'he stops when she does')
   assert.throws(() => g.buddies(h, g.box({ pos: [30, 1] })), /no moves of his own/); await L.close()
+})
+
+test('nobody is offered himself, and what the game offers of a friend on another button stands beside what the two can do; on the same button the need of the moment comes first, unless the game prefers its own', async () => {
+  // Carried one can be by the others only: she has her button for the chest, and so has the computer when it plays her.
+  const C = await lawn(`g.state.n = 0; g.carry(hero, { hold: 'back', throw: 0, label: 'Carry Ann' }); g.use(hero, { label: 'Hug', run: () => { g.state.n += 100 } }); g.use(g.prop('chest', { pos: [0, 1.4], rot: Math.PI, tag: 'chest' }), { label: 'Open', run: () => { g.state.n++ } })`); C.b.pos.set(-9, 0, 0); C.b._snap()
+  await C.go(0.4); assert.equal(C.g.player.data.$says, 'Open'); await C.go(1.2, { press: ['interact'] }); assert.equal(C.g.state.n, 1); C.b.pos.set(0, 0, -1.2); C.b.yaw = 0; C.b._snap(); assert.equal(await C.do(C.b, 'carry', C.h), true, 'and the others carry her'); await C.close()
+  const wall = `g.box({ pos: [0, 1.6, 12], size: [8, 3.2, 8], body: 'static' }); const S = g.state; S.did = []; g.buddies(hero, b, { run: (what: string) => { S.did.push(what) } }); g.on('usable', (_p: any, u: any, more: any) => { S.now = [u?.label ?? '', ...(more ?? []).map((o: any) => o.action + ': ' + o.label)] });`
+  for (const [own, sees, does] of [["action: 'dash', prefer: -1", ['Leg up', 'dash: Whistle'], ['Leg up']], ["prefer: -1", ['Leg up'], ['Leg up']], ["prefer: 3", ['Whistle'], ['whistled']]]) {
+    const L = await lawn(`${wall} g.use(b, { label: 'Whistle', ${own}, run: () => { S.did.push('whistled') } })`), { h, b, g } = L, S = g.state; h.pos.set(0, 0, 7.5); h.yaw = 0; b.pos.set(1, 0, 6); h._snap(); b._snap(); await L.go(4, { each: () => L.name(b) !== 'cups' }); await L.go(0.3); assert.deepEqual(S.now, sees, own)
+    if (/dash/.test(own)) { await L.go(0.4, { press: ['dash'] }); assert.deepEqual(S.did, ['whistled'], 'each button does its own'); S.did.length = 0; h.pos.set(0, 0, 7.5); h.yaw = 0; h._snap(); await L.go(4, { each: () => L.name(b) !== 'cups' }); await L.go(0.3) }
+    await L.go(0.1, { press: ['interact'] }); await L.go(2.4); assert.deepEqual(S.did, does, own); assert.equal(h.pos.y > 3.1, does[0] === 'Leg up', own)
+    // By its name a move runs what is said of that move, and nothing else that is offered of him.
+    void b.do('go'); await L.put(1.6); S.did.length = 0; if (!/dash/.test(own)) { assert.equal(await L.do(h, 'high_five', b), true, h.why('high_five')); assert.ok(!S.did.includes('whistled'), `${own}: ${S.did}`) } await L.close()
+  }
+  const L = await lawn(); assert.throws(() => L.g.buddies(L.h, L.h), /given twice/); await L.close()
 })
 
 test('through a portal goes with her who sits on her back, and the board she stands on; put elsewhere by hand she leaves the board where it was', async () => {
