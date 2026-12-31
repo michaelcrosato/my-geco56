@@ -205,7 +205,7 @@ export class View {
     } else point.active = on && (s.kind === 'keyboard' ? k.inside && (d.inputs.usesPointer || now - k.movedAt < 6000 || point.down) : s.kind === 'touch' ? point.down : !d.inputs.stepping)
     const { aims } = s, pull = aims && !aims.winds ? this.mark(p, s, turns, now) : undefined; s.swing = 0; point.write(v, at); if (aims) v.setUint8(37, v.getUint8(37) | (aims.winds ? 0 : 8) | (s.go ? 16 : 0) | (s.off ? 32 : 0)); s.go = s.off = false; if (!on) return
     const over = pull ? this.out(p, s, pull) : look(d.g, rig, at.x, at.y, { aim: turns, slack: turns && !at.moved ? 0 : s.kind === 'touch' ? 26 : point.slack, self: d.inputs.usesPointer ? undefined : this.self(p), high: s.rect.h }, _g)
-    const means = !turns && !pull && v.getUint8(14) & 31 ? this.means(s, v.getUint8(14), rig, over) : over
+    const means = !turns && !pull && v.getUint8(14) & 31 ? this.means(s, v.getUint8(14), rig, over, p.entity) : over
     s.overThing = !!means && (means.maxHp > 0 || means._has('click') || means._has('interact'))
     v.setFloat32(24, _g.x, true); v.setFloat32(28, _g.y, true); v.setFloat32(32, _g.z, true); v.setUint16(22, d.inputs.refOf(means), true)
     const put = (o: number, value: number) => { const n = Math.round(clamp(value * 200, -127, 127)); v.setInt8(o, n); return value - n / 200 }
@@ -213,9 +213,9 @@ export class View {
   }
 
   /** What somebody means who points from above, in _g and as a thing. A plant that stands high is meant itself, not the ground that one would see behind it; and where one walks by taps, a finger that rests means what lay under it when it came down: the picture moves on with whoever walks. */
-  private means(s: Seat, fl: number, rig: CameraRig, over: Entity | undefined): Entity | undefined {
+  private means(s: Seat, fl: number, rig: CameraRig, over: Entity | undefined, e?: Entity): Entity | undefined {
     const { g, inputs } = this.d, { came: c } = s; g._plots?.sees(rig, at.x, at.y, _g); if (!inputs.taps) return over
-    if (fl & 4) { c.x = at.x; c.y = at.y; c.at.copy(_g); c.over = over } else if (fl & 26 && Math.abs(at.x - c.x) + Math.abs(at.y - c.y) < RESTS) { _g.copy(c.at); if (c.over?.alive) return c.over } return over
+    if (fl & 4) { c.x = at.x; c.y = at.y; c.at.copy(_g); c.over = over; c.plot = !!e && !!g._plots?.asks(e, _g) } else if ((fl & 24 || fl & 2 && c.plot /* else he runs after a button that is held */) && Math.abs(at.x - c.x) + Math.abs(at.y - c.y) < RESTS) { _g.copy(c.at); if (c.over?.alive) return c.over } return over
   }
 
   // ---- setting a mark ----
