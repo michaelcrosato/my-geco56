@@ -198,7 +198,7 @@ export class Input {
     const f = this.forced, { index } = this.g.inputs; if (!f || this.inMenu) return
     let bits = 0; for (const n of f.hold) bits |= 1 << index.get(n)!; for (const n of f.press) bits |= 1 << index.get(n)!
     f.press.clear(); v.setUint32(0, bits >>> 0, true)
-    const rig = this.player.camera, yaw = f.yaw ?? (rig.mode === 'side' ? rig.yaw : this.yaw), s = Math.sin(yaw), c = Math.cos(yaw), move = f.dir ? [-f.dir.x * c + f.dir.z * s, f.dir.x * s + f.dir.z * c] : f.move
+    const { player } = this, rig = player.bot && this.g.net?.session?.on ? player.unseen : player.camera, yaw = f.yaw ?? (rig.mode === 'side' ? rig.yaw : this.yaw), s = Math.sin(yaw), c = Math.cos(yaw), move = f.dir ? [-f.dir.x * c + f.dir.z * s, f.dir.x * s + f.dir.z * c] : f.move
     v.setUint16(10, Math.round((wrapAngle(yaw) / Math.PI * 0.5 + 0.5) * 65535), true); v.setInt16(12, Math.round((f.pitch ?? this.pitch) * 10000), true)
     if (move) for (const i of [0, 1]) v.setInt8(8 + i, Math.round(clamp(move[i], -1, 1) * 127))
     if (!f.point && !f.tap && !f.down) return
@@ -244,12 +244,17 @@ export class Player {
   think?: (p: Player, dt: number) => void
   /** @internal which screen shows them */ view = 0
   constructor(readonly g: Game, readonly index: number) { this.name = `Player ${index + 1}`; this.color = COLORS[index % COLORS.length]; this.input = new Input(g, this); this.pad = new PadExtras(g, this) }
-  private blind?: { of: CameraRig; rig: CameraRig }
+  private blind?: { of: CameraRig; rig: CameraRig; both?: CameraRig }
   /** Their camera. Whoever has no view on this screen, such as a computer player or somebody online, gets one that nobody looks through. */
   get camera(): CameraRig {
-    const { rigs } = this.g.render, here = (p: Player) => p.local && !p.bot
-    if (here(this) || this === this.g.player && !this.g.players.some(here)) return rigs[Math.min(this.view, rigs.length - 1)]
-    if (this.blind?.of !== rigs[0]) this.blind = { of: rigs[0], rig: new (rigs[0].constructor as new (g: Game) => CameraRig)(this.g) }
+    const { rigs } = this.g.render, here = (p: Player) => p.local && !p.bot, own = rigs[Math.min(this.view, rigs.length - 1)]; if (here(this)) return own
+    const lent = this === this.g.player && !this.g.players.some(here); if (lent && !this.g.net?.session?.on) return own; const rig = this.unseen; if (!lent) return rig
+    // Whoever comes late builds the scene for a character that the computer still steers. What the rules tell its camera goes to their view, and to the one that nobody looks through, as on all other machines.
+    return this.blind!.both ??= new Proxy(own, { get: (_, k: keyof CameraRig) => { const v = own[k] as any; return typeof v === 'function' ? (...a: any[]) => { (rig[k] as any)(...a); return v.apply(own, a) } : v }, set: (_, k, v) => { Object.assign(own, { [k]: v }); Object.assign(rig, { [k]: v }); return true } })
+  }
+  /** @internal The view that nobody looks through. Online the computer steers by this one: what somebody sees, only their own machine knows. */
+  get unseen(): CameraRig {
+    const { rigs } = this.g.render; if (this.blind?.of !== rigs[0]) this.blind = { of: rigs[0], rig: new (rigs[0].constructor as new (g: Game) => CameraRig)(this.g) }
     const { rig } = this.blind!; if (!rig.target) rig.mode = rigs[0].mode
     return rig
   }

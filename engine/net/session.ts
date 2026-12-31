@@ -294,7 +294,7 @@ export class Session {
     else if (o.o === 'unwait') this.waiting = this.waiting.filter((w) => w.peer !== o.peer)
     else if (o.o === 'leave') {
       const s = this.seats[o.i], p = g.players[o.i]; if (!s || s.gone) return
-      s.gone = s.bot = true; this.place(p, s); if (!p.think && this.standIn) (g as any).bot?.(p, ...this.standIn); if (this.h.rules.leave === 'remove' && p.entity) { p.entity.remove(); p.entity = undefined }
+      s.gone = s.bot = true; this.place(p, s); p.input.free(); p.unseen.yaw = p.input.yaw /* the computer begins with empty hands and looks where they looked: what they had just pressed, and through which camera they see, only their own machine knows, which runs through this step as well when they come back */; if (!p.think && this.standIn) (g as any).bot?.(p, ...this.standIn); if (this.h.rules.leave === 'remove' && p.entity) { p.entity.remove(); p.entity = undefined }
       for (const [id, a] of this.open) if (a.who === o.i) this.answer(id, undefined)
       g.emit('leave', p); this.h.event('leave', p)
     } else if (o.o === 'go') this.h.go(o.name, o.params, o.how)
@@ -434,7 +434,7 @@ export class Session {
   /** Host: orders that give a member their places: those they had, a computer player's, a new one, or one in the next scene. */
   private seatOrders(m: Member): number[] {
     const places: number[] = [], seated = this.seats.map((x, i) => x.peer === m.id ? i : -1).filter((i) => i >= 0)
-    for (const i of seated) { places.push(i); if (this.seats[i].gone) this.orders.push({ o: 'join', i, seat: { ...this.seats[i], bot: false, gone: undefined } }) }
+    for (const i of seated) { places.push(i); if (this.seats[i].gone) this.orders.push({ o: 'join', i, seat: { ...this.seats[i], bot: false, gone: undefined } }); else this.orders = this.orders.filter((o) => o.o !== 'leave' || o.i !== i) /* given up since the last step and here again before the next one: they have never been away */ }
     const asked = (f: (o: any) => boolean) => this.orders.filter((o) => (o.o === 'join' || o.o === 'wait') && f(o)).length
     for (let sub = seated.length + (seated.length ? 0 : asked((o) => o.seat.peer === m.id)); sub < m.seats; sub++) {
       const free = (k: number) => !asked((o) => o.i === k); let i = this.seats.findIndex((x, k) => x.bot && !x.peer && free(k)); if (i < 0) i = this.seats.findIndex((x, k) => !!x.gone && free(k))
