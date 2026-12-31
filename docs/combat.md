@@ -20,7 +20,7 @@ Anyone can strike: `boss.strike({ move: 'heavy', damage: 30, range: 4, arc: 2.5,
 
 **Loot**: `g.loot(enemy, { coin: 5, heart: 1 }, (what, who) => { if (what === 'heart') who.heal(15); else g.state.gold++ })` scatters shapes or models that fly to the player.
 
-**Using things** (needs `interact`): `g.use(chest, { label: 'Open', once: true, run: (who) => … })`. The prompt shows the button. `hold: 1` must be held, `when: () => hasKey` hides it, `label: () => on ? 'Off' : 'On'` changes.
+**Using things** (needs `interact`): `g.use(chest, { label: 'Open', once: true, run: (who) => … })`. The prompt shows the button. `hold: 1` must be held, `when: () => hasKey` hides it, `label: () => on ? 'Off' : 'On'` changes. Hands go over counters and through hatches, not through walls or closed windows.
 
 **Zones**: `g.zone({ pos: [0, 20], r: 4, enter: (who) => …, leave, stay, by: 'player' })` or `size: [w, h, d]`. Named: page `places`.
 

@@ -538,10 +538,11 @@ function gem(g: Game, kind: PickupShape, color?: Tint): Object3D {
 
 /** How far the ring of a long action has come. What was reached stays, however often one is driven off, and a blow only stops it for a moment. */
 interface RingNote { got: number; at: number; /** Let go since it was last done. */ fresh: boolean }
-/** Is it on the other side of a wall? Blocked before the eyes and overhead too, where furniture does not reach and an open door lets one see. */
+/** Is there no way for a hand to it, because of a wall or a closed window? Three are tried: from his eyes down to its foot; overhead, where furniture does not reach and an open door lets one see; and to whoever stands there from chest to chest, as over the counter of a stall or through a hatch. */
 export function walled(g: Game, w: any, e: Entity) {
-  if (e.is('door') || !(g as any)._levels?.().length) return false; const at = standing(e), x = at.x - w.pos.x, z = at.z - w.pos.z, d = Math.hypot(x, z); if (d < 0.3) return false
-  for (const y of [w.eye ?? 1.6, 2.2]) { _wall.set(x, y > 2 ? 0 : at.y - w.pos.y + 0.1 - y, z); const far = _wall.length(), hit = g.physics.ray(_to.copy(w.pos).setY(w.pos.y + y), _wall, { max: far, ignore: [w, e] }); if (!hit || hit.dist > far - 0.14) return false } return true
+  if (e.is('door') || !(g as any)._levels?.().length) return false; const at = standing(e), x = at.x - w.pos.x, up = at.y - w.pos.y, z = at.z - w.pos.z, eye = w.eye ?? 1.6, { height } = e as { height?: number }; if (Math.hypot(x, z) < 0.3) return false
+  const free = (from: number, to: number) => { _wall.set(x, to - from, z); const far = _wall.length(), hit = g.physics.ray(_to.copy(w.pos).setY(w.pos.y + from), _wall, { max: far, ignore: [w, e], glass: true }); return !hit || hit.dist > far - 0.14 }
+  return !(free(eye, eye > 2 ? eye : up + 0.1) || free(2.2, 2.2) || !!height && free(eye * 0.8, up + height * 0.75))
 }
 const _wall = new Vector3()
 /** Something is missing: the hand tries it, and whoever it belongs to is told what. */

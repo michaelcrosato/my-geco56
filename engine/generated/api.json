@@ -39282,6 +39282,11 @@
      "optional": true,
      "doc": "Set false to look through the level itself."
     },
+    "glass": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Stops at the panes of windows too, as hands and whoever walks do. Default: goes through them, as looks and shots do."
+    },
     "through": {
      "type": "boolean",
      "optional": true,
@@ -48590,7 +48595,7 @@
   },
   "walled": {
    "sig": "walled(g: Game, w: any, e: Entity): boolean",
-   "doc": "Is it on the other side of a wall? Blocked before the eyes and overhead too, where furniture does not reach and an open door lets one see."
+   "doc": "Is there no way for a hand to it, because of a wall or a closed window? Three are tried: from his eyes down to its foot; overhead, where furniture does not reach and an open door lets one see; and to whoever stands there from chest to chest, as over the counter of a stall or through a hatch."
   },
   "warn": {
    "sig": "warn(what: string, fix?: string): void",
