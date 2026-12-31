@@ -285,11 +285,11 @@ export class Entity {
   /** @internal A batch shows it there in the next picture, and where it is again in the one after that. */ _lend(_to: Matrix4) {}
   /** @internal draws between the last two steps */
   _place(alpha: number) {
-    const ob = this._ob, rests = this._jump || this._p0.equals(this.pos) && this._q0.equals(this.quat); this._moved = !(rests && ob.position.equals(this.pos) && ob.quaternion.equals(this.quat) && ob.scale.equals(this.scale)); if (!this._moved) return
+    const { _ob: ob, _pos: pos, _scale: scale, quat } = this, rests = this._jump || this._p0.equals(pos) && this._q0.equals(quat); this._moved = !(rests && ob.position.equals(pos) && ob.quaternion.equals(quat) && ob.scale.equals(scale)); if (!this._moved) return
     // What has come to rest gets the very numbers of the rules: half way between two that are the same they are rounded, and it would count as moved for ever.
-    if (rests || this._p0.distanceToSquared(this.pos) > 25) ob.position.copy(this.pos), ob.quaternion.copy(this.quat)
-    else ob.position.lerpVectors(this._p0, this.pos, alpha), ob.quaternion.slerpQuaternions(this._q0, this.quat, alpha)
-    ob.scale.copy(this.scale)
+    if (rests || this._p0.distanceToSquared(pos) > 25) ob.position.copy(pos), ob.quaternion.copy(quat)
+    else ob.position.lerpVectors(this._p0, pos, alpha), ob.quaternion.slerpQuaternions(this._q0, quat, alpha)
+    ob.scale.copy(scale)
   }
   /** @internal what is drawn, put where the rules have it, so that a rule may measure it: a picture shows it somewhere between two steps, on every machine another place */
   _true(ob = this._ob): Object3D { let r: Entity = this; while (r.parent) r = r.parent; const o = r === this ? ob : r._ob; o.position.copy(r.pos); o.quaternion.copy(r.quat); o.scale.copy(r.scale); o.updateMatrixWorld(true); return ob }
