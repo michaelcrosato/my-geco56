@@ -35,10 +35,10 @@ export interface Patch extends Stuff {
   region: number; pos: Float32Array; nor: Float32Array; idx: Uint32Array; /** The same with fewer triangles, for each further degree of detail. Left out: they are found. */ less?: Uint32Array[]; /** A colour for each corner, times c. */ col?: Float32Array; /** Along and around it, for patterns. */ lie?: Float32Array; /** Its surface for each corner, if it has more than one: rough, metal, glow. */ mat?: Float32Array
   /** All of it goes with one bone; or each corner as the skin near it, or as what it is sewn on, a layer by its number; or all of it as the skin at one place. */ bone?: number; on?: number; root?: V3; /** Bones and shares, four for each corner. */ bones?: Uint8Array; shares?: Float32Array; /** Metres round it, for patterns. */ girth?: number
   last: number; /** Its shade is found out. */ dim: boolean
-  /** Metres that it covers what lies before it, as cloth does over a body that moves; and its lining, by its corners, that gives way to what lies behind it. */ near?: number; lining?: { from: number; to: number; deep: number }
+  /** Metres that it covers what lies before it, as cloth does over a body that moves; and which of its corners are its lining, which gives way to what lies behind it instead. */ near?: number; lining?: [from: number, to: number]
 }
-/** Something that hangs round his legs, from one height down to another: whatever he wears under it, that is the first so many layers and patches, gives way to it by so many metres wherever a knee comes through. */
-export interface Cover { layers: number; patches: number; from: number; to: number; deep: number; /** So many layers are left out round its upper edge: one garment ends there and another begins, and whoever bends would show through between them. */ waist: number }
+/** Something that hangs round his legs, from one height down to another: whatever he wears under it, that is the first so many layers and patches, is so many metres thinner there. */
+export interface Cover { layers: number; patches: number; from: number; to: number; thin: number; /** So many layers are left out round its upper edge: one garment ends there and another begins, and whoever bends would show through between them. */ waist: number }
 export interface Plan { layers: Layer[]; patches: Patch[]; chains: Chain[]; zones: Zone[]; covers: Cover[]; /** The bone on his other side for each bone; those in the middle are their own. */ mates: Uint8Array; /** The colour of each region, and the number of the one for what has quite another colour than its region: a golden hem stays golden on a coat that is dyed. */ colors: V3[]; trim: number; /** Metres that he is tall. */ tall: number }
 /** What the card gets, see dress() in flesh.ts. */
 export interface Knit { pos: Float32Array; nor: Int16Array; col: Uint16Array; mat: Uint8Array; lie: Int16Array; dye: Uint8Array; bone: Uint8Array; wei: Uint8Array; region: Uint8Array; idx: Uint16Array | Uint32Array }
@@ -47,6 +47,7 @@ export interface Knit { pos: Float32Array; nor: Int16Array; col: Uint16Array; ma
 const COARSE = [1, 1.9, 3.7], FEWER = [1, 0.4, 0.12]
 /** Nothing may be thinner than so many cells to each side, or some of it would fall between them. */ const LEAST = 0.8
 /** Metres away from the skin at which it is asked how much is in the way, and how much each counts. */ const SKY = [0.02, 0.4, 0.07, 0.36, 0.2, 0.3]
+/** Metres that what lies under a skirt counts as farther from the eye. */ const GIVES = 0.02
 /** How the fourth number of a colour says how much nearer than it is something counts, in metres up to a quarter of one: 1 not at all, from there down to 0.5 farther, and from 0.5 to 0 nearer. */
 const nearly = (m: number) => m <= 0 ? 1 - Math.min(0.49 /* half would be read as nearer */, -m * 2) : 0.5 - Math.min(0.5, m * 2) - 1e-4
 const unit = (x: number) => x < 0 ? 0 : x > 1 ? 1 : x, ease = (x: number) => { x = unit(x); return x * x * (3 - 2 * x) }, dot = (a: V3, x: number, y: number, z: number) => a[0] * x + a[1] * y + a[2] * z
@@ -120,7 +121,7 @@ function lift(folds: Fold[], x: number, y: number, z: number): number {
 /** Something worn as it would be if all its openings were wider and its ends higher: what lies under that is never seen, whoever bends. */
 const shorter = (b: Blob, m: number): Blob => b.carve ? { ...b, r: b.r.map((r) => r + m) } : b.cut ? { ...b, cut: [b.cut[0] + m, b.cut[1]] } : b
 
-/** One more whenever something else comes out of the same plan: browsers keep what was made. */ export const EDITION = 4
+/** One more whenever something else comes out of the same plan: browsers keep what was made. */ export const EDITION = 5
 /** Degrees of detail. */ export const LEVELS = COARSE.length
 /** Makes one degree of detail: 0 is the finest. */
 export function knit(plan: Plan, level: number): Knit {
@@ -140,13 +141,14 @@ export function knit(plan: Plan, level: number): Knit {
     lie.a[v * 4 + 3] = Math.min(255, s.stuff === 1 ? s.size : girth ? Math.max(2, Math.round(girth / (print ? s.size : 0.0095) / 2) * 2) : 0) * 128
   }
   const paint = (v: number, r: number, g: number, b: number, near = 0) => { col.a[v * 4] = unit(r) * 65535; col.a[v * 4 + 1] = unit(g) * 65535; col.a[v * 4 + 2] = unit(b) * 65535; col.a[v * 4 + 3] = unit(nearly(near)) * 65535 }
-  /** Metres that something gives way to a skirt over it, and a little below that as well: who raises a knee has the hem slide down his thigh. */ const under = (x: number, y: number, is: (c: Cover) => boolean) => { let d = 0; if (Math.abs(x) < 0.34 * big /* not what is on his arms */) for (const c of plan.covers) if (is(c) && y < c.from) d = Math.max(d, c.deep * ease((y - c.to) / (0.03 * big)), Math.min(c.deep, 0.055 * big) * ease((y - c.to) / (0.06 * big) + 2) * ease((y - 0.3 * big) / (0.1 * big))); return -d }
+  /** How far something lies under a skirt, from 0 at the hem to 1 a hand above it: so much thinner it is there, where nobody sees that, and so much it gives way to the cloth over it wherever that is pressed to it. */
+  const under = (x: number, y: number, is: (c: Cover) => boolean) => { let best = 0, thin = 0; if (Math.abs(x) < 0.34 * big /* not what is on his arms */) for (const c of plan.covers) if (y < c.from && is(c)) { const s = ease((y - c.to) / (0.16 * big)) * ease((c.from - y) / (0.06 * big) - 1.2 /* at the waist one looks in from above */); best = Math.max(best, s); thin = Math.max(thin, c.thin * s) } hid = best; return thin }; let hid = 0
 
   /** Which region a corner of a colour belongs to. */
   const partOf = (r: number, c: number, d: number, e: number) => { const b = plan.colors[r], x = (c + 0.01) / (b[0] + 0.01), y = (d + 0.01) / (b[1] + 0.01), z = (e + 0.01) / (b[2] + 0.01), hi = Math.max(x, y, z); return hi > 1.9 || hi > 2.1 * Math.min(x, y, z) ? plan.trim : r }
 
   layers.forEach((l, li) => {
-    const f = fields[li], blobs = blobsOf[li], h = cell[li], own = l.zone, zone = own ? zones[own - 1] : undefined, half = l.even && !(zone && zone.c[0]) /* a hand is not alike on both sides */, among = own === undefined ? [] : l.among ?? zones.map((_, i) => i + 1), zoneOf = (x: number, y: number, z: number) => among.find((i) => within(zones[i - 1], x, y, z)) ?? 0
+    const at = plan.layers.indexOf(l), f = fields[li], blobs = blobsOf[li], h = cell[li], own = l.zone, zone = own ? zones[own - 1] : undefined, half = l.even && !(zone && zone.c[0]) /* a hand is not alike on both sides */, among = own === undefined ? [] : l.among ?? zones.map((_, i) => i + 1), zoneOf = (x: number, y: number, z: number) => among.find((i) => within(zones[i - 1], x, y, z)) ?? 0
     const s = hide(f, blobs, h, half, own === undefined ? undefined : zone ? { c: zone.c, e: zone.e, r: zone.r, wants: (x, y, z, r) => within(zone, x, y, z, r + h) } : { wants: (x, y, z, r) => !among.some((i) => within(zones[i - 1], x, y, z, -r - h)) })
     const { n, at: Q, way: N, near, quads, seam } = s, slot = new Int32Array(n * 2).fill(-1), gone = new Uint8Array(n), mine = own === undefined ? undefined : new Uint8Array(n)
     for (let v = 0; v < n; v++) {
@@ -169,7 +171,8 @@ export function knit(plan: Plan, level: number): Knit {
       put(w, l, chains[c0].girth, l.region, x, y, z, a, b, c); let [r, g, bl] = l.c; if (l.dabs) for (const p of l.dabs) { const px = p.both ? Math.abs(x) : x, d = Math.hypot((px - p.at[0]) / p.r[0], (y - p.at[1]) / p.r[1], (z - p.at[2]) / p.r[2]); if (d >= 1) continue; const t = p.much * ease((1 - d) / Math.max(0.01, p.soft)); r += (p.c[0] - r) * t; g += (p.c[1] - g) * t; bl += (p.c[2] - bl) * t }
       if (l.inks) for (const p of l.inks) { let d = 1e9; for (let i = p.from; i < p.to; i++) d = Math.min(d, f.one(i, x, y, z)); if (d >= p.reach) continue; const t = p.much * ease(1 - d / p.reach); r += (p.c[0] - r) * t; g += (p.c[1] - g) * t; bl += (p.c[2] - bl) * t }
       if (l.maw) { const p = l.maw, d = Math.hypot((x - p.at[0]) / p.r[0], (y - p.at[1]) / p.r[1], (z - p.at[2]) / p.r[2]), t = ease((1.06 - d) / 0.12); r += (p.c[0] - r) * t; g += (p.c[1] - g) * t; bl += (p.c[2] - bl) * t }
-      region.a[w] = partOf(l.region, r, g, bl); const o = shade(x, y, z, a, b, c, l.sky); paint(w, r * (o + (1 - o) * l.deep[0]), g * (o + (1 - o) * l.deep[1]), bl * (o + (1 - o) * l.deep[2]), chains[c0].hides ? under(0 /* a leg, however far out the thighs of a giant are */, y, (q) => plan.layers.indexOf(l) < q.layers) : 0); return w
+      region.a[w] = partOf(l.region, r, g, bl); const o = shade(x, y, z, a, b, c, l.sky); let gives = 0; if (chains[c0].hides) { const thin = under(0 /* a leg, however far out the thighs of a giant are */, y, (q) => at < q.layers); if (hid) { pos.a[w * 3] -= a * thin; pos.a[w * 3 + 1] -= b * thin; pos.a[w * 3 + 2] -= c * thin; gives = -GIVES * big * hid } }
+      paint(w, r * (o + (1 - o) * l.deep[0]), g * (o + (1 - o) * l.deep[1]), bl * (o + (1 - o) * l.deep[2]), gives); return w
     }
     const far = (a: number, b: number) => (Q[a * 3] - Q[b * 3]) ** 2 + (Q[a * 3 + 1] - Q[b * 3 + 1]) ** 2 + (Q[a * 3 + 2] - Q[b * 3 + 2]) ** 2, tri = (a: number, b: number, c: number) => {
       if (!keep(a, b, c)) return; idx.room(6); const i = idx.a; let o = idx.n; i[o++] = corner(a, 0); i[o++] = corner(b, 0); i[o++] = corner(c, 0); if (half) { i[o++] = corner(a, 1); i[o++] = corner(c, 1); i[o++] = corner(b, 1) } idx.n = o
@@ -184,8 +187,8 @@ export function knit(plan: Plan, level: number): Knit {
       const v = ix[i]; if (to[v] < 0) {
         const w = to[v] = count++; add(1); const x = p.pos[v * 3], y = p.pos[v * 3 + 1], z = p.pos[v * 3 + 2], a = p.nor[v * 3], b = p.nor[v * 3 + 1], c = p.nor[v * 3 + 2]
         if (p.bones) { let left = 255; for (let q = 3; q >= 0; q--) { const s = q ? Math.min(left, Math.round(p.shares![v * 4 + q] * 255)) : left; bone.a[w * 4 + q] = p.bones[v * 4 + q]; wei.a[w * 4 + q] = s; left -= s } } else if (p.bone !== undefined) { bone.a[w * 4] = p.bone; wei.a[w * 4] = 255 } else { if (!p.root) weigher.at(f, blobs, all, x, y, z); weigher.write(bone.a, wei.a, w * 4) }
-        if (p.lie) { L[0] = p.lie[v * 3]; L[1] = p.lie[v * 3 + 1]; L[2] = p.lie[v * 3 + 2] } put(w, p.mat ? { ...p, rough: p.mat[v * 3], metal: p.mat[v * 3 + 1], glow: p.mat[v * 3 + 2] } : p, p.girth ?? 0, p.region, x, y, z, a, b, c); const o = p.dim ? 0.25 + 0.75 * shade(x, y, z, a, b, c) : 1, q = p.col
-        region.a[w] = partOf(p.region, p.c[0] * (q ? q[v * 3] : 1), p.c[1] * (q ? q[v * 3 + 1] : 1), p.c[2] * (q ? q[v * 3 + 2] : 1)); paint(w, p.c[0] * o * (q ? q[v * 3] : 1), p.c[1] * o * (q ? q[v * 3 + 1] : 1), p.c[2] * o * (q ? q[v * 3 + 2] : 1), p.lining && v >= p.lining.from && v < p.lining.to ? -p.lining.deep : (p.near ?? 0) + under(x, y, (q) => pi < q.patches) * (p.lining ? 2.4 /* a skirt under a coat swings by itself */ : 1))
+        const thin = under(x, y, (q) => pi < q.patches), t = p.lining ? 0 : thin /* a skirt under a coat keeps its width */; if (p.lie) { L[0] = p.lie[v * 3]; L[1] = p.lie[v * 3 + 1]; L[2] = p.lie[v * 3 + 2] } put(w, p.mat ? { ...p, rough: p.mat[v * 3], metal: p.mat[v * 3 + 1], glow: p.mat[v * 3 + 2] } : p, p.girth ?? 0, p.region, x - a * t, y - b * t, z - c * t, a, b, c); const o = p.dim ? 0.25 + 0.75 * shade(x, y, z, a, b, c) : 1, q = p.col
+        region.a[w] = partOf(p.region, p.c[0] * (q ? q[v * 3] : 1), p.c[1] * (q ? q[v * 3 + 1] : 1), p.c[2] * (q ? q[v * 3 + 2] : 1)); paint(w, p.c[0] * o * (q ? q[v * 3] : 1), p.c[1] * o * (q ? q[v * 3 + 1] : 1), p.c[2] * o * (q ? q[v * 3 + 2] : 1), p.lining && v >= p.lining[0] && v < p.lining[1] ? -(p.near ?? 0) - 0.005 * big : (p.near ?? 0) - GIVES * big * hid)
       } idx.a[idx.n++] = to[v]
     }
   }

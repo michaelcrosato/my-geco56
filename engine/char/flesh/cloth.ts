@@ -38,18 +38,18 @@ export function band(H: Heap, line: Spot[], wide: number | ((t: number) => numbe
 }
 
 /** The pins of a sheet: rows of bones that it hangs on, the first row held fast by what it hangs from. */
-export interface Pins { cols: number; rows: number; closed: boolean; bones: number[]; /** Where each row is, as a share of the way down. */ ts: number[]; /** The bone that holds the first row, and one above it that has a share of that. */ on: number; waist?: Waist }
-/** Another bone that holds the upper edge of a skirt as well, and how much of it: a waist bends. */ export interface Waist { bone: string; share: number }
+export interface Pins { cols: number; rows: number; closed: boolean; bones: number[]; /** Where each row is, as a share of the way down. */ ts: number[]; /** The bone that holds the first row, and for a share of the way across another one that has a part of that. */ on: number; shared?: Shared }
+/** Another bone that holds the upper edge as well, and how much of it, for each share of the way across: a waist bends, and shoulders lift a cape. */ export type Shared = (u: number) => { bone: string; share: number }
 /** Makes them. at: where the sheet is at a share of the way across and down. rows: how many there are, evenly, or where each is. stiff: how soon it comes back to its shape; by: what pushes it, his legs or all of his back. */
-export function pinned(f: Figure, name: string, on: string, cols: number, rows: number | number[], closed: boolean, at: (u: number, t: number) => V3, stiff = 1, by?: 'legs' | 'back', deep = 0, waist?: Waist): Pins {
+export function pinned(f: Figure, name: string, on: string, cols: number, rows: number | number[], closed: boolean, at: (u: number, t: number) => V3, stiff = 1, by?: 'legs' | 'back', deep = 0, shared?: Shared): Pins {
   const ts = typeof rows === 'number' ? Array.from({ length: rows }, (_, j) => (j + 1) / rows) : rows, place = (i: number, t: number) => at(cols > 1 ? i / (closed ? cols : cols - 1) : 0, t), n = f.drapes.length, bones = ts.flatMap((t, j) => Array.from({ length: cols }, (_, i) => f.frame.add({ name: `${name}_${n}_${j + 1}_${i}`, up: on, at: place(i, t) })))
-  f.drapes.push({ on, cols, rows: ts.length, closed, pins: bones, top: Array.from({ length: cols }, (_, i) => place(i, 0)), stiff, legs: by === 'legs', back: by === 'back', deep, waist }); return { cols, rows: ts.length, closed, bones, ts, on: f.bone(on), waist }
+  f.drapes.push({ on, cols, rows: ts.length, closed, pins: bones, top: Array.from({ length: cols }, (_, i) => place(i, 0)), stiff, legs: by === 'legs', back: by === 'back', deep, shared: shared && Array.from({ length: cols }, (_, i) => shared(i / (closed ? cols : cols - 1))) }); return { cols, rows: ts.length, closed, bones, ts, on: f.bone(on), shared }
 }
 /** Four bones and their shares. */ export type Grip = [bones: number[], shares: number[]]
 /** Which pins hold a place of a sheet, at a share of the way across and down. */
-export function gripOf(f: Figure, { cols: C, rows: R, closed, bones, ts, on, waist }: Pins, u: number, t: number): Grip {
+export function gripOf(f: Figure, { cols: C, rows: R, closed, bones, ts, on, shared }: Pins, u: number, t: number): Grip {
   const x = u * (closed ? C : C - 1), a = Math.min(closed ? C - 1 : C - 2, Math.floor(x + 1e-9)), b = closed ? (a + 1) % C : a + 1, w = Math.max(0, x - a), r = Math.min(R - 1, ts.filter((q) => q <= t + 1e-9).length), low = r ? ts[r - 1] : 0, v = Math.min(1, Math.max(0, (t - low) / (ts[r] - low))), pin = (c: number, q: number) => q <= 0 ? on : bones[(q - 1) * C + c]
-  if (!r && waist) return [[on, f.bone(waist.bone), pin(a, 1), pin(b, 1)], [(1 - waist.share) * (1 - v), waist.share * (1 - v), (1 - w) * v, w * v]]
+  if (!r && shared) { const { bone, share } = shared(u); return [[on, f.bone(bone), pin(a, 1), pin(b, 1)], [(1 - share) * (1 - v), share * (1 - v), (1 - w) * v, w * v]] }
   return [[pin(a, r), pin(b, r), pin(a, r + 1), pin(b, r + 1)], [(1 - w) * (1 - v), w * (1 - v), (1 - w) * v, w * v]]
 }
 /** Where the rows of a sheet lie, as shares of the way down: so many, and a crisp line where its hem begins. */

@@ -17,7 +17,7 @@ import { HATS, type EyeKind, type HatKind, type Recipe, type WearKind } from './
 import type { Features } from './mien'
 import { bearded, haircut, LEGS, outfit, SHOES, SKIRTS, TOPS } from './outfits'
 import { lumps, put, sidesOf } from './own'
-import { beard } from './trims'
+import { backbone, beard } from './trims'
 import { knob, Wardrobe } from './wear'
 
 /** Colours that go together, for whoever is given none. */
@@ -28,7 +28,7 @@ export interface Eye { at: V3; r: number; side: 0 | 1; yaw: number; bone: string
 /** What he is, with everything filled in that was not said. */
 export interface Person { r: Recipe; rng: Rng; human: boolean; /** Of those that a name makes, about half are women. */ woman: boolean; iris: V3; skin: V3; hair: V3; eyes: Eye[]; mouth?: { at: V3; wide: number }; /** Where his hat sits. */ stand?: HatStand; /** What hands he has if nobody says. */ hand: string }
 
-export function compose(r: Recipe, turns: ReadonlyMap<string, readonly number[]>): { f: Figure; who: Person; h: Head; features?: Omit<Features, 'K'>; /** His flesh and what he has on, but for his head. */ worn: Blob[] } {
+export function compose(r: Recipe, turns: ReadonlyMap<string, readonly number[]>): { f: Figure; who: Person; h: Head; features?: Omit<Features, 'K'>; /** His flesh and what he has on, but for his head; and that round his trunk and legs, garment by garment. */ worn: Blob[]; round: Blob[] } {
   const rng = new Rng(`body ${r.seed}`), pick = <T>(l: readonly T[]) => l[Math.floor(rng.next() * l.length)], { o } = r, own: Partial<Numbers> = {}, base = numbers(o.build), beast = r.head?.kind ? BEASTS[r.head.kind] : undefined, of = r.skin?.of ?? beast?.of ?? 'skin', human = of === 'skin' && !beast
   const woman = human && (o.voice ? /woman|girl/.test(o.voice) : (/(a|ie|ine|elle|ette|anne?)$/i.test(r.seed) ? rng.next() < 0.97 : rng.next() < 0.4)); if (woman && o.build !== 'toy' && o.build !== 'child' && o.build !== 'giant') Object.assign(own, { bust: 0.4, waist: 0.86, shoulders: base.shoulders * 0.88, hips: base.hips * 1.05, muscle: base.muscle * 0.5, thick: base.thick * 0.9, tall: base.tall * 0.95 })
   if (beast) Object.assign(own, r.head!.kind === 'skull' ? { head: base.head * 1.12, thick: base.thick * 0.62, muscle: 0, fat: 0 } : { head: base.head * 1.42, neck: base.neck * 0.72, trunk: base.trunk * 1.04, legs: base.legs * 0.86, shoulders: base.shoulders * 0.84, hands: base.hands * 1.14, feet: base.feet * 1.14, muscle: base.muscle * 0.2, fat: Math.max(base.fat, 0.4) })
@@ -78,10 +78,10 @@ export function compose(r: Recipe, turns: ReadonlyMap<string, readonly number[]>
   // ---- hair, clothes, his own ----
   const cap = [...wear].reverse().find((w) => HATS.includes(w.kind as HatKind)); if (cap && there) who.stand = new HatStand(f, h, cap.kind as HatKind, cut === 'none' || cut === 'rim' ? 0.002 : 0.011, cap.o.size ?? 1, beast?.hat);
   if (whiskers && whiskers.kind !== 'none' && !chin && m) beard(f, h, whiskers.kind ?? 'full', { c: c(whiskers.color, hairs), long: whiskers.long ?? 1, full: whiskers.full ?? 1, seed: r.seed, mouth: m.at, wide: m.wide })
-  const W = new Wardrobe(f, limbs); dressed(W, who, h, wear); if (cut !== 'none') hair(f, h, { over: W.all, hat: who.stand, kind: cut, c: hairs, long: r.hair?.long ?? 1, full: r.hair?.full ?? 1, seed: r.seed }); f.over = Math.max(0, W.over.legs) + 0.012 * k; f.sleeves = W.over.arms
+  const W = new Wardrobe(f, limbs); dressed(W, who, h, wear); if (cut === 'long' || cut === 'ponytail' || cut === 'braids') backbone(W); if (cut !== 'none') hair(f, h, { over: [...W.all, ...W.cloak], hat: who.stand, kind: cut, c: hairs, long: r.hair?.long ?? 1, full: r.hair?.full ?? 1, seed: r.seed }); f.over = Math.max(0, W.over.legs) + 0.012 * k; f.sleeves = W.over.arms
   { const y = f.at('pelvis')[1], low = W.hemmed; if (low !== undefined) f.skirt = [W.sheets(Math.PI, y), W.sheets(Math.PI, low + 0.01 * k), y - low] } if (r.tail) tail(f, r.tail.kind ?? 'cat', { c: c(r.tail.color, skin), tip: c(r.tail.tip, belly !== undefined ? light(belly) : shade(c(r.tail.color, skin), 0.5)), long: r.tail.long ?? 1, full: r.tail.full ?? 1, stuff: S.id, rough: S.rough })
   if (r.wings) wings(f, r.wings.kind ?? 'bird', light(r.wings.color ?? '#efe9dc'), r.wings.size ?? 1); put(f, h, r)
-  const undone = (bone: string) => F.list[F.no(bone)].lies.clone().invert().toArray(); return { f, who, h, worn: [...limbs, ...W.all], features: there ? { up: undone('head'), low: undone('jaw'), eyes: who.eyes.map((e) => ({ bone: e.bone, lids: e.lids, shut: e.open + 0.22, rise: 0.24 })), mouth: !!m, brows: r.brows ? r.brows.kind !== 'none' : human, gape: m || kind === 'bird' || kind === 'skull' ? 1 : sewn ? 0.34 : 0 } : undefined }
+  const undone = (bone: string) => F.list[F.no(bone)].lies.clone().invert().toArray(); return { f, who, h, worn: [...limbs, ...W.all], round: W.all, features: there ? { up: undone('head'), low: undone('jaw'), eyes: who.eyes.map((e) => ({ bone: e.bone, lids: e.lids, shut: e.open + 0.22, rise: 0.24 })), mouth: !!m, brows: r.brows ? r.brows.kind !== 'none' : human, gape: m || kind === 'bird' || kind === 'skull' ? 1 : sewn ? 0.34 : 0 } : undefined }
 }
 /** Colours of whoever has no human skin, by what he is made of. */
 const SKINLESS: Record<string, string> = { fur: '#a8794a', scales: '#5f8f5a', wet: '#6fae5a', stone: '#8d8a82', wood: '#9a6a3c', metal: '#b4bac2', cloth: '#d9c9a8', leather: '#8a5c38', wool: '#d8cbb0', glow: '#bfe8ff', plain: '#d8d4cc', rubber: '#3a3a40', silk: '#c9b8d9' }
