@@ -618,7 +618,7 @@ export const worldPlugin: Plugin = {
     const open = highest((w) => w.open && w.kind === 'ocean'); if (open) skyline(g, open.level); press(g); live?.frame(g.render.eyes.at, alpha); (live ?? loose)?.plants.crowd.frame(dt); wet(g, alpha, dt); live?.rim.tell(g.players)
   },
   /** Grass is chosen plant by plant, so it waits until the cameras have moved for the last time. */
-  draw(g) { const { jumped } = g.render; if (!jumped && !live?.fields.length && !fields.length) return; const { eyes } = g.render; if (jumped) { live?.frame(eyes.at, g.alpha); (live ?? loose)?.plants.crowd.frame(); wet(g, g.alpha) } trail(g.render.gpu)?.press(); if (live) for (const f of live.fields) f.frame(eyes); for (const f of fields) f.frame(eyes) },
+  draw(g) { const { jumped } = g.render; if (!jumped && !live?.fields.length && !fields.length) return; const { eyes } = g.render; if (jumped) { live?.frame(eyes.at, g.alpha); (live ?? loose)?.plants.crowd.frame(); wet(g, g.alpha) } trail(g.render.gpu)?.press(); GrassField.turn++; if (live) for (const f of live.fields) f.frame(eyes); for (const f of fields) f.frame(eyes) },
   async sceneBuilt() { await live?.unfold((p) => loading.step(p)) },
   card() { live?.renew(); for (const f of fields) f.renew() },
   sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = opened = own = above = undefined; waters.length = fields.length = 0; ebbed = -1e9; g._wakes?.clear(); if (g._wakes) ripplesOf(g).clear(); GLOBALS.gTide.value.y = 0; for (const p of GLOBALS.gPush.value) p.w = 0 },
