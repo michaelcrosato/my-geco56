@@ -10195,7 +10195,7 @@
     {
      "name": "surface",
      "sig": "surface: Soil",
-     "doc": "What it was left in: 'snow', 'ash', 'sand', 'mud', 'dust', or 'wet' for a wet sole on a hard floor."
+     "doc": "What it was left in: 'snow', 'ash', 'sand', 'mud', 'dust' of dry earth, 'rot', or 'wet' for a wet sole on a hard floor."
     },
     {
      "name": "who",
@@ -20454,6 +20454,11 @@
      "name": "count",
      "sig": "count: number",
      "doc": "How many maps share that way."
+    },
+    {
+     "name": "ebb",
+     "sig": "ebb: number",
+     "doc": "Over this share of the way that the last map serves its shadows fade."
     },
     {
      "name": "end",
@@ -47955,7 +47960,7 @@
    "doc": ""
   },
   "Soil": {
-   "is": "'snow' | 'dust' | 'mud' | 'ash' | 'sand' | 'wet'",
+   "is": "'snow' | 'dust' | 'mud' | 'ash' | 'sand' | 'wet' | 'rot'",
    "doc": "Ground that keeps prints, and 'wet' for water on a hard floor."
   },
   "SolidKind": {

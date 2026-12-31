@@ -1,21 +1,22 @@
 // Presses prints into the ground for the picture. The ground near the eyes is cut into tiles of 80 cm, and only those with a print in them have a field: at each of its places how deep it lies within the outline of a sole, a paw or a
 // tyre, or how far outside of it. The largest value wins, so prints on prints are one trampled place, and it does not matter in which order they are pressed. All of it comes from the list of the rules (prints.ts): what is wiped there goes here
 // too, and what was forgotten, because nobody was near, is pressed again when somebody comes.
-import { Vector3 } from 'three'
+import { Color, Vector3 } from 'three'
 import type { Entity } from '../../core/entity'
 import { COVER, LEAF } from '../../gpu/book'
 import type { Prints } from '../prints'
-import { ALL, DRIES, PRINT_KINDS, RINGS, SOILS } from './kinds'
+import { ALL, DRIES, PRINT_KINDS, RINGS, SOILS, WET } from './kinds'
 import { AROUND, FIRST, HEAD, ROW, ROWS, SIDE, TILE, WIDE } from './wgsl'
 
-/** Metres of a place in a tile, and those over which the field goes from the outline to its end: within it, and around it, where the ground is churned up. */ const CELL = TILE / SIDE, SOFT = 0.05, WIDER = 0.15
-/** From so near on prints are pressed; so many tiles there may be; and so many prints are pressed for one picture, for whoever comes to a trampled place all at once. */ const REACH: Record<string, number> = { low: 26, medium: 38, high: 46, ultra: 60 }, MOST: Record<string, number> = { low: 240, medium: 500, high: 900, ultra: 1200 }, EACH = 60
-/** Depth in metres, how steep, how high the lip; the colour of the floor, and how rough it is (0: as before). */
-const HOW: Record<string, number[]> = { snow: [0.12, 0.32, 0.014, 0, 0.82, 0.88, 0.97, 0], ash: [0.07, 0.4, 0.01, 0, 0.55, 0.54, 0.54, 0], sand: [0.05, 0.55, 0.014, 0, 0.72, 0.67, 0.61, 0], mud: [0.05, 0.36, 0.016, 0, 0.55, 0.52, 0.5, 0.3], dust: [0.012, 0.5, 0.002, 0, 0.8, 0.78, 0.76, 0] }
-/** In deep and loose ground a print is wider than the foot. */ const GROWS: Record<string, number> = { snow: 1.25, ash: 1.15, sand: 1.12 }
+/** Metres of a place in a tile, and those over which the field goes from the outline to its end: within it, and around it, where the ground is churned up and grass lies flat. */ const CELL = TILE / SIDE, SOFT = 0.05, WIDER = 0.35
+/** From so near on prints are pressed; so many tiles there may be; and so many prints are pressed for one picture, for whoever comes to a trampled place all at once. */ const REACH: Record<string, number> = { low: 26, medium: 38, high: 46, ultra: 60 }, MOST: Record<string, number> = { low: 360, medium: 750, high: 1400, ultra: 1800 }, EACH = 60
+/** Depth in metres, how steep, how high the lip, and how much it shines; the colour of the floor, or that of the light, and how rough it is (0: as before). A trail has to be made out by whoever walks beside it, through grass and by the light of the moon. */
+const HOW: Record<string, number[]> = { snow: [0.13, 0.32, 0.016, 0, 0.5, 0.64, 0.9, 0], ash: [0.08, 0.4, 0.012, 0, 0.36, 0.35, 0.36, 0], sand: [0.055, 0.5, 0.016, 0, 0.56, 0.5, 0.45, 0], mud: [0.06, 0.36, 0.016, 0, 0.42, 0.4, 0.38, 0.3], dust: [0.035, 0.45, 0.006, 0, 0.44, 0.38, 0.33, 0], rot: [0.04, 0.36, 0.01, 1.1, 0.6, 0.2, 1, 0] }
+/** The field between two prints of somebody, and the metres over which it goes to nothing at its sides. */ const SCUFF = 0.17, SCUFFED = 0.2
+/** In deep and loose ground a print is wider than the foot. */ const GROWS: Record<string, number> = { snow: 1.6, ash: 1.5, sand: 1.35, mud: 1.2, dust: 1.4, rot: 1.45 }
 interface Tile { x: number; z: number; y: number; soil: number; /** When something was pressed into it last. */ at: number; /** How far the ground had filled up when its field was written. */ since: number; leaf: number; field: Uint8Array; stale: boolean; slot: number }
 /** Where a wheel or a runner touches the ground, from the middle of what rides on it, and half its width. */ interface Wheel { x: number; z: number; half: number }
-const K = Object.fromEntries(PRINT_KINDS.map((k, i) => [k, i])) as Record<(typeof PRINT_KINDS)[number], number>, WET = SOILS.indexOf('wet'), _p = new Vector3()
+const K = Object.fromEntries(PRINT_KINDS.map((k, i) => [k, i])) as Record<(typeof PRINT_KINDS)[number], number>, _p = new Vector3(), _c = new Color()
 
 const oval = (u: number, v: number, a: number, b: number) => { const x = u / a, y = v / b; return (1 - Math.sqrt(x * x + y * y)) * (a < b ? a : b) }
 /** A stroke with round ends from one place to another. */
@@ -34,7 +35,7 @@ function sole(kind: number, u: number, v: number, L: number, side: number): numb
     default: { const r = 0.075 * L; return oval(u, v, r, r * 1.08) }
   }
 }
-/** The field at so many metres within an outline: a half on it, 1 well within, 0 where nothing is churned up any more. */ const value = (d: number) => d >= SOFT ? 1 : d > 0 ? 0.5 + d / SOFT / 2 : d > -WIDER ? 0.5 + d / WIDER / 2 : 0
+/** The field at so many metres within an outline: a half on it, 1 well within, 0 where nothing is churned up any more. */ const value = (d: number) => d >= SOFT ? 1 : d > 0 ? 0.5 + d / SOFT / 2 : d > -WIDER ? 0.5 * (1 + d / WIDER) ** 2 : 0
 /** The same of a strip: u across it, v along it from where it began, half its width. */
 function strip(kind: number, u: number, v: number, half: number): number {
   const edge = half - Math.abs(u); if (edge < 0 || kind === K.runner || kind === K.trail) return edge; if (kind === K.belt) return Math.min(edge, Math.abs(((v * 6.5) % 1 + 1) % 1 - 0.5) * 0.11 - 0.008) // plates of a belt
@@ -53,8 +54,10 @@ export class Stamps {
     const { of } = this, { g } = of, { render } = g, { gpu } = render; if (g.clock.tick - of.dripped < DRIES * 60) this.wets(); if (!this.begun && (this.ahead(), !this.begun)) return; const { book } = gpu; if (!this.at) this.lay(); if (this.wiped) this.wipe(); const { eyes } = render
     // What is new, and what nobody was near enough to see until now.
     if (this.moved()) for (let i = 0; i < ALL; i++) if (this.done[i] === 3) this.done[i] = 0; let left = g.tool.hold ? Infinity : EACH; const reach = REACH[render.quality.name] ?? 46; for (let i = 0; i < ALL && left > 0; i++) if (of.n[i] && !this.done[i] && of.soil[i] !== WET && eyes.looks(_p.set(of.x[i], of.y[i], of.z[i])) < reach) { this.press(i); left-- }
-    this.rolls(); const F = book.floats; for (let s = 0; s < 5; s++) F[FIRST + 1 + s] = of.fill[s]; book.changed(FIRST, 8); for (const t of this.tiles) if (t.stale) this.send(t); book.send()
+    this.rolls(); const F = book.floats; for (let s = 0; s < WET; s++) F[FIRST + 1 + s] = of.fill[s]; this.shines(F); book.changed(FIRST, 56); for (const t of this.tiles) if (t.stale) this.send(t); book.send()
   }
+  /** A foot breaks the crust of what has rotted, and the light of that region wells up. */
+  private shines(F: Float32Array) { const v = this.of.g._veils.find((v) => v._o.soil === 'rot'); if (v) _c.set(v._o.edge[0]).toArray(F, ROWS + SOILS.indexOf('rot') * ROW + 4) }
   /** Wet soles press nothing into the floor. They are marks on it, until they have dried. */
   private wets() {
     const { of } = this, { g } = of; for (let i = 0; i < ALL; i++) if (of.n[i] && of.soil[i] === WET && !this.done[i] && g.render.eyes.looks(_p.set(of.x[i], of.y[i], of.z[i])) < 40) {
@@ -67,7 +70,7 @@ export class Stamps {
   /** Has somebody gone on to where other prints are near? Else what makes room for others would push these out again, for ever. */
   private moved() { const { at } = this.of.g.render.eyes, { stood } = this; if (at.length === stood.length && at.every((p, i) => p.distanceToSquared(stood[i]) < 100)) return false; this.stood = at.map((p) => p.clone()); return true }
   private lay() {
-    const { book } = this.of.g.render.gpu, n = Math.ceil(AROUND * AROUND / LEAF); this.at = book.take(n); book.ints.fill(0, this.at, this.at + n * LEAF); book.changed(this.at, n * LEAF); const F = book.floats; F[FIRST] = this.at; SOILS.forEach((s, i) => { if (HOW[s]) F.set(HOW[s], ROWS + i * ROW) }); book.changed(FIRST, 48)
+    const { book } = this.of.g.render.gpu, n = Math.ceil(AROUND * AROUND / LEAF); this.at = book.take(n); book.ints.fill(0, this.at, this.at + n * LEAF); book.changed(this.at, n * LEAF); const F = book.floats; F[FIRST] = this.at; SOILS.forEach((s, i) => { if (HOW[s]) F.set(HOW[s], ROWS + i * ROW) }); book.changed(FIRST, 56)
   }
   /** Presses the i-th of the list. */
   private press(i: number) {
@@ -77,6 +80,19 @@ export class Stamps {
     for (let tz = Math.floor((Z - 1) / SIDE); tz * SIDE - 1 <= Z + wide - 1; tz++) for (let tx = Math.floor((X - 1) / SIDE); tx * SIDE - 1 <= X + wide - 1; tx++) {
       const ox = tx * SIDE - 1 - X, oz = tz * SIDE - 1 - Z, i0 = Math.max(0, -ox), i1 = Math.min(WIDE, wide - ox), j0 = Math.max(0, -oz), j1 = Math.min(WIDE, wide - oz); if (i0 >= i1 || j0 >= j1) continue
       const t = this.tile(tx, tz, y, soil), k = this.fresh(t, of.was[i]), { field } = t; for (let j = j0; j < j1; j++) for (let q = j * WIDE + i0, p = (j + oz) * wide + i0 + ox, e = q + i1 - i0; q < e; q++, p++) { const v = a[p] * k; if (v > field[q]) field[q] = v }
+    } const j = this.before(i); if (j >= 0) this.went(of.x[j], of.z[j], x, z, 0.07 * L, (y + of.y[j]) / 2, soil, of.was[i])
+  }
+  /** Where somebody went from one print to the next grass lies flat, and the ground is scuffed: so a trail is a line for whoever stands beside it, and not a row of dots. half: half its width. */
+  private went(x0: number, z0: number, x1: number, z1: number, half: number, y: number, soil: number, was: number) {
+    const dx = x1 - x0, dz = z1 - z0, d = Math.sqrt(dx * dx + dz * dz); if (d < 0.3) return; const ux = dx / d, uz = dz / d, out = half + SCUFFED
+    for (let tz = Math.floor((Math.min(z0, z1) - out) / TILE); tz * TILE <= Math.max(z0, z1) + out; tz++) for (let tx = Math.floor((Math.min(x0, x1) - out) / TILE); tx * TILE <= Math.max(x0, x1) + out; tx++) {
+      const mx = (tx + 0.5) * TILE - x0, mz = (tz + 0.5) * TILE - z0; if (Math.abs(mx * uz - mz * ux) > out + TILE * 0.72 || Math.abs(mx * ux + mz * uz - d / 2) > d / 2 + TILE * 0.72) continue
+      const X = tx * TILE - CELL / 2 - x0, Z = tz * TILE - CELL / 2 - z0, t = this.tile(tx, tz, y, soil), k = this.fresh(t, was) * 255 * SCUFF, { field } = t
+      for (let j = 0; j < WIDE; j++) { // in every row only what lies on the way
+        const c = Z + j * CELL; let a = -X, b = SIDE * CELL + 1 - X, i0 = 0, i1 = WIDE - 1; if (Math.abs(uz) > 1e-3) { const m = c * ux / uz, w = out / Math.abs(uz); a = m - w; b = m + w } else if (Math.abs(c) > out) continue
+        if (Math.abs(ux) > 1e-3) { const m = (d / 2 - c * uz) / ux, w = d / 2 / Math.abs(ux); a = max(a, m - w); b = Math.min(b, m + w) } else if (c * uz < 0 || c * uz > d) continue
+        i0 = max(i0, Math.ceil((a - X) / CELL)); i1 = Math.min(i1, Math.floor((b - X) / CELL)); for (let i = i0, q = j * WIDE + i0; i <= i1; i++, q++) { const e = Math.abs((X + i * CELL) * uz - c * ux) - half, v = e <= 0 ? k : e < SCUFFED ? k * (1 - e / SCUFFED) : 0; if (v > field[q]) field[q] = v }
+      }
     }
   }
   /** The field of one sole, a square of places with it in the middle: worked out once for each kind, size, foot and one of 64 ways, for a crowd takes hundreds of steps in a second. */
@@ -120,12 +136,13 @@ export class Stamps {
     t.x = x; t.z = z; t.y = y; t.soil = soil; t.since = now; t.slot = slot; t.field.fill(0); this.table[slot] = t; this.point(slot, 1 + (t.leaf - COVER) / LEAF); return t
   }
   /** What stood in it is no longer pressed, and may be again when somebody comes near. */
-  private forget(t: Tile) { this.within(t, (i) => { if (this.done[i] === 1) this.done[i] = 3 }) }
-  private within(t: Tile, what: (i: number) => void) { const { of } = this, x = (t.x + 0.5) * TILE, z = (t.z + 0.5) * TILE; for (let i = 0; i < of.n.length; i++) if (this.done[i] === 1 || this.done[i] === 2) { const r = TILE / 2 + (i < RINGS[2][0] ? 0.35 : 1.8); if (Math.abs(of.x[i] - x) < r && Math.abs(of.z[i] - z) < r) what(i) } }
+  private forget(t: Tile) { for (let i = 0; i < ALL; i++) if (this.done[i] === 1 && this.touches(t, i)) this.done[i] = 3 }
+  /** May something of a print lie in a tile? Of those on foot also the way from the one before it. */
+  private touches(t: Tile, i: number) { const { of } = this, r = TILE / 2 + (i < RINGS[2][0] ? 3.3 : 1.95); return Math.abs(of.x[i] - (t.x + 0.5) * TILE) < r && Math.abs(of.z[i] - (t.z + 0.5) * TILE) < r }
   /** Tiles in which something was wiped are pressed anew, without it. */
   private wipe() {
-    this.wiped = false; const { of } = this, anew = new Set<Tile>(); for (const t of this.tiles) this.within(t, (i) => { if (this.done[i] === 2) anew.add(t) }); for (let i = 0; i < of.n.length; i++) if (this.done[i] === 2) this.done[i] = 0
-    for (const t of anew) { t.field.fill(0); t.since = of.fill[t.soil]; t.stale = true } const again = new Set<number>(); for (const t of anew) this.within(t, (i) => again.add(i)); for (const i of again) this.press(i)
+    this.wiped = false; const { of, done } = this, went: number[] = []; for (let i = 0; i < ALL; i++) if (done[i] === 2) { went.push(i); done[i] = 0 } const anew = this.tiles.filter((t) => went.some((i) => this.touches(t, i)))
+    for (const t of anew) { t.field.fill(0); t.since = of.fill[t.soil]; t.stale = true } for (let i = 0; i < ALL; i++) if (done[i] === 1 && anew.some((t) => this.touches(t, i))) this.press(i)
   }
   private point(slot: number, to: number) { const { book } = this.of.g.render.gpu; book.ints[this.at + slot] = to; book.changed(this.at + slot, 1) }
   private send(t: Tile) { const { book } = this.of.g.render.gpu, { floats: F, ints: I } = book, { leaf, field: a } = t; t.stale = false; F[leaf] = t.x; F[leaf + 1] = t.z; F[leaf + 2] = t.y; I[leaf + 3] = t.soil; F[leaf + 4] = t.since; for (let w = leaf + HEAD, q = 0; q < a.length; w++, q += 3) I[w] = a[q] | a[q + 1] << 8 | a[q + 2] << 16; book.changed(leaf, HEAD + a.length / 3) }
