@@ -184,7 +184,7 @@ export class Pipeline {
   /** Translates shaders in the background that will paint pictures like this one, and ends when they are there: then paint() holds nobody up. */
   async ahead(list: Shader[], on: Canvas) { const { gpu } = this, was = [gpu.patient, gpu.foreseen]; let all: Pipe[] = []; gpu.patient = false; gpu.foreseen = true; try { all = list.map((x) => this.pipeOf(x, on)) } finally { [gpu.patient, gpu.foreseen] = was } await Promise.all(all.map((p) => p.asked)) }
   /** Runs a shader over a whole target, as part of the recording that is open. For pictures made outside a frame. */
-  pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] } = {}) { this.gpu.spare(); this.group = this.gpu.group0({}, true); this.at0 = this.gpu.eye(this.casting); this.run(x, on, o) }
+  pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] } = {}) { this.gpu.spare(); this.group = this.gpu.group0({}, true); this.at0 = this.same < 0 ? this.gpu.eye(this.casting) : this.same; this.run(x, on, o) }
   /** The eye of the round that ran last: all shaders of a round share it, for there is only room for so many eyes in a recording. */ private readonly bout = { round: 0, of: 0, frame: 0, at: 0 }
   /** Runs a compute shader in the middle of a view's picture, in x times y times z groups. round: the so many-th time within this picture, for those that gather: g.frame is another number each time. */
   work(x: Work, groups: [x: number, y?: number, z?: number], round = 0) {
@@ -209,7 +209,8 @@ export class Pipeline {
   /** Hands several pictures that are painted once to the card in one go. Each shader has one set of values in it: whoever paints with others needs a shader of its own for each. */
   together(paint: () => void) { this.gpu.record(() => { this.joined = true; try { paint() } finally { this.joined = false } }) }
   /** Paints what has to be there before the next picture is drawn, and not sooner: it becomes the beginning of that picture's recording, for to open one of its own and to hand it over takes longer than a small painting. Until then nobody may change the values of its shaders. */
-  before(paint: () => void) { this.gpu.first.push(() => { this.joined = true; try { paint() } finally { this.joined = false } }) }
+  before(paint: () => void) { this.gpu.first.push(() => { this.joined = true; this.same = this.gpu.eye(this.casting); try { paint() } finally { this.joined = false; this.same = -1 } }) }
+  /** The number of the eye for all that is painted there: nothing of the world changes meanwhile. */ private same = -1
   /** The same as a recording of its own: a picture that is painted once. side: of a cube; slice: of a block. */
   paint(x: Shader, to: Sheet, o: { side?: number; mip?: number; slice?: number; only?: [number, number, number, number]; clear?: boolean } = {}) { const mip = o.mip ?? 0, layers = to.tex.dimension === '3d' ? 1 : to.tex.depthOrArrayLayers, run = () => this.pass(x, { ...face(to, mip * layers + (o.side ?? 0)), w: Math.max(1, to.w >> mip), h: Math.max(1, to.h >> mip), slice: o.slice }, o); if (this.joined) run(); else this.gpu.record(run) }
   /** Whose shadows the maps of cone lights hold, as they stood then, and in the so many-th picture of the game. */ private readonly casts: { c?: ConeShadow; at: Vector3; dir: Vector3; map: Matrix4; nth: number; /** Drawn for one of the views beside, in which nobody is left out. */ aside?: boolean }[] = []; private nth = 0

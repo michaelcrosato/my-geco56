@@ -88,7 +88,7 @@ export class Gpu {
   /** @internal One is being made, and no other can be until it is handed over. */ open = false
   /** Starts a recording. Everything until submit() belongs to it. */
   begin() { if (this.open) fail('A picture is asked for in the middle of another one.', 'Ask for it in g.frame(() => …), which comes before the picture is drawn. In pipeline.stages and in onBeforeRender only p.work(…) and p.pass(…) go: they belong to the picture that is being made.'); this.open = true; this.eyed = 0; this.frame++; this.copied = 0; this.chooser.begin(); this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, pieces: 0, triangles: 0, passes: 0, things: 0, waits: 0 })
-    for (const f of this.todo.splice(0)) { const fresh = !!f.of && this.fresh(f.of); if (fresh) this.split(); f(this.worker); if (fresh) this.split() }
+    this.row = -1; this.inRow = true; for (const f of this.todo.splice(0)) { const fresh = !!f.of && this.fresh(f.of); if (fresh) this.split(); f(this.worker); if (fresh) this.split() } this.inRow = false
     if (this.first.length) { for (const f of this.first.splice(0)) try { f() } catch (e) { report(e) } Object.assign(this.count, { calls: 0, triangles: 0, passes: 0, waits: 0 }) /* what a picture costs is told without them */ }
   }
   /** What the card is told to do, in its order. */
@@ -170,6 +170,8 @@ export class Gpu {
   spare() { if (this.eyed > EYES / 2) this.split() }
   /** Puts the values of an eye on the card. The number it returns is what group0() is bound with. */
   eye(v: EyeValues): number { if (!fillGlobals(this.eyeBlock, v)) return this.eyeAt * this.eyeStep /* it sees what the one before it sees */; this.eyed++; const at = (this.eyeAt = (this.eyeAt + 1) % EYES) * this.eyeStep, n = this.eyeNews; if (!at) this.sendEyes() /* from here on it goes on at the beginning */; this.eyeList.set(this.eyeBlock.data, at / 4); if (at < n[0]) n[0] = at; n[1] = at + this.eyeStep; return at }
+  /** Is something worked out just now in one row, before a picture, and the number of the eye for all of it. */ private inRow = false; private row = -1
+  /** @internal The same for the eye of nobody: written down once for such a row, for nothing of the world changes meanwhile. */ nobody(v: EyeValues): number { if (!this.inRow) return this.eye(v); if (this.row < 0) this.row = this.eye(v); return this.row }
   /** All of a recording in one go: to hand over seven small pieces takes longer than one large one. */
   private sendEyes() { const n = this.eyeNews, [a, b] = n; if (b > a) this.device.queue.writeBuffer(this.eyes, a, this.eyeList.buffer, a, b - a); n[0] = Infinity; n[1] = 0 }
 
