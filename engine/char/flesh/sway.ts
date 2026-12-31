@@ -63,7 +63,7 @@ class Drape {
         if (wraps || s.falls && o.on === 'head' && this.side[c] < 0) {
           let far = 0; for (let j = i; j < p.length; j += cols) far += long[j]; if (o.back) { s.rears(out[c], down, r / (rows - 1)); s.stays(x, out[c]) } else if (o.legs) s.press(x, from, out[c], wide); else s.rears(out[c], down, 0); this.held(x, from, l)
           const d = _t.copy(x).sub(from), D = down, O = out[c], S = _y.crossVectors(D, O), A = d.dot(D), B = d.dot(O), flat = Math.hypot(A, B), angle = Math.atan2(B, A), more = pegs.lift(from, D, O, S, angle, far * big, wide, gap[rows - 1] * big, o.legs ? 0.4 * o.deep * big : 0, !!o.legs, o.legs ? 2.2 : 1.35); if (more) { const e = d.dot(S); _u.copy(x); x.copy(from).addScaledVector(D, flat * Math.cos(angle + more)).addScaledVector(O, flat * Math.sin(angle + more)).addScaledVector(S, e); push = 1; _u.subVectors(x, _u) }
-        } else if (o.on !== 'pelvis') s.off(x)
+        } else if (o.on !== 'pelvis') s.off(x, cols === 1)
         if (x.y < floor) this.lays(x, from, out[c], l, floor); if (tuck) x.lerp(aim[i], tuck); if (fresh) continue
         v[i].copy(x).sub(was[i]); if (push) v[i].addScaledVector(_u, -0.7) /* it does not fly on as fast as a heel kicks it */; v[i].divideScalar(dt).clampLength(0, 40)
       }
@@ -122,7 +122,7 @@ export class Sway {
       d.addScaledVector(l, u).addScaledVector(m, -t); const on = d.dot(o), side = Math.max(0, Math.sqrt(Math.max(0, d.lengthSq() - on * on)) - gap * 0.45) / r; if (side >= 1 || on > reach) continue; const most = -r * Math.sqrt(1 - side * side); if (on > most) { x.addScaledVector(o, (most - on) / Math.max(0.5, u)); did = true }
     } return did
   }
-  /** @internal What hangs from his head or his neck, a scarf, braids, a beard, lies on his chest and in his lap. */ off(x: Vector3) { const { B, big, skirt, rods } = this; clear(x, B[0], B[1], big[2], big[2]); clear(x, B[1], B[2], big[2] * 0.95, big[2] * 0.4); for (const i of [0, 2]) clear(x, rods[i].a, rods[i].b, rods[i].r, rods[i].s); if (skirt) clear(x, B[0], this.hem, skirt[0], skirt[1]) }
+  /** @internal What hangs from his head or his neck, a scarf, braids, a beard, lies on his chest and in his lap. */ off(x: Vector3, strand: boolean) { const { B, big, skirt, rods } = this; if (strand) for (const q of this.props) clear(x, q.A, q.B, q.r, q.s) /* a braid that has gone over his shoulder lies on what he wears */; clear(x, B[0], B[1], big[2], big[2]); clear(x, B[1], B[2], big[2] * 0.95, big[2] * 0.4); for (const i of [0, 2]) clear(x, rods[i].a, rods[i].b, rods[i].r, rods[i].s); if (skirt) clear(x, B[0], this.hem, skirt[0], skirt[1]) }
   /** Where his hips, thighs, shins and feet are. */
   private legsTo(p: Pegs) {
     const { L, rods, big, k, seat } = this, b = big[1]; p.clear(); if (seat) p.rod(seat.A, seat.B, seat.r, seat.s); for (let i = 0; i < 2; i++) {
