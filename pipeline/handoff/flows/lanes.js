@@ -8,11 +8,11 @@ export const meta = {
   ],
 }
 // args: { repo: '…/my-geco56', scratch: '…', notes: '…', lanes: ['w-camera', 'w-rooms'], from: 'build' | 'use' }. scratch: a folder outside the repository.
-// notes: the owner's private notes, unpacked, if there are any. A name is a page of next/ or lanes/. from: 'use' for lanes that are built already (w-regions, y-yard).
+// notes: the owner's private notes, unpacked, if there are any. A name is a page of next/ or lanes/. from: 'use' for lanes that are built already.
 const { repo: R, scratch: S, notes: P, lanes = [], from = 'build' } = args ?? {}, H = `${R}/pipeline/handoff`, WT = R?.replace(/\/[^/]+\/?$/, '/wt')
 if (!R || !S || !lanes.length) throw new Error("Say where things are and what to build: args: { repo: '…/my-geco56', scratch: '…', lanes: ['w-camera'] }")
 const BRIEF = `Read ${H}/brief.md first, all of it: it holds for everything you do. The repository is ${R}.${P ? ` The owner's private notes are ${P}.` : ' You have no private notes of the owner: leave out what points to them.'}`
-const page = (n) => `${H}/${['b-flesh', 'k-garden', 'm-sets-a', 'm-sets-b', 'w-far', 'w-regions', 'w-views', 'y-yard'].includes(n) ? 'lanes' : 'next'}/${n}.md`
+const page = (n) => `${H}/${['m-sets-a'].includes(n) ? 'lanes' : 'next'}/${n}.md`
 const SEEN = { type: 'object', additionalProperties: false, properties: {
   good: { type: 'array', items: { type: 'string' } },
   faults: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { what: { type: 'string' }, where: { type: 'string' }, weight: { type: 'string', enum: ['spoils it', 'notable', 'small'] }, again: { type: 'string', description: 'how to see it again, and the full path of the picture' }, idea: { type: 'string' } }, required: ['what', 'where', 'weight', 'again', 'idea'] } },
