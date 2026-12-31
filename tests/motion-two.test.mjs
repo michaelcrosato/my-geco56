@@ -244,3 +244,13 @@ test('each passage through a portal is told once to everybody who goes through, 
     const names = heard.map(([e, by, x]) => `${e === h ? 'she' : 'it'}${by ? by === h ? ' by her' : ' by somebody' : ''} from ${x < 30 ? 'here' : 'there'}`); assert.deepEqual(names, ['she from here', 'it by her from here', 'she from there', 'it by her from there'], what); assert.deepEqual(own.map(([e, by]) => [e === h, by === h]), [[true, false], [false, true], [true, false], [false, true]], what); await L.close()
   }
 })
+
+test('one player who changes between two friends steers the one he has: that one goes nowhere by himself, whatever he was on his way to or a script has made of him, and the other one comes along on his own feet', async () => {
+  const L = await lawn(`g.buddies(hero, b)`), { h, b, g } = L, p = g.player, still = async (e, say) => { const at = e.pos.clone(); await L.go(2.5); assert.ok(flat(at, e.pos) < 0.3 && Math.hypot(e.vel.x, e.vel.z) < 0.05, `${say}: he has gone ${flat(at, e.pos).toFixed(2)} m by himself`) }
+  await L.put(1.6); let there; void g.autopilot(p).goTo([-7, 3]).then(() => { there = true }); for (let i = 0; i < 400 && !there; i++) await L.s.tick(1); assert.ok(there && flat(h.pos, { x: -7, z: 3 }) < 1)
+  for (const [now, other, say] of [[b, h, 'he whom a script did not steer'], [h, b, 'she who was led by it'], [b, h, 'and back']]) {
+    now.possess(p); await L.go(0.1); await still(now, say); await L.go(1.4, { dir: V(1, 0) }); assert.ok(now.pos.x - other.pos.x < 6 && now.vel.x > 3, say); await L.go(0.1); await L.go(1.6); assert.ok(flat(now.pos, other.pos) < 2.4 && !p.input.dir.lengthSq(), `${say}: the other one is ${flat(now.pos, other.pos).toFixed(1)} m off`)
+  }
+  // Sent somewhere by the game, and taken over on the way there: from then on the stick says where he goes.
+  void h.goTo([60, 0]); await L.go(0.6); assert.ok(h.vel.x > 2 || Math.hypot(h.vel.x, h.vel.z) > 2); h.possess(p); await L.go(0.5); await still(h, 'sent by the game'); assert.equal(h.legs.pilot, undefined); assert.equal(h.legs.can.drop, 3.2, 'what he can do on his own feet is what it was'); await L.close()
+})

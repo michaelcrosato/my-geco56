@@ -96,7 +96,9 @@ export class Legs {
   /** Depth it swims at under the surface, or 0. It then never leaves the water. */ dive = 0
   /** Metres per second when no speed is asked for. */ speed: number; walkSpeed: number
   /** Keeps facing this whatever way it goes. */ look?: Place
-  /** Set by the autopilot: it presses this player's buttons instead of moving the entity itself. */ pilot?: Player
+  /** Set by the autopilot: it presses this player's buttons instead of moving the entity itself. */ pilot?: Player; /** What it can do on its own feet. */ private own?: Can
+  /** Presses the buttons of this player from here on, and can do what that hero can; without one it goes on its own feet again, as it did before. */
+  presses(p?: Player, can = this.own ?? this.can) { if (p && !this.pilot) this.own = this.can; if (p || this.pilot) this.can = can; this.pilot = p }
   /** Metres to the next corner of its way. */ left = 0
   /** Its goal cannot be reached: it got as near as it could. */ short = false
   /** True while an order makes it move. */ moving = false

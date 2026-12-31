@@ -76,7 +76,7 @@ export class Autopilot {
   /** Its legs, set up to press buttons. */
   get legs() {
     const e = this.e, l = this.ai.legs(e)
-    if (l.pilot !== this.player) { l.pilot = this.player; const H = this.has('jump') ? jumpOf(e) ?? 1.2 : 0, G = this.g.physics.gravity, [up, down] = heft(e), run = runOf(e) ?? l.speed, time = Math.sqrt(2 * H / (up * G)) + Math.sqrt(2 * H / (down * G)), more = (e.jumps ?? 1) > 1 ? 1.75 : 1; l.can = { jump: H ? run * time * 0.86 * more : 0, up: H * 0.88 * (more > 1 ? 1.6 : 1), drop: 7, swim: true } }
+    if (l.pilot !== this.player) { const H = this.has('jump') ? jumpOf(e) ?? 1.2 : 0, G = this.g.physics.gravity, [up, down] = heft(e), run = runOf(e) ?? l.speed, time = Math.sqrt(2 * H / (up * G)) + Math.sqrt(2 * H / (down * G)), more = (e.jumps ?? 1) > 1 ? 1.75 : 1; l.presses(this.player, { jump: H ? run * time * 0.86 * more : 0, up: H * 0.88 * (more > 1 ? 1.6 : 1), drop: 7, swim: true }) }
     return l
   }
   private has(a: string) { return this.g.inputs.index.has(a) }
@@ -89,7 +89,7 @@ export class Autopilot {
   /** Lets go of everything. */
   stop() { const t = this.task; this.task = null; if (t || this.player.entity?._legs?.pilot) this.release() }
   /** Gives the controls back to the person. */
-  free() { this.stop(); const e = this.player.entity; if (e?._legs) e._legs.pilot = undefined; this.player.input.free() }
+  free() { this.stop(); this.player.entity?._legs?.presses(); this.player.input.free() }
   /** The nearest of those with a tag (or in a list) that it can get to, or nothing. */
   reach(what: string | Entity[]): Entity | undefined {
     const e = this.e, l = (typeof what === 'string' ? this.g.all(what) : what).filter((x) => x.alive && x !== e).map((x) => [x, e.dist(x) + Math.abs(x.pos.y - e.pos.y) * 2] as const).sort((a, b) => a[1] - b[1])

@@ -57,12 +57,12 @@ class Walk {
     const line = !!(e.skills?.plane ?? e.mover?.plane); if (!line && why === 'walk') { const f = g.nav.floor(at, 2.5, { as: e }); if (f) at.copy(f) }
     if (why === 'walk' && Math.hypot(at.x - e.pos.x, at.z - e.pos.z) < 0.3) return; this.end()
     const goal: Goal = this.goal = { why, at, e: why === 'walk' ? undefined : near, t: 0, there: 0, line, stuck: 0, x: e.pos.x, z: e.pos.z }, l = this.legs = this.ai.legs(e)
-    l.pilot = this.hands; l.can = { jump: 0, drop: 2.2, swim: true }; if (line) return
+    l.presses(this.hands, { jump: 0, drop: 2.2, swim: true }); if (line) return
     goal.trip = foe ? l.chase(near!, { near: this.reach(e, near!) }) : l.goTo(use ? near! : at, { near: use ? this.reach(e, near!) : 0.25 }); void goal.trip.then((ok) => { goal.ok = ok })
   }
   /** How near is near enough, from middle to middle. */
   private reach(e: any, x: Entity, far = 0.62) { const plot = x.data.$plot as PlotGoal | undefined; if (plot) return plot.near; const use = this.usable(x, e); return use ? Math.max(0.6, (use.o.r ?? 2.2) * far + (x.data.radius ?? 0)) : radiusOf(e) + radiusOf(x) + 0.75 }
-  end() { const l = this.legs; this.goal = undefined; this.p.data.$want = undefined; this.legs = undefined; if (l?.pilot === this.hands) { l.stop(); l.pilot = undefined } }
+  end() { const l = this.legs; this.goal = undefined; this.p.data.$want = undefined; this.legs = undefined; if (l?.pilot === this.hands) { l.stop(); l.presses() } }
 
   /** After the legs: tells the hero where to go and presses its buttons. */
   after(dt: number) {
