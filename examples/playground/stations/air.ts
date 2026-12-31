@@ -1,6 +1,7 @@
 // Stations: three, long, hoop, flips, spin, pound, heads, hedges: what one can do with one's legs in the air.
-import { t, THREE, type Game, type Maker, type Prop } from 'geco'
+import { THREE, type Game, type Maker, type Prop } from 'geco'
 import type { Body } from '../keys'
+import { leap } from '../leap'
 import type { V3 } from '../mason'
 import { BODY, height, lasts, rise } from '../sizes'
 import { station, type Station, type Yard } from '../yard'
@@ -16,24 +17,23 @@ const THREE_UP = [[1, 4], [1.35, 5], [1.9, 7]] as const
 const DITCH = 2.7, SIDE = 2.7
 
 export const air: Station[] = [
-  station({ id: 'three', at: [22, 8.4], face: LEFT, from: [-9.2, 0], post: [-7.7, 1.9], sign: 'One, two, three', moves: ['double', 'triple'], bell: [3.95, rise(1.9) + BODY.tall - 0.1, 0],
-    say: 'Run and [jump], and again the moment you land: it rings when you hit it. The numbers say where.', show: 'run 0.56, jump 0.3, until land, jump 0.3, until land, jump 0.3, until land, run 0.2, stop 0.5',
+  station({ id: 'three', at: [22, 8.4], face: LEFT, from: [-9.2, 0], sign: 'One, two, three', post: [-7.7, 1.9], say: '[jump] again each time you land: higher and higher.', moves: ['double', 'triple'], bell: [3.95, rise(1.9) + BODY.tall - 0.1, 0],
+    show: 'run 0.56, jump 0.3, until land, jump 0.3, until land, jump 0.3, until land, run 0.2, stop 0.5',
     build(y) {
       // Where the feet of somebody who runs come down: blue, with a number.
       let x = -6.6; [1, 1.35, 1.9].forEach((jumps, i) => { y.shape('run', new THREE.CircleGeometry(0.75, 28).rotateX(-Math.PI / 2).translate(x, 0.016, 0), { air: true }).paint(`${i + 1}`, [x, 0.024, 0], { flat: true, face: LEFT, tall: 0.8 }); x += RUN * (lasts(jumps) + 1 / 60) })
       y.notes(chain([-6.6, 0, 0], [1, 0], RUN, THREE_UP))
     } }),
 
-  station({ id: 'long', at: [35, 4], from: [0, -6], post: [-2.7, -5.4], sign: 'The ditch', moves: ['long'], say: 'Too wide for a jump. The further from the edge you land, the better.', pits: [{ at: [0, 0, SIDE * 2, DITCH * 2], deep: 1.05 }],
+  station({ id: 'long', at: [35, 4], from: [0, -6], sign: 'The moat', post: [-2.9, -5.6], say: 'Slide, then [jump], and see how far you fly.', moves: ['long'], pits: [{ at: [0, 0, SIDE * 2, DITCH * 2], deep: 1.05 }],
     show: 'sprint 0.44, crouch 0.05, jump 0.3, until land, sprint 0.25, stop 0.6', build: ditch }),
 
-  station({ id: 'hoop', at: [35, 15], from: [0, -6.5], post: [-2.4, -5.4], sign: 'Through the paper', moves: ['dive', 'belly', 'roll_out'], show: 'sprint 0.7, roll 0.1, until belly, sprint 0.6, stop 0.5', build: hoop }),
+  station({ id: 'hoop', at: [35, 15], from: [0, -6.5], sign: 'Through the paper', post: [-2.8, -5.6], say: '[roll] while you run: in you go, head first.', moves: ['dive', 'belly', 'roll_out'], show: 'sprint 0.7, roll 0.1, until belly, sprint 0.6, stop 0.5', build: hoop }),
 
-  station({ id: 'flips', at: [17.4, 13.6], face: BACK, look: 0, from: [0, 0], post: [-2.1, -0.9], sign: 'Head over heels', moves: ['backflip', 'sideflip'], bell: [0, rise(1.65) + BODY.tall + 0.15, 1.3], say: 'Up there on your feet, without your hands.',
-    show: 'crouch 0.3, crouch+jump 0.1, back+run 0.6, until land, stop 0.4, ahead+run 0.7, until land, run 0.06, back+run 0.1, jump 0.3, until land, run 0.1, stop 0.5',
+  station({ id: 'flips', at: [26.6, 11.9], face: BACK, look: 0, from: [0, 0], sign: 'Head over heels', post: [-2.3, -1.2], say: 'Stop, [crouch], then [jump]: you turn over backwards.', moves: ['backflip', 'sideflip'], bell: [0, rise(1.65) + BODY.tall + 0.15, 1.3], show: 'crouch 0.3, crouch+jump 0.1, back+run 0.6, until land, stop 0.4, ahead+run 0.7, until land, run 0.06, back+run 0.1, jump 0.3, until land, run 0.1, stop 0.5',
     build(y) { const h = 2.2, z = 3.55; y.block('stone', [0, (h - 0.12) / 2, z], [3.6, h - 0.12, 3]).block('hands', [0, h - 0.06, z], [3.7, 0.12, 3.1], { round: 0.03 }).block('oak', [0, h + 0.002, z], [3.36, 0.02, 2.76], { round: 0.002 }).paint(`${h}`, [0, h - 0.55, z - 1.506], { tall: 0.42 }) } }),
 
-  station({ id: 'spin', at: [22.6, 12.9], from: [-0.2, -0.9], post: [-1.9, -0.9], sign: 'Like a leaf', moves: ['whirl', 'spin_jump'], show: 'run 0.1, left+run 0.13, back+run 0.13, right+run 0.13, ahead+run 0.25, jump 0.3, until land, run 0.08, stop 0.6',
+  station({ id: 'spin', at: [21.8, 11.6], from: [-0.2, -0.9], with: 'flips', say: 'Whirl the stick round and [jump]: you sail down.', moves: ['whirl', 'spin_jump'], show: 'run 0.1, left+run 0.13, back+run 0.13, right+run 0.13, ahead+run 0.25, jump 0.3, until land, run 0.08, stop 0.6',
     build(y) {
       // A ring to whirl in, and the way down from it, slowly, to the middle of a target.
       const T = 0.95, far = (u: number) => RUN * T * u - 0.35, ring = Array.from({ length: 8 }, (_, i): V3 => { const a = i * Math.PI / 4; return [Math.sin(a) * 1.1, 1.35, Math.cos(a) * 1.1] })
@@ -42,13 +42,13 @@ export const air: Station[] = [
       y.shape('chalk', new THREE.RingGeometry(1.02, 1.16, 36).rotateX(-Math.PI / 2).translate(0, 0.012, 0), { air: true })
     } }),
 
-  station({ id: 'pound', at: [27.4, 15], from: [-2, -2.7], post: [-0.9, -2.3], sign: 'Knock them in', moves: ['pound', 'pound_jump'], show: 'run 0.26, jump 0.3, crouch 0.1, until land, stop 0, jump 0.3, wait 0.1, crouch 0.1, until land, jump 0.3, wait 0.1, crouch 0.1, until land, left+run 0, jump 0.3, wait 0.32, crouch 0.1, until land, stop 0.3, ahead+run 0.4, stop 0.4',
+  station({ id: 'pound', at: [17.2, 13.4], from: [-2, -2.7], with: 'three', say: '[crouch] in the air, and you come down hard.', moves: ['pound', 'pound_jump'], show: 'run 0.26, jump 0.3, crouch 0.1, until land, stop 0, jump 0.3, wait 0.1, crouch 0.1, until land, jump 0.3, wait 0.1, crouch 0.1, until land, left+run 0, jump 0.3, wait 0.32, crouch 0.1, until land, stop 0.3, ahead+run 0.4, stop 0.4',
     build: stakes }),
 
-  station({ id: 'heads', at: [21.8, -4], from: [0, -8.6], post: [1.7, -7.9], sign: 'Head to head', moves: ['stomp'], bell: [0, 1.02 + rise() + BODY.tall - 0.1, 11.1], show: 'run 0.42, jump 3.4, until land, stop 0.5',
+  station({ id: 'heads', at: [21.8, -4], from: [0, -8.6], sign: 'Spring heads', post: [2, -7.9], say: 'Land on one, and it throws you to the next.', moves: ['stomp'], bell: [0, 1.02 + rise() + BODY.tall - 0.1, 11.1], show: 'run 0.42, jump 3.4, until land, stop 0.5',
     build: springheads }),
 
-  station({ id: 'hedges', at: [-29, -5], face: BACK, from: [0, 8.5], post: [2.4, 7.6], sign: 'Over the hedges', moves: ['double', 'triple'], say: 'Come off the lip and go on, over both of them, without a stop.', show: 'run 0.52, jump 0.3, until land, jump 0.3, until land, jump 0.3, until land, run 0.3, stop 0.4',
+  station({ id: 'hedges', at: [-29, -5], face: BACK, from: [0, 8.5], sign: 'Two hedges', post: [2.9, 7.6], say: 'Keep jumping as you land: over both of them.', moves: ['double', 'triple'], show: 'run 0.52, jump 0.3, until land, jump 0.3, until land, jump 0.3, until land, run 0.3, stop 0.4',
     build(y) {
       for (const z of [4, -3.2]) y.block('hedge', [0, 0.44, z], [3.5, 0.92, 0.72], { round: 0.16 })
       y.notes(chain([0, 0, 7.1], [0, -1], SPRINT, THREE_UP.slice(1)))
@@ -57,29 +57,25 @@ export const air: Station[] = [
 
 /** Water in the track, between banks of stone. Whoever flies over it is told how far, from the edge that he left. */
 function ditch(y: Yard) {
-  const { g } = y, w = SIDE, wide = 1.7 /* the lawn begins to sink a metre and a half from the hole */, bank = DITCH + wide / 2
+  const w = SIDE, wide = 1.7 /* the lawn begins to sink a metre and a half from the hole */, bank = DITCH + wide / 2
   for (const s of [-1, 1]) {
     y.block('stone', [0, -0.09, s * bank], [(w + wide) * 2, 0.21, wide], { round: 0.03 }).block('rubble', [0, -0.9, s * (DITCH + 0.5)], [w * 2 + 2, 1.5, 1]).block('stone', [s * (w + wide / 2), -0.09, 0], [wide, 0.21, DITCH * 2], { round: 0.03 }).block('rubble', [s * (w + 0.5), -0.9, 0], [1, 1.5, DITCH * 2])
     // The edge from which one flies, and beyond the water how far it is.
-    y.block('run', [0, 0.004, s * bank], [3.2, 0.03, wide - 0.01], { round: 0.004 }).block('chalk', [0, 0.008, s * (DITCH + 0.1)], [3.2, 0.032, 0.16], { round: 0.004 }); for (const far of [6, 7]) y.block('chalk', [0, 0.012, s * (far - DITCH)], [3.2, 0.03, 0.05], { round: 0, air: true }).paint(`${far}`, [-s * 1.95, 0.03, s * (far - DITCH)], { flat: true, face: s > 0 ? 0 : BACK, tall: 0.5 })
+    y.block('run', [0, 0.004, s * bank], [3.2, 0.03, wide - 0.01], { round: 0.004 }).block('chalk', [0, 0.008, s * (DITCH + 0.1)], [3.2, 0.032, 0.16], { round: 0.004 });
   }
   y.notes(chain([0, 0, -DITCH - 0.25], [0, 1], SPRINT * 1.15, [[0.85, 6]]))
-  let edge = 0, best = 0; g.update(() => {
-    const me = g.player.entity as Body | undefined; if (!me) return; const x = Math.abs(me.pos.x - y.at[0]), z = me.pos.z - y.at[1]; if (!me.grounded) { if (x > 3) edge = 0; return }
-    if (edge * z < 0 && Math.abs(z) > DITCH - 0.3) { const far = Math.abs(z) + DITCH, first = !best, more = far > best + 0.05; if (more) best = far; g.hud.popup([me.pos.x, 1.9, me.pos.z], t`${t.num(far, 1)} m` /* so many metres */, { size: more ? 1.7 : 1.2, color: more && !first ? '#ffc020' : '#ffffff' }); if (more && !first) g.sfx('gem', { at: me }) }
-    edge = x < 3 && Math.abs(z) < DITCH + 2 ? Math.sign(z) : 0
-  })
+  leap(y, -DITCH, 1, [6, 7]); leap(y, DITCH, -1, [6, 7])
 }
 
 /** Paper in a hoop that hangs from a beam. A dive goes through it; whoever only runs at it swings the hoop, and tears it too. */
 function hoop(y: Yard) {
-  const { g } = y, top = 2.42, r = 0.8, mid = 1.32, low = mid - top, at = (make: (m: Maker) => void) => y.model([0, top, 0], make, { sculpt: { shape: 'none' } })
+  const { g } = y, top = 2.42, r = 0.8, mid = 1.32, low = mid - top, at = (make: (m: Maker) => void, shadow = true) => y.model([0, top, 0], make, { shadow, sculpt: { shape: 'none' } })
   for (const s of [-1, 1]) y.block('oak', [s * 1.5, top / 2, 0], [0.17, top, 0.17]).block('oak', [s * 1.5, 0.1, 0], [0.2, 0.2, 1.1]); y.block('oak', [0, top, 0], [3.5, 0.17, 0.2], { round: 0.03 })
   // Three things that swing together, seen from the beam: the ring on its ropes, the paper in it, and what is left of that.
   const ring = at((m) => {
     for (let i = 0; i < 12; i++) { m.paint(i % 2 ? '#f6f3ea' : '#e23c28', 'gloss'); m.geometry(new THREE.TorusGeometry(r, 0.055, 8, 5, Math.PI / 6 + 0.01).rotateZ(i * Math.PI / 6)).at(0, low, 0) }
     m.paint('#8a5f38', 'cloth'); for (const s of [-1, 1]) m.tube([[s * 0.55, -0.05, 0], [s * 0.5, low + 0.64, 0]], 0.018)
-  }), torn = at((m) => { m.paint('#f3ead2', 'cloth'); for (let i = 0; i < 11; i++) { const a = i * Math.PI * 2 / 11, l = 0.26 + 0.16 * ((i * 7) % 5) / 4; m.plate([[-0.2, 0], [0.2, 0], [0.05, -l]], 0.006).turn(0.5).at(0, r - 0.03, 0).turn(0, 0, -a).at(0, low, 0) } }), sheet = at((m) => {
+  }), torn = at((m) => { m.paint('#f3ead2', 'cloth'); for (let i = 0; i < 11; i++) { const a = i * Math.PI * 2 / 11, l = 0.26 + 0.16 * ((i * 7) % 5) / 4; m.plate([[-0.2, 0], [0.2, 0], [0.05, -l]], 0.006).turn(0.5).at(0, r - 0.03, 0).turn(0, 0, -a).at(0, low, 0) } }, false), sheet = at((m) => {
     m.paint('#f3ead2', 'cloth'); m.cylinder(r - 0.02, 0.012, { sides: 40, bevel: 0 }).turn(LEFT).at(0, low, 0); m.paint('#2f86dd', 'matte'); m.plate(Array.from({ length: 10 }, (_, i): [number, number] => { const a = i * Math.PI / 5, l = i % 2 ? 0.2 : 0.48; return [Math.sin(a) * l, Math.cos(a) * l] }), 0.03).at(0, low, 0)
   }); torn.visible = false; let swing = 0, fast = 0, gone = -9, way = 1, was = 0
   g.update((dt) => {

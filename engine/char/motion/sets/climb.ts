@@ -5,12 +5,12 @@ import { angleTo, clamp, smooth, wrapAngle, yawOf } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import type { RecipeOptions } from '../../../audio/dsp'
 import { GLIDES, HANGS } from '../../gear'
-import { gearOf, type Bar, type Climbable, type Track } from '../../skills'
+import { gearOf, type Bar, type Climbable, type Track, type Trunk } from '../../skills'
 import { t as text } from '../../../ui/lines'
 import { chimes, strains } from '../airs'
 import type { Body } from '../body'
 import { asideOf, follows, goAlong, keeps, meant, means, rideOn, rides, STAYS, takes, TURNS, wallAt, type Holds } from '../holding'
-import type { Grip, HeroMove, MoveSet, Palm, Rungs, V3 } from '../move'
+import type { Grip, HeroMove, LimbName, MoveSet, Palm, Rungs, V3 } from '../move'
 import { brink, caught, overAt } from './ledge'
 import { wallSoon } from './wall'
 
@@ -103,6 +103,8 @@ function placeBefore(b: Body, c: Climbable): Vector3 {
 // ---- the moment to let go ----
 /** Radians from hanging straight at which a swing throws him furthest, on the way up; metres a second that it takes; and what he gets for it: share faster, share of a jump higher. */
 const RIPE = { rope: [0.36, 0.95], bar: [0.5, 1.15] }, FAST = 3, GAIN = [1.16, 0.3]
+/** A crown that somebody shakes. */
+const RUSTLE: RecipeOptions = { wave: 'noise', filter: 'band', cutoff: 3400, q: 0.5, seconds: 0.42, attack: 0.05, gust: [9, 0.7], volume: 0.5 }
 /** What one hears of it. */
 const CREAK: RecipeOptions = { wave: 'crackle', freq: 46, to: 120, seconds: 0.24, body: 'wood', ring: 0.35, volume: 0.5 }
 /** a: how far he has swung, in radians, on the way up; v: how fast he goes, m/s. A glint at his hands and a creak say when it begins. */
@@ -115,29 +117,60 @@ function perfect(b: Body): boolean { if (!b.steered || b.e.g.clock.tick - b.ripe
 // ---- poles and bars ----
 /** One that he may take hold of now. Of that which he has let go of he does so again only after something else, or from the ground. */
 const barAt = (b: Body, kind: Bar['kind'], ok: (b: Body, r: Bar) => boolean): Bar | undefined => { for (const r of gearOf(b.e.g).bars) if (r.kind === kind && r.e.alive && (r !== b.bar || b.once()) && ok(b, r)) return r }
+/** How thick a pole is so many metres over its foot, and where its middle is there: a trunk goes its own way. */
+const thick = (r: Bar, y: number) => r.trunk ? r.trunk.thick(y) : r.half, middle = (r: Bar, y: number, out: Vector3) => (r.trunk ? r.trunk.at(y, out) : out.set(0, 0, 0)).add(r.e.pos)
+/** So high over his feet he measures how far he is from it, a share of his height. */ const CHEST = 0.6
 /** Metres from the middle of a pole to his. */
-const round = (b: Body, r: Bar) => r.half + b.r * 0.62
-/** A pole that he flies at, or that he pushes against in the air. */
-const poleAt = (b: Body) => b.again > 0 || !b.steered || b.vel.y > 7 || b.pad.push < 0.3 ? undefined : barAt(b, 'pole', meetsPole)
+const round = (b: Body, r: Bar) => thick(r, b.mark + b.h * CHEST) + b.r * 0.62
+/** A pole that he flies at, or that he pushes against in the air; or a tree. */
+const poleAt = (b: Body) => {
+  if (b.again > 0 || !b.steered || b.pad.push < 0.3) return; const r = b.vel.y > 7 ? undefined : barAt(b, 'pole', meetsPole); if (r) return r
+  for (const w of gearOf(b.e.g).woods) { const t = w.trunk(b.pos.x, b.pos.z, b, meetsTree); if (t) return t } // at once: else he would run up its bark as up a wall
+}
+const meetsTree = (b: Body, r: Bar) => (r !== b.bar || b.once()) && meetsPole(b, r)
 function meetsPole(b: Body, r: Bar) {
-  const { pos: p, vel: v, pad } = b, x = r.e.pos.x - p.x, z = r.e.pos.z - p.z, d = Math.hypot(x, z) || 1, up = p.y + b.h * 0.6 - r.e.pos.y; return d < b.r + r.half + 0.28 && up > b.h * 0.5 && up < r.long && (pad.way.x * x + pad.way.z * z) / d > 0.35 && Math.abs(pad.way.x * z - pad.way.z * x) < b.r + r.half /* the stick points at it, not past it */ && (v.x * x + v.z * z) / d > -1
+  const { pos: p, vel: v, pad } = b, foot = r.e.pos, up = p.y + b.h * CHEST - foot.y; if (up < b.h * 0.5 || up > r.long) return false
+  // What stops him stands upright over the foot of a trunk, however that leans: from there he reaches it as well.
+  const m = middle(r, up, _b), half = thick(r, up), near = b.r + half + Math.hypot(m.x - foot.x, m.z - foot.z), x = m.x - p.x, z = m.z - p.z, d = Math.hypot(x, z) || 1
+  return d < near + (r.trunk ? 0.5 : 0.28) && half < TRUNK * b.h && (pad.way.x * x + pad.way.z * z) / d > 0.35 && Math.abs(pad.way.x * z - pad.way.z * x) < near /* the stick points at it, not past it */ && (v.x * x + v.z * z) / d > -1
+}
+/** The thickest trunk that arms go round, a share of his height; and how far round it hands and feet are, in radians from the middle of the side he is on. */
+const TRUNK = 0.31, HUG = { handL: -1.15, handR: 1.15, footL: -0.7, footR: 0.7 } as const, LIMBS = ['handL', 'handR', 'footL', 'footR'] as const
+/** Hands and feet on bark, each on its own side of the trunk. */
+function onBark(b: Body, r: Bar, t: Trunk) {
+  const bent = (y: number, way: V3, out: Vector3) => { const k = t.thick(y); t.at(y, out); out.x += way.x * k; out.z += way.z * k; return out }
+  LIMBS.forEach((l, i) => b.hold(l, { host: r.e, kind: 'line', palm: 'flat', at: xyz(), out: xyz(), along: xyz(0, 1), ends: [0.05, r.long - 0.04], bent } as Rungs, 0.1 + i * 0.02)); b.grip = b.holds.handL?.grip; turnsRound(b, r)
+}
+/** They go round it with him. */
+function turnsRound(b: Body, r: Bar) { for (const l of LIMBS) { const g = b.holds[l]?.grip; if (g?.host !== r.e) continue; _a.copy(b.out).applyAxisAngle(UP, HUG[l]); g.out.x = _a.x; g.out.z = _a.z } }
+/** A crown shakes: leaves come down, and one hears it. */
+function rustles(b: Body, r: Bar, amount: number) {
+  const { leaf } = r.trunk ?? {}, { g } = b.e, y = r.e.pos.y + Math.max(b.pos.y - r.e.pos.y, r.long * 0.72); if (!leaf) return; g.fx?.('_shaken', [b.pos.x, y, b.pos.z], { color: leaf, amount, sfx: false }); g.sfx?.(RUSTLE, { at: b.e, volume: 0.3 + 0.4 * amount, pitch: 0.8 + 0.3 * g.rng.next() })
 }
 function onPole(b: Body, r: Bar) {
+  if (r.trunk) return onBark(b, r, r.trunk)
   const g: Rungs = { host: r.e, kind: 'line', palm: 'bar', at: xyz(), out: xyz(b.out.x, 0, b.out.z), along: xyz(0, 1), aside: r.half * 0.5, ends: [0.05, r.long - 0.04] }; b.grip = g; b.hold('handL', g, 0.1); b.hold('handR', g, 0.13); b.hold('footL', g, 0.14); b.hold('footR', g, 0.17)
 }
 /** Up it with the stick, round it to either side, down it faster and faster; and on its top he stands. */
 function climbsPole(b: Body): string | void {
   const { e, m, pad, pos: p, out: o, bar } = b, r = bar!, S = e.skills; if (!r.e.alive || !rides(b)) return ''; const into = -e.wish.dot(o), side = b.plane ? 0 : asideOf(b), up = meant(b) ?? (Math.abs(pad.y) > 0.35 && Math.abs(pad.y) >= Math.abs(pad.x) ? pad.y : b.grasp.way && side ? 0 : Math.abs(into) > 0.6 ? into : 0)
   const was = S.rate, want = up > 0 ? 2.3 * up : up < 0 ? -5.2 : 0, rate = S.rate = was + clamp(want - was, -(want < 0 ? 12 : 40) * STEP, 40 * STEP), slides = rate < -1.6; b.mark += rate * STEP; if (side && Math.abs(up) < 0.7) { keeps(b, Math.sign(side)); o.applyAxisAngle(UP, side * 2.8 * STEP).normalize() }
-  if (slides !== (b.dust > 0)) { b.dust = +slides; if (slides) { const d = round(b, r); for (const s of [1, -1]) { const at = s > 0 ? 'L' : 'R'; b.hold(`hand${at}`, own(b, 'bar', 0.01 * s, armsOf(b, s > 0 ? 0.71 : 0.59), d), 0.08); b.hold(`foot${at}`, own(b, 'bar', 0.03 * s, b.h * (s > 0 ? 0.16 : 0.08), d), 0.1) } } else onPole(b, r) }
-  const g = b.grip as Rungs; if (g?.host === r.e) { _a.copy(o).applyAxisAngle(UP, -r.e.yaw); g.out.x = _a.x; g.out.z = _a.z }
+  if (slides !== (b.dust > 0)) { b.dust = +slides; if (slides) slidesDown(b, r); else onPole(b, r) }
+  const g = b.grip as Rungs; if (r.trunk) turnsRound(b, r); else if (g?.host === r.e) { _a.copy(o).applyAxisAngle(UP, -r.e.yaw); g.out.x = _a.x; g.out.z = _a.z }
+  // Up in the leaves every pull shakes some of them loose.
+  if (r.trunk && rate && b.mark > r.long * 0.45 && Math.floor(b.mark / 0.9) !== Math.floor((b.mark - rate * STEP) / 0.9)) rustles(b, r, 0.25)
   if (b.mark > r.long - b.h * 0.72 && up > 0) { b.moved = true; return 'pole_top' }
   if (rate < 0 && (b.mark <= 0.02 || b.around.floor(p.x, p.y + rate * STEP - 0.05, p.z) !== undefined && b.t > 0.2)) { e.vel.set(0, Math.max(rate, -4), 0); return '' }
-  const k = 1 - Math.exp(-20 * STEP), d = round(b, r), x = p.x, z = p.z; p.x += (r.e.pos.x + o.x * d - x) * k; p.z += (r.e.pos.z + o.z * d - z) * k; p.y = r.e.pos.y + b.mark; e.vel.set((p.x - x) / STEP, rate, (p.z - z) / STEP); b.clings(); m.lift *= Math.exp(-14 * STEP); b.face(-o.x, -o.z, 18)
+  const k = 1 - Math.exp(-20 * STEP), d = round(b, r), mid = middle(r, b.mark + b.h * CHEST, _a), x = p.x, z = p.z; p.x += (mid.x + o.x * d - x) * k; p.z += (mid.z + o.z * d - z) * k; p.y = r.e.pos.y + b.mark; e.vel.set((p.x - x) / STEP, rate, (p.z - z) / STEP); b.clings(); m.lift *= Math.exp(-14 * STEP); b.face(-o.x, -o.z, 18)
 }
 
+/** Down it with both hands and both feet round it. */
+function slidesDown(b: Body, r: Bar) {
+  const d = round(b, r), k = thick(r, b.mark + b.h * CHEST), hold = (l: LimbName, s: number, x: number, y: number, a: number, seconds: number) => b.hold(l, r.trunk ? own(b, 'flat', Math.sin(a) * k * s, y, d - Math.cos(a) * k, xyz(Math.sin(a) * s, 0, -Math.cos(a))) : own(b, 'bar', x * s, y, d), seconds)
+  for (const s of [1, -1]) { const at = s > 0 ? 'L' : 'R'; hold(`hand${at}`, s, 0.01, armsOf(b, s > 0 ? 0.71 : 0.59), HUG.handR, 0.08); hold(`foot${at}`, s, 0.03, b.h * (s > 0 ? 0.16 : 0.08), HUG.footR, 0.1) }
+}
 /** The top of a pole: for both hands, and for each foot. */
-const topOf = (r: Bar, x: number): Grip => ({ host: r.e, kind: 'point', palm: 'flat', at: xyz(x, r.long, 0), out: xyz(0, 1, 0) })
+const topOf = (r: Bar, x: number): Grip => { const m = r.trunk ? r.trunk.at(r.long, _a) : _a.set(0, 0, 0); return { host: r.e, kind: 'point', palm: 'flat', at: xyz(m.x + x, r.long, m.z), out: xyz(0, 1, 0) } }
 
 /** Bars over his head that his hands meet, if he wants to go along them, not across below them, or holds the jump: how far along them goes to b.mark. */
 const barsOver = (b: Body) => b.again > 0 || !b.steered || !b.flows && b.vel.y > 4 || b.pad.push < 0.3 && !b.pad.down('jump') ? undefined : barAt(b, 'bars', meetsBars)
@@ -321,7 +354,7 @@ function leaps(b: Body) {
   }
   else if (x.kind === 'pole') {
     // The pole is in his way: he swings round it first.
-    const top = b.since('pole_top') < STEP / 2, way = side ? _t.set(pad.way.x, 0, pad.way.z) : top ? _t.set(Math.sin(b.yaw), 0, Math.cos(b.yaw)) : _t.copy(o), s = way.x * o.z - way.z * o.x < 0 ? -1 : 1; if (!top && way.dot(o) < 0) { b.pos.x = x.e.pos.x + way.z * s * round(b, x); b.pos.z = x.e.pos.z - way.x * s * round(b, x) } b.leap(top ? 1.2 : 1); const f = run * (top && !side ? 0.35 : 1); v.x = way.x * f; v.z = way.z * f
+    const top = b.since('pole_top') < STEP / 2, way = side ? _t.set(pad.way.x, 0, pad.way.z) : top ? _t.set(Math.sin(b.yaw), 0, Math.cos(b.yaw)) : _t.copy(o), s = way.x * o.z - way.z * o.x < 0 ? -1 : 1; if (!top && way.dot(o) < 0) { const m = middle(x, b.mark + b.h * CHEST, _a); b.pos.x = m.x + way.z * s * round(b, x); b.pos.z = m.z - way.x * s * round(b, x) } b.leap(top ? 1.2 : 1); const f = run * (top && !side ? 0.35 : 1); v.x = way.x * f; v.z = way.z * f
   } else { const d = side ? w : (x as Climbable).out; b.leap(side ? 0.8 : 0.6); v.x = d.x * run * 0.95; v.z = d.z * run * 0.95 }
 }
 const flown = (b: Body) => { const y = b.yaw; b.fly(1); looks(b, y, 9) }
@@ -371,15 +404,15 @@ export const climb: MoveSet = {
     },
     end: leaves, look: { clip: 'rope_hang', stance: 'swings', about: MID, palm: 'bar', feet: 'free' } },
   // An upright pole: up it, round it, down it, and on its top he stands.
-  pole: { of: 'climb', like: 'climb', on: 'hold', say: text`Jump at a pole. Up and down, round it to either side, [jump] off where the stick points.`, hands: 2, starts: { world: 'air' }, cut: { dash: 0, jump: 0.05, crouch: 0.15, world: false },
+  pole: { of: 'climb', like: 'climb', on: 'hold', say: text`Jump at a pole or a tree. Up and down, round it to either side, [jump] off where the stick points.`, hands: 2, starts: { world: 'air' }, cut: { dash: 0, jump: 0.05, crouch: 0.15, world: false },
     when: (b: Body) => { b.found = poleAt(b); return b.found ? undefined : 'no pole before him' },
     begin: (b: Body) => {
-      const { e, m } = b, r = b.bar = b.found as Bar, p = e.pos, was = p.y; b.out.set(p.x - r.e.pos.x, 0, p.z - r.e.pos.z); if (b.out.lengthSq() < 1e-4) b.out.set(-Math.sin(e.yaw), 0, -Math.cos(e.yaw)); b.out.normalize(); b.mark = clamp(was - r.e.pos.y, 0.05, r.long - b.h * 0.72); m.lift = clamp(was - r.e.pos.y - b.mark, -0.7, 0.7); e.vel.set(0, 0, 0); holds(b); rideOn(b, r.e); b.grasp.clear(); if (b.clung) means(b, 0); b.dust = 0; onPole(b, r); e.g.sfx?.('clank', { at: e, volume: 0.25 })
+      const { e, m } = b, r = b.bar = b.found as Bar, p = e.pos, was = p.y; middle(r, was + b.h * CHEST - r.e.pos.y, _a); b.out.set(p.x - _a.x, 0, p.z - _a.z); if (b.out.lengthSq() < 1e-4) b.out.set(-Math.sin(e.yaw), 0, -Math.cos(e.yaw)); b.out.normalize(); b.mark = clamp(was - r.e.pos.y, 0.05, r.long - b.h * 0.72); m.lift = clamp(was - r.e.pos.y - b.mark, -0.7, 0.7); e.vel.set(0, 0, 0); holds(b); rideOn(b, r.e); b.grasp.clear(); if (b.clung) means(b, 0); b.dust = 0; onPole(b, r); if (r.trunk) rustles(b, r, 0.6); if (!r.trunk?.leaf) e.g.sfx?.('clank', { at: e, volume: 0.25 })
     },
     step: climbsPole, then: { gone: 'fall' }, end: (b: Body) => { b.again = 0.35 }, look: { clip: 'climb_idle', stance: 'climbs', palm: 'bar', feet: 'free' } },
   // On the top of it, on the balls of his feet. The stick turns him, a jump carries him on.
   pole_top: { of: 'climb', like: 'climb', on: 'hold', say: text`Climb up a pole to its top.`, hands: 0, cut: { dash: 0, jump: 0.2, crouch: false, world: false }, then: { gone: 'fall' }, beats: { up: 0.34, stands: Infinity },
-    begin: (b: Body) => { const r = b.bar!; b.from.copy(b.pos); b.to.set(r.e.pos.x, r.e.pos.y + r.long, r.e.pos.z); rideOn(b, r.e); holds(b); b.hold('hands', topOf(r, 0), 0.06) },
+    begin: (b: Body) => { const r = b.bar!; b.from.copy(b.pos); middle(r, r.long, b.to); b.to.y = r.e.pos.y + r.long; if (r.trunk) rustles(b, r, 1); rideOn(b, r.e); holds(b); b.hold('hands', topOf(r, 0), 0.06) },
     step: (b: Body) => {
       const { from: a, to: z, pos: p, pad, e } = b, r = b.bar!; if (!r.e.alive || !rides(b)) return ''; const k = clamp(b.t / 0.34), y = 1 - (1 - clamp(k / 0.8)) ** 2, f = smooth(0.45, 1, k); p.set(a.x + (z.x - a.x) * f, a.y + (z.y - a.y) * y, a.z + (z.z - a.z) * f); e.vel.set(0, 0, 0); b.clings(); if (k > 0.35) b.drop('hands')
       if (k > 0.55 && !b.holds.footL) { b.hold('footL', topOf(r, 0.035), 0.12); b.hold('footR', topOf(r, -0.035), 0.14) } if (k < 1) return; if (pad.push > 0.3) b.face(pad.way.x, pad.way.z, 12)

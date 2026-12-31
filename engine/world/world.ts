@@ -1,6 +1,6 @@
 // g.world({ biome: 'meadow' }) makes a landscape: land, ground, water, plants, landmarks, light and air. The parts are
 // in the files beside this one; this one holds the options, the World object and what a game calls.
-import { Color, Object3D, Vector3 } from 'three'
+import { BufferGeometry, Color, Float32BufferAttribute, Object3D, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed, suggest, warn } from '../core/errors'
@@ -152,6 +152,15 @@ export interface ScatterOptions {
   /** 'none' lets people walk through. */ body?: 'static' | 'none' | 'dynamic'
   /** Leans with the ground, 0..1. */ tilt?: number
   /** Another number, another arrangement. */ seed?: number | string
+}
+export interface IvyOptions {
+  /** The middle of its foot, on the wall it grows on: [4, 0, 6]. */ at: Place
+  /** How wide and how high it grows, in metres: [4, 5]. */ size: [number, number]
+  /** The way it faces, in radians. Default 0: towards +Z, with the wall behind it. */ rot?: number
+  /** Radius of a round tower that it grows on, whose middle is behind at: it goes round it. */ round?: number
+  /** Yellow blossoms among its leaves. */ bloom?: boolean
+  /** Whoever has the skill 'climb' goes up it. Default true. */ climb?: boolean
+  tag?: string | string[]
 }
 export interface GrassOptions {
   /** What grows. Default 'grass'. */ kind?: GrassKind
@@ -551,6 +560,8 @@ declare module '../game' {
     world(o?: WorldOptions): World
     /** Scatters plants, rocks or library models over the ground, drawn cheaply: g.scatter(['oak', 'fern'], { count: 80 }). */
     scatter(names: string | string[], o: ScatterOptions): Scatter
+    /** Grows ivy on a wall that stands there already, for heroes to climb: g.ivy({ at: [4, 0, 6], size: [4, 5], rot: Math.PI }). remove() takes it away. */
+    ivy(o: IvyOptions): Prop
     /** Grows grass or flowers somewhere: g.grass({ at: [0, 0], r: 12, kind: 'daisy' }). A world already has its own. */
     grass(o?: GrassOptions): GrassField
     /** Adds water: g.water({ level: 0, kind: 'ocean' }). Ask it for g.water.height(x, z). */
@@ -594,7 +605,7 @@ export const worldPlugin: Plugin = {
     const chart = () => ((g as any)._levels?.() as { _chart?: WorldMap }[] | undefined)?.find((l) => l._chart)?._chart, kept = () => g.inputs.index.has('journal'); Object.defineProperty(g, '_mapped', { configurable: true, get: () => !!(own ?? live ?? chart()) || !kept() })
     Object.defineProperty(g, 'worldMap', { configurable: true, get: () => own ?? live?.map ?? chart() ?? (g.demo || kept() ? undefined : (above ??= new Above(g)).look()), set: (m: MapImage | WorldMap | null | undefined) => { own = m ? ownMap(g, m, 'g.worldMap') : undefined } })
     Object.defineProperty(g, 'land', { configurable: true, get: () => live })
-    g.scatter = (names, o) => scatter(g, names, o); g.grass = (o = {}) => { check(o, 'GrassOptions', 'g.grass'); const f = lawn(g, o); fields.push(f); g.scene.add(f.root); f.gone = () => { const i = fields.indexOf(f); if (i >= 0) fields.splice(i, 1) }; return f }
+    g.scatter = (names, o) => scatter(g, names, o); g.ivy = (o) => ivy(g, o); g.grass = (o = {}) => { check(o, 'GrassOptions', 'g.grass'); const f = lawn(g, o); fields.push(f); g.scene.add(f.root); f.gone = () => { const i = fields.indexOf(f); if (i >= 0) fields.splice(i, 1) }; return f }
     installBoard(g, (plants, field) => { if (field) return void fields.push(field); if (live || loose) fail(`g.board() came after ${live ? 'g.world()' : 'g.scatter()'}.`, live ? 'A board is a landscape of its own: use one or the other.' : 'Call g.board() first; what you scatter then keeps off its roads and houses.'); loose = new Scenery(plants!) })
   },
   sceneStart(g) { g.on('view', (_rig: unknown, eye: Eye) => { for (const w of waters) if (w.alive) w.viewed(eye) }) },
@@ -664,12 +675,26 @@ function press(g: Game) {
   if (n < most) { const near: [number, any][] = []; for (const e of g.entities) if ((e as any).mover || (e as any).grounded !== undefined || (e.body?.kind === 'dynamic' && e.vel.lengthSq() > 0.3)) { const d = eyes.near(e._ob.position); if (d < 30 && !g.players?.some((p) => p.entity === e)) near.push([d, e]) } near.sort((a, b) => a[0] - b[0]); for (const [, e] of near) add(e) }
   for (; n < 4; n++) P[n].w = 0
 }
+/** Where plants go: into the landscape, or where there is none into a place of their own. */
+const garden = (g: Game) => live ?? (loose ??= new Scenery(new Plants(g, { height: (x: number, z: number) => g.groundAt(x, z), gradient: (x: number, z: number, out = { x: 0, z: 0 }) => { out.x = (g.groundAt(x + 0.5, z) - g.groundAt(x - 0.5, z)); out.z = (g.groundAt(x, z + 0.5) - g.groundAt(x, z - 0.5)); return out } } as any, null)))
+/** Patches of ivy side by side and over each other, and before them something flat to hold on to. */
+function ivy(g: Game, o: IvyOptions): Prop {
+  check(o, 'IvyOptions', 'g.ivy'); const [w, h] = o.size ?? [0, 0], { x, y, z } = toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z), 'g.ivy at'), { plants } = garden(g), rng = new Rng(`ivy/${x}/${y}/${z}`), rot = o.rot ?? 0, R = o.round ?? 0, PATCH = 1.05
+  if (!(w > 0.4 && h > 0.4)) fail(`g.ivy: size is ${JSON.stringify(o.size)}.`, 'Give how wide and how high it grows, in metres: g.ivy({ at: [4, 0, 6], size: [4, 5] }).'); if (R && w > 4 * R) fail(`g.ivy: ${w} m of it do not find room on a tower of ${R} m.`, 'Give at most four times its radius as the width.')
+  /** A place so many metres to the left of its middle and before the wall, and the way it faces there. */ const on = (u: number, off: number): [number, number, number] => { const a = rot + (R ? u / R : 0), k = R ? 0 : u; return [x + (Math.sin(a) - Math.sin(rot)) * R + Math.sin(a) * off + Math.cos(rot) * k, z + (Math.cos(a) - Math.cos(rot)) * R + Math.cos(a) * off - Math.sin(rot) * k, a] }
+  const nx = Math.max(1, Math.round(w / PATCH)), ny = Math.max(1, Math.round(h / PATCH)), all: Taken[] = [], patch = (u: number, up: number, scale: number) => { const [px, pz, a] = on(u, 0); all.push(plants.put(o.bloom ? 'ivy_gold' : 'ivy', px, pz, rng, { y: y + up - 0.65 * scale, yaw: a, scale })) }
+  for (let i = 0; i < nx; i++) for (let k = 0; k < ny; k++) patch((i + 0.5 - nx / 2) * w / nx + rng.range(-0.1, 0.1), (k + 0.5) * h / ny + rng.range(-0.12, 0.12), rng.range(0.95, 1.2))
+  // Beyond where one can hold on it is ragged: here a shoot goes further up, there one to the side.
+  for (let i = 0; i < nx; i++) if (rng.chance(0.55)) patch((i + rng.next() - nx / 2) * w / nx, h + rng.range(0, 0.35), rng.range(0.5, 0.85)); for (const s of [-1, 1]) for (let k = 0; k < ny; k++) if (rng.chance(0.5)) patch(s * (w / 2 + rng.range(0, 0.3)), (k + rng.next()) * h / ny, rng.range(0.5, 0.85))
+  const n = R ? Math.max(2, Math.ceil(w / R / 0.2)) : 1, pos: number[] = []; for (let i = 0; i <= n; i++) for (const off of [0, 0.07]) for (const up of [0, h]) { const [px, pz] = on((i / n - 0.5) * w, off); pos.push(px - x, up, pz - z) } const geo = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(pos, 3))
+  const e = g.mesh(geo, { pos: [x, y, z], body: 'static', shape: 'hull', climb: o.climb ?? true, shadow: false, name: 'ivy', tag: ['ivy', ...(typeof o.tag === 'string' ? [o.tag] : o.tag ?? [])], data: { surface: 'leaves' } }); e.visible = false; e.on('remove', () => { for (const t of all) plants.remove(t) }); return e
+}
 /** Scenery by the handful. */
 function scatter(g: Game, names: string | string[], o: ScatterOptions): Scatter {
   check(o, 'ScatterOptions', 'g.scatter'); const list = Array.isArray(names) ? names : [names]
   if (!list.length) fail('g.scatter() was given no names.', "Example: g.scatter(['oak', 'fern'], { count: 60 }).")
   for (const n of list) if (!SPECIES[n] && !g.assets.has('model', n)) { const near = suggest(n, Object.keys(SPECIES)); if (near && !(g.tool.catalog?.model ?? []).includes(n)) fail(`g.scatter(): there is no plant or model called "${n}".`, near); throw g.assets.missing('model', n, 'g.scatter') }
-  const home = live ?? (loose ??= new Scenery(new Plants(g, { height: (x: number, z: number) => g.groundAt(x, z), gradient: (x: number, z: number, out = { x: 0, z: 0 }) => { out.x = (g.groundAt(x + 0.5, z) - g.groundAt(x - 0.5, z)); out.z = (g.groundAt(x, z + 0.5) - g.groundAt(x, z - 0.5)); return out } } as any, null)))
+  const home = garden(g)
   const board = live ? undefined : g.boards[0], rng = new Rng(`scatter/${o.seed ?? g.seed}/${list.join()}/${home.plants.taken.length}`), c = o.from ? toVec(o.from) : new Vector3(), S = live ? live.terrain.half : board ? Math.max(...board.size) / 2 : 30, R = o.r ?? S, A = o.area, sc = o.scale ?? [0.85, 1.2], items: Taken[] = [], own = !!A || o.from !== undefined
   for (let k = 0; k < o.count * 40 + 260 && items.length < o.count; k++) {
     let x: number, z: number; if (A) { x = A[0] + (A[2] - A[0]) * rng.next(); z = A[1] + (A[3] - A[1]) * rng.next() } else if (R >= S && live) { x = (rng.next() * 2 - 1) * S; z = (rng.next() * 2 - 1) * S } else { const a = rng.next() * 6.283185, d = Math.sqrt(rng.next()) * R; x = c.x + Math.cos(a) * d; z = c.z + Math.sin(a) * d }

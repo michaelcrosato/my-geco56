@@ -43,7 +43,7 @@ export function tools(g: Game, place: Place) {
     // He starts again at the last station he came by.
     const h = me(); if (h.grounded) for (const b of spots) if (Math.hypot(b.pos[0] - h.pos.x, b.pos[2] - h.pos.z) < 2.2) mark = b
   })
-  g.hud.text('tools', { at: 'top', size: 'small', value: () => {
+  g.hud.text('tools', { at: 'top-left', size: 'small', value: () => {
     if (!still) return speed < 1 ? `Speed ${speed}` : ''
     const narrow = innerWidth < 600
     const sincePress = pressed ? narrow ? ` · [${pressed}] +${since}` : ` · ${since} since [${pressed}]` : ''

@@ -54,7 +54,7 @@ export interface SkillsOptions {
   vault?: SkillValue
   /** Runs along walls, and two steps up them. */
   wallrun?: SkillValue
-  /** Climbs what is marked for it, and poles. */
+  /** Climbs poles, trees, ivy and whatever is marked for it. */
   climb?: SkillValue
   /** Swings on monkey bars and high bars. */
   swing?: SkillValue
@@ -136,11 +136,15 @@ export interface Nimble extends Entity {
 export interface Climbable { e: Entity; kind: 'climb' | 'rope'; /** Metres of it. */ h: number; /** The way it faces. */ out: Vector3; w: number; /** A place on it, so far from its foot (ladder) or its top (rope). */ at(s: number, out: Vector3): Vector3; swing?: { x: number; z: number; vx: number; vz: number; rider?: Entity; pushX: number; pushZ: number; /** Metres from its top to the chest of whoever hangs on it. */ held?: number }
   /** Metres from one rung to the next, and from its foot to the first. */ every?: number; first?: number; /** A rope as a place for hands: its top, and y up along it. */ line?: Knob }
 /** Something else to hold on to: an upright pole that stands on e, a row of bars that begins at e and goes on along its z, one bar through the middle of e, along its x, to swing round. */
-export interface Bar { e: Entity; kind: 'pole' | 'bars' | 'bar'; /** Metres from its foot to its top, or from its first bar to the last. */ long: number; /** Metres from its middle to either end of a bar; how thick a pole is. */ half: number; /** Metres that the last bar is higher than the first. */ rise: number; /** Metres from one bar to the next. */ every: number }
+export interface Bar { e: Entity; kind: 'pole' | 'bars' | 'bar'; /** Metres from its foot to its top, or from its first bar to the last. */ long: number; /** Metres from its middle to either end of a bar; how thick a pole is. */ half: number; /** Metres that the last bar is higher than the first. */ rise: number; /** Metres from one bar to the next. */ every: number; /** A pole too thick for hands to close round it: a trunk. */ trunk?: Trunk }
+/** A trunk goes its own way: where its middle is at so many metres over its foot, seen from that, and how thick it is there. leaf: the colour of its leaves. */
+export interface Trunk { at(y: number, out: Vector3): Vector3; thick(y: number): number; leaf?: string }
+/** Whoever knows the trees of a place: the first whose trunk is near and that somebody can use. */
+export interface Woods { trunk<T>(x: number, z: number, who: T, ok: (who: T, r: Bar) => boolean): Bar | undefined }
 /** Something to grind along. */
 export interface Track { e: Entity; hang: boolean; closed: boolean; length: number; lo: Vector3; hi: Vector3; points: Vector3[]; step: number; speed: number; at(s: number, out: Vector3): Vector3; along(s: number, out: Vector3): Vector3 }
-const gear = new WeakMap<Game, { climb: Climbable[]; rails: Track[]; bars: Bar[] }>()
-export const gearOf = (g: Game) => { let x = gear.get(g); if (!x) gear.set(g, x = { climb: [], rails: [], bars: [] }); return x }
+const gear = new WeakMap<Game, { climb: Climbable[]; rails: Track[]; bars: Bar[]; woods: Woods[] }>()
+export const gearOf = (g: Game) => { let x = gear.get(g); if (!x) gear.set(g, x = { climb: [], rails: [], bars: [], woods: [] }); return x }
 
 /** Words of today, words that a side view leaves out of "everything" because its heights are made for plain jumps, and all words. */
 const SIX = ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], DEEP = new Set(['tricks', 'dive', 'wallrun', 'swing']), ALL = Object.keys(WORDS).filter((w) => w !== 'go')

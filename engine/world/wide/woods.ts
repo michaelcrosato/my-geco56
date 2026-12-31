@@ -99,6 +99,10 @@ export class Woods {
       const s = this.square(i >> 2, j >> 2, true), X = i * CELL - reach, Z = j * CELL - reach, all = [...s.trees, ...s.small!].filter((w) => w.x >= X && w.x < X + CELL && w.z >= Z && w.z < Z + CELL && (w.sp.solid || w.sp.hull)); for (const w of all) w.body = this.plants.firm(w.sp, w.name, w.v, w.scale, w.w, this.pose(w, 0)); this.solids.set(k, { all, used: now })
     }
   }
+  /** @internal The first tree here that is solid, has a trunk to climb, and suits. */
+  near(x: number, z: number, ok: (w: Taken) => boolean): Taken | undefined {
+    const a = (v: number) => Math.floor((v + this.t.reach) / CELL); for (let j = a(z - 4); j <= a(z + 4); j++) for (let i = a(x - 4); i <= a(x + 4); i++) for (const w of this.solids.get(cell(i, j))?.all ?? []) if (w.sp.stem && Math.abs(w.x - x) < 4 && Math.abs(w.z - z) < 4) { w.stem ??= { of: w.sp.stem(w.v), yaw: w.yaw, wide: w.w, high: w.scale, y: w.y }; if (ok(w)) return w }
+  }
   /** @internal All that is solid within a rectangle, for whoever looks for a way through. */
   trunks(x0: number, z0: number, x1: number, z1: number, fn: (x: number, y: number, z: number, r: number, h: number) => void) {
     const { reach } = this.t, a = (v: number) => clamp(Math.floor((v + reach) / SIDE), 0, this.n - 1); for (let j = a(z0 - 4); j <= a(z1 + 4); j++) for (let i = a(x0 - 4); i <= a(x1 + 4); i++) { const s = this.square(i, j, true); for (const l of [s.trees, s.small!]) for (const w of l) {

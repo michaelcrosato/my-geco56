@@ -109,7 +109,7 @@ test('where a hand is by the rules alone is the same whoever draws him and how o
 test('the head comes round with the shoulders through a blow, a narrow passage, a change of climbing direction and a half-turn', async () => {
   const { s } = await yard('squeeze'), { g } = s, h = g.player.entity, Y = g.state.yard
   const head = h._look.body.bones[5], a = h.quat.clone(), b = a.clone()
-  for (const [id, move] of [['squeeze', 'squeeze'], ['cliff', 'climb'], ['drill', 'stagger'], ['lower', 'let_go']]) {
+  for (const [id, move] of [['squeeze', 'squeeze'], ['ivy', 'climb'], ['drill', 'stagger'], ['lower', 'let_go']]) {
     Y.begin(Y.start(id)); await s.run(0.4)
     let done = false, met = false, most = 0
     Y.show(id).then(() => { done = true })

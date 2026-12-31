@@ -495,9 +495,14 @@ test('a short cape follows a sprint and clears the wall after a change of outfit
   } finally { await s.close() }
 })
 
+// What the station shows lets go before the end. Along here one goes to the
+// last rung, leaps off it to the high bar and swings over that as well.
+const ALONG = 'run 0.42, jump 0.3, until bars, run 3, jump 0.3, until high_bar, run 1.92, jump 0.3, until land, run 0.2, stop 0.5'
+
 test('short arms catch the bars and carry a large helmet all the way under and out', async () => {
-  await toy('bars', async (h, play) => {
+  await toy('bars', async (h, play, g) => {
     const gap = helmet(h)
+    g.state.yard.stations.find(x => x.id === 'bars').show = ALONG
     for (const fps of [30, 144]) for (const id of ['bars', 'highbar']) {
       const high = id === 'highbar', move = high ? 'high_bar' : 'bars'
       let held = 0, count = 0, left = 0, overhead = 0, room = Infinity, reach = 0, first, both
@@ -513,15 +518,20 @@ test('short arms catch the bars and carry a large helmet all the way under and o
           }
         }
         if (name === 'leap_off') left++
-        // The rung, the side beams and both posts. Check the approach
-        // and launch too, when the hands are away from the bar.
+        // The rungs and the side beams, the posts and the roof of the pergola
+        // round them, and the bar behind. Check the approach and launch too,
+        // when the hands are away from the bar.
         room = Math.min(room, gap(({ x, y, z }) => {
-          if (high) return Math.hypot(y - 2.75, z - 17.4) - 0.024
-          const rung = Math.max(0, Math.min(12, Math.round((z - 15.8) * 12 / 5.6)))
-          const side = Math.abs(Math.abs(x - 5.2) - 0.53)
-          return Math.min(Math.hypot(y - 2.6, z - 15.8 - rung * 5.6 / 12) - 0.02,
-            Math.max(side - 0.03, Math.abs(y - 2.6) - 0.04, 15.74 - z, z - 21.46),
-            Math.max(y - 2.6, Math.hypot(side, Math.min(Math.abs(z - 15.8), Math.abs(z - 21.4))) - 0.045))
+          const bar = Math.hypot(y - 2.75, x - 9.1) - 0.024
+          if (high) return bar
+          const rung = Math.max(0, Math.min(12, Math.round((x - 0.4) * 12 / 5.6)))
+          const wide = Math.abs(z - 18), side = Math.abs(wide - 0.53)
+          const post = Math.abs(x - 0.6 - 2.6 * Math.max(0, Math.min(2, Math.round((x - 0.6) / 2.6))))
+          return Math.min(bar, Math.hypot(y - 2.6, x - 0.4 - rung * 5.6 / 12) - 0.02,
+            Math.max(side - 0.03, Math.abs(y - 2.6) - 0.04, 0.34 - x, x - 6.06),
+            Math.max(post - 0.1, Math.abs(wide - 0.95) - 0.1, y - 3.2),
+            Math.max(post - 0.08, wide - 1.35, Math.abs(y - 3.24) - 0.09),
+            Math.max(-x, x - 6.4, Math.min(wide, Math.abs(wide - 0.8)) - 0.04, Math.abs(y - 3.36) - 0.04))
         }))
       })
       const label = JSON.stringify({ fps, id, overhead, first, both, held, count, left, room, reach })
@@ -534,6 +544,7 @@ test('short arms catch the bars and carry a large helmet all the way under and o
 test('the terrace, bell and diving tower work at all three heights and leaving the pool ends the swim on all five bodies', async () => {
   const { s } = await yard('terrace'), { g } = s, y = g.state.yard
   try {
+    y.stations.find(x => x.id === 'bars').show = ALONG
     let bells = 0
     g.on('bell', () => bells++)
     for (let i = 0; i < 5; i++) {
@@ -606,7 +617,7 @@ test('a release early, late or nearly straight up clears the bar again on the de
         if (move === 'leap_off') {
           if (h.vel.y > 0) up++
           else down++
-          room = Math.min(room, gap(({ y, z }) => Math.hypot(y - 2.75, z - 17.4) - 0.024))
+          room = Math.min(room, gap(({ x, y }) => Math.hypot(y - 2.75, x - 9.1) - 0.024))
           speed = Math.max(speed, fps * p.distanceTo(prior))
         }
         prior = p
