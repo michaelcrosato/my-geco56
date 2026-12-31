@@ -366,7 +366,7 @@ test('steps are bytes: the same bytes play the same for someone else, and code c
   const s = await start(`{ pointer: true, gas: true }`, { code: TABLE() }); await steps(s, 2)
   await s.eval((g) => { const b = g.find('b'); g.input.set({ point: b, tap: true, hold: ['gas'], move: [0.5, -0.25], yaw: 1, pitch: 0.2 }) }); await steps(s, 1); assert.deepEqual(await s.eval((g) => { const p = g.input.pointer; return [p.pressed, p.down, p.tap, p.over.is('b'), +p.ground.x.toFixed(2)] }), [true, true, false, true, 6])
   await steps(s, 1); assert.deepEqual(await s.eval((g) => [g.input.pointer.tap, g.input.pointer.released, g.state.clicks]), [true, true, ['b Player 1']]); const [a, b] = await s.eval((g) => { const f = g.inputs.sample(g.player).slice(); g.inputs.setPlayers(2); const q = g.players[1]; q.local = false; g.inputs.apply(q, f); g.inputs.apply(g.player, f); return [g.player, q].map((p) => [p.input.move.x, p.input.move.y, p.input.yaw, p.input.pitch, p.input.down('gas'), p.input.pointer.ground.x, p.device]) })
-  assert.deepEqual(a, b); near(a[2], 1, 1e-3); near(a[0], 0.5, 0.01); assert.equal(await s.eval((g) => g.inputs.sample(g.player).length), 40); await fine(s)
+  assert.deepEqual(a, b); near(a[2], 1, 1e-3); near(a[0], 0.5, 0.01); assert.equal(await s.eval((g) => g.inputs.sample(g.player).length), 41); await fine(s)
 })
 
 test('over a shoulder nobody looks for what the middle of the picture is on before a rule asks; whoever asks hears it at once, and from then on it is always known', async () => {
