@@ -28,6 +28,11 @@ export const finished = (g: Game, what: string, is: () => boolean) => { g.after(
 // ---- what makes way for the eye ----
 /** Something that thins out before an eye from which it hides whom that looks at: the roof over her, a wall before her, a sign. */
 export interface Way { /** Is it between the two? */ hides(eye: THREE.Vector3, who: Who): boolean; /** Cameras look past it, as if it were not solid, for as long. Default: while it hides her. */ past?(eye: THREE.Vector3, who: Who): boolean; /** How much of it always stays, 0 to 1. */ least?: number }
+/** Something slim that stands upright at a place in the world, a post, a column, a sign: it is in the way right before the eye, and where it is less than beside metres off the line from there to whoever is looked at. */
+export const slim = ([x, y, z]: V3, beside: number, near = 2 * beside): Way => ({ hides: (eye, { pos }) => {
+  const dx = pos.x - eye.x, dz = pos.z - eye.z, k = ((x - eye.x) * dx + (z - eye.z) * dz) / (dx * dx + dz * dz || 1); if (k >= 0.92 || Math.abs(eye.y - y) > 4) return false
+  return Math.hypot(x - eye.x, z - eye.z) < near || k > 0 && Math.hypot(eye.x + dx * k - x, eye.z + dz * k - z) < beside && Math.abs(eye.y + (pos.y - eye.y) * k - y) < 2.4
+} })
 interface Seen extends Way { /** How much of it there is in the picture that is being made. */ paint: { there: number }; open: boolean }
 /** All of them, each for every eye by itself: nobody's roof opens because somebody else has gone in. */
 export class Ways {

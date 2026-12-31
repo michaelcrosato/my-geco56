@@ -4,7 +4,7 @@
 // The tower stands by itself, too, wherever a game wants one: tower(site(g, { at: [0, 40] })).
 import { greatBell } from './bells'
 import type { Yard } from './builder'
-import type { V3 } from './mason'
+import { slim, type V3 } from './mason'
 import { SIZE } from './sizes'
 
 const { roof: ROOF } = SIZE, LEFT = Math.PI / 2, BACK = Math.PI, RAD = Math.PI / 180
@@ -102,7 +102,7 @@ export function tower(y: Yard, { foot = 0, line }: TowerOptions = {}) {
   // From the lesser tower a line goes down over the garden, and drops whoever hangs on it into the lake.
   if (line) { const ax = side[0] + 0.6, az = side[2] - 2.3; y.rail([[ax, to + 2.5, az], ...line], { hang: true, posts: false, color: '#ffc23d' }); y.block('oak', [ax, to + 1.4, az + 0.3], [0.16, 2.8, 0.16]).block('oak', [ax, to + 2.7, az], [0.16, 0.16, 0.9], { air: true }) }
   // The bell under its roof, by a fire in the evening, and a plank from which one leaps; notes in the air show the way down.
-  for (let i = 0; i < 8; i++) y.drum('trim', on(i * 45 + 22.5, 2.35, floor), 0.13, 3.4, { sides: 10 }); y.ring('trim', [0, floor + 3.4, 0], [1.9, 2.75], 0.3).drum('slate', [0, floor + 3.7, 0], 3.5, 6, { top: 0, sides: 36 }).drum('oak', [0, floor + 9.3, 0], 0.05, 1.8, { sides: 8 }).block('oak', [0, floor + 3.45, 0], [4.4, 0.24, 0.24]); greatBell(y, [0, floor + 2.2, 0]); y.flag([0, floor + 11, 0])
+  for (let i = 0; i < 8; i++) { const at = on(i * 45 + 22.5, 2.35, floor); y.over({ least: 0.12, ...slim(y.to(...at), 0.4, 2.2) }, () => y.drum('trim', at, 0.13, 3.4, { sides: 10 })) } y.ring('trim', [0, floor + 3.4, 0], [1.9, 2.75], 0.3).drum('slate', [0, floor + 3.7, 0], 3.5, 6, { top: 0, sides: 36 }).drum('oak', [0, floor + 9.3, 0], 0.05, 1.8, { sides: 8 }).block('oak', [0, floor + 3.45, 0], [4.4, 0.24, 0.24]); greatBell(y, [0, floor + 2.2, 0]); y.flag([0, floor + 11, 0])
   y.lamp([0, floor + 2.6, 0], { power: 3.4, range: 13, flicker: 0.3 }).notes(Array.from({ length: 16 }, (_, i): V3 => { const s = 7 + i * 4.3, [a, , b] = on(-38, s, 0); return [a, floor + 1.9 - (s - 4.5) * 0.314, b] }))
   y.block('oak', on(-38, 3.6, floor - 0.1), [0.9, 0.12, 2.4], { turn: away(-38) }).block('run', on(-38, 3.6, floor), [0.8, 0.09, 2.3], { turn: away(-38) })
   // Whoever stands on the lesser tower sees where it goes on, and whoever is at the top the plank and all of the garden, from under the bell.
