@@ -54,8 +54,8 @@ const tower = (deg: number, r: number): XZ => { const [x, , z] = onTower(deg, r,
  * Ways on which one thing leads to the next without a foot on the ground. chain: from the gate over rope, bars, high bar and rail onto the roof of the castle. tower: from there up the great tower, with
  * ten different moves. Nobody is told of them; tests run them, and so does the title.
  */
-export const WAYS: Record<'chain' | 'tower', { from: Start; legs: readonly Leg[] }> = {
-  chain: { from: { id: '', pos: [-17.4, 0, 18], yaw: Math.PI / 2 }, legs: [{ to: [17, 31], how: () => keys('run 0.6, jump 0.3, until rope, run 0.5, jump 0.3, until go, run 0.3, until bars, run 3, jump 0.3, until high_bar, run 1, until ripe, jump 0.3, until rail, run 1, right+run+jump 0.3, until go, stop 0.3', Math.PI / 2) }] },
+export const WAYS: Record<'chain' | 'tower', { from: Start; legs: readonly Leg[]; /** Stations that it leads over. */ over?: readonly string[] }> = {
+  chain: { over: ['rope', 'bars', 'highbar', 'rail'], from: { id: '', pos: [-17.4, 0, 18], yaw: Math.PI / 2 }, legs: [{ to: [17, 31], how: () => keys('run 0.6, jump 0.3, until rope, run 0.5, jump 0.3, until go, run 0.3, until bars, run 3, jump 0.3, until high_bar, run 1, until ripe, jump 0.3, until rail, run 1, right+run+jump 0.3, until go, stop 0.3', Math.PI / 2) }] },
   tower: { from: { id: '', pos: [17.2, 5, 34.5], yaw: 0.8 }, legs: [
     { to: tower(-46, 4.35), near: 0.5, press: [{ key: 'jump', at: tower(-46, 5), before: 1.2, hold: 0.3 }] }, { to: tower(-30, 4.62), push: 'walk', near: 0.2 }, { to: tower(-17, 4.66), push: 'walk', near: 0.2 }, { to: tower(-3, 4.62), push: 'walk', near: 0.2 }, { to: tower(9, 4.62), push: 'walk', near: 0.15 },
     { to: tower(40, 3.6), push: 'walk', near: 0.2, how: by('turn 0, run 0.06, jump 0.35, until hang, stop 0.2, jump, until go') },

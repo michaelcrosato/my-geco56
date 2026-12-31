@@ -2,7 +2,7 @@
 // and proof, where it all comes in one run. Whatever a hand is on does something, and is ready again by itself. A phone draws all of it:
 // what stands still is built of the yard's own blocks, which cost nothing more, and only what moves is a thing of its own, seen from near.
 import { clamp, THREE, type Door, type Entity, type Maker, type Prop, type PropOptions } from 'geco'
-import { either, house as home, lives, Room, timber, wall } from '../houses'
+import { either, house as home, lane, lives, Room, timber, wall } from '../houses'
 import type { Body } from '../keys'
 import type { V3 } from '../mason'
 import { somebody, station, type Station, type Yard } from '../yard'
@@ -22,11 +22,8 @@ export const house: Station[] = [
   station({ id: 'door', at: [41, -25], face: BACK, from: [0, 9.3], say: 'Do not slow down for any of them.', moves: ['door'], show: 'sprint 2.4, stop 0.5',
     build(y) {
       // A lane under a roof, open at both ends; what is above the doors goes with the roof.
-      const room = home(y, { size: [4.4, 18], walls: ['', '\\.......', '', ''], rise: 1.7, over: 0.4 }), hall = new Room(y.turned([-8.05, 0, -2.2]), 11.3, 14.4), side = y.turned([-2.2, 0, 0], -LEFT)
+      const room = lane(y, 18, [[6, 'wood', 1.2], [2, 'manor', 2.2], [-2, 'wood', 1.2], [-6, 'manor', 2.2]], ['', '\\.......', '', '']), hall = new Room(y.turned([-8.05, 0, -2.2]), 11.3, 14.4), side = y.turned([-2.2, 0, 0], -LEFT)
       wall(side, [-9, 0], [9, 0], [], { way: either(room.wall(side, 18), hall.wall(side, 18)), dress: () => timber(side.turned([7, 0, 0.13]), 4, '\\/') }); y.block('oak', [-2.2, 1.35, -9.2], [0.3, 2.7, 0.5]) // between the lane and the hall there is only this one
-      const doors = [[6, 'wood', 1.2], [2, 'manor', 2.2], [-2, 'wood', 1.2], [-6, 'manor', 2.2]] as const
-      for (const [z, look, w] of doors) { wall(y, [-2.1, z], [2.1, z], [[0, w]], { way: room.wall(y.turned([0, 0, z]), 4.2) }); y.door({ at: [0, 0, z], look, size: [w, 2.2] }) }
-      y.hint({ at: [0, 1, 0], size: [5, 4, 20], pitch: 0.42, distance: 5.4 }) // over the walls, so that one sees the next door
     } }),
 
   // The front of the house: three doors that wait, and behind them one room.

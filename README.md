@@ -66,7 +66,7 @@ Every number, verdict and reply is in [eval/results](eval/results), with the sou
 | `tools/` | the `geco` command |
 | `assets/` | the library, with a catalogue of sources and licences |
 | `docs/` | one page per topic |
-| `examples/` | small games; `./geco new x --from towers` copies one |
+| `examples/` | small games; `./geco new x --from towers` copies one. The largest is a place to run about in, with towers and houses to take along: `./geco docs playground` |
 | `pipeline/` | how the library was made; only needed to rebuild it |
 | `eval/` | how the engine is measured against agents working without it |
 | `tests/` | `npm test`, or `./geco test --engine` on a machine without npm |

@@ -1,5 +1,5 @@
-// Every height and width of the yard, worked out from what the flagship can do, and tried in place by tests/motion-yard.test.mjs. Another
-// body has other numbers: give them here and the whole yard fits it.
+// Every height and width of the garden, worked out from what its heroine can do. Another body has other numbers: give them here, and all
+// that is built with them fits it.
 import { clamp } from 'geco'
 
 /** The body it is built for: metres tall, height of a plain jump, and where its hands are when it reaches up, in heights. */
