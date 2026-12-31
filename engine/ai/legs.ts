@@ -237,7 +237,7 @@ export class Legs {
       else if (!this.ask && (moved > 0.4 || !this.route)) { this.goal.copy(p); this.redo = 1e9; this.request(to) }
     }
     if (this.direct) { this.left = d; this.toward(p.x, p.z, speed, target || this.order?.kind === 'patrol' ? 0 : stop); return 'on' }
-    if (!this.route) { if (!this.ask && !target) return 'none'; this.want.x *= 0.9; this.want.z *= 0.9; this.left = d; return 'on' }
+    if (!this.route) { if (!this.ask && !target) return 'none'; this.left = d; if (d > 60) this.toward(p.x, p.z, speed, 0) /* over so far it takes a while to find the way: he sets out meanwhile */; else { this.want.x *= 0.9; this.want.z *= 0.9 } return 'on' }
     this.fresh(to, target)
     const end = this.follow(speed, stop, !target)
     if (end) { if (target) { this.halt(); this.short = true; return 'there' } if (this.route.partial) { this.short = true; return d < Math.max(stop, this.r + 1) ? 'there' : 'none' } return 'there' }

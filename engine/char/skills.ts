@@ -160,6 +160,7 @@ export interface Maker {
   /** What he carries: metres from his middle ahead to its own, half its width, and the hands it takes. */ readonly carries?: { readonly ahead: number; readonly half: number; readonly limbs: readonly unknown[] }
   /** A crate before him that his hands reach: he takes hold of it with the button that uses things. */ readonly crate?: Entity
   /** Both begin a move that takes two, at once: what each of them makes, and what happens when they have hold of each other. False if they have no such moves. */ makes(at: Entity, lead: string, mate: string, does?: () => void): boolean; /** Are they still at it? */ readonly made: boolean; /** Has somebody else hold of him: is he carried, or at a move that takes two? */ readonly taken: boolean; /** What he does reaches somebody else, or a toy, and not only himself: nobody plays him on ahead of the world (net/hub/ahead.ts). */ readonly bound: boolean; /** Does he make one with this one, carry him, or go up to him for it? */ with(e: Entity): boolean
+  /** Who carries him, or makes a move with him that takes two. */ readonly host?: Entity; /** Is he at something that hero.do has asked of him? */ readonly asked: boolean
 }
 /** @internal For the rules of before, skills that carry out their moves by themselves stand here (motion/skills-today.ts). */
 export const before: { Skills?: new (e: Nimble, o: HeroOptions, where: string) => Skills } = {}

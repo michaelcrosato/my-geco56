@@ -91,7 +91,7 @@ export const buddyPlugin: Plugin = {
     }
   },
   sceneStart(g: Game) { all.delete(g) },
-  tick(g: Game) { const l = all.get(g); if (l && g.clock.tick % EVERY === 0) for (const T of l) { if (!T.b.player && T.b.alive) minds(g, T, T.b, T.a); else if (!T.a.player && T.a.alive) minds(g, T, T.a, T.b) } },
+  tick(g: Game) { const l = all.get(g); if (l && g.clock.tick % EVERY === 0) for (const T of l) { if (T.a.asleep && T.b.asleep) continue /* far from everybody they rest side by side */; if (!T.b.player && T.b.alive) minds(g, T, T.b, T.a); else if (!T.a.player && T.a.alive) minds(g, T, T.a, T.b) } },
 }
 /** What somebody does by himself whom nobody plays. m: him, w: the other one. */
 function minds(g: Game, T: Two, m: Pal, w: Pal) {
