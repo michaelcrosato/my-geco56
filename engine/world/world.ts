@@ -594,7 +594,7 @@ export const worldPlugin: Plugin = {
     const chart = () => ((g as any)._levels?.() as { _chart?: WorldMap }[] | undefined)?.find((l) => l._chart)?._chart, kept = () => g.inputs.index.has('journal'); Object.defineProperty(g, '_mapped', { configurable: true, get: () => !!(own ?? live ?? chart()) || !kept() })
     Object.defineProperty(g, 'worldMap', { configurable: true, get: () => own ?? live?.map ?? chart() ?? (g.demo || kept() ? undefined : (above ??= new Above(g)).look()), set: (m: MapImage | WorldMap | null | undefined) => { own = m ? ownMap(g, m, 'g.worldMap') : undefined } })
     Object.defineProperty(g, 'land', { configurable: true, get: () => live })
-    g.scatter = (names, o) => scatter(g, names, o); g.grass = (o = {}) => { check(o, 'GrassOptions', 'g.grass'); const f = lawn(g, o); fields.push(f); g.scene.add(f.root); f.gone = () => { const i = fields.indexOf(f); if (i >= 0) fields.splice(i, 1) }; return f }
+    g.assets.grown = SPECIES; g.scatter = (names, o) => scatter(g, names, o); g.grass = (o = {}) => { check(o, 'GrassOptions', 'g.grass'); const f = lawn(g, o); fields.push(f); g.scene.add(f.root); f.gone = () => { const i = fields.indexOf(f); if (i >= 0) fields.splice(i, 1) }; return f }
     installBoard(g, (plants, field) => { if (field) return void fields.push(field); if (live || loose) fail(`g.board() came after ${live ? 'g.world()' : 'g.scatter()'}.`, live ? 'A board is a landscape of its own: use one or the other.' : 'Call g.board() first; what you scatter then keeps off its roads and houses.'); loose = new Scenery(plants!) })
   },
   sceneStart(g) { g.on('view', (_rig: unknown, eye: Eye) => { for (const w of waters) if (w.alive) w.viewed(eye) }) },

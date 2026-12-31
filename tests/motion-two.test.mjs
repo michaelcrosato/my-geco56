@@ -49,6 +49,8 @@ test('nobody stands in anybody: heads as wide as those of toys stay beside each 
   const L = await lawn(`g.box({ pos: [0, 1.65, 22], size: [6, 3.3, 4], body: 'static' })`, { other: 'orc', tall: 2.9 }), { h, b } = L; for (const move of ['carry', 'throw', 'boost']) { await L.put(1.8); assert.equal(await L.do(h, move, b), false); assert.match(h.why(move), /too big/, move) } await L.put(1.8); assert.equal(await L.do(b, 'throw', h), true); await L.go(2); await L.close()
   // To a hand that he cannot reach however high he leaps nobody is called: she would lie there for ever.
   const far = await lawn(`g.box({ pos: [0, 2.4, 22], size: [6, 4.8, 4], body: 'static' })`); far.h.pos.set(0, 4.8, 20.5); far.b.pos.set(0, 0, 18.6); far.h._snap(); far.b._snap(); await far.go(0.4); assert.equal(await far.do(far.h, 'hand_up', far.b), false); assert.match(far.h.why('hand_up'), /reach/); await far.close()
+  // Nor does he leap at it for ever when a beam keeps him from it: then she gets up again.
+  const beam = await lawn(`g.box({ pos: [0, 1.65, 22], size: [6, 3.3, 4], body: 'static' }); g.box({ pos: [0, 2.2, 19.6], size: [6, 0.2, 0.8], body: 'static' })`); beam.h.pos.set(0, 3.3, 20.5); beam.b.pos.set(0, 0, 18.6); beam.h._snap(); beam.b._snap(); await beam.go(0.4); let leaps = 0; beam.b.on('move', (m) => { if (m === 'jump') leaps++ }); assert.equal(await beam.do(beam.h, 'hand_up', beam.b, 8), false); assert.ok(leaps > 0 && leaps < 4, `${leaps} leaps`); await beam.close()
 })
 
 test('an animal is stroked with the hand on its head, however big it is, and its muzzle is not in whoever strokes it; what that hand does moves no other', async () => {
