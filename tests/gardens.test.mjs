@@ -93,6 +93,13 @@ test('from above squares are done in the order in which they were tapped, each o
   done.length = 0; for (let c = 1; c < 5; c += 0.1) { I.set({ point: at(Math.round(c), 1), down: true }); await s.run(0.05) } assert.equal(done.length, 0, 'he waits until it is lifted'); I.set({ down: false }); await s.run(10); assert.equal(done.join(' '), '1,1 2,1 3,1 5,1'); assert.deepEqual(s.errors(), []); await s.close()
 })
 
+test('from above a finger means the plant that is under it, however high that stands, and what lay there when it came down, though the picture moves on', async () => {
+  const s = await yard(`for (const q of S.f.squares) { S.f.plot.do('dig', q); S.f.plot.do('sow', q, 'tomato'); Object.assign(q, { age: 1, ripe: true }) } S.done = []; g.on('reaped', (...a: any[]) => { const q = a.find((x) => x && typeof x === 'object' && 'dug' in x); S.done.push(q.c + ',' + q.r) })`, { camera: 'iso', controls: 'controls: { hero: true, tapToWalk: true }' }), { f, done, who: [e] } = s.g.state, p = s.g.players[0], { point } = s.g.inputs.devices.seat(p); await s.run(1); s.frame()
+  const on = (c, r, up) => { const v = f.place(f.at(c, r)); v.y += up; v.project(p.camera.three); return [(v.x + 1) / 2, (1 - v.y) / 2] }, under = () => { const q = f.at(p.input.pointer.ground); return `${q?.c},${q?.r}` }
+  for (const [c, r] of [[3, 1], [2, 2], [4, 1]]) for (const up of [0.5, 0.8, 1.15]) { point.press(...on(c, r, up)); await s.tick(1); assert.equal(under(), `${c},${r}`, `${up} m up`); point.release(false); await s.tick(2) } for (const q of f.squares) q.ripe = q.c === 3; f.plot.turn++; s.frame()
+  const at = on(3, 2, 0.8); point.press(...at); await s.tick(1); e.pos.x += 1.2; e._snap(); for (let i = 0; i < 12; i++) { await s.tick(1); s.frame() } assert.ok(Math.abs(on(3, 2, 0.8)[0] - at[0]) > 0.02, 'the picture has moved on'); assert.equal(under(), '3,2'); point.release(true); await s.run(4); assert.deepEqual(done, ['3,2']); assert.deepEqual(s.errors(), []); await s.close()
+})
+
 test('who sees through his own eyes digs as far as his arms reach, and has the tool before them for as long as he works', async () => {
   const s = await yard(`g.camera.follow(S.who[0], 'first'); g.camera.yaw = 0; S.who[0].pos.set(0, 0, 1.2)`), { f, who: [e] } = s.g.state; await s.run(0.5); const from = e.pos.clone(); push(s, 0, { hold: ['interact'], yaw: 0 }); await s.run(0.4); assert.ok(e._shows && e._fp.held === e._shows, 'a spade'); await s.run(4)
   const n = f.squares.filter((q) => q.dug).length; assert.ok(n >= 2 && n <= 8, `${n} squares from where he stands`); assert.ok(e.pos.distanceTo(from) < 0.3, 'his feet are his own'); push(s, 0, {}); await s.run(2.5); assert.equal(e._shows, undefined, 'and he puts it away'); assert.deepEqual(s.errors(), []); await s.close()

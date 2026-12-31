@@ -4,10 +4,12 @@ import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed, suggest, warn } from '../core/errors'
 import { smooth, toVec, type Place, type Tint } from '../core/math'
+import type { CameraRig } from '../render/camera'
 import type { Sculpture } from '../render/sculpt'
 import type { HeldOptions } from '../char/held'
 import { teach as teaches } from '../ai/bots'
 import type { Player } from '../input/input'
+import { screenRay } from '../input/pointer'
 import { say, t, texts } from '../ui/lines'
 import { tentsOf } from '../world/sky/weather'
 import { bagOf, learn, shelfOf } from './bag/of'
@@ -54,7 +56,7 @@ export interface FieldOptions {
 declare module '../game' {
   interface Game {
     /** @internal Whoever plays a game by itself keeps its gardens, and goes to bed: rest. False: nothing asks for it. */ _gardens?(p: Player, rest?: boolean): boolean
-    /** @internal Squares of fields under taps: does one ask for something there; the tap itself (what stands for the square, to go there; true: heard, and it comes after what he has in hand); a finger that is drawn over them; and what comes next. */ _plots?: { asks(who: Entity, at: Vector3): boolean; taps(who: Entity, at: Vector3): Entity | true | undefined; draws(who: Entity, at: Vector3): void; next(who: Entity): Entity | undefined }
+    /** @internal Squares of fields under taps: which one somebody means at a point of his screen (it moves the place on the ground there); does one ask for something there; the tap itself (what stands for the square, to go there; true: heard, and it comes after what he has in hand); a finger that is drawn over them; and what comes next. */ _plots?: { sees(rig: CameraRig, x: number, y: number, ground: Vector3): void; asks(who: Entity, at: Vector3): boolean; taps(who: Entity, at: Vector3): Entity | true | undefined; draws(who: Entity, at: Vector3): void; next(who: Entity): Entity | undefined }
     /** Ground in squares to dig, sow, water and reap, with 35 plants that grow by the hour: g.field({ at: [0, 8], crops: ['carrot', 'tomato'] }). interact does what the square before one asks for; held, it goes on along the row. */
     field(o?: FieldOptions): Field
   }
@@ -187,6 +189,8 @@ export class Field {
     if (dig.length) this.bare!.bare(dig, this.cell / 2); this.plants!.sync(plot.squares, plot.turn, once)
   }
   private readonly mown = new Set<number>()
+  /** @internal Is it one of its plants that somebody sees at a point of his screen, one that hides the ground behind it? Then that place is in its square. */
+  sees(rig: CameraRig, x: number, y: number, ground: Vector3): boolean { const i = this.plants?.under(screenRay(rig, x, y), this.squares) ?? -1; if (i < 0) return false; this.place(this.squares[i], ground); return true }
   /** @internal */ nudge(s: FieldSquare, much: number) { this.plants?.nudge(s.i, much) }
   /** @internal */ frame(dt: number) {
     if (!this.alive || !this.earth) return; this.earth.frame(dt); this.plants!.frame(this.squares, dt); this.crows?.frame(dt); if (this.shown !== this.plot.turn) this.shown = this.plot.turn
@@ -264,7 +268,7 @@ export const fieldPlugin: Plugin = {
     g.field = (o = {}) => { check(o, 'FieldOptions', 'g.field'); const S = beds.get(g)!; if (g.render && !S.beds) { S.beds = new Beds(g); S.flights = new Flights(g, S.beds) } const f = new Field(g, o, S.beds, S.flights); S.all.push(f); return f }
     const minds = new WeakMap<Player, Gardener>(), of = (p: Player) => { let m = minds.get(p); if (!m) minds.set(p, m = new Gardener(g.autopilot(p))); return m }
     teaches('gardener', (a, _o, dt) => { if (!of(a.player).tick(dt)) { a.legs.wander(5, { walk: true, rest: [1, 4] }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt) } }); const under = (at: Vector3) => { for (const f of fieldsOf(g)) { const s = f.at(at); if (s && Math.abs(at.y - f.pos.y) < 1) return [f, s] as const } return undefined }
-    g._plots = { asks: (who, at) => { const u = under(at); return !!u && !!u[0].tapped(u[1], who) }, taps: (who, at) => { const u = under(at); return u?.[0].worker(who).taps(u[1]) }, draws: (who, at) => { const u = under(at); u?.[0].worker(who).waits(u[1]) }, next: (who) => { for (const f of fieldsOf(g)) { const x = f.workers.get(who)?.next(); if (x) return x } return undefined } }
+    g._plots = { sees: (rig, x, y, ground) => { for (const f of fieldsOf(g)) if (f.sees(rig, x, y, ground)) return }, asks: (who, at) => { const u = under(at); return !!u && !!u[0].tapped(u[1], who) }, taps: (who, at) => { const u = under(at); return u?.[0].worker(who).taps(u[1]) }, draws: (who, at) => { const u = under(at); u?.[0].worker(who).waits(u[1]) }, next: (who) => { for (const f of fieldsOf(g)) { const x = f.workers.get(who)?.next(); if (x) return x } return undefined } }
     g._gardens = (p, rest) => fieldsOf(g).length > 0 && (rest ? of(p).rests(0.2) : of(p).tick(0.2))
     const was = g.surfaceAt; g.surfaceAt = (x, z) => { for (const f of beds.get(g)?.all ?? []) { const s = f.alive && f.ground(x, z); if (s) return s } return was?.(x, z) ?? 'stone' }; g._warm = (x, z) => { for (const f of beds.get(g)?.all ?? []) if (f.alive && f.warm && f.at([x, z])) return true; return false }
   },

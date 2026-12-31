@@ -1,6 +1,6 @@
 // How a field is drawn: its earth, the plants that grow on it day and night, what flies up when somebody works, and the square one means.
 // It reads the rules and decides nothing. One place for all fields of a scene keeps the plants of one kind together, whoever grows them.
-import { Box3, Matrix4, Mesh, Object3D, Quaternion, Vector3, type BufferGeometry, type Material } from 'three'
+import { Box3, Matrix4, Mesh, Object3D, Quaternion, Vector3, type BufferGeometry, type Material, type Ray } from 'three'
 import type { Game } from '../../game'
 import { clamp, damp, toColor, type Tint } from '../../core/math'
 import { Crowd, type CrowdItem, type CrowdKind } from '../../world/crowd'
@@ -26,6 +26,7 @@ export class Beds {
   frame(dt: number) { this.crowd.frame(dt) }
   dispose() { this.crowd.clear(); this.crowd.root.removeFromParent(); this.material.dispose() }
 }
+/** A plant is pointed at itself where it hides so much of a square of the ground behind it. */ const HIDES = 0.45
 /** Share by which a plant grows within one step: less than from one shape to the next, or it would shrink there. */ const SWELLS = 0.1
 /** The step that is drawn, and how large within it: between two shapes a plant only grows. staked: it climbs a stick, and that does not grow. */
 export function stepOf(s: FieldSquare, staked = false): [step: number, size: number] {
@@ -67,6 +68,14 @@ export class Plants {
       if (tone !== p.tone) { p.tone = tone; const a = Math.min(1, p.droop), b = Math.max(0, p.droop - 1) / 0.6; it.group.stand.copies.color(it.index, (1 + 0.5 * a) * (1 - 0.55 * b) * (1 - 0.3 * z), (1 - 0.12 * a) * (1 - 0.62 * b) * (1 - 0.38 * z), (1 - 0.45 * a) * (1 - 0.5 * b) * (1 - 0.1 * z)) }
       if (Math.abs(p.size - p.to) < 0.002 && Math.abs(p.pop) < 0.002 && Math.abs(p.v) < 0.02 && Math.abs(p.droop - sad) < 0.005 && Math.abs(p.rest - rest) < 0.005) p.asleep = true; else this.busy = true
     }
+  }
+  /** The square of the plant that a line from an eye goes through, -1 for none: only where it stands so high that it hides the ground behind it, and one would tap on that. The line that comes nearest to its stem has it, or for a tree to the middle of its crown. */
+  under({ origin: o, direction: d }: Ray, all: readonly FieldSquare[]): number {
+    const flat = Math.hypot(d.x, d.z), { cell } = this; let best = -1, least = Infinity; if (flat < 0.05 || d.y > -0.05) return best; for (const [i, p] of this.on) {
+      const { geo } = p.item.group.kind.lods[0][0]; if (!geo.boundingBox) geo.computeBoundingBox(); const { max } = geo.boundingBox!, high = max.y * p.size, wide = Math.max(max.x, max.z) * p.size; if (high * flat < HIDES * cell * -d.y) continue
+      const { x, y, z } = this.place(all[i], _p), t = ((x - o.x) * d.x + (z - o.z) * d.z) / (flat * flat), up = o.y + d.y * t - y; if (up < 0) continue /* the ground before it */
+      const crown = wide > 0.7 * cell && up > 0.3 * high, r = crown ? 0.75 * wide : Math.min(wide, 0.42 * cell), off = Math.hypot(((x - o.x) * d.z - (z - o.z) * d.x) / flat, Math.max(0, up - 0.92 * high) * flat) / r, k = off + 0.02 * t; if (off < 1 && k < least) { least = k; best = i }
+    } return best
   }
   clear() { for (const i of [...this.on.keys()]) this.pull(i); for (const w of this.wild.values()) this.beds.crowd.remove(w.item); this.wild.clear() }
 }
