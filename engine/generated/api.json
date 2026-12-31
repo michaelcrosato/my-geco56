@@ -8534,7 +8534,7 @@
     {
      "name": "groundAt",
      "sig": "groundAt(x: number, z: number): number",
-     "doc": "Height of the ground at x, z: where something would stand. In a building, the lowest floor.",
+     "doc": "Height of the ground at x, z: where something would stand. Floors and bridges count, and the roof of what has no rooms; in a building it is the lowest floor. The land alone: world.height(x, z).",
      "file": "engine/physics/physics.ts"
     },
     {
@@ -24025,7 +24025,7 @@
     {
      "name": "height",
      "sig": "height: (x: number, z: number) => number",
-     "doc": "Height of the ground."
+     "doc": "Height of the land itself, whatever stands on it. With floors, bridges and roofs: g.groundAt(x, z)."
     },
     {
      "name": "inside",
@@ -30287,7 +30287,7 @@
     "bed": {
      "type": "boolean | 'planks' | 'stones'",
      "optional": true,
-     "doc": "A raised bed with earth in a frame, for roofs, rooms and stations. Default: true where there is no land of g.world to dig in."
+     "doc": "A raised bed with earth in a frame, for roofs, rooms and stations; the frame has the tag 'planter'. Default: true where there is no land of g.world to dig in."
     },
     "edge": {
      "type": "boolean",
@@ -34667,7 +34667,7 @@
     "h": {
      "type": "number",
      "optional": false,
-     "doc": "Metres it reaches up. Let it end level with the floor above."
+     "doc": "Metres it reaches up: level with the floor above, or up to a metre higher, as a ladder that leans on a roof."
     },
     "rot": {
      "type": "number",

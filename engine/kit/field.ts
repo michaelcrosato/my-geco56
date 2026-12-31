@@ -39,7 +39,7 @@ export interface FieldOptions {
   /** Turns it, in radians. */ rot?: number
   /** What can grow here: names of ready plants, or a table of your own: { moonbean: { like: 'bean', days: 3 } }. Default: all 35. */ crops?: CropName[] | Record<string, CropOptions | true>
   /** Its furrows run from side to side. Default: along its longer side. */ across?: boolean
-  /** A raised bed with earth in a frame, for roofs, rooms and stations. Default: true where there is no land of g.world to dig in. */ bed?: boolean | 'planks' | 'stones'
+  /** A raised bed with earth in a frame, for roofs, rooms and stations; the frame has the tag 'planter'. Default: true where there is no land of g.world to dig in. */ bed?: boolean | 'planks' | 'stones'
   /** Set false for no pegs with a cord round a field in open ground, which show where one can dig. */ edge?: boolean
   /** Colour of the dry earth: '#4a3a34', or '#8a8a90' on the moon. */ earth?: Tint
   /** It has been dug already. */ dug?: boolean
@@ -79,7 +79,7 @@ export class Field {
     this.plot = new Plot({ cols, rows, crops: this.crops, withers: o.withers === false ? Infinity : o.withers ?? 3, roofed: !!o.roofed, weeds: !!o.weeds, giants: o.giants === false ? 0 : 1 / 30 }, g.rng, { ripe: (q) => g.emit('ripe', q.crop, q, this), dead: (q, why) => g.emit('withered', q.crop, q, this, why) })
     if (o.dug) for (const q of this.plot.squares) this.plot.do('dig', q); const across = o.across ?? cols >= rows
     if (g.render && beds) { this.earth = new Earth(g, { at: at.clone().setY(at.y + this.top), yaw: this.yaw, cell, cols, rows, across: !across, bed, color: o.earth }); this.plants = new Plants(beds, this.crops, (q, out) => { this.place(q, out); out.y += this.top; return out }, (q) => this.plot.rests(q, this.season), this.yaw + (across ? 0 : Math.PI / 2), cell) }
-    if (this.top) this.body = frameModel(g, cols * cell, rows * cell, o.bed === 'stones').put({ pos: [at.x, at.y, at.z], rot: this.yaw, tag: 'bed', body: 'static' })
+    if (this.top) this.body = frameModel(g, cols * cell, rows * cell, o.bed === 'stones').put({ pos: [at.x, at.y, at.z], rot: this.yaw, tag: 'planter' /* a bed is what one sleeps in */, body: 'static' })
     else if (lies && o.edge !== false) this.body = cordModel(g, cols * cell + 0.3, rows * cell + 0.3).put({ pos: [at.x, at.y, at.z], rot: this.yaw, body: 'none' })
     if (o.crows) this.crows = new Crows(this); const hours = hoursOf(g); if (o.day !== undefined) { if (!(o.day > 0)) fail(`g.field(): a day of ${o.day} s is no day.`, 'Give seconds: day: 120.'); hours.day = o.day } this.leave.push(hours.on((h, weather) => this.pass(h, weather))); this.leave.push(keepsOf(g).put('field', { get: () => this.plot.save(), set: (v) => { this.plot.load(v ?? {}); this.draw(true) } }))
     this.leave.push(spare(g, (x, z) => this.alive && this.at([x, z]) ? t`Something grows there.` /* why a table or a fence cannot stand on this ground */ : undefined)); this.draw(true); teach(g, this); hours.begun(() => { const { season } = hours.led!; if (!season || o.roofed || !this.alive) return; const { items } = shelfOf(g), was = [...this.crops.values()].map((k) => [k, sowing(this, k)] as const); paced(this.crops, season); for (const [k, text] of was) { const x = items.get(`${k.id}_seeds`); if (x?.text === text) x.text = sowing(this, k) } }); if (o.warm) this.warm = true

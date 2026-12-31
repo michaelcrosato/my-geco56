@@ -473,7 +473,7 @@ declare module '../game' {
     ray(from: Place, dir: { x: number; y: number; z: number } | [number, number, number], o?: RayOptions): RayHit | undefined
     /** True when nothing solid stands between two places, and no thick fog of g.mist. */
     canSee(a: Place, b: Place): boolean
-    /** Height of the ground at x, z: where something would stand. In a building, the lowest floor. */
+    /** Height of the ground at x, z: where something would stand. Floors and bridges count, and the roof of what has no rooms; in a building it is the lowest floor. The land alone: world.height(x, z). */
     groundAt(x: number, z: number): number
   }
 }

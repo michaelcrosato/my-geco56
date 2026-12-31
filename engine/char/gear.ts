@@ -16,7 +16,7 @@ const _v = new Vector3(), _at = new Vector3(), tags = (t: string | string[] | un
 export interface LadderOptions {
   /** Its foot. In side-scrollers a little behind the line the hero walks on: [4, 0, -0.4]. */
   at: Place
-  /** Metres it reaches up. Let it end level with the floor above. */
+  /** Metres it reaches up: level with the floor above, or up to a metre higher, as a ladder that leans on a roof. */
   h: number
   /** The way it faces, in radians. Default 0: towards +Z, with the wall behind it. */
   rot?: number
