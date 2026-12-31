@@ -314,7 +314,7 @@ fn cornerOf(P: Plant, piece: vec4f) -> Blade {
   let sl = max3(P.shine); if (sl > 0.002) { ink = mix(ink, (ink * 1.5 + 0.015) * P.shine / sl, min(0.75, sl)); glow += sl * (0.55 + 0.45 * t); }
 #endif
 #if VEIL // it burns: bright at its foot, the colour of that fire further up
-  if (P.heat > 0.02) { var hue = vec3f(1, 0.3, 0.06); for (var v = 0u; v < veils(); v++) { if (bookFloat(${FIRST}u + v * ${ROW}u + 49u) > 0.0) { hue = veilRow(v, 6u).rgb; } } hue /= max(max3(hue), 0.01); let up = saturate(t * (1.05 - 0.3 * sin(g.time * 11.0 + P.lot * 50.0))); ink = mix(ink, pow(max(hue, vec3f(1e-4)), vec3f(mix(0.16, 0.36, smoothstep(0.0, 0.8, up)))) /* paler where it is hotter, whatever its colour */, P.heat); glow = mix(glow, mix(2.3, 1.1, up), P.heat); }
+  if (P.heat > 0.02) { var hue = vec3f(1, 0.3, 0.06); for (var v = 0u; v < veils(); v++) { if (bookFloat(${FIRST}u + v * ${ROW}u + 49u) > 0.0) { hue = veilRow(v, 6u).rgb; } } hue /= max(max3(hue), 0.01); let up = saturate(t * (1.05 - 0.3 * sin(g.time * 11.0 + P.lot * 50.0))); let pale = pow(max(hue, vec3f(1e-4)), vec3f(mix(0.2, 0.5, smoothstep(0.0, 0.8, up)))); let white = 0.85 * min(pale.x, min(pale.y, pale.z)); ink = mix(ink, (pale - white) / (1.0 - white) /* paler where it is hotter, whatever its colour, and never white */, P.heat); glow = mix(glow, mix(2.1, 1.15, up), P.heat); }
 #endif
   return Blade(p, n, vec4f(ink, glow), head);
 }
