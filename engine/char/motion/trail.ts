@@ -42,10 +42,12 @@ class Trail {
   find(f: Feels, s: Side, on: boolean): this | false | undefined {
     const { cue, size, speed, reach: k, at } = f, v = cue.vel, slow = Math.sqrt(f.k), [begin, end, tight] = HELP.trail, flies = cue.on === 'air' /* a leap spreads his arms, and the one beside a wall would go through it: its hand stays on that */; if (cue.on !== 'ground' && !flies || cue.tall < 0.9 || !on && (!flies && speed < 1.2 * slow || f.other)) return false
     if (on) { this.rest = !flies && speed < 0.9 * slow ? this.rest + f.dt : 0; if (this.rest > this.patient || this.spot.y && cue.asked > 0.3) return false; if (this.rest) return this }
-    const high = 0.915 * size.shoulder; let w = on ? this.under(f, s) : f.side(s, high, SEES * speed, 0.9 * k); if (!on) this.low = !w && !flies && !!(w = this.below(f, s)); if (w && Math.abs(w.out.y) > 0.3) w = null
+    const high = 0.915 * size.shoulder; let w = on ? this.under(f, s) : f.side(s, high, SEES * speed, 0.9 * k); if (!on) this.low = !w && !flies && !!(w = this.below(f, s)); if (w && Math.abs(w.out.y) > 0.3) w = null; if (on && flies && (this.low || !w)) return false // he has left the ground beside something low, or is above the wall: his arm is his own again
     if (on) { this.follow(f, w); if (w) { this.met = true; this.gone = 0 } else this.gone += f.dt } else if (w) { this.out.set(w.out.x, 0, w.out.z).normalize(); this.last.copy(w.at); this.host = w.host; this.gap = this.far(at); if (this.low && !this.lies(f)) return } else return
     const n = this.out, into = -(v.x * n.x + v.z * n.z); if (this.gap < Math.min(tight * k, f.wide) - 0.03 || this.gap > (on ? end : begin) * k || Math.abs(into) > (on ? 0.6 : 0.45) * speed + (flies ? 0.5 : 0)) return false
     if (on) return w || !this.met && f.t < SEES + 0.12 ? this : undefined
+    // In a leap not for what he will be above in a moment, nor when he is about to land.
+    if (flies) { const rise = Math.max(0, v.y) ** 2 / 50, w = f.side(s, high + rise, 0.6 * speed, 0.9 * k); if (cue.landing && cue.landing.t < 0.4 || !w || w.out.dot(n) < 0.8) return }
     // Not for a post, nor for the last yard of a wall.
     const again = f.side(s, this.low ? this.last.y - at.y - 0.05 * k : high, LASTS * speed + 0.1, 0.9 * k); if (!again || again.out.dot(n) < 0.8) return
     this.off = this.gone = this.rest = this.spot.y = 0; this.met = false; this.up = (0.915 + fxRng.range(-0.03, 0.02)) * size.shoulder; this.patient = fxRng.range(1.4, 3.2); this.order(f); return this
