@@ -25,7 +25,8 @@ test('buttons in running text stand on their line, touch no word and no other li
 test('text breaks at the dots between parts first, and the dot at the end of a line goes', async () => {
   const s = await play(BOX); await s.run(0.2)
   const r = await s.eval((g) => { const e = document.createElement('div'); e.style.cssText = 'width:150px;font-size:16px'; e.innerHTML = g.ui.rich('Not run yet · Star time 0:48 · Jewels 0/3'); g.ui.el.append(e); g.ui.flow(e); const tops = [...e.querySelectorAll('.ui-bit')].map((x) => x.offsetTop), ends = [...e.querySelectorAll('.ui-dot')].map((x) => x.classList.contains('geco-end')); e.style.width = '900px'; g.ui.flow(e); return { tops, ends, wide: [...e.querySelectorAll('.ui-dot.geco-end')].length } })
-  assert.equal(new Set(r.tops).size, 3); assert.deepEqual(r.ends, [true, true]); assert.equal(r.wide, 0); await fine(s)
+  assert.equal(new Set(r.tops).size, 3); assert.deepEqual(r.ends, [true, true]); assert.equal(r.wide, 0)
+  assert.match(await s.eval((g) => g.ui.rich('Walk with [move], and look about')), /<span class="ui-bit">(?:(?!<\/span>, and).)*,<\/span> and/, 'no line begins with the comma behind a button'); await fine(s)
 })
 
 test('a lesson goes when its buttons were used, comes before older ones, and can be awaited', async () => {

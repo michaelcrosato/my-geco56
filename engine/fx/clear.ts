@@ -12,9 +12,11 @@ import { F, P } from './particles'
 const MOST = 8, NEAR = 30
 /** What reaches no farther than this hides nobody. */
 const THIN = 0.12
+/** So much of somebody has to be covered, by what is that thick and that near to their middle: the dust that whoever runs throws up behind them is much less, and the pass for that would never end. */
+const ENOUGH = 0.15
 interface Kept { e: Entity; /** How much of them counts now, 0 to 1. */ k: number; far: number; wanted: boolean; covered: boolean; mid: Vector3; tall: number; wide: number }
 /** A line of sight: from an eye to somebody. */
-interface Line { x: Kept; ex: number; ey: number; ez: number; dx: number; dy: number; dz: number; long: number }
+interface Line { x: Kept; ex: number; ey: number; ez: number; dx: number; dy: number; dz: number; long: number; /** How much of them is covered so far. */ cover: number }
 /** Who sits in a car is hidden when the car is. */
 const whole = (e: Entity) => { while (e.parent) e = e.parent; return e }
 
@@ -38,11 +40,14 @@ export class Clear {
     const { g, list, lines, fx } = this, { d, n } = fx.particles; lines.length = 0
     for (let i = 0; i < list.length; i++) {
       const x = list[i]; x.covered = false; if (i >= MOST || !x.wanted || !this.place(x)) continue; if (fx.ribbons.busy) { x.covered = true; continue }
-      for (const { three: c } of g.render.eyes.own /* only their pictures do without the glare */) { const e = c.matrixWorld.elements, dx = x.mid.x - e[12], dy = x.mid.y - e[13], dz = x.mid.z - e[14]; lines.push({ x, ex: e[12], ey: e[13], ez: e[14], dx, dy, dz, long: dx * dx + dy * dy + dz * dz }) }
+      for (const { three: c } of g.render.eyes.own /* only their pictures do without the glare */) { const e = c.matrixWorld.elements, dx = x.mid.x - e[12], dy = x.mid.y - e[13], dz = x.mid.z - e[14]; lines.push({ x, ex: e[12], ey: e[13], ez: e[14], dx, dy, dz, long: dx * dx + dy * dy + dz * dz, cover: 0 }) }
     }
     if (lines.length) for (let i = 0, k = 0; i < n; i++, k += P) {
-      const half = d[k + F.r] / 0.6; if (half < THIN) continue
-      for (const l of lines) { if (l.x.covered) continue; const x = d[k] - l.ex, y = d[k + 1] - l.ey, z = d[k + 2] - l.ez, t = (x * l.dx + y * l.dy + z * l.dz) / l.long; if (t > 0 && t < 1.15 && x * x + y * y + z * z - t * t * l.long < (half + Math.max(l.x.tall, l.x.wide)) ** 2) l.x.covered = true }
+      if (d[k + F.r] / 0.6 < THIN || d[k + F.age] < 0) continue; const { half, thick } = fx.particles.looks(k)
+      for (const l of lines) {
+        if (l.x.covered) continue; const x = d[k] - l.ex, y = d[k + 1] - l.ey, z = d[k + 2] - l.ez, t = (x * l.dx + y * l.dy + z * l.dz) / l.long, far = half + Math.max(l.x.tall, l.x.wide), off = x * x + y * y + z * z - t * t * l.long; if (t < 0 || t > 1.15 || off > far * far) continue
+        l.cover += Math.min(1, half * half / (l.x.tall * l.x.wide)) * thick * (1 - Math.sqrt(Math.max(0, off)) / far); if (l.cover > ENOUGH) l.x.covered = true
+      }
     }
   }
   /** Where somebody is drawn, and how large. False if they are not to be seen. */

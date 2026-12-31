@@ -159,17 +159,19 @@ export class Mover {
   private stand(was: boolean, own: any, dt: number, skip: (c: any) => boolean) {
     const { e, s, g } = this, P = g.physics, R = P.R, up = s.step + 0.08, reach = up + (was && this.free <= 0 ? s.step : 0.03 + Math.max(0, -e.vel.y * dt))
     this.grounded = false; this.ground = undefined; if (this.free > 0 || e.vel.y > 0.5 + (was ? 3 : 0)) { this.edge.y = 0; return }
-    let best = -Infinity, steep: Vector3 | null = null, owner: Entity | undefined
+    let best = -Infinity, steep: Vector3 | null = null, other: Vector3 | null = null, owner: Entity | undefined
     for (let i = 0; i < RING.length; i++) {
       const x = e.pos.x + RING[i][0] * s.radius, z = e.pos.z + RING[i][1] * s.radius
       const h = P.world.castRayAndGetNormal(new R.Ray({ x, y: e.pos.y + up, z }, { x: 0, y: -1, z: 0 }), reach, true, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, own, skip)
       if (!h || h.timeOfImpact <= 1e-4) continue
       const y = e.pos.y + up - h.timeOfImpact
-      if (h.normal.y < this.cosSlope) { if (i === 0) steep = new Vector3(h.normal.x, h.normal.y, h.normal.z); continue }
+      if (h.normal.y < this.cosSlope) { if (i === 0) steep = new Vector3(h.normal.x, h.normal.y, h.normal.z); else if (steep && !other && h.normal.y > 0.05 && h.normal.x * steep.x + h.normal.z * steep.z < -0.05) other = new Vector3(h.normal.x, h.normal.y, h.normal.z); continue }
       // The middle decides; the ring only helps at edges.
       if (i === 0) { best = y; owner = P.owners.get(h.collider.handle); this.normal.set(h.normal.x, h.normal.y, h.normal.z); break }
       if (y > best && (!was || y - e.pos.y < s.step * 0.6)) { best = y; owner = P.owners.get(h.collider.handle); this.normal.set(0, 1, 0) }
     }
+    // Between two slopes, each too steep to stand on: it has come to rest there and stands, unless the cleft itself runs down as steeply. Else it would fall for good, on the spot.
+    if (best === -Infinity && steep && other) { other.add(steep).normalize(); if (other.y >= this.cosSlope) { best = e.pos.y; this.normal.copy(other) } }
     // Its round foot rests on something too thin for it to stand on: nothing would ever take it down from there.
     if (best > -Infinity || steep || this.edge.x ** 2 + this.edge.z ** 2 < 1e-4) this.edge.y = 0; else steep = this.edge
     if (best > -Infinity) { e.pos.y = best; e.vel.y = 0; this.grounded = true; this.ground = owner; this.grip = gripAt(g, owner, e.pos) }

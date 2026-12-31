@@ -1,7 +1,7 @@
 // What grows and lies about in a landscape, thousands of copies of a few hundred shapes. A forest costs some thirty draw calls, however many trees it has: see render/stand.ts.
 import { Matrix4, Object3D, Vector3, type BufferGeometry, type Material } from 'three'
 import type { Game } from '../game'
-import { offAt, Stand } from '../render/stand'
+import { offAt, Stand, still } from '../render/stand'
 import { Veil } from '../render/veil'
 import { develop } from './far'
 
@@ -31,7 +31,7 @@ export class Crowd {
   readonly root = new Object3D(); /** @internal Of a land of kilometres: how far off trees begin to shrink into the colour of the woods, and where they are gone. */ horizon?: { value: { x: number; y: number } }
   readonly groups = new Map<string, Group>()
   private veil: Veil
-  constructor(readonly g: Game) { this.root.name = 'crowd'; this.root.matrixAutoUpdate = false; this.veil = new Veil(g) }
+  constructor(readonly g: Game) { this.root.name = 'crowd'; still(this.root); this.veil = new Veil(g) }
   /** Adds a copy. kind() is only called for a name that is new. */
   add(name: string, kind: () => CrowdKind, matrix: Matrix4, tint?: [number, number, number]): CrowdItem {
     let g = this.groups.get(name); if (!g) this.groups.set(name, g = new Group(this, name, kind())); return { group: g, index: g.stand.add(matrix, g.kind.tinted ? tint : undefined), alive: true }

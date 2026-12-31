@@ -31,17 +31,24 @@ function hullOf(e: Entity): Hull | undefined {
 
 export class Sails {
   /** How much foam lies on each cell: all of it, and what lies where there are no waves. */ private readonly foam = [new Float32Array(CELLS * CELLS), new Float32Array(CELLS * CELLS)]; private readonly data = new Uint8Array(CELLS * CELLS * 2); private readonly map: DataTexture; /** In which blocks there is any. */ private readonly some = new Uint8Array(BLOCKS * BLOCKS)
-  /** Lays the square before the shaders of water: ripples.ts gives it a layer of the sheet that they read. */ readonly paint: Shader; private readonly ships = new WeakMap<Entity, Ship>(); private live = false; private last?: Sheet; private due = 0; private stale = true; private x = 0; private z = 0
+  /** Lays the square before the shaders of water: ripples.ts gives it a layer of the sheet that they read. */ readonly paint: Shader; private readonly ships = new WeakMap<Entity, Ship>(); private live = false; private last?: Sheet; private due = 0; private stale = true; private x = 0; private z = 0; /** Rows of blocks in which something has changed since the card was told, and the blocks with foam that it shows. */ private readonly rows = new Uint8Array(BLOCKS); private readonly told = new Uint8Array(BLOCKS * BLOCKS)
   constructor(readonly g: Game, private readonly wakes: Wakes) {
     const m = this.map = new DataTexture(this.data, CELLS, CELLS, RGFormat, UnsignedByteType); m.magFilter = m.minFilter = LinearFilter; m.wrapS = m.wrapT = RepeatWrapping; m.needsUpdate = true
     this.paint = effect('trails', /* wgsl */`fn paint(uv: vec2f, px: vec2f) -> vec4f { let q = ((uv - 0.5) * m.uAt.z + m.uAt.xy) * ${(1 / (CELLS * CELL)).toFixed(8)}; let e = ${(0.5 / CELLS).toFixed(8)}; var o = vec4f(0); for (var i = 0; i < 4; i++) { o += textureSampleLevel(tTrail, tTrailS, q + (vec2f(f32(i & 1), f32(i >> 1)) - 0.5) * e, 0) * 0.25; } return o; }`, { tTrail: { value: m }, uAt: { value: new Vector4() } })
   }
-  /** On every picture. box gets the middle of the square, one over its metres, and the number of its layer plus one while there is anything on it. */
-  frame(eyes: readonly { x: number; z: number }[], dt: number, sheet: () => Sheet, layer: number, box: Vector4) {
+  /** On every picture. sees: does anybody see a place of the water? sheet has a layer of it painted, or only gives it. box gets the middle of the square, one over its metres, and the number of its layer plus one while there is anything on it. */
+  frame(eyes: readonly { x: number; z: number }[], dt: number, sees: (x: number, z: number, r: number) => boolean, sheet: (paint?: Shader) => Sheet, layer: number, box: Vector4) {
     const { g } = this; let x = 0, z = 0; for (const e of eyes) { x += e.x / eyes.length; z += e.z / eyes.length } x = Math.round(x / STEP) * STEP; z = Math.round(z / STEP) * STEP; if (x !== this.x || z !== this.z) { this.x = x; this.z = z; this.stale = true }
     for (const e of g.entities) if (e.alive && !e.parent && e.visible) { const h = hullOf(e); if (h) this.sail(e, h, eyes, dt) }
     if ((this.due -= dt) <= 0 && this.live) { this.fade(EACH - this.due); this.due = EACH } if (!this.live) { box.w = 0; return }
-    const to = sheet(); if (this.stale || box.w !== layer + 1 || to !== this.last) { this.stale = false; this.last = to; this.paint.uniforms.uAt.value.set(x, z, SPAN, 0); g.render.pipeline.paint(this.paint, to, { side: layer }) } box.set(x, z, 1 / SPAN, layer + 1)
+    // Fading trails are laid out anew many times a second, but not while nobody sees any of them: until then all lies as it did, where nobody looks.
+    if (!this.stale && box.w === layer + 1 && sheet() === this.last || !this.shown(this.some, x, z, sees) && !(box.w && this.shown(this.told, box.x, box.y, sees))) return
+    const { map, rows } = this; for (let b = 0; b < BLOCKS; b++) if (rows[b]) { rows[b] = 0; map.addUpdateRange(b * BLOCK * CELLS * 2, BLOCK * CELLS * 2); map.needsUpdate = true }
+    this.stale = false; this.told.set(this.some); this.paint.uniforms.uAt.value.set(x, z, SPAN, 0); this.last = sheet(this.paint); box.set(x, z, 1 / SPAN, layer + 1)
+  }
+  /** Is one of these blocks before those who look, in the square around a place? */
+  private shown(some: Uint8Array, x: number, z: number, sees: (x: number, z: number, r: number) => boolean): boolean {
+    const wide = BLOCK * CELL, from = (v: number) => Math.floor((v - SPAN / 2) / wide), n = SPAN / wide; for (let j = from(z), jj = j + n; j <= jj; j++) for (let i = from(x), ii = i + n; i <= ii; i++) if (some[(j & BLOCKS - 1) * BLOCKS + (i & BLOCKS - 1)] && sees((i + 0.5) * wide, (j + 0.5) * wide, wide * 0.71)) return true; return false
   }
   private sail(e: Entity, h: Hull, eyes: readonly { x: number; z: number }[], dt: number) {
     const p = e.drawnAt; let s = this.ships.get(e); if (!s) this.ships.set(e, s = { x: p.x, z: p.z, ax: p.x, az: p.z, vx: 0, vz: 0, due: 0 }); if (dt <= 0) return; const dx = p.x - s.x, dz = p.z - s.z; s.x = p.x; s.z = p.z
@@ -64,9 +71,9 @@ export class Sails {
     const { data, some, foam: [A, B] } = this, less = dt / LIFE; let all = false; for (let b = 0; b < some.length; b++) {
       if (!some[b]) continue; let any = 0; const from = ((b / BLOCKS | 0) * CELLS + b % BLOCKS) * BLOCK
       for (let y = 0; y < BLOCK; y++) for (let i = from + y * CELLS, end = i + BLOCK; i < end; i++) { const a = A[i] > less ? A[i] - less : 0, c = B[i] > less ? B[i] - less : 0; A[i] = a; B[i] = c; data[i * 2] = a * 255; data[i * 2 + 1] = c * 255; if (a > 0) any = 1 }
-      some[b] = any; all = true
+      some[b] = any; this.rows[b / BLOCKS | 0] = 1; all = true
     }
     this.live = all; if (all) this.map.needsUpdate = this.stale = true
   }
-  clear() { for (const f of this.foam) f.fill(0); this.data.fill(0); this.some.fill(0); this.live = false; this.stale = true; this.map.needsUpdate = true }
+  clear() { for (const f of this.foam) f.fill(0); this.data.fill(0); this.some.fill(0); this.told.fill(0); this.live = false; this.stale = true; this.map.clearUpdateRanges(); this.map.needsUpdate = true }
 }

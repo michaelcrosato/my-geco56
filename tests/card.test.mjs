@@ -299,3 +299,14 @@ test('the shader that blurs what everything mirrors is asked for before there is
   const k = await strict({ patient: false }), { THREE } = k, S = new k.Surroundings(k.gpu, k.P), blurs = () => __blind.asked.filter((x) => /blurred sky/.test(x.name)).length, was = blurs()
   await S.ahead(); assert.equal(blurs() - was, 1); assert.deepEqual(await k.said(), [], 'made for a cube, though there is none yet'); k.mesh(); k.gpu.patient = true; S.take(k.scene); assert.equal(blurs() - was, 1, 'no second one'); assert.deepEqual(await k.said(), [])
 })
+test('of the values lent to a shader it gets those that its text names, or one of its switches; no other is sent, and none twice', async () => {
+  const k = await strict(), { THREE, hook, gpu } = k, lent = { used: { value: 1 }, idle: { value: 1 }, meant: { value: 1 } }, m = hook(new THREE.MeshStandardMaterial(), { name: 'lent', uniforms: lent, flags: { MORE: 'm.meant' }, surface: 's.glow += vec3f(m.used * $MORE);' }); k.mesh(undefined, m); k.draw(2)
+  const dress = gpu.wear(m), names = dress.block.slots.map((x) => x.name), q = gpu.device.queue, real = q.writeBuffer; let sent = 0; assert.deepEqual(['used', 'meant', 'idle'].map((n) => names.includes(n)), [true, true, false])
+  q.writeBuffer = (b, ...a) => { if (b === dress.buffer) sent++; real(b, ...a) }; const tell = (name) => { sent = 0; if (name) lent[name].value++; k.draw(); return sent }; assert.deepEqual([tell(), tell('idle'), tell('used'), tell('meant')], [0, 0, 1, 1]); assert.deepEqual(await k.said(), [])
+})
+test('what is painted before a picture becomes the beginning of its recording; two sheets that take turns are bound twice and never again; all eyes go in one piece', async () => {
+  const k = await strict(), { gpu, P, effect } = k, { device } = gpu, q = device.queue, sheets = ['a', 'b'].map((n) => gpu.pictures.sheet(n, 4, 4, 'rgba8unorm')), x = effect('turns', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { return textureSample(tWas, tWasS, uv); }', { tWas: { value: sheets[0] } }); k.mesh().castShadow = true; k.draw(3)
+  const turn = (i) => { P.before(() => { x.uniforms.tWas.value = sheets[i % 2]; P.paint(x, sheets[(i + 1) % 2]); n.painted++ }) }, n = { submit: 0, eyes: 0, groups: 0, painted: 0 }; turn(0); k.draw(2) /* a new shader comes in a recording of its own */; n.painted = 0; const { submit, writeBuffer } = q, bind = device.createBindGroup; q.submit = (l) => { n.submit++; submit(l) }; q.writeBuffer = (b, ...a) => { if (b.label === 'eyes') n.eyes++; writeBuffer(b, ...a) }; device.createBindGroup = function (d) { if (d.label === 'turns') n.groups++; return bind.call(this, d) }
+  for (let i = 0; i < 8; i++) { turn(i); assert.equal(n.painted, i, 'not before the picture is drawn'); k.draw() }
+  assert.equal(n.painted, 8); assert.equal(n.submit, 8); assert.equal(n.groups, 1, 'one was there already'); assert.ok(n.eyes <= 9, `${n.eyes} times`); assert.deepEqual(await k.said(), [])
+})

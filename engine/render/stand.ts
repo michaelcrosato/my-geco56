@@ -35,9 +35,10 @@ export class Stand {
   }
   set(i: number, m: Matrix4) { m.toArray(this.mat, i * 16); this.copies.set(i, this.mat, i * 16); if (this.out.has(i)) this.draw() }
   remove(i: number) { this.copies.drop(i); this.copies.color(i, 1, 1, 1); this.spare.push(i); this.count--; if (this.out.delete(i)) this.draw() }
+  private odd = false
   /** Crowns in the way go, others come back. */
   yield(v: Veil, dt: number) {
-    const c = this.crown; if (!c || !this.count) return; WAY.clear(); this.copies.around((x, y, z, r) => v.near(x, y, z, r), (i) => { const h = v.hides(this.mat, i * 16, c); if (h) WAY.set(i, h) }); let moved = false
+    const c = this.crown; if (!c || !this.count || dt > 0 && !v.cut && !this.out.size && (this.odd = !this.odd) /* where none is on its way every second look will do, but not right after a cut */) return; WAY.clear(); this.copies.around((x, y, z, r) => v.near(x, y, z, r), (i) => { const h = v.hides(this.mat, i * 16, c); if (h) WAY.set(i, h) }); let moved = false
     for (const i of WAY.keys()) if (!this.out.has(i)) { this.out.set(i, { k: 1, foot: 1 }); this.copies.hush(i, true); moved = true }
     for (const [i, left] of this.out) { if (v.step(left, WAY.get(i) ?? 0, dt)) moved = true; if (left.k >= 1 && left.foot >= 1) { this.out.delete(i); this.copies.hush(i, false); moved = true } } if (moved || this.out.size && this.aside.length > 1) this.draw()
   }
@@ -52,6 +53,8 @@ export class Stand {
   }
   end() { for (const m of this.meshes) { m.removeFromParent(); (m as InstancedMesh).dispose?.() } this.copies.end(); for (const x of this.made) x.dispose(); this.out.clear() }
 }
+/** For what stands draw in: neither it nor anything in it is ever put anywhere else, so nobody has to walk through hundreds of them in every picture to see that. */
+export const still = (root: Object3D) => { root.matrixAutoUpdate = false; root.updateMatrixWorld = () => {} }
 /** Of a piece with several materials one for each. */
 function apart(p: Piece): Piece[] {
   if (!Array.isArray(p.material)) return [p]; const { geo, material } = p; return geo.groups.flatMap((q) => { const m = material[q.materialIndex ?? 0]; if (!m) return []; const c = new BufferGeometry(); for (const [k, a] of Object.entries(geo.attributes)) c.setAttribute(k, a); const ix = geo.index, n = Math.min(q.count, (ix ? ix.count : geo.attributes.position.count) - q.start); c.setIndex(new BufferAttribute(Uint32Array.from({ length: n }, (_, i) => ix ? ix.getX(q.start + i) : q.start + i), 1)); return [{ ...p, geo: c, material: m }] })

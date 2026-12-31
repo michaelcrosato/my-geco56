@@ -333,7 +333,7 @@ export class Render {
       fog.w = Math.max(rig.play, fog.w + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)) // and there is none before the last of those who play
       pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0, null, i === 0); this.spent(this.gpu.shown)
     }); fog.w = start; this.panes.reveal(); this.g.emit('viewed'); for (const r of this.rigs) r.unbend()
-    this.gpu.shapes.think(now ? Infinity : 1.5, now ? 6e4 : Infinity, now ? 8000 : 0); if (!now) { this.gpu.shapes.settle(1.5); this.gpu.sent(); this.pipeline.shown(); if (!this.gpu.reads) this.g.assets.pictures.more() }
+    this.gpu.shapes.think(now ? Infinity : 1.5, now ? 6e4 : Infinity, now ? 8000 : 0); if (!now) { this.gpu.shapes.settle(1.5); this.gpu.sent(); this.pipeline.shown(); if (!this.gpu.reads) this.g.assets.pictures.more(this.gpu.hurry ? 2 ** 23 /* the curtain is still down: whatever goes now holds up nobody later */ : undefined) }
     if (this.asked.length) { const p = this.gpu.pictures.read(this.gpu.card.context.getCurrentTexture()); for (const f of this.asked.splice(0)) f(p) }
   }
   /** @internal The picture as it is now, small enough to be taken in a moment: what stays on the screen while the next scene is built. whole: with all its pixels, if it takes the place of the game at once. */

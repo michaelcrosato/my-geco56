@@ -2,7 +2,7 @@
 // meadow costs a few draw calls and no work per blade in the game. With WebGPU it does so once a picture for each plant (sow), keeps
 // those that are in sight and gives each the shape that suits its distance; what is drawn only bends their corners. WebGL2
 // has nothing of the kind: there every corner grows its plant anew.
-import { BufferAttribute, Color, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshLambertMaterial, Object3D, Sphere, UnsignedIntType, Vector3, Vector4 } from 'three'
+import { BufferAttribute, Color, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshLambertMaterial, Object3D, UnsignedIntType, Vector3, Vector4 } from 'three'
 import type { Game } from '../game'
 import { Rng } from '../core/math'
 import type { DrawnBy } from '../gpu/draw'
@@ -28,6 +28,7 @@ export interface GrassLayer {
   /** Grows only near water, only where a region turns green, or anywhere the mask allows. */ where?: 'meadow' | 'shore' | 'region'
   /** Shines in the dark. */ glow?: number
   /** Share of the ground that grass covers where it is densest; there it reaches full height. */ cover?: number
+  /** Metres that it is high where little of it is to grow: mown there, short and as thick as anywhere, instead of a few tufts. */ mown?: number
 }
 const CELL = 6
 /** One plant as triangles: up is 0..1, x and z are in widths. Colour 0 is the ground's own green, 1 the plant's own colour. */
@@ -70,6 +71,7 @@ export class GrassField {
   private rings: Ring[] = []; private beds?: Beds; /** Do regions lie on the land, or prints? Then it has to be asked for each plant. */ private veiled = false; private trod = false; readonly material: MeshLambertMaterial
   readonly uniforms: Record<string, { value: any }>
   readonly far: number; /** Seeds per square. */ private per: number; private turns: number[]; private thin: number[]; private kinds: Kind[]; /** Screens there is room for. */ private views = 0
+  /** @internal Counts the pictures: what was found of a ground holds for one of them. */ static turn = 0; private readonly meadow: Meadow
   constructor(readonly g: Game, readonly source: GroundSource, readonly o: GrassLayer) {
     const q = g.render.quality, k = Math.min(1.4, q.grass), tiny = o.kind === 'grass' || o.kind === 'wheat', tall = o.tall ?? 0.42, native = g.render.gpu.card.kind === 'webgpu'
     const far = this.far = (tiny ? 62 + 40 * Math.min(1, k) : 34 + 26 * k) * (tall > 0.7 ? 1.25 : 1) * (q.name === 'low' ? 0.62 : 1), density = (o.density ?? (tiny ? 62 : 1.5)) * (tiny ? 0.24 + 0.76 * k : 0.4 + 0.6 * k)
@@ -77,19 +79,20 @@ export class GrassField {
     const thick = native && o.kind === 'grass' ? 1.7 : 1, per = this.per = Math.max(3, Math.min(5200, Math.round(CELL * CELL * density * thick))), thin = this.thin = tiny ? [1, 0.32 / thick, 0.1 / thick] : [1, 0.5, 0.22], wide = (tiny ? 1 : 0.86) * Math.sqrt(1 / (0.24 + 0.76 * Math.min(1, k))), turns = this.turns = tiny ? [far * 0.16, far * 0.44] : [Math.max(9, far * 0.2), Math.max(18, far * 0.5)]
     const own = o.colors ?? PETALS[o.kind] ?? [o.tip ?? '#ffffff'], cols = own.map((c) => { const x = new Color(c); return new Vector4(x.r, x.g, x.b, 1) }); while (cols.length < 4) cols.push(cols[cols.length % own.length].clone())
     const tip = new Color(o.tip ?? '#e8f08a')
-    this.uniforms = { uGrassFar: { value: new Vector4() }, ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(turns[0], turns[1], far, thick) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : o.where === 'region' ? 2 : 0, Math.max(0.02, o.cover ?? 1)) }, uHead: { value: new Vector4(...(BLOOM[o.kind] ?? [0, 0, 0, 0])) } }
-    const flags = { ...source.flags, TINY: tiny, HEAD: HEADS.indexOf(o.kind === 'daisy' || o.kind === 'clover' ? 'flower' : o.kind) + 1, ONE_FACE: 1, THIN: 1, OWN_VEIL: 1 }, m = this.material = new MeshLambertMaterial({ side: DoubleSide }); m.name = 'grass ' + o.kind
+    this.uniforms = { uGrassFar: { value: new Vector4() }, ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(turns[0], turns[1], far, thick) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : o.where === 'region' ? 2 : 0, Math.max(0.02, o.cover ?? 1)) }, uHead: { value: new Vector4(...(BLOOM[o.kind] ?? [0, 0, 0, 0])) }, ...(o.mown ? { uMown: { value: new Vector4(Math.min(1, o.mown / tall), 1 + 0.6 * (1 - Math.min(1, k)) - 0.28 * Math.min(1, k) /* few blades have to be wide ones */) } } : {}) }
+    const flags = { ...source.flags, TINY: tiny, MOWN: o.mown ? 1 : 0, HEAD: HEADS.indexOf(o.kind === 'daisy' || o.kind === 'clover' ? 'flower' : o.kind) + 1, ONE_FACE: 1, THIN: 1, OWN_VEIL: 1 }, m = this.material = new MeshLambertMaterial({ side: DoubleSide }); m.name = 'grass ' + o.kind
     hook(m, {
       name: 'grass', uniforms: native ? Object.fromEntries(Object.entries(this.uniforms).filter(([k]) => !/^t[A-Z]/.test(k))) /* only who sows it looks at pictures of the land */ : this.uniforms, flags, attrs: native ? 'own: f32, p0: vec4u, p1: vec4u, p2: vec2u' : 'own: f32, seed: vec4f, rank: f32, cell: vec3f', vary: 'ink: vec4f, up: f32\n#if HEAD\nhead: vec4f\n#endif\n#if VEIL\nwhite: f32\n#endif', defs: GRASS,
       vertex: `${native ? 'let plant = unpacked(in.p0, in.p1, in.p2);' : 'let root = rootOf(in.seed, in.cell); var plant = plantAt(in.seed, in.rank, in.cell.z, root, seenFrom(root), g.eye, trodden(root));\n#if GLEAM\nplant.shine = shineAt(gridUv(root.xz));\n#endif'}\nlet b = cornerOf(plant, vec4f(in.position, in.own)); p = b.p; n = b.n; v.ink = b.ink; v.up = in.position.y;\n#if HEAD\nv.head = b.head;\n#endif\n#if VEIL\nv.white = select(plant.rime, -plant.heat, plant.heat > 0.02);\n#endif`,
       surface: GRASS_SURFACE, ready: 's.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));',
     })
+    let M = meadows.get(source.height); if (!M) meadows.set(source.height, M = { far: 0, tall: 0, seen: [] }); M.far = Math.max(M.far, far); M.tall = Math.max(M.tall, tall); this.meadow = M
     // Rings round the eye: where each begins, how detailed its plants are, and how many of them it needs. Only the nearest blades have joints.
     this.kinds = (tiny ? [[0, 0], [far * 0.06, 1], [turns[0], 2], [turns[1], 3]] : [[0, 0], [turns[0] * 0.6, 1], [turns[1], 2]]).map(([from, lod], i, l) => ({ from, to: l[i + 1]?.[0] ?? far, lod }))
     if (native) this.sow(flags); else this.build()
   }
   /** What share of the plants still stands at a distance. */
-  private share(d: number) { const [a, b, c] = this.thin, [x, y] = this.turns; return Math.min(1, 1.08 * (d < x ? a + (b - a) * d / x : d < y ? b + (c - b) * (d - x) / (y - x) : c)) }
+  private share(d: number) { const { thin: T, turns: U } = this, x = U[0], y = U[1], b = T[1]; return Math.min(1, 1.08 * (d < x ? T[0] + (b - T[0]) * d / x : d < y ? b + (T[2] - b) * (d - x) / (y - x) : T[2])) }
   /** Where plants stand in a square, and two numbers of their own for each. Blades grow in tufts: a jittered grid pulled towards a few centres. The first ones listed are the ones seen from afar. */
   private seeds() {
     const { per } = this, rng = new Rng('grass' + this.o.kind), side = Math.ceil(Math.sqrt(per)), spots: number[][] = [], S = new Float32Array(per * 4); for (let i = 0; i < side * side; i++) spots.push([(i % side + rng.next()) / side, (Math.floor(i / side) + rng.next()) / side])
@@ -130,40 +133,39 @@ export class GrassField {
   frame(eyes: Eyes) {
     const { list } = eyes, most = Math.min(EYES, eyes.most), { veil, prints } = this.g.render.gpu.wants, other = veil !== this.veiled || prints !== this.trod; this.veiled = veil; this.trod = prints
     if (this.beds) { if (most > this.views) this.sow(undefined, most); else if (other) { this.beds.next?.dispose(); this.beds.next = this.beds.make() } const { beds: b } = this; if (b.next?.ready) { b.sow.dispose(); b.sow = b.next; b.next = undefined } }
-    const s = this.source, ox = s.x ?? 0, oz = s.z ?? 0, tall = this.o.tall ?? 0.42, B = this.beds; for (const r of this.rings) r.n = 0
-    const seen = list.length > 1 ? new Map<number, number>() : null; let n = 0
-    for (const { three: cam, at: p, frustum, coarse } of list) {
-      // What counts is how large a plant looks, so a long lens brings the meadow nearer. Only the ground inside the picture is searched.
-      const z = Math.tan(cam.fov * Math.PI / 360) / 0.57735 * coarse, R = this.far / z, drop = Math.max(2, p.y - s.height(p.x, p.z) + 24); let x0 = p.x, x1 = p.x, z0 = p.z, z1 = p.z
-      for (const [a, b] of CORNERS) { _v.set(a, b, 0.5).unproject(cam).sub(p).normalize(); const t = _v.y < -1e-3 ? Math.min(R, drop / -_v.y) : R, x = p.x + _v.x * t, q = p.z + _v.z * t; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, q); z1 = Math.max(z1, q) }
-      const i0 = Math.floor(Math.max(ox - s.half, x0) / CELL) - 1, i1 = Math.floor(Math.min(ox + s.half - 0.01, x1) / CELL) + 1, j0 = Math.floor(Math.max(oz - s.half, z0) / CELL) - 1, j1 = Math.floor(Math.min(oz + s.half - 0.01, z1) / CELL) + 1
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const x = (i + 0.5) * CELL, q = (j + 0.5) * CELL, dx = x - p.x, dz = q - p.z; if (Math.abs(x - ox) > s.half + CELL * 0.5 || Math.abs(q - oz) > s.half + CELL * 0.5 || dx * dx + dz * dz > (R + CELL * 0.7) ** 2) continue
-        const y = s.height(x, q); _s.center.set(x, y + tall * 0.5, q); _s.radius = CELL * 0.9 + tall; if (!frustum.intersectsSphere(_s)) continue
-        const dy = y - p.y, d = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - CELL * 0.7) * z; if (d > this.far) continue
+    const B = this.beds, seen = list.length > 1 ? new Map<number, number>() : null; let n = 0
+    for (let e = 0; e < list.length; e++) {
+      const { n: all, z, at, flat, far } = squares(this.meadow, this.source, list[e], e), reach = (this.far / z + CELL * 0.7) ** 2
+      for (let q = 0; q < all; q++) {
+        const d = far[q]; if (d > this.far || flat[q] > reach) continue; const i = at[q * 2], j = at[q * 2 + 1]
         if (seen) { const k = i * 65536 + j, had = seen.get(k); if (had !== undefined) { if (d < FAR[had]) FAR[had] = d /* it grows as thick as whoever is nearest wants it */; continue } seen.set(k, n) }
-        if (n === FAR.length) continue; FAR[n] = d; AT[n * 2] = i; AT[n * 2 + 1] = j; n++; if (!B) continue
-        // about how much of it will be drawn: what is in sight of it, and what stands so far away
-        const mid = Math.sqrt(dx * dx + dy * dy + dz * dz) * z; let inside = 1, l = 0; for (const k of frustum.planes) inside = Math.min(inside, 0.5 + k.distanceToPoint(_s.center) / CELL); while (l < this.rings.length - 1 && mid >= this.rings[l].to) l++
-        this.rings[l].n += Math.max(0, inside) * this.per * this.share(mid) / 1.08
+        if (n === FAR.length) continue; FAR[n] = d; AT[n * 2] = i; AT[n * 2 + 1] = j; n++
       }
     }
-    if (B) return this.ask(B, n, list)
+    for (const r of this.rings) r.n = 0; if (B) { this.ask(B, n, list); if (this.g.tool.hold) this.reckon(list); for (const r of this.rings) (r.mesh.geometry as DrawnBy).drawnBy!.about = r.n; return }
     for (let k = 0; k < n; k++) {
       let l = 0; while (l < this.rings.length - 1 && FAR[k] >= this.rings[l].to) l++; const r = this.rings[l], i = AT[k * 2], j = AT[k * 2 + 1]; if (r.n * 3 + 3 > r.cells!.array.length) continue
       const a = r.cells!.array as Float32Array; a[r.n * 3] = i * CELL; a[r.n * 3 + 1] = j * CELL; a[r.n * 3 + 2] = wayOf(i, j); r.n++
     }
     for (const r of this.rings) { (r.mesh.geometry as InstancedBufferGeometry).instanceCount = r.n; r.mesh.visible = r.n > 0; r.cells!.clearUpdateRanges(); r.cells!.addUpdateRange(0, r.n * 3); r.cells!.needsUpdate = true }
   }
-  /** Lets the card grow the plants of the squares found, the nearest first: so near blades hide those behind them before these cost anything. */
+  /** About how much of it will be drawn: what is in sight of each square, and what stands so far away. Only the card knows it exactly, and only tools ask: while somebody plays what ask() finds on its way is good enough. */
+  private reckon(list: readonly Eye[]) {
+    const { rings, meadow: M } = this, up = (this.o.tall ?? 0.42) / 2; for (const r of rings) r.n = 0
+    for (let e = 0; e < list.length; e++) { const { n, z, sides, at, high, flat, far } = M.seen[e], Y = list[e].at.y; for (let q = 0; q < n; q++) {
+      if (far[q] > this.far) continue; const dy = high[q] - Y, mid = Math.sqrt(flat[q] + dy * dy) * z; let d = CELL / 2, l = 0; for (let k = 0; k < 24; k += 4) d = Math.min(d, sides[k] * (at[q * 2] + 0.5) * CELL + sides[k + 1] * (high[q] + up) + sides[k + 2] * (at[q * 2 + 1] + 0.5) * CELL + sides[k + 3])
+      while (l < rings.length - 1 && mid >= rings[l].to) l++; rings[l].n += Math.max(0, 0.5 + d / CELL) * this.per * this.share(mid) / 1.08
+    } }
+  }
+  /** Lets the card grow the plants of the squares found, the nearest first: so near blades hide those behind them before these cost anything. For one eye they come in this order. */
   private ask(B: Beds, n: number, list: readonly Eye[]) {
     const { render } = this.g; if (render.off) return // what it would write to went with the card
-    for (let q = 0; q < n; q++) SQUARES[q] = Math.floor(FAR[q] * 8) * 65536 + q; SQUARES.subarray(0, n).sort(); const { jobs, sow } = B, u = sow.uniforms, { queue } = render.gpu.device; if ('landBook' in sow.o.lists!) sow.lend({ landBook: render.gpu.book.buffer }); let k = 0
+    for (let q = 0; q < n; q++) SQUARES[q] = Math.floor(FAR[q] * 8) * 65536 + q; if (list.length > 1) SQUARES.subarray(0, n).sort(); const { jobs, sow } = B, u = sow.uniforms, { queue } = render.gpu.device; if ('landBook' in sow.o.lists!) sow.lend({ landBook: render.gpu.book.buffer }); const { rings } = this; let k = 0, l = 0
     for (let q = 0; q < n; q++) {
-      const at = SQUARES[q] % 65536, i = AT[at * 2], j = AT[at * 2 + 1], d = Math.floor(SQUARES[q] / 65536) / 8, want = Math.ceil(this.per * this.share(d))
-      for (let first = 0; first < want && k * 4 < jobs.length; first += 64) { const a = k++ * 4; jobs[a] = i * CELL; jobs[a + 1] = j * CELL; jobs[a + 2] = wayOf(i, j); jobs[a + 3] = first }
+      const at = SQUARES[q] % 65536, i = AT[at * 2], j = AT[at * 2 + 1], d = Math.floor(SQUARES[q] / 65536) / 8, want = Math.ceil(this.per * this.share(d)), x = i * CELL, z = j * CELL, way = wayOf(i, j); while (l < rings.length - 1 && d >= rings[l].to) l++; rings[l].n += want * SEEN
+      for (let first = 0; first < want && k * 4 < jobs.length; first += 64) { const a = k++ * 4; jobs[a] = x; jobs[a + 1] = z; jobs[a + 2] = way; jobs[a + 3] = first }
     }
-    for (const r of this.rings) { r.mesh.visible = k > 0; (r.mesh.geometry as DrawnBy).drawnBy!.about = r.n } if (!k) return
+    for (const r of rings) r.mesh.visible = k > 0; if (!k) return
     list.forEach(({ three: c, at, frustum, coarse }, i) => { if (i >= EYES) return; u.uEyes.value[i].set(at.x, at.y, at.z, Math.tan(c.fov * Math.PI / 360) / 0.57735 * coarse); for (let s = 0; s < 4; s++) { const p = frustum.planes[s]; u.uSides.value[i * 4 + s].set(p.normal.x, p.normal.y, p.normal.z, p.constant) } }); u.uSow.value.y = Math.min(EYES, list.length); u.uSow.value.z = u.uShine?.value ?? 0
     queue.writeBuffer(B.jobsOn, 0, jobs, 0, k * 4); queue.writeBuffer(B.argsOn, 0, B.args); sow.run(k)
   }
@@ -179,7 +181,28 @@ export class GrassField {
 const wayOf = (i: number, j: number) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & 7
 /** Squares found for the picture being made: distance and number in one, the distance alone, and where they are. */
 const SQUARES = new Float64Array(4096), FAR = new Float64Array(4096), AT = new Int32Array(8192)
-const _s = new Sphere(), _v = new Vector3(), CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+/** What all that grows on one ground has in common: how far the farthest of its fields reaches, how tall the tallest is, and for each eye the squares on which any of it may be seen, the nearest first. */
+interface Meadow { far: number; tall: number; readonly seen: Seen[] }
+/** z: how much nearer the eye's lens brings them. sides: the six planes round its picture. For each square its place in the grid, how high the ground is there, how far off it lies on the level, squared, and how far off in all, as large as it looks. */
+interface Seen { turn: number; n: number; z: number; readonly sides: Float64Array; readonly at: Int32Array; readonly high: Float64Array; readonly flat: Float64Array; readonly far: Float64Array }
+const meadows = new WeakMap<GroundSource['height'], Meadow>(), HIGH = new Float64Array(4096), FLAT = new Float64Array(4096), AWAY = new Float64Array(4096), PLACE = new Int32Array(8192)
+/** Of a square of which anything is in sight so much is, on the mean. */ const SEEN = 0.6
+/** Does a ball lie outside of what these planes enclose? */
+function outside(S: Float64Array, x: number, y: number, z: number, r: number) { for (let k = 0; k < 24; k += 4) if (S[k] * x + S[k + 1] * y + S[k + 2] * z + S[k + 3] < -r) return true; return false }
+/** Finds these squares, once for all fields. What counts is how large a plant looks, so a long lens brings the meadow nearer. Only the ground inside the picture is searched. */
+function squares(M: Meadow, s: GroundSource, { three: cam, at: p, frustum, coarse }: Eye, k: number): Seen {
+  const S = M.seen[k] ??= { turn: -1, n: 0, z: 1, sides: new Float64Array(24), at: new Int32Array(8192), high: new Float64Array(4096), flat: new Float64Array(4096), far: new Float64Array(4096) }; if (S.turn === GrassField.turn) return S; S.turn = GrassField.turn
+  const { sides } = S; frustum.planes.forEach(({ normal: n, constant }, i) => { sides[i * 4] = n.x; sides[i * 4 + 1] = n.y; sides[i * 4 + 2] = n.z; sides[i * 4 + 3] = constant })
+  const { x: X, y: Y, z: Z } = p, ox = s.x ?? 0, oz = s.z ?? 0, z = S.z = Math.tan(cam.fov * Math.PI / 360) / 0.57735 * coarse, R = M.far / z, reach = (R + CELL * 0.7) ** 2, rim = s.half + CELL * 0.5, up = M.tall * 0.5, wide = CELL * 0.9 + M.tall, drop = Math.max(2, Y - s.height(X, Z) + 24); let x0 = X, x1 = X, z0 = Z, z1 = Z, n = 0
+  for (const [a, b] of CORNERS) { _v.set(a, b, 0.5).unproject(cam).sub(p).normalize(); const t = _v.y < -1e-3 ? Math.min(R, drop / -_v.y) : R, x = X + _v.x * t, q = Z + _v.z * t; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, q); z1 = Math.max(z1, q) }
+  const i0 = Math.floor(Math.max(ox - s.half, x0) / CELL) - 1, i1 = Math.floor(Math.min(ox + s.half - 0.01, x1) / CELL) + 1, j0 = Math.floor(Math.max(oz - s.half, z0) / CELL) - 1, j1 = Math.floor(Math.min(oz + s.half - 0.01, z1) / CELL) + 1
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const x = (i + 0.5) * CELL, q = (j + 0.5) * CELL, dx = x - X, dz = q - Z, flat = dx * dx + dz * dz; if (flat > reach || Math.abs(x - ox) > rim || Math.abs(q - oz) > rim || n === HIGH.length) continue
+    const y = s.height(x, q); if (outside(sides, x, y + up, q, wide)) continue; const dy = y - Y, far = Math.max(0, Math.sqrt(flat + dy * dy) - CELL * 0.7) * z; PLACE[n * 2] = i; PLACE[n * 2 + 1] = j; HIGH[n] = y; FLAT[n] = flat; AWAY[n] = far; SQUARES[n] = Math.floor(far * 8) * 65536 + n; n++
+  }
+  SQUARES.subarray(0, n).sort(); const { at, high, flat, far } = S; for (let q = 0; q < n; q++) { const o = SQUARES[q] % 65536; at[q * 2] = PLACE[o * 2]; at[q * 2 + 1] = PLACE[o * 2 + 1]; high[q] = HIGH[o]; flat[q] = FLAT[o]; far[q] = AWAY[o] } S.n = n; return S
+}
+const _v = new Vector3(), CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
 
 part('plant', /* wgsl */`
 #include maths, globals, lands
@@ -212,9 +235,19 @@ fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f,
   var few = mix(m.uThin.z, m.uThin.z * 0.6, (dist - m.uRing.y) / (m.uRing.z - m.uRing.y)); if (dist < m.uRing.x) { few = mix(m.uThin.x, m.uThin.y, dist / m.uRing.x); } else if (dist < m.uRing.y) { few = mix(m.uThin.y, m.uThin.z, (dist - m.uRing.x) / (m.uRing.y - m.uRing.x)); }
   var here = smoothstep(rank, rank + 0.1 * few, few * 1.1) * (1.0 - smoothstep(m.uRing.z * 0.62, m.uRing.z * 0.98, dist + (k - 0.5) * 9.0));
 #if TINY // towards paths and bare places grass gets shorter first and thinner last
-  let dense = want * (1.0 - g.cover.x * 0.3) / m.uLeaf.w; here *= smoothstep(k * 0.75, k * 0.75 + 0.22, m.uLeaf.w) * smoothstep(0.06 + k * 0.3, 0.2 + k * 0.3, dense); let size = mix(0.42, 1.0, smoothstep(0.12, 0.8, dense)) * (0.65 + 0.8 * spots.r);
+  let dense = want * (1.0 - g.cover.x * 0.3) / m.uLeaf.w;
+#if MOWN // short, thick and even; it thins out only at the very edge
+  let grown = smoothstep(0.42, 0.85, dense); here *= smoothstep(k * 0.75, k * 0.75 + 0.22, m.uLeaf.w) * smoothstep(0.04 + k * 0.12, 0.1 + k * 0.14, dense); let size = mix(m.uMown.x * (0.85 + 0.3 * spots.r), 0.65 + 0.8 * spots.r, grown);
 #else
-  here *= smoothstep(k * 0.75, k * 0.75 + 0.22, want * (1.0 - g.cover.x * 0.75)); let size = 1.0;
+  here *= smoothstep(k * 0.75, k * 0.75 + 0.22, m.uLeaf.w) * smoothstep(0.06 + k * 0.3, 0.2 + k * 0.3, dense); let size = mix(0.42, 1.0, smoothstep(0.12, 0.8, dense)) * (0.65 + 0.8 * spots.r);
+#endif
+#else
+  here *= smoothstep(k * 0.75, k * 0.75 + 0.22, want * (1.0 - g.cover.x * 0.75));
+#if MOWN // what flowers there keeps its head down
+  let size = mix(min(1.0, m.uMown.x * 1.3), 1.0, smoothstep(0.42, 0.85, want));
+#else
+  let size = 1.0;
+#endif
 #endif
   var tall = m.uBlade.x * (0.62 + 0.62 * r2 * r2 + 0.2 * seed.w) * here * size * (1.0 - 0.35 * g.cover.x); if (tall < 0.012) { return P; }
 #if PRINTS // trodden down where feet and wheels went
@@ -224,6 +257,9 @@ fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f,
 #if TINY
   P.soil = mix(P.soil, m.uGrassFar.rgb, 0.85 * m.uGrassFar.w * (1.0 - smoothstep(0.2, 0.75, dense))); // not the brown of the path
   P.wide = m.uBlade.y * (0.75 + 0.5 * r1) * (clamp(inverseSqrt(max(few * m.uRing.w, 0.05)), 1.0, 3.4) + dist * 0.012); let lean = 0.18 + 0.5 * r1;
+#if MOWN
+  P.wide *= mix(m.uMown.y, 1.0, grown);
+#endif
   let look = normalize(eye.xz - root.xz + 1e-4); let across = vec2f(-look.y, look.x); P.side = normalize(P.side + across * sign(dot(P.side, across) + 1e-4) * 0.9); // blades turn a little towards the eye so none is seen edge on
 #else
   P.wide = m.uBlade.y * (0.75 + 0.5 * r1) * min(1.4, inverseSqrt(max(few, 0.1))) * (1.0 + dist * 0.012) * smoothstep(0.0, 0.7, here); let lean = (0.18 + 0.5 * r1) * 0.3;

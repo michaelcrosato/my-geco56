@@ -87,8 +87,9 @@ export class View {
   }
 
   // ---- every drawn frame ----
+  /** Counts the pictures. */ private picture = 0
   frame(dt: number) {
-    const d = this.d; this.flush(); if (!this.turned && d.g.player && this.turns(d.g.player)) this.turned = true
+    const d = this.d; this.picture++; this.flush(); if (!this.turned && d.g.player && this.turns(d.g.player)) this.turned = true
     for (const p of d.g.players) {
       if (!p.local || p.bot) continue
       const s = d.seat(p), rig = p.camera, r = d.rectOf(p); s.rect.x = r[0]; s.rect.y = d.box.height - r[1] - r[3]; s.rect.w = r[2]; s.rect.h = r[3]
@@ -204,13 +205,18 @@ export class View {
       }
     } else point.active = on && (s.kind === 'keyboard' ? k.inside && (d.inputs.usesPointer || now - k.movedAt < 6000 || point.down) : s.kind === 'touch' ? point.down : !d.inputs.stepping)
     const { aims } = s, pull = aims && !aims.winds ? this.mark(p, s, turns, now) : undefined; s.swing = 0; point.write(v, at); if (aims) v.setUint8(37, v.getUint8(37) | (aims.winds ? 0 : 8) | (s.go ? 16 : 0) | (s.off ? 32 : 0)); s.go = s.off = false; if (!on) return
-    const over = pull ? this.out(p, s, pull) : look(d.g, rig, at.x, at.y, { aim: turns, slack: turns && !at.moved ? 0 : s.kind === 'touch' ? 26 : point.slack, self: d.inputs.usesPointer ? undefined : this.self(p), high: s.rect.h }, _g)
+    const put = (o: number, value: number) => { const n = Math.round(clamp(value * 200, -127, 127)); v.setInt8(o, n); return value - n / 200 }
+    s.lookX = put(38, s.lookX); s.lookY = put(39, s.lookY); if (turns && !p.input._aims && !pull && !at.moved && !d.g.net?.session?.on /* there all machines hear it at the same time, whoever asks first */) { s.overThing = false; return }
+    // Between two pictures neither the eye moves nor what one sees: a slow device, which goes several steps for each of them, looks once.
+    const { saw } = s, again = !pull && !at.moved && saw.picture === this.picture && saw.steps < 5 && saw.x === at.x && saw.y === at.y && saw.over?.alive !== false; if (again) { saw.steps++; _g.copy(saw.at) }
+    const over = pull ? this.out(p, s, pull) : again ? saw.over : look(d.g, rig, at.x, at.y, { aim: turns, slack: turns && !at.moved ? 0 : s.kind === 'touch' ? 26 : point.slack, self: d.inputs.usesPointer ? undefined : this.self(p), high: s.rect.h }, _g)
     const means = !turns && !pull && v.getUint8(14) & 31 ? this.means(s, v.getUint8(14), rig, over, p.entity) : over
+    if (!pull && !again) { Object.assign(saw, { picture: at.moved ? -1 : this.picture, x: at.x, y: at.y, steps: 0, over }); saw.at.copy(_g) }
     s.overThing = !!means && (means.maxHp > 0 || means._has('click') || means._has('interact'))
     v.setFloat32(24, _g.x, true); v.setFloat32(28, _g.y, true); v.setFloat32(32, _g.z, true); v.setUint16(22, d.inputs.refOf(means), true)
-    const put = (o: number, value: number) => { const n = Math.round(clamp(value * 200, -127, 127)); v.setInt8(o, n); return value - n / 200 }
-    s.lookX = put(38, s.lookX); s.lookY = put(39, s.lookY)
   }
+  /** Finds what the middle of the picture is on for the first who asks, in the midst of a step or between two. */
+  seek(p: Player) { const d = this.d, { input: i } = p; if (this.turns(p) && !d.inputs.usesPointer && d.playing(p)) d.g._apart(() => { i._on = look(d.g, p.camera, 0.5, 0.5, { aim: true, slack: 0, self: this.self(p), high: d.seat(p).rect.h }, i._at) }) }
 
   /** What somebody means who points from above, in _g and as a thing. A plant that stands high is meant itself, not the ground that one would see behind it; and where one walks by taps, a finger that rests means what lay under it when it came down: the picture moves on with whoever walks. */
   private means(s: Seat, fl: number, rig: CameraRig, over: Entity | undefined, e?: Entity): Entity | undefined {

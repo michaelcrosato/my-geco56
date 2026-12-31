@@ -79,7 +79,7 @@ export function look(g: Game, rig: CameraRig, x: number, y: number, o: { aim: bo
   let best = direct, depth = any?.dist ?? Infinity, near = o.slack, sure = false
   const perMetre = o.high / 2 / Math.tan(rig.three.fov * Math.PI / 360)
   for (const e of g.entities) {
-    if (e === o.self || (o.self && e.parent === o.self) || (e.body && direct) || !matters(use, e)) continue
+    if (e.body && (direct || !near /* only the line itself counts, and that has met what has a body */) || e === o.self || (o.self && e.parent === o.self) || !matters(use, e)) continue
     const s = sizeOf(e), r = s.r * Math.max(e.scale.x, e.scale.y); if (r > 12) continue
     _c.copy(e.drawnAt); _c.y += s.up * e.scale.y; const along = _p.copy(_c).sub(from).dot(dir); if (along < 0.2 || along - r > depth + 0.3) continue
     const miss = Math.max(0, (_p.copy(from).addScaledVector(dir, along).distanceTo(_c) - r * 0.75) * perMetre / along)

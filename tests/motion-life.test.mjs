@@ -162,6 +162,10 @@ test('planks: he gets out onto a raft wherever it meets him, also where a slit b
   for (const off of [0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42]) { h.vel.set(0, 0, 0); h.pos.set(-3 - off, 2, 0.7); h.yaw = Math.PI / 2; h._snap(); await film(s, 'left+walk 5', { take: () => h.grounded && !h.swimming && h.pos.y > 2.2 }); assert.ok(h.pos.y > 2.2, `from ${-3 - off}: ${h.motion.name} at ${h.pos.toArray().map((v) => v.toFixed(2))}`) } await done(s)
 })
 
+test('a hint may lie askew: it holds in its own box and not beside it', async () => {
+  const s = await lawn(`g.camera.hint({ at: [0, 1, 0], size: [2, 4, 20], rot: Math.PI / 4, pitch: 0.9 })`), { g } = s, h = g.state.hero, rig = g.player.camera, at = async (x, z) => { h.pos.set(x, 0, z); h._snap(); rig.cut(); await film(s, 'stop 0.5', { take: () => false }); return Math.asin((rig.three.position.y - h.pos.y - 1.5) / rig.three.position.distanceTo(h.pos)) }
+  const within = await at(5, 5), beside = await at(5, -5); assert.ok(within > beside + 0.3, `${within} in it, ${beside} beside it`); await done(s)
+})
 test('a place that turns the view turns the way the stick goes with it, unless a hand has just turned that', async () => {
   const s = await lawn(`g.camera.hint({ at: [0, 1, 0], r: 6, yaw: 1.4 })`), rig = s.g.player.camera; await film(s, 'stop 3', { take: () => false }); assert.ok(Math.abs(rig.yaw - 1.4) < 0.1, `${rig.yaw}`); rig.yaw = 0; rig.idle = 0; await film(s, 'stop 0.6', { take: () => false }); assert.ok(rig.yaw < 0.05, `at once: ${rig.yaw}`); await done(s)
 })

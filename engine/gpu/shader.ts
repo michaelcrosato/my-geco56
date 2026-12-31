@@ -93,6 +93,23 @@ const LIES = { alphaMap: 'UV_ALPHA', normalMap: 'UV_BUMP', roughnessMap: 'UV_ROU
 const apartFrom = (t: any, a: any) => t !== a && moved(t) && !(a && t.offset.equals(a.offset) && t.repeat.equals(a.repeat) && t.center.equals(a.center) && t.rotation === a.rotation), placed = (t: any): Matrix3 => { if (t.matrixAutoUpdate) t.updateMatrix(); return t.matrix }
 /** The way from where the map lies to where this one does. */
 const wayTo = (m: any, k: string) => { const to = new Matrix3(), back = new Matrix3(); return ref(() => { if (!m[k]) return to.identity(); to.copy(placed(m[k])); return moved(m.map) ? to.multiply(back.copy(placed(m.map)).invert()) : to }) }
+/**
+ * All that a material of three.js says of itself, one thing after the other, beside what it said last time: what sign() and valuesOf() go by, and of its pictures which they are, how they lie and how they are looked at. True if anything
+ * is another one. Anybody may change any of it at any time without a word, so it is looked at for every picture of the game; but hardly any material changes, and this spares all the others whatever follows from it.
+ */
+function news(m: any, list: unknown[]): boolean {
+  _list = list; _at = 0; _new = false; const c = m.color, e = m.emissive, b = m.normalScale
+  say(m.side); say(m.blending); say(m.transparent); say(m.depthWrite); say(m.depthTest); say(m.depthFunc); say(m.colorWrite); say(m.alphaToCoverage); say(m.alphaTest); say(m.wireframe); say(m.polygonOffset); say(m.vertexColors); say(m.flatShading); say(m.fog); say(m.opacity)
+  say(m.roughness); say(m.metalness); say(m.userData.rough); say(m.clearcoat); say(m.clearcoatRoughness); say(m.sheen); say(m.emissiveIntensity); say(m.aoMapIntensity); say(m.envMapIntensity); say(m.size); say(m.sizeAttenuation); say(m.rotation)
+  if (c) { say(c.r); say(c.g); say(c.b) } if (e) { say(e.r); say(e.g); say(e.b) } if (b) { say(b.x); say(b.y) }
+  const { map, normalMap, roughnessMap: r, metalnessMap, aoMap, emissiveMap, alphaMap } = m; pictured(map); pictured(normalMap); pictured(r); say(metalnessMap); if (metalnessMap !== r) pictured(metalnessMap); say(aoMap); if (aoMap !== r) pictured(aoMap); pictured(emissiveMap); pictured(alphaMap); return _new
+}
+let _list: unknown[] = [], _at = 0, _new = false
+const say = (v: unknown) => { if (_list[_at] !== v) { _list[_at] = v; _new = true } _at++ }
+const pictured = (t: any) => {
+  say(t); if (!t) return; if (!t.matrixAutoUpdate || t.renderTarget) _new = true /* whoever puts numbers into its matrix tells nobody */; const { offset: o, repeat: q, center: c } = t
+  say(t.version); say(t.format); say(t.isSheet ? t.card : undefined); say(t.wrapS); say(t.wrapT); say(t.magFilter); say(t.minFilter); say(t.anisotropy); say(o.x); say(o.y); say(q.x); say(q.y); say(c.x); say(c.y); say(t.rotation)
+}
 const LIT = /^Mesh(Standard|Physical|Lambert|Phong|Toon)Material$/, DULL = /^Mesh(Lambert|Phong|Toon)Material$/, KNOWN = /^(Mesh(Standard|Physical|Lambert|Phong|Toon|Basic)|LineBasic|LineDashed|Points|Sprite)Material$/
 /** What three.js materials can be told and this renderer does not draw, each with what does the same here. */
 const UNSEEN: Record<string, string> = {
@@ -108,7 +125,7 @@ export class Dress {
   /** Its shader reads the lists of an InstancedMesh itself. */ lists = false; /** A hook moves its corners: they may lie outside of the ball round its shape. */ stirs = false; /** Parts of its shape are cut out, as round leaves. */ cut = false
   /** How its shapes may be made simpler where they are small in the picture: see thin.ts. Nothing if it moves their corners in a way of its own. */ simple: Thinned | null = null
   /** @internal The version of its material for which all who rest in it have shaders. */ known: number; /** @internal How often it was another one: see Gpu.changed(). */ changes = 0
-  private sig = NaN; private version = -1; private frame = -1; private block!: Block; /** @internal Its values on the card. */ buffer?: GPUBuffer; private fields: Values = []; private pics: { name: string; u: { value: any }; stamp: number; type: string; /** Some cards cannot mix the pixels of every kind of picture: that is another binding. */ sample: GPUTextureSampleType; soft: boolean }[] = []; private decl = ''; private flags: Flags = {}; private programs = new Map<string, Program>()
+  private sig = NaN; private version = -1; private frame = -1; /** What its material said last: see news(). The number of the pictures then; and how many of its values and pictures are the material's own: those of hooks come behind them. */ private readonly said: unknown[] = []; private turn = -1; private mine = 0; private worn = 0; private block!: Block; /** @internal Its values on the card. */ buffer?: GPUBuffer; private fields: Values = []; private pics: { name: string; u: { value: any }; stamp: number; type: string; /** Some cards cannot mix the pixels of every kind of picture: that is another binding. */ sample: GPUTextureSampleType; soft: boolean }[] = []; private decl = ''; private flags: Flags = {}; private programs = new Map<string, Program>()
   constructor(readonly m: Material, readonly gpu: Gpu) {
     const x = m as any; this.own = !!x.isShader; this.lit = LIT.test(m.type) || !!x.common
     if (!this.own && !KNOWN.test(m.type)) fail(`The material "${m.name || m.type}" (${m.type}) cannot be drawn: this engine draws with WebGPU, whose shaders are written in WGSL.`, 'Use MeshStandardMaterial and its relatives, change one with hook(material, { surface: `s.glow = …;` }), or write your own with new Shader({ name, code }). See: ./geco docs shaders')
@@ -129,10 +146,12 @@ export class Dress {
   /** One of its pictures is another one since it was brought up to date for this picture of the game. */ again() { this.frame = -1; this.use() }
   /** Brings it up to date, once per picture. */
   use(): this {
-    const { gpu, m } = this; if (this.frame === gpu.frame) return this; this.frame = gpu.frame
-    const sig = this.sign(), common = this.lit ? gpu.common : undefined; if (sig !== this.sig || m.version !== this.version || common !== this.common) { this.sig = sig; this.version = m.version; this.common = common; this.rebuild() }
-    if (this.block.write(this.fields)) gpu.device.queue.writeBuffer(this.buffer!, 0, this.block.data)
-    let other = false; for (const p of this.pics) { const pic = gpu.picture(p.u.value, p.type), s = pic.stamp; if (s !== p.stamp) { p.stamp = s; if (pic.type !== p.type || pic.sample !== p.sample) { this.rebuild(); return this } other = true } } if (other) this.bind()
+    const { gpu, m } = this, { pictures } = gpu; if (this.frame === gpu.frame) return this; this.frame = gpu.frame
+    const common = this.lit ? gpu.common : undefined, calm = !this.own && !news(m, this.said) && this.turn === pictures.turn && m.version === this.version && common === this.common && !gpu.painted
+    if (!calm) { this.turn = -1; const sig = this.sign(); if (sig !== this.sig || m.version !== this.version || common !== this.common) { this.sig = sig; this.version = m.version; this.common = common; this.rebuild() } }
+    if (this.block.write(this.fields, calm ? this.mine : 0)) gpu.device.queue.writeBuffer(this.buffer!, 0, this.block.data)
+    let other = false; for (let i = calm ? this.worn : 0; i < this.pics.length; i++) { const p = this.pics[i], pic = gpu.picture(p.u.value, p.type), s = pic.stamp; if (s !== p.stamp) { p.stamp = s; if (pic.type !== p.type || pic.sample !== p.sample) { this.rebuild(); return this } other = true } } if (other) this.bind()
+    if (!calm && !this.own) { let all = true; for (let i = 0; i < this.worn; i++) { const t = this.pics[i].u.value; if (t && (!pictures.there(t) || gpu.painted?.includes(t))) all = false } if (all) this.turn = pictures.turn } // one that is still on its way is looked for until it has come
     return this
   }
   private rebuild() {
@@ -155,7 +174,7 @@ export class Dress {
     }
     const moves = (h: Hook) => (MOVES.vertex.test(resolve(h.vertex ?? '', f, where)) || MOVES.world.test(resolve(h.world ?? '', f, where)))
     this.stirs = this.own || hooks.some(moves); this.cut = m.alphaTest > 0 || m.alphaToCoverage || hooks.some((h) => h.holes); this.simple = this.own || m.alphaTest > 0 || m.alphaToCoverage || hooks.some((h) => !h.alike && moves(h)) ? null : { facets: !!m.flatShading, textured: PICS.some((k) => m[k]) || hooks.some((h) => /\buv\b/.test(`${h.vertex}${h.before}${h.surface}${h.holes}`)) }
-    for (const [k, u] of Object.entries(given)) { const kind = kindOf(u.value, k, where); if (kind) values[k] = u; else if (new RegExp(`\\b${k}\\b`).test(code)) pics[k] = u }
+    this.mine = Object.keys(values).length; this.worn = Object.keys(pics).length; const text = `${code} ${Object.values(f).filter((x) => typeof x === 'string').join(' ')}`; for (const [k, u] of Object.entries(given)) { const kind = kindOf(u.value, k, where); if (new RegExp(`\\b${k}\\b`).test(text) /* whoever lends all that a land has does not make each shader compare and send it in every picture */) (kind ? values : pics)[k] = u }
     this.block = new Block('Values', Object.entries(values).map(([k, u]): Field => ({ name: k, ...kindOf(u.value, k, where)! })), where)
     this.buffer = gpu.device.createBuffer({ label: m.name || m.type, size: this.block.size * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.fields = this.block.of(values); this.block.write(this.fields); gpu.device.queue.writeBuffer(this.buffer, 0, this.block.data)
     // Every picture gets its place and, where the code asks for it by name, its sampler.
@@ -166,12 +185,13 @@ export class Dress {
       if (soft) { lines.push(`@group(1) @binding(${at}) var ${name}S: ${pic.compare ? 'sampler_comparison' : 'sampler'};`); entries.push({ binding: at++, visibility, sampler: { type: pic.compare ? 'comparison' : pic.sample === 'float' ? 'filtering' : 'non-filtering' } }) }
       return { name, u, stamp: pic.stamp, type: pic.type, sample: pic.sample, soft }
     })
-    this.decl = lines.join('\n'); this.layout = gpu.layout(entries); this.bind()
+    this.decl = lines.join('\n'); this.layout = gpu.layout(entries); this.bound.length = 0; this.bind()
   }
+  /** What it was bound with, by the stamps of the pictures in it: of two sheets one is painted while the other is read, and they take turns. A shader may read two such pairs: that makes four groups, and each is found again. */ private readonly bound: { of: number[]; group: GPUBindGroup }[] = []
   private bind() {
-    let at = 1; const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: this.buffer! } }]
+    const had = this.bound.find((x) => this.pics.every((p, i) => p.stamp === x.of[i])); if (had) { this.group = had.group; return } let at = 1; const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: this.buffer! } }]
     for (const p of this.pics) { const pic = this.gpu.picture(p.u.value, p.type); entries.push({ binding: at++, resource: pic.view }); if (p.soft) entries.push({ binding: at++, resource: pic.sampler }) }
-    this.group = this.gpu.device.createBindGroup({ label: this.m.name || this.m.type, layout: this.layout, entries })
+    this.group = this.gpu.device.createBindGroup({ label: this.m.name || this.m.type, layout: this.layout, entries }); this.bound.push({ of: this.pics.map((p) => p.stamp), group: this.group }); if (this.bound.length > 4) this.bound.shift()
   }
   /** May some of it be smooth enough to mirror what stands around it? Of what is rough all over the shaders need not know how. */
   private shiny() { const m = this.m as any, { COVER, TIDE, LV_AGE } = this.gpu.turns; return this.own || this.lit && !DULL.test(m.type) && (COVER || TIDE || LV_AGE || smooth(m) || !!m.hooks?.some((h: Hook) => /\brough\b/.test(`${h.surface}${h.worn}${h.ready}`))) }

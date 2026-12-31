@@ -308,7 +308,7 @@ export class Swarm {
   blast(at: Vector3, r: number) { if (this.busy) this.blasts.push({ at: at.clone(), r, ends: this.clock + 0.16 }) }
   /** Who moves near this eye, and how fast: they drag the air along, and leaves with it. */
   private movers(p: Pipeline, entities: readonly Entity[]) {
-    const who = this.u.who.value as Vector4[], eye = p.eyes.eye.value, near: [number, Entity][] = [], bangs = this.blasts = this.blasts.filter((b) => b.ends > this.clock).slice(-4); for (const e of entities) { if (e.parent || e.vel.lengthSq() < 2 || !e._ob.visible) continue; const d = e._ob.position.distanceToSquared(eye); if (d < 1600) near.push([d, e]) } near.sort((a, b) => a[0] - b[0])
+    const who = this.u.who.value as Vector4[], eye = p.eyes.eye.value, near: [number, Entity][] = [], bangs = this.blasts = this.blasts.filter((b) => b.ends > this.clock).slice(-4); for (const e of entities) { const { x, y, z } = e._vel; if (x * x + y * y + z * z < 2 || e.parent || !e._ob.visible) continue; const d = e._ob.position.distanceToSquared(eye); if (d < 1600) near.push([d, e]) } near.sort((a, b) => a[0] - b[0])
     bangs.forEach((b, i) => { who[i * 2].set(b.at.x, b.at.y, b.at.z, b.r); who[i * 2 + 1].set(0, 0, 0, -9 * b.r ** 0.4) })
     for (let i = bangs.length; i < 8; i++) { const e = near[i - bangs.length]?.[1]; if (!e) { who[i * 2].w = 0; break } const { min, max } = this.shape(e), at = e._ob.position; who[i * 2].set(at.x, at.y + (min.y + max.y) / 2, at.z, clamp(Math.max(max.x - min.x, max.z - min.z) * 0.6, 0.15, 4)); who[i * 2 + 1].set(e.vel.x, e.vel.y, e.vel.z, clamp((max.y - min.y) / 2, 0.15, 3)) }
   }

@@ -199,6 +199,11 @@ export class Particles {
   /** Takes away all of one emitter. */
   drop(em: number) { const { d } = this; for (let i = this.n - 1; i >= 0; i--) if (d[i * P + F.em] === em && i < --this.n) d.copyWithin(i * P, this.n * P, this.n * P + P) }
 
+  /** What the k-th number belongs to, as it is now: half its width in metres, and how much of what lies behind it does not show, by what covers it or outshines it. */
+  looks(k: number): { half: number; thick: number } {
+    const { d, table: t, now } = this, o = d[k + F.row] * WIDE * 4, i = o + Math.min(STEPS - 1, Math.floor(d[k + F.age] / d[k + F.life] * STEPS)) * 4; now.half = d[k + F.size] * t[i + 64] * 0.5; now.thick = Math.min(1, t[i + 3] * Math.max(1, t[o + 133] /* it is added to the picture */ * t[i + 66]) * d[k + F.gain]); return now
+  }
+  private readonly now = { half: 0, thick: 0 }
   /** Moves everything. */
   step(dt: number) {
     if (!this.n) return

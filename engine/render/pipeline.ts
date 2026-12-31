@@ -99,11 +99,21 @@ function groundSeen(cam: PerspectiveCamera, w: number, h: number, height: number
 /** Does an eye see the same as before, to about a hundredth of a pixel? Cameras come to rest slowly, and never quite. */
 const same = (a: Matrix4, b: Matrix4) => a.elements.every((x, i) => Math.abs(x - b.elements[i]) < 1e-4 * (1 + Math.abs(x)))
 
-const whole = Object3D.prototype.updateMatrixWorld
+const { updateMatrixWorld: whole, updateMatrix: put } = Object3D.prototype
+type Rested = Object3D & { /** What it hung from when it was last brought to where it belongs, and in numbers how it lay there and where that was in the world. */ _hung?: Object3D | null; _lay?: Float64Array; pivot?: unknown }
+/** Does an object lie as it did for the last picture, on something that has not moved either? Of a scene hardly anything moves, and to look costs less than to put the same matrix together again. Its place in the world is looked at as well: whoever moved it for a moment and put it back may have left another one there. */
+function rests(o: Rested): boolean {
+  const l = o._lay; if (!l || o._hung !== o.parent || o.pivot || o.updateMatrix !== put) return false; const p = o.position, q = o.quaternion, s = o.scale, e = o.matrixWorld.elements
+  return l[0] === p.x && l[1] === p.y && l[2] === p.z && l[3] === q.x && l[4] === q.y && l[5] === q.z && l[6] === q.w && l[7] === s.x && l[8] === s.y && l[9] === s.z && l[10] === e[12] && l[11] === e[13] && l[12] === e[14] && l[13] === e[0] && l[14] === e[1] && l[15] === e[2] && l[16] === e[4] && l[17] === e[5] && l[18] === e[6] && l[19] === e[8] && l[20] === e[9] && l[21] === e[10]
+}
+function note(o: Rested) {
+  const l = o._lay ??= new Float64Array(22), p = o.position, q = o.quaternion, s = o.scale, e = o.matrixWorld.elements; o._hung = o.parent
+  l[0] = p.x; l[1] = p.y; l[2] = p.z; l[3] = q.x; l[4] = q.y; l[5] = q.z; l[6] = q.w; l[7] = s.x; l[8] = s.y; l[9] = s.z; l[10] = e[12]; l[11] = e[13]; l[12] = e[14]; l[13] = e[0]; l[14] = e[1]; l[15] = e[2]; l[16] = e[4]; l[17] = e[5]; l[18] = e[6]; l[19] = e[8]; l[20] = e[9]; l[21] = e[10]
+}
 /** Brings to where they belong all that may be seen, as scene.updateMatrixWorld() does with everything. Whatever hangs from something hidden waits until that shows: of a crowd most is out of sight, and everybody in it has eighty bones and things on them. A shape of its own that is hidden may be there to be hit by a ray, and a hidden bone still carries its skin. */
 function settle(o: Object3D, moved = false) {
-  if (o.matrixAutoUpdate) o.updateMatrix()
-  if (o.matrixWorldNeedsUpdate || moved) { if (o.matrixWorldAutoUpdate) if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); else o.matrixWorld.copy(o.matrix); o.matrixWorldNeedsUpdate = false; moved = true }
+  if (o.matrixAutoUpdate && (moved || !rests(o))) o.updateMatrix()
+  if (o.matrixWorldNeedsUpdate || moved) { if (o.matrixWorldAutoUpdate) if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); else o.matrixWorld.copy(o.matrix); o.matrixWorldNeedsUpdate = false; if (o.matrixAutoUpdate) note(o); moved = true }
   const all = o.children, any = !!(o as any).isLOD /* which of its levels shows is chosen later */; for (let i = 0; i < all.length; i++) { const c = all[i]; if (!c.visible && !any && !(c as any).isBone && c.children.length) { if (moved) c.matrixWorldNeedsUpdate = true } else if (c.updateMatrixWorld === whole) settle(c, moved); else c.updateMatrixWorld(moved) /* cameras and bodies with bones have more to do */ }
 }
 /** Draws one view of the scene with every effect. */
@@ -174,7 +184,7 @@ export class Pipeline {
   /** Translates shaders in the background that will paint pictures like this one, and ends when they are there: then paint() holds nobody up. */
   async ahead(list: Shader[], on: Canvas) { const { gpu } = this, was = [gpu.patient, gpu.foreseen]; let all: Pipe[] = []; gpu.patient = false; gpu.foreseen = true; try { all = list.map((x) => this.pipeOf(x, on)) } finally { [gpu.patient, gpu.foreseen] = was } await Promise.all(all.map((p) => p.asked)) }
   /** Runs a shader over a whole target, as part of the recording that is open. For pictures made outside a frame. */
-  pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] } = {}) { this.gpu.spare(); this.group = this.gpu.group0({}, true); this.at0 = this.gpu.eye(this.casting); this.run(x, on, o) }
+  pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] } = {}) { this.gpu.spare(); this.group = this.gpu.group0({}, true); this.at0 = this.same < 0 ? this.gpu.eye(this.casting) : this.same; this.run(x, on, o) }
   /** The eye of the round that ran last: all shaders of a round share it, for there is only room for so many eyes in a recording. */ private readonly bout = { round: 0, of: 0, frame: 0, at: 0 }
   /** Runs a compute shader in the middle of a view's picture, in x times y times z groups. round: the so many-th time within this picture, for those that gather: g.frame is another number each time. */
   work(x: Work, groups: [x: number, y?: number, z?: number], round = 0) {
@@ -198,6 +208,9 @@ export class Pipeline {
   private joined = false
   /** Hands several pictures that are painted once to the card in one go. Each shader has one set of values in it: whoever paints with others needs a shader of its own for each. */
   together(paint: () => void) { this.gpu.record(() => { this.joined = true; try { paint() } finally { this.joined = false } }) }
+  /** Paints what has to be there before the next picture is drawn, and not sooner: it becomes the beginning of that picture's recording, for to open one of its own and to hand it over takes longer than a small painting. Until then nobody may change the values of its shaders. */
+  before(paint: () => void) { this.gpu.first.push(() => { this.joined = true; this.same = this.gpu.eye(this.casting); try { paint() } finally { this.joined = false; this.same = -1 } }) }
+  /** The number of the eye for all that is painted there: nothing of the world changes meanwhile. */ private same = -1
   /** The same as a recording of its own: a picture that is painted once. side: of a cube; slice: of a block. */
   paint(x: Shader, to: Sheet, o: { side?: number; mip?: number; slice?: number; only?: [number, number, number, number]; clear?: boolean } = {}) { const mip = o.mip ?? 0, layers = to.tex.dimension === '3d' ? 1 : to.tex.depthOrArrayLayers, run = () => this.pass(x, { ...face(to, mip * layers + (o.side ?? 0)), w: Math.max(1, to.w >> mip), h: Math.max(1, to.h >> mip), slice: o.slice }, o); if (this.joined) run(); else this.gpu.record(run) }
   /** Whose shadows the maps of cone lights hold, as they stood then, and in the so many-th picture of the game. */ private readonly casts: { c?: ConeShadow; at: Vector3; dir: Vector3; map: Matrix4; nth: number; /** Drawn for one of the views beside, in which nobody is left out. */ aside?: boolean }[] = []; private nth = 0

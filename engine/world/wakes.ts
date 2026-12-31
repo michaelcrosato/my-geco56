@@ -61,7 +61,7 @@ export class Wakes {
     const on = this.blows.find((b) => b.age < 9 && (b.x - x) ** 2 + (b.z - z) ** 2 < wide * wide * 0.25); if (on) on.age = Math.min(on.age, 1); else if (Math.abs(deep) > 0.05) this.blows.push({ x, z, reach: wide * 2, speed: Math.max(0, deep) * THROWS, age: 0 })
     if (this.fresh.length < 12) this.fresh.push({ x, z, r, depth: Math.abs(depth), foam, n: 0 })
   }
-  clear() { this.waves.clear(); this.moved.length = this.holds.length = this.fresh.length = this.blows.length = 0; this.dice = new Rng('wakes'); this.n = EVERY - 1; this.next = this.owed = 0; this.known = NaN }
+  clear() { this.waves.clear(); this.stood.clear(); this.moved.length = this.holds.length = this.fresh.length = this.blows.length = 0; this.dice = new Rng('wakes'); this.n = EVERY - 1; this.next = this.owed = 0; this.known = NaN }
 
   /** On every step of the game. */
   tick() {
@@ -135,18 +135,30 @@ export class Wakes {
     if (most - least > 0.25) for (let k = 0; k < open.length; k++) if (open[k] > 0) { const x = k % SIDE; if (x + 1 < SIDE && open[k + 1] > 0 && Math.abs(heights[k + 1] - heights[k]) > 0.25 || k + SIDE < open.length && open[k + SIDE] > 0 && Math.abs(heights[k + SIDE] - heights[k]) > 0.25) open[k] = 0 }
     return !this.walls(x0, z0, least, most, open) && all
   }
-  /** Shuts the cells in which something solid comes through the surface. True if there are any. Only where a large box finds something are smaller ones asked. */
+  /** Shuts the cells in which something solid comes through the surface. True if there are any. Only where a large box finds something are smaller ones asked, and only where something is new, gone or elsewhere since that was last done. */
   private walls(x0: number, z0: number, least: number, most: number, open: Float32Array): boolean {
     const { physics: P } = this.g, W = P?.world; if (typeof W?.intersectionWithShape !== 'function') return false /* nothing is solid in this game */; P.flush(); let any = false
     const solid = (c: { handle: number }) => { const e = P.owners.get(c.handle) as (Entity & { half?: Vector3; mover?: unknown }) | undefined; return !e || !e._afloat && !e.half && !e.mover && e.body?.kind !== 'dynamic' }
+    const mid = (n: number, y: number, i: number, j: number) => ({ x: x0 + (i + n / 2) * CELL, y: y - 0.05, z: z0 + (j + n / 2) * CELL }), box = (n: number) => { const h = n > 1 ? n * CELL / 2 : 0.2; return new P.R.Cuboid(h, 0.09 + (n > 1 ? (most - least) / 2 : 0), h) }, half = (least + most) / 2
+    const rows: number[][] = []; W.intersectionsWithShape(mid(SIDE, half, 0, 0), STILL, box(SIDE), (c) => { const t = c.translation(), q = c.rotation(); rows.push([c.handle, c.shape.type, t.x, t.y, t.z, q.x, q.y, q.z, q.w, reachOf(c.shape as Parameters<typeof reachOf>[0])]); return true }, P.R.QueryFilterFlags.EXCLUDE_SENSORS, SOLID, undefined, undefined, solid)
+    const key = x0 / TILE * 65536 + z0 / TILE; if (!rows.length) { this.stood.delete(key); return false } rows.sort((a, b) => a[0] - b[0]); let was = this.stood.get(key), a0 = -Infinity, b0 = -Infinity, a1 = Infinity, b1 = Infinity
+    if (was && was.levels.every((y, k) => y === heights[k])) { // from here to there something has changed
+      a0 = b0 = Infinity; a1 = b1 = -Infinity; const touch = (r: number[]) => { const far = r[9] + CELL; a0 = Math.min(a0, r[2] - far); a1 = Math.max(a1, r[2] + far); b0 = Math.min(b0, r[4] - far); b1 = Math.max(b1, r[4] + far) }, had = was.rows
+      for (let i = 0, j = 0; i < rows.length || j < had.length;) { const r = rows[i], h = had[j]; if (!h || r && r[0] < h[0]) { touch(r); i++ } else if (!r || h[0] < r[0]) { touch(h); j++ } else { if (r.some((x, k) => x !== h[k])) { touch(r); touch(h) } i++; j++ } } was.rows = rows
+    } else { if (this.stood.size > 99) this.stood.clear(); this.stood.set(key, was = { rows, levels: heights.slice(), shut: new Uint8Array(SIDE * SIDE).fill(2) }) }
+    const { shut } = was, one = (k: number) => { if (open[k] <= 0) { shut[k] = 2; return } if (shut[k] = +!!W.intersectionWithShape(mid(1, heights[k], k % SIDE, Math.floor(k / SIDE)), STILL, box(1), P.R.QueryFilterFlags.EXCLUDE_SENSORS, SOLID, undefined, undefined, solid)) { open[k] = 0; any = true } }
     const ask = (i: number, j: number, n: number) => {
-      const y = n > 1 ? (least + most) / 2 : heights[j * SIDE + i]; if (n === 1 && open[j * SIDE + i] <= 0) return; const h = n > 1 ? n * CELL / 2 : 0.2, tall = 0.09 + (n > 1 ? (most - least) / 2 : 0)
-      if (!W.intersectionWithShape({ x: x0 + (i + n / 2) * CELL, y: y - 0.05, z: z0 + (j + n / 2) * CELL }, STILL, new P.R.Cuboid(h, tall, h), P.R.QueryFilterFlags.EXCLUDE_SENSORS, SOLID, undefined, undefined, solid)) return
-      if (n === 1) { open[j * SIDE + i] = 0; any = true; return } const m = n / 2; ask(i, j, m); ask(i + m, j, m); ask(i, j + m, m); ask(i + m, j + m, m)
+      if (n === 1) return one(j * SIDE + i); const all = (fn: (k: number) => void) => { for (let v = j; v < j + n; v++) for (let u = i; u < i + n; u++) fn(v * SIDE + u) }
+      if (x0 + i * CELL > a1 || x0 + (i + n) * CELL < a0 || z0 + j * CELL > b1 || z0 + (j + n) * CELL < b0) return all((k) => { if (shut[k] > 1 || open[k] <= 0) one(k); else if (shut[k]) { open[k] = 0; any = true } })
+      if (n < SIDE && !W.intersectionWithShape(mid(n, half, i, j), STILL, box(n), P.R.QueryFilterFlags.EXCLUDE_SENSORS, SOLID, undefined, undefined, solid)) return all((k) => { shut[k] = open[k] > 0 ? 0 : 2 })
+      const m = n / 2; ask(i, j, m); ask(i + m, j, m); ask(i, j + m, m); ask(i + m, j + m, m)
     }
     ask(0, 0, SIDE); return any
   }
+  /** What stood in the water of a tile when it was last surveyed, one row for each shape, how high the water was in each cell, and which of them that shut: 1, or 2 where it was dry, so that nobody has asked. */ private readonly stood = new Map<number, { rows: number[][]; levels: Float32Array; shut: Uint8Array }>()
 }
+/** Metres from the middle of a shape to its farthest corner at most; without end where that is not easy to say. */
+const reachOf = (s: { halfExtents?: { x: number; y: number; z: number }; borderRadius?: number; radius?: number; halfHeight?: number }) => s.halfExtents ? Math.sqrt(s.halfExtents.x ** 2 + s.halfExtents.y ** 2 + s.halfExtents.z ** 2) + (s.borderRadius ?? 0) : s.radius !== undefined ? s.radius + (s.halfHeight ?? 0) + (s.borderRadius ?? 0) : Infinity
 const heights = new Float32Array(SIDE * SIDE), STILL = { x: 0, y: 0, z: 0, w: 1 }
 /** Everything solid but landscapes and unseen fences. */ const SOLID = GROUPS.thickQuery
 

@@ -23,7 +23,7 @@ The same for characters, creatures and own models. Always there: a jump pressed 
 | `stomp` | treads on enemies, not on those tagged `spiky`; out of a dive over them on the hands |
 | `vault` | jump or sprint at low things: over them with a hand on top; a hop down from high edges |
 | `wallrun` | along a wall he jumps beside, two steps up one he jumps at |
-| `climb` | up poles, and what has `climb: true` (ivy, rock) or names its knobs: `climb: { holds: [[x, y, z]] }` |
+| `climb` | up poles, up every tree into its crown, up `g.ivy`, and what has `climb: true` (rock, a net) or names its knobs: `climb: { holds: [[x, y, z]] }` |
 | `swing` | hand over hand under bars, round a high bar; let go as it glints and fly further |
 
 At a sprint one thing leads to another: a slide just as a dash ends, a leap out of the slide, a roll as he lands. In time and never the same twice it keeps his speed.
@@ -39,7 +39,7 @@ People (`g.character`) in third person do more: round corners, backwards over th
 
 **A mood shows**: `hero.feel('sad', 0)` hangs a hero's head and shoulders, `'joy'` puts a spring in the step, until `hero.feel('calm', 0)`.
 
-**To use them on** (more in docs: levels): `g.ladder({ at, h })` · `g.rope({ at: [x, y, z], h })` swings · `g.pole({ at, h })` · `g.bars([x, y, z], [x, y, z])` · `g.bar({ at: [x, y, z] })` · `g.rail(points)` to grind, `{ hang: true }` a zip line · `g.updraft({ at, h })` lifts gliders · `g.platform({ through: true })`, `{ belt: 3 }`, `{ move }`, `{ falls: true }` · `g.spring` · `g.hook(hero)` flies to posts and swings on rings (docs: rest) · `g.carry(crate, { damage: 20 })` lifts and throws loose things with interact, crouch sets them down. Loose crates (`body: 'dynamic'`, 9 to 900 kg) need no word: lean on one to push, hold interact to pull; lighter things he kicks. What `g.use` offers people do with their hands, by its label: 'Pull the lever', 'Sit', 'Chop' …, and `run` comes when a hand is on it; `how: 'lever'` names it and moves its part `arm`. Each blow of a tool: `hero.on('work', (thing, at) => g.fx('sparks', at))`. `await hero.do('sit', bench)`, `'wave'`, `'chop'` …: any move by its name.
+**To use them on** (more in docs: levels): `g.ladder({ at, h })` · `g.rope({ at: [x, y, z], h })` swings · `g.pole({ at, h })` · `g.ivy({ at, size: [4, 5], rot, bloom: true })` on a wall that stands there, `round: 3` on a tower · `g.bars([x, y, z], [x, y, z])` · `g.bar({ at: [x, y, z] })` · `g.rail(points)` to grind, `{ hang: true }` a zip line · `g.updraft({ at, h })` lifts gliders · `g.platform({ through: true })`, `{ belt: 3 }`, `{ move }`, `{ falls: true }` · `g.spring` · `g.hook(hero)` flies to posts and swings on rings (docs: rest) · `g.carry(crate, { damage: 20 })` lifts and throws loose things with interact, crouch sets them down. Loose crates (`body: 'dynamic'`, 9 to 900 kg) need no word: lean on one to push, hold interact to pull; lighter things he kicks. What `g.use` offers people do with their hands, by its label: 'Pull the lever', 'Sit', 'Chop' …, and `run` comes when a hand is on it; `how: 'lever'` names it and moves its part `arm`. Each blow of a tool: `hero.on('work', (thing, at) => g.fx('sparks', at))`. `await hero.do('sit', bench)`, `'wave'`, `'chop'` …: any move by its name.
 
 ## Against the clock
 ```ts

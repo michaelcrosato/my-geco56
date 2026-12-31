@@ -1,7 +1,7 @@
 // Draws many copies of a model in a few draw calls, however far apart they stand and whether they move or not: g.prop, g.box and all others set down one by one.
 import { Matrix4, Mesh, Object3D, type BufferGeometry, type Material } from 'three'
 import type { Game, Plugin } from '../game'
-import { offAt, Stand, type Look } from './stand'
+import { offAt, Stand, still, type Look } from './stand'
 import { Veil, type Left } from './veil'
 
 export interface Part { lods: BufferGeometry[]; /** How far each simpler version is from the first, in metres. */ off?: number[]; material: Material | Material[]; local: Matrix4; shadow: boolean }
@@ -16,7 +16,7 @@ export class Slot {
 export class Batcher {
   readonly root = new Object3D()
   private stands = new Map<string, Stand>(); private veil: Veil; private news: Stand[] = []
-  constructor(readonly g: Game) { this.root.name = 'batches'; this.root.matrixAutoUpdate = false; this.veil = new Veil(g) }
+  constructor(readonly g: Game) { this.root.name = 'batches'; still(this.root); this.veil = new Veil(g) }
   /** Adds a copy. key names the kind; parts() is only called the first time. far is how many metres away it may still be seen. The crown of a tree fades when it hides the player. moves: it will not stay where it is, so it is no roof either. */
   add(key: string, parts: () => Part[], matrix: Matrix4, far = farIn(this.g), tree = false, moves = false): Slot {
     if (moves) key += ' that moves'; let s = this.stands.get(key); if (!s) { this.stands.set(key, s = this.stand(key, parts(), far, tree, !moves)); this.news.push(s) } return new Slot(s, s.add(matrix), matrix.clone())

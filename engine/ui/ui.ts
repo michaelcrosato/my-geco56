@@ -236,7 +236,7 @@ export class Ui {
   later(seconds: number, fn: () => void) { const j = { t: seconds, fn }; this.due.push(j); return () => { const i = this.due.indexOf(j); if (i >= 0) this.due.splice(i, 1) } }
   /** Turns *stars* into emphasis, [jump] into the button for that action, and :coin: into an icon. Everything else is shown as it is written. */
   rich(text: string, p?: Player) {
-    const html = esc(text).replace(/\*([^*\n]+)\*/g, '<em data-layer>$1</em>').replace(/\[(\w+)\]/g, (all, n) => n === 'move' || n === 'look' || this.g.inputs.index.has(n) ? this.glyph(n, p) : all).replace(/:(\w+):/g, (all, n) => this.has(n) ? this.icon(n) : all).replace(/\n/g, '<br>')
+    const html = esc(text).replace(/\*([^*\n]+)\*/g, '<em data-layer>$1</em>').replace(/\[(\w+)\]([.,:;!?]*)/g, (all, n, dot) => n === 'move' || n === 'look' || this.g.inputs.index.has(n) ? dot ? `<span class="ui-bit">${this.glyph(n, p)}${dot}</span>` /* no line begins with a comma */ : this.glyph(n, p) : all).replace(/:(\w+):/g, (all, n) => this.has(n) ? this.icon(n) : all).replace(/\n/g, '<br>')
     // Lines break at the dots between parts first. Browsers that cannot balance lines at least leave no word alone.
     const parts = html.split(' · '), whole = parts.length > 1 && parts.every((x) => x.split('<em').length === x.split('</em>').length); if (whole) return parts.map((x) => `<span class="ui-bit">${x}</span>`).join('<span class="ui-dot">\u00a0·</span> ')
     return this.even || /<br>/.test(html) ? html : html.replace(/((?:\S+\s+){3}\S+) (\S{1,9})$/, '$1\u00a0$2')
@@ -324,7 +324,7 @@ export class Ui {
   }
 
   // ---- running ----
-  private posed = 0
+  private posed = 0; /** Seconds for which more than one has played. */ private several = 0
   /** @internal */ frame(dt: number) {
     const g = this.g, hold = !!g.tool.hold; if (hold && g.paused) dt = Math.max(dt, 0.6)
     for (const j of [...this.due]) if ((j.t -= dt) <= 0) { const i = this.due.indexOf(j); if (i >= 0) this.due.splice(i, 1); guard('interface', j.fn) }
@@ -333,7 +333,7 @@ export class Ui {
     if (this.shell.acting) this.talk.tick(dt); if (this.shell.acting || g.paused && !this.shell.pausing) { this.talk.settle(); this.boxes.tick() }
     if (!g.demo) { for (const h of this.huds) h.frame(dt); if ((this.glance -= dt) < 0) this.look(); this.seat(); for (const h of this.huds) h.follow(dt) }
     // Whoever plays is photographed while they stand there: at the end they may be gone.
-    if (!g.demo && g.players.length > 1 && g.time > 0.5 && (this.posed -= dt) < 0) { this.posed = 1; for (const p of g.players) if (p.entity?.alive && !this.shell.chosenBy(p)?.model) this.studio.portrait(null, p.entity, `p:${p.index}`) }
+    if (g.demo || g.players.length < 2 || g.time <= 0.5) this.several = 0; else if ((this.several += dt) > (g.work > 12 ? 20 : 0) /* where pictures have no time to spare it waits a while */ && (this.posed -= dt) < 0) { this.posed = 1; for (const p of g.players) if (p.entity?.alive && !this.shell.chosenBy(p)?.model) this.studio.portrait(null, p.entity, `p:${p.index}`) }
     this.studio.frame(dt)
     if (hold) this.step(dt)
   }

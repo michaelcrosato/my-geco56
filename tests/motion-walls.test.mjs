@@ -230,6 +230,25 @@ test('a wall that names its knobs has his hands and feet on them', async () => {
   assert.equal(r.move, 'climb'); assert.ok(r.off.length >= 3 && r.off.every((d) => d < 0.1), `on knobs, metres beside their middle: ${r.off}`); await s.close()
 })
 
+test('every tree is something to climb: at once from a leap, with hands on its bark however it leans, up through its leaves until his shoulders are over them, and down again', async () => {
+  for (const [tree, tall, more = ''] of [['oak', 8.2], ['apple', 5], ['poplar', 12], ['pine', 10], ['palm', 9, ', tag: "palm"']]) {
+    const f = await film(`g.scatter('${tree}', { count: 1, from: [0, 3.8], r: 0.01, scale: [1, 1]${more} })`, 'run 0.35, jump 0.3, until pole, run 0.8, left+run 0.4, ahead+run 6, stop 0.4, back+run+jump 0.3, until land, stop 0.3'), l = f.during('pole'); did(f, 'jump', 'pole', 'pole_top', 'leap_off')
+    for (const m of ['hang', 'pull_up', 'two_steps', 'wall_slide']) assert.ok(!f.moves.includes(m), `${tree}: nobody hangs from the end of what stops people: ${said(f)}`)
+    const top = f.at('pole_top').at(-1).pos[1]; assert.ok(Math.abs(top - (tall - 1)) < 0.05, `${tree}: he stands at ${top.toFixed(2)} m`); for (const limb of ['handL', 'handR']) assert.ok(held(f, 'pole', limb, 0.3) > 0.8, `${tree}: ${limb} is on it for ${held(f, 'pole', limb, 0.3)} of the time`); assert.ok(l.length > 20 && f.end.pos[1] < 0.1, `${tree}: ${l.length} pictures of ${said(f)}, at ${f.end.pos}`)
+  }
+  // From its trunk over to a wall behind him that is made for climbing.
+  did(await film("g.scatter('oak', { count: 1, from: [0, 3.8], r: 0.01, scale: [1, 1] }); g.box({ pos: [0, 3, -1.6], size: [6, 6, 2], body: 'static', climb: true })", 'run 0.35, jump 0.3, until pole, run 0.8, back+run+jump 0.3, until climb, stop 0.3'), 'pole', 'leap_off', 'climb')
+  // The same holds for a wood of kilometres, which nobody has planted: there a trunk is only solid while somebody is near.
+  const s = await bare(`g.state.w = g.world({ biome: 'pinewood', size: 4000, seed: 'far', sky: false, ambience: false }); g.state.h = g.character('adventurer_f', { pos: [0, 0], control: true, skills: true })`, { config: "controls: ['jump', 'crouch', 'interact']" }), r = await (async ({ g }) => {
+    const { w, h } = g.state, trees = []; w.soil.trunks(-150, -150, 150, 150, (x, y, z, r, tall) => { if (tall > 5 && r < 0.5 && Math.hypot(x, z) > 15) trees.push([x, y, z]) }); const [x, , z] = trees.sort((a, b) => Math.hypot(a[0], a[2]) - Math.hypot(b[0], b[2]))[0]
+    h.pos.set(x, w.height(x, z - 2.6), z - 2.6); h.yaw = 0; h.vel.set(0, 0, 0); h._snap(); await s.run(0.4); const from = h.pos.y, i = g.player.input; i.set({ dir: { x: 0, z: 1 } }); await s.run(0.3); i.set({ dir: { x: 0, z: 1 }, hold: ['jump'], press: ['jump'] }); await s.run(0.3); i.set({ dir: { x: 0, z: 1 }, hold: [] }); await s.run(3); return { up: h.pos.y - from, move: h.motion.name }
+  })(s); assert.ok(r.up > 3, `in a wood of kilometres: ${JSON.stringify(r)}`); await s.close()
+})
+test('ivy grows on flat walls and round towers, is climbed there, and is gone when it is taken away', async () => {
+  const f = await film(wall(5) + "; g.ivy({ at: [0, 0, 4], size: [3, 5], rot: Math.PI, bloom: true })", 'run 0.5, jump 0.3, until climb, run 1, left+run 0.5, ahead+run 0.1, until pull_up, until go, stop 0.3'); did(f, 'climb', 'pull_up'); assert.ok(Math.abs(f.end.pos[1] - 5) < 0.05, `on the wall it grows on: ${f.end.pos}, ${said(f)}`)
+  const code = 'g.cylinder({ pos: [0, 5, 7.6], r: 3.6, h: 10 }); const ivy = g.ivy({ at: [0, 0, 4], size: [7, 6], rot: Math.PI, round: 3.6 })', r = await film(code, 'run 0.5, jump 0.3, until climb, run 1, left+run 2.2, stop 0.3'), [x, , z] = r.end.pos; assert.equal(r.end.move, 'climb'); assert.ok(x > 2 && Math.abs(Math.hypot(x, z - 7.6) - 3.6) < 0.6, `round the tower with it: ${r.end.pos}`)
+  assert.ok(!(await film(code + '; ivy.remove()', 'run 0.5, jump 0.3, run 1')).moves.includes('climb'))
+})
 test('a swing tells the moment to let go, and whoever meets it flies further', async () => {
   for (const [code, move, late] of [['g.rope({ at: [0, 6.2, 3.4], h: 4.6 })', 'rope', 40], ['g.bar({ at: [0, 2.7, 3.6] })', 'high_bar', 14]]) {
     const fly = async (wait) => {

@@ -128,10 +128,13 @@ export class Input {
    * In third and first person it is the centre of the screen. Seen from above it is where the player aims, and active says whether they do.
    * Set taken to true while your game uses a drag itself, so that the camera stays still.
    */
-  readonly pointer = {
-    x: 0.5, y: 0.5, ground: new Vector3(), over: undefined as Entity | undefined, active: false, taken: false,
+  readonly pointer = ((me: Input) => ({
+    x: 0.5, y: 0.5, get ground() { me.asks(); return me._at }, get over() { me.asks(); return me._on }, set over(e: Entity | undefined) { me._on = e }, active: false, taken: false,
     down: false, pressed: false, released: false, tap: false, alt: false, dragX: 0, dragY: 0, zoom: 0, turn: 0,
-  }
+  }))(this)
+  /** @internal Where that is, and what is there. */ readonly _at = new Vector3(); _on?: Entity
+  /** @internal Has anybody asked for one of the two so far? Before that nobody looks for what the middle of the picture is on: most games in which one looks over a shoulder never want to know. */ _aims = false
+  private asks() { if (this._aims) return; this._aims = true; const { player: p } = this; if (p.local && !p.bot) this.g.inputs.devices.view.seek(p) }
   /** @internal */ _now = 0; _was = 0; _values = [0, 0, 0, 0]; _since: number[] = []; _last: number[] = []; _alt = false
   /** @internal */ forced: Forced | null = null
   constructor(readonly g: Game, readonly player: Player) {
@@ -227,7 +230,7 @@ export class Input {
     if (flags >> 5) this.player.device = KINDS[(flags >> 5) - 1]
     p.active = (flags & 1) > 0; p.down = (flags & 2) > 0; p.pressed = (flags & 4) > 0; p.released = (flags & 8) > 0; p.tap = (flags & 16) > 0; p.alt = alt && !this._alt; this._alt = alt
     p.x = v.getUint16(16, true) / 65535; p.y = v.getUint16(18, true) / 65535; p.dragX = v.getInt8(20) / 500; p.dragY = v.getInt8(21) / 500; p.zoom = v.getInt8(15) / 40; p.turn = v.getInt8(36) / 100
-    p.ground.set(v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true)); p.over = this.g.inputs.byRef(v.getUint16(22, true), p.over); if (!p.down && !p.released) p.taken = false
+    this._at.set(v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true)); this._on = this.g.inputs.byRef(v.getUint16(22, true), this._on); if (!p.down && !p.released) p.taken = false
   }
   /** @internal */ _clear() {
     this._now = this._was = 0; this._since = []; this._last = []; this._alt = this._marks = this._go = this._off = false; this.told = 0; this.view = ''; this.forced = null; this.yaw = this.pitch = this.turns = this.lately.length = 0; this.move.x = this.move.y = this.look.x = this.look.y = 0; this.dir.set(0, 0, 0)
@@ -395,7 +398,7 @@ export class Inputs {
     for (let i = 0; i < list.length; i++) { const p = list[i]; if (p.bot && p.think) { p.think(p, dt); this.helps?.(p) } this.sample(p, this.buffers[i] ??= new Uint8Array(FRAME_BYTES)) }
     const all: Uint8Array[] = this.source ? this.source(this.buffers) : this.buffers
     for (let i = 0; i < list.length; i++) if (all[i]) this.apply(list[i], all[i])
-    for (const p of list) { const { tap, over } = p.input.pointer; if (tap && over?.alive) over.emit('click', p) }
+    for (const { input: i, input: { _on: on } } of list) if (i.pointer.tap && on?.alive) on.emit('click', i.player)
   }
 }
 export const inputPlugin: Plugin = {

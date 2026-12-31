@@ -71,7 +71,7 @@ export class Senses implements Around {
   }
   /** Height of the top of the wall in front, if it ends within reach and there is room above it. n points away from the wall. */
   top(n: Vector3Like, reach: number, room = 0.75, p: Vector3Like = this.b.e.pos): number | undefined {
-    const { b } = this, k = b.r + 0.2, x = p.x - n.x * k, z = p.z - n.z * k, y = p.y + reach, h = this.cast(x, y, z, 0, -1, 0, reach - 0.04); if (!h || h.timeOfImpact < 1e-3 || h.normal.y < 0.7) return undefined
+    const { b } = this, k = b.r + 0.2, x = p.x - n.x * k, z = p.z - n.z * k, y = p.y + reach, h = this.cast(x, y, z, 0, -1, 0, reach - 0.04); if (!h || h.timeOfImpact < 1e-3 || h.normal.y < 0.7 || b.e.g.physics.trunk(h.collider.handle) /* it goes on into its crown, only what stops people ends there */) return undefined
     const t = y - h.timeOfImpact; return this.cast(p.x, t + 0.12, p.z, -n.x, 0, -n.z, k + b.r) || this.cast(x, t + 0.05, z, 0, 1, 0, b.h * room) ? undefined : t
   }
   /** Metres down to what is under a place beside him, 20 at most. */
@@ -203,8 +203,9 @@ export class Senses implements Around {
     } return false
   }
   water() {
-    const a = this.wet; if (this.known(a)) return a.yes ? a.is : null; const p = this.b.e.pos, W = (this.b.e.g as any).water; a.is.depth = W?.depth?.(p.x, p.z) ?? 0; if (!(a.is.depth > 0)) return null
-    a.is.top = W.height(p.x, p.z); a.yes = a.is.top > p.y; return a.yes ? a.is : null
+    const a = this.wet; if (this.known(a)) return a.yes ? a.is : null; const p = this.b.e.pos, W = (this.b.e.g as any).water; if (!W?.depth) return null
+    a.is.top = W.height(p.x, p.z); if (!(a.is.top > p.y)) return null // how deep it is under him takes a line through all that stands there: nobody asks who stands above it
+    a.is.depth = W.depth(p.x, p.z); a.yes = a.is.depth > 0; return a.yes ? a.is : null
   }
   thing(kind: string): Knob | null {
     const { b } = this, g = b.e.g, gear = gearOf(g); this.best = undefined; this.near = HELP.use[0] + b.speed * HELP.use[1]

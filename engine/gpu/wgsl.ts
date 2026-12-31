@@ -197,8 +197,8 @@ export class Block {
   fill(from: Uniforms) { for (const s of this.slots) { const v = from[s.name]?.value; if (v !== null && v !== undefined) this.put(s, v) } return this.changed() }
   /** Where its values are, in its own order. Who writes them for every picture, and knows that nobody exchanges them, looks for them only once. */
   of(from: Uniforms): Values { return this.slots.map((s) => from[s.name]) }
-  /** Like fill(), with what of() gave. */
-  write(from: Values) { const { slots } = this; for (let i = 0; i < slots.length; i++) { const v = from[i]?.value; if (v !== null && v !== undefined) this.put(slots[i], v) } return this.changed() }
+  /** Like fill(), with what of() gave. first: those before it are as they were. */
+  write(from: Values, first = 0) { const { slots } = this; if (first >= slots.length && !this.fresh) return false; for (let i = first; i < slots.length; i++) { const v = from[i]?.value; if (v !== null && v !== undefined) this.put(slots[i], v) } return this.changed() }
   /** The buffer they were written to is gone: the next ones are different, whatever they are. */ anew() { this.fresh = true }
   changed() { const a = this.data, b = this.last; let same = !this.fresh; for (let i = 0; same && i < a.length; i++) if (a[i] !== b[i]) same = false; if (!same) { b.set(a); this.fresh = false } return !same }
 }

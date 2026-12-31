@@ -10,5 +10,5 @@ export const BODIES: readonly (readonly [string, (g: Game, o: BodyOptions) => Bo
     for (const [n, s] of [['l', 1], ['r', -1]] as const) { m.part('leg_' + n, [s * 0.15, 0.5, 0], () => { m.paint('#23405f', 'cloth'); m.capsule(0.09, 0.46).at(s * 0.15, 0.3, 0); m.ball(0.12).scale(1, 0.7, 1.4).at(s * 0.15, 0.08, 0.05) }); m.part('arm_' + n, [s * 0.36, 1.08, 0], () => { m.paint('#2f86dd', 'cloth'); m.capsule(0.08, 0.5).at(s * 0.42, 0.86, 0); m.paint('#ffd9b0'); m.ball(0.09).at(s * 0.43, 0.6, 0) }) }
   }).put(o)],
 ]
-/** Another of whoever is played now. */
-export const another = (g: Game, o: BodyOptions) => BODIES[g.state.body ?? 0][1](g, o)
+/** Another of whoever somebody plays now. The second one is her brother, dressed as in main.ts. */
+export const another = (g: Game, o: BodyOptions, p = g.player): Body => p.index ? g.character('adventurer_m', o).wear('cape', false) : BODIES[g.state.body ?? 0][1](g, o)

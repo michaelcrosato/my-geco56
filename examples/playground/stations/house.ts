@@ -2,17 +2,12 @@
 // and proof, where it all comes in one run. Whatever a hand is on does something, and is ready again by itself. A phone draws all of it:
 // what stands still is built of the yard's own blocks, which cost nothing more, and only what moves is a thing of its own, seen from near.
 import { clamp, THREE, type Door, type Entity, type Maker, type Prop, type PropOptions } from 'geco'
+import { either, house as home, lane, lives, Room, timber, wall } from '../houses'
 import type { Body } from '../keys'
 import type { V3 } from '../mason'
-import { station, type Station, type Yard } from '../yard'
+import { somebody, station, type Station, type Yard } from '../yard'
 
-const BACK = Math.PI, LEFT = Math.PI / 2, HIGH = 2.6
-/** A wall along x or z between two places, with holes for doors: where along it, how wide, how high. */
-function wall(y: Yard, [x0, z0]: readonly [number, number], [x1, z1]: readonly [number, number], holes: readonly (readonly [at: number, wide: number, high?: number])[] = [], high = HIGH) {
-  const along = Math.abs(x1 - x0) > Math.abs(z1 - z0), a = along ? Math.min(x0, x1) : Math.min(z0, z1), b = along ? Math.max(x0, x1) : Math.max(z0, z1)
-  const put = (mat: 'plaster' | 'rubble' | 'stone', from: number, to: number, low: number, top: number, thick: number) => { if (to - from > 0.02) y.block(mat, along ? [(from + to) / 2, (low + top) / 2, z0] : [x0, (low + top) / 2, (from + to) / 2], along ? [to - from, top - low, thick] : [thick, top - low, to - from]) }
-  let at = a; for (const [p, w, h = 2.2] of [...holes].sort((p, q) => p[0] - q[0])) { put('plaster', at, p - w / 2, 0, high, 0.26); put('rubble', at, p - w / 2, 0, 0.36, 0.34); put('plaster', p - w / 2, p + w / 2, h, high, 0.26); at = p + w / 2 } put('plaster', at, b, 0, high, 0.26); put('rubble', at, b, 0, 0.36, 0.34); put('stone', a - 0.1, b + 0.1, high, high + 0.1, 0.42)
-}
+const BACK = Math.PI, LEFT = Math.PI / 2
 /** Shuts by itself some seconds after somebody opened it the last time, when nobody is in it. */
 const shuts = (y: Yard, d: Door, seconds: number) => { let n = 0; d.on('open', () => { const i = ++n; y.g.after(seconds, () => { if (i === n) d.close() }) }); return d }
 /** Something with a part that a hand moves. what it does happens when the hand is there. */
@@ -24,54 +19,56 @@ const spot = (y: Yard, name: string, at: V3, size: V3) => y.g.add(new THREE.Obje
 const ding = (y: Yard, at: Entity, pitch = 1) => y.g.sfx('bell_ding', { at, pitch, volume: 0.6 })
 
 export const house: Station[] = [
-  station({ id: 'door', at: [41, -25], face: BACK, from: [0, 9.3], post: [-1, 8.3], sign: 'Four doors', moves: ['door'], say: 'Do not slow down. Then come back.', show: 'sprint 2.4, stop 0.5',
+  station({ id: 'door', at: [41, -25], face: BACK, from: [0, 9.3], say: 'Do not slow down for any of them.', moves: ['door'], show: 'sprint 2.4, stop 0.5',
     build(y) {
-      wall(y, [-2.2, -9], [-2.2, 9]); wall(y, [2.2, -9], [2.2, 9]); const doors = [[6, 'wood', 1.2], [2, 'manor', 2.2], [-2, 'wood', 1.2], [-6, 'manor', 2.2]] as const
-      for (const [z, look, w] of doors) { wall(y, [-2.2, z], [2.2, z], [[0, w]]); y.g.door({ at: y.to(0, 0, z), look, size: [w, 2.2] }) }
-      y.g.camera.hint({ at: y.to(0, 1, 0), size: [5, 4, 20], pitch: 0.42, distance: 5.4 }) // over the walls, so that one sees the next door
+      // A lane under a roof, open at both ends; what is above the doors goes with the roof.
+      const room = lane(y, 18, [[6, 'wood', 1.2], [2, 'manor', 2.2], [-2, 'wood', 1.2], [-6, 'manor', 2.2]], ['', '\\.......', '', '']), hall = new Room(y.turned([-8.05, 0, -2.2]), 11.3, 14.4), side = y.turned([-2.2, 0, 0], -LEFT)
+      wall(side, [-9, 0], [9, 0], [], { way: either(room.wall(side, 18), hall.wall(side, 18)), dress: () => timber(side.turned([7, 0, 0.13]), 4, '\\/') }); y.block('oak', [-2.2, 1.35, -9.2], [0.3, 2.7, 0.5]) // between the lane and the hall there is only this one
     } }),
 
   // The front of the house: three doors that wait, and behind them one room.
-  station({ id: 'pull', at: [29, -20], face: BACK, from: [0, 3.4], post: [-1.25, 2.4], sign: 'Pull', moves: ['door'], say: 'This one opens towards you.', show: 'run 0.36, stop 0.05, use, wait 0.9, run 1.1, stop 0.4',
+  station({ id: 'pull', at: [29, -20], face: BACK, from: [0, 3.4], say: 'This one opens towards you.', moves: ['door'], show: 'run 0.36, stop 0.05, use, wait 0.9, run 1.1, stop 0.4',
     build(y) {
-      wall(y, [-1.7, 0], [9.6, 0], [[0, 1.2], [3.4, 1.2], [6.8, 1.2]]); wall(y, [-1.7, 0], [-1.7, -14.4]); wall(y, [-1.7, -14.4], [9.6, -14.4]); wall(y, [9.6, 0], [9.6, -14.4]); y.block('oak', [3.95, 0.015, -7.2], [11.1, 0.03, 14.2], { round: 0 })
-      shuts(y, y.g.door({ at: y.to(0, 0, 0), look: 'wood', swing: 1, auto: false }), 4); y.g.camera.hint({ at: y.to(4, 1, -7), size: [11, 4, 14], pitch: 0.5, distance: 5.6 })
+      home(y.turned([3.95, 0, -7.2]), { size: [11.3, 14.4], walls: ['xdw.d.wdwx', '', 'xw.w..w.wx', '\\w.wx.w/'], rise: 3.5, porch: -1, chimney: [4.2, 5, -6.4] }) // on the right it leans against the lane
+      shuts(y, y.door({ at: [0, 0, 0], look: 'wood', swing: 1, auto: false }), 4); y.hint({ at: [4, 1, -7], size: [11, 4, 14], pitch: 0.6, distance: 6 })
+      // A hearth under the chimney, a rug before the table, a shelf.
+      for (const s of [-1, 1]) y.block('stone', [8.15 + s * 0.72, 0.62, -13.9], [0.34, 1.24, 0.66]); y.block('dark', [8.15, 0.62, -14.18], [1.2, 1.2, 0.06], { air: true }).block('oak', [8.15, 1.34, -13.84], [2, 0.2, 0.8]).block('stone', [8.15, 2.02, -13.98], [1.5, 1.2, 0.5]).block('cloth', [1.1, 0.04, -5.3], [3.4, 0.02, 2.4], { air: true, round: 0 }).block('oak', [1.6, 1.62, -14.1], [2.2, 0.06, 0.34]); y.g.fx('fire', y.to(8.15, 0.1, -13.95), { loop: true, scale: 0.4 })
+      for (const [x, mat] of [[0.8, 'chalk'], [1.15, 'trim'], [1.7, 'cloth'], [2.3, 'chalk']] as const) y.drum(mat, [x, 1.65, -14.1], 0.09, 0.2, { top: 0.12, sides: 10, air: true })
     } }),
-  station({ id: 'locked', at: [32.4, -20], face: BACK, from: [0, 3.4], post: [1.25, 2.4], sign: 'Locked', moves: ['door', 'take'], say: 'It rattles. The key hangs beside it.', show: 'run 0.36, stop 0.05, use, wait 0.8, left+walk 0.5, stop 0.05, use, wait 0.7, right+walk 0.5, stop 0.05, use, wait 0.6, ahead+run 1.2, stop 0.4',
+  station({ id: 'locked', at: [32.4, -20], face: BACK, from: [0, 3.4], say: 'Locked. The key hangs beside it.', moves: ['door', 'take'], show: 'run 0.36, stop 0.05, use, wait 0.8, left+walk 0.5, stop 0.05, use, wait 0.7, right+walk 0.5, stop 0.05, use, wait 0.6, ahead+run 1.2, stop 0.4',
     build(y) {
-      const d = y.g.door({ at: y.to(0, 0, 0), look: 'wood', lock: 'gold', auto: false }), key = thing(y, [-1.15, 1.3, 0.2], (m) => { m.paint('#ffc42e', 'paint'); m.ring(0.05, 0.014).turn(Math.PI / 2).at(0, 0.05, 0); m.cylinder(0.012, 0.16).at(0, -0.06, 0); m.box(0.05, 0.02, 0.012).at(0.02, -0.12, 0); m.box(0.035, 0.02, 0.012).at(0.016, -0.085, 0) }, { name: 'key', body: 'none' })
+      const d = y.door({ at: [0, 0, 0], look: 'wood', lock: 'gold', auto: false }), key = thing(y, [-1.15, 1.3, 0.2], (m) => { m.paint('#ffc42e', 'paint'); m.ring(0.05, 0.014).turn(Math.PI / 2).at(0, 0.05, 0); m.cylinder(0.012, 0.16).at(0, -0.06, 0); m.box(0.05, 0.02, 0.012).at(0.02, -0.12, 0); m.box(0.035, 0.02, 0.012).at(0.016, -0.085, 0) }, { name: 'key', body: 'none' })
       y.g.use(key, { label: 'Take the key', when: () => d.locked, run: () => { key.pos.y -= 9; d.unlock(); y.g.after(9, () => { key.pos.y += 9; d.close(); d.lock() }) } }); shuts(y, d, 3)
     } }),
-  station({ id: 'burst', at: [35.8, -20], face: BACK, from: [0, 5.4], post: [-1.3, 3.8], sign: 'Burst in', moves: ['burst'], say: 'No time for the latch: sprint.', show: 'sprint 1.5, stop 0.6', build(y) { shuts(y, y.g.door({ at: y.to(0, 0, 0), look: 'wood', swing: -1, auto: false }), 2.5) } }),
+  station({ id: 'burst', at: [35.8, -20], face: BACK, from: [0, 5.4], say: 'Take it at a sprint, and it flies open.', moves: ['burst'], show: 'sprint 1.5, stop 0.6', build(y) { shuts(y, y.door({ at: [0, 0, 0], look: 'wood', swing: -1, auto: false }), 2.5) } }),
 
-  station({ id: 'chair', at: [30, -25.4], face: BACK, from: [2.6, 3], post: [1.35, 2], sign: 'Sit down', moves: ['sit', 'seated', 'stand_up'], say: 'A chair, a bench, a stool: press [use]. The stick gets you up.', show: 'run 0.45, stop 0.05, use, wait 2.4, right+run 0.8, stop 0.3',
+  station({ id: 'chair', at: [30, -25.4], face: BACK, from: [2.6, 3], moves: ['sit', 'seated', 'stand_up'], show: 'run 0.45, stop 0.05, use, wait 2.4, right+run 0.8, stop 0.3',
     build(y) {
       y.block('oak', [0, 0.77, 0], [1.3, 0.06, 0.9]).block('oak', [0, 0.46, -1.6], [1.9, 0.08, 0.46]); for (const u of [-1, 1]) { y.block('oak', [u * 0.8, 0.21, -1.6], [0.09, 0.42, 0.4]); for (const v of [-1, 1]) y.block('oak', [u * 0.56, 0.39, v * 0.36], [0.08, 0.72, 0.08]) }
       const sit = (e: Entity) => y.g.use(e, { label: 'Sit', run: () => {} }), chair = (x: number, z: number, rot: number) => sit(y.g.prop('chair', { pos: y.to(x, 0.03, z), rot, body: 'static', ...SMALL }))
       chair(1.5, 0, LEFT); chair(-0.2, 1.25, 0); sit(spot(y, 'bench', [0, 0, -1.6], [1.9, 0.5, 0.46]))
     } }),
-  station({ id: 'bed', at: [30, -31.6], face: BACK, from: [2.4, 2.8], post: [1.15, 1.8], sign: 'A bed', moves: ['lie', 'lying'], show: 'run 0.5, stop 0.05, use, wait 3, right+run 0.9, stop 0.3', build(y) { y.g.use(y.g.prop('bed_1', { pos: y.to(0, 0.03, -0.6), body: 'static', ...SMALL }), { label: 'Lie down', run: () => {} }) } }),
-  station({ id: 'drawers', at: [37.6, -30.4], face: LEFT, from: [-3, 0], post: [-1.75, 1.25], sign: 'Drawers', moves: ['drawer'], show: 'run 0.35, stop 0.05, use, wait 1, back+run 1, stop 0.3',
+  station({ id: 'bed', at: [30, -31.6], face: BACK, from: [2.4, 2.8], moves: ['lie', 'lying'], show: 'run 0.5, stop 0.05, use, wait 3, right+run 0.9, stop 0.3', build(y) { y.g.use(y.g.prop('bed_1', { pos: y.to(0, 0.03, -0.6), body: 'static', ...SMALL }), { label: 'Lie down', run: () => {} }) } }),
+  station({ id: 'drawers', at: [37.6, -30.4], face: LEFT, from: [-3, 0], moves: ['drawer'], show: 'run 0.35, stop 0.05, use, wait 1, back+run 1, stop 0.3',
     build(y) {
       y.block('oak', [0.5, 0.54, 0], [0.5, 1.02, 1.3]).block('stone', [0.5, 1.07, 0], [0.56, 0.05, 1.38]); for (const up of [0.59, 0.31]) y.block('plaster', [0.235, up, 0], [0.04, 0.24, 1.16]).block('hands', [0.2, up, 0], [0.03, 0.03, 0.26], { round: 0.01, air: true })
       const e = thing(y, [0.5, 0.03, 0], (m) => m.part('drawer', [-0.25, 0.84, 0], () => { m.paint('#fff0d2', 'paint'); m.box(0.04, 0.24, 1.16).at(-0.265, 0.84, 0); m.box(0.4, 0.2, 1.1).at(-0.05, 0.84, 0); m.paint('#ffc020', 'paint'); m.cylinder(0.014, 0.26).turn(Math.PI / 2).at(-0.31, 0.84, 0) }), { name: 'drawers', body: 'none' })
       use(y, e, 'Open', 'drawer', () => y.g.sfx('door_open', { at: e, volume: 0.3, pitch: 1.5 }))
     } }),
-  station({ id: 'counter', at: [37.4, -24.4], face: LEFT, from: [-3, 0], post: [-2.75, 1.5], sign: 'The counter', moves: ['lean', 'leaning'], show: 'run 0.35, stop 0.05, use, wait 1.8, back+run 1, stop 0.3',
+  station({ id: 'counter', at: [37.4, -24.4], face: LEFT, from: [-3, 0], moves: ['lean', 'leaning'], show: 'run 0.35, stop 0.05, use, wait 1.8, back+run 1, stop 0.3',
     build(y) {
       y.block('oak', [0, 0.52, 0], [0.44, 0.98, 2.4]).block('stone', [0, 1.04, 0], [0.6, 0.06, 2.6]); for (const z of [-0.8, 0.7, 0.9]) y.block('chalk', [0.12, 1.13, z], [0.07, 0.12, 0.07], { round: 0.02, air: true })
       y.g.use(spot(y, 'counter', [0, 0, 0], [0.6, 1.07, 2.6]), { label: 'Lean', how: 'lean', run: () => {} })
     } }),
-  station({ id: 'talk', at: [34.3, -33.4], face: BACK, from: [0, 3.4], post: [1.5, 1.4], sign: 'Say hello', moves: ['talk', 'wave', 'give'], show: 'run 0.42, stop 0.05, use, wait 1.4, use, wait 1.2, back+run 0.9, stop 0.3',
+  station({ id: 'talk', at: [34.3, -33.4], face: BACK, from: [0, 3.4], moves: ['talk', 'wave', 'give'], show: 'run 0.42, stop 0.05, use, wait 1.4, use, wait 1.2, back+run 0.9, stop 0.3',
     build(y) {
-      const { g } = y, who = g.character('ranger_m', { pos: y.to(0, 0.03, 0), skills: true }), lines = ['wave', 'nod', 'shrug', 'point'] as const; let n = 0
-      g.use(who, { label: 'Talk', run: (by: any) => { who.look(by); g.after(0.35, () => { who.do(lines[n++ % lines.length], by) }) } })
+      const { g } = y, lines = ['wave', 'nod', 'shrug', 'point'] as const; let n = 0
+      lives(y, [0, 0, 0], () => { const who = g.character('ranger_m', { pos: y.to(0, 0.03, 0), skills: true }); return g.use(who, { label: 'Talk', run: (by: any) => { who.look(by); g.after(0.35, () => { who.do(lines[n++ % lines.length], by) }) } }), who })
     } }),
 
   // ---- beside the house: what hands do ----
-  station({ id: 'handles', at: [20, -31.4], face: BACK, from: [4.4, 0.7], post: [5.65, -0.05], sign: 'Six handles', moves: ['pump', 'crank', 'lever', 'button', 'valve', 'cord'], say: 'Try them all. Hold [use] at the wheel, the crank and the pump.',
-    show: 'run 0.15, stop 0.05, use, wait 1.7, left+run 0.38, stop 0.05, use, wait 1.85, left+run 0.38, stop 0.05, use, wait 1, left+run 0.29, stop 0.05, use, wait 0.7, left+run 0.29, stop 0.16, use, wait 1.7, left+run 0.16, stop 0.05, use, wait 0.9', build: handles }),
-  station({ id: 'chest', at: [14.6, -30], face: BACK, from: [0.8, 4.1], post: [-0.6, 3.1], sign: 'Chests', moves: ['chest'], show: 'run 0.34, stop 0.05, use, wait 1.2, run 0.36, stop 0.05, use, wait 1.2, back+run 0.7, stop 0.3',
+  station({ id: 'handles', at: [20, -31.4], face: BACK, from: [4.4, 0.7], say: 'Six handles: try them all, and hold them.', moves: ['pump', 'crank', 'lever', 'button', 'valve', 'cord'], show: 'run 0.15, stop 0.05, use, wait 1.7, left+run 0.38, stop 0.05, use, wait 1.85, left+run 0.38, stop 0.05, use, wait 1, left+run 0.29, stop 0.05, use, wait 0.7, left+run 0.29, stop 0.16, use, wait 1.7, left+run 0.16, stop 0.05, use, wait 0.9', build: handles }),
+  station({ id: 'chest', at: [14.6, -30], face: BACK, from: [0.8, 4.1], moves: ['chest'], show: 'run 0.34, stop 0.05, use, wait 1.2, run 0.36, stop 0.05, use, wait 1.2, back+run 0.7, stop 0.3',
     build(y) {
       const lid = y.g.model((m) => m.part('lid', [-0.28, 0.45, 0], () => { m.paint('#a8733f', 'paint'); m.box(0.6, 0.2, 1).at(0, 0.55, 0); m.paint('#ffc020', 'paint'); for (const s of [-1, 1]) m.box(0.62, 0.22, 0.06).at(0, 0.55, s * 0.34) }))
       for (const z of [1.2, -1.4]) {
@@ -79,15 +76,15 @@ export const house: Station[] = [
         use(y, e, 'Open', 'chest', () => { y.g.fx('confetti', [e.pos.x, 0.7, e.pos.z], { amount: 0.5 }); ding(y, e, 1.4) })
       }
     } }),
-  station({ id: 'carry', at: [17, -24.4], face: BACK, from: [2.4, 3.2], post: [4.2, 4.2], sign: 'Pick it up', moves: ['lift', 'toss', 'set_down'], say: 'One hand, two hands, over your head. Then knock down the tins.', show: 'run 0.26, stop 0.05, use, wait 1, run 0.2, use, stop 0.5, left+run 0.24, stop 0.05, use, wait 1.2, back+run 0.6, use, stop 0.6', build: tins }),
-  station({ id: 'crates', at: [24.6, -25.4], face: BACK, from: [0, 3], post: [-1, 2], sign: 'Crates', moves: ['push', 'pull', 'drag'], say: 'Push the crate onto the red plate, and the gate stays open. Hold [use] to pull it back.', show: 'run 3.4, stop 0.4, use+back+run 1.7, stop 0.5', build: crates }),
-  station({ id: 'gate', at: [22.7, -28.6], face: -LEFT, from: [3, 0], post: [2.6, -1.5], sign: 'Heave ho', moves: ['gate'], say: 'Lift it and run through: it comes down again.', show: 'run 0.26, stop 0.05, use, wait 1.1, run 0.9, stop 0.6' }),
-  station({ id: 'work', at: [18.6, -29.8], face: BACK, from: [0, 2.2], post: [-1.25, 2.7], sign: 'Odd jobs', moves: ['chop', 'mine', 'hammer'], say: 'Hold [use] and go on.', show: 'run 0.2, stop 0.05, use 2.2, wait 0.7, left+run 0.42, stop 0.05, use, wait 1.1, right+run 0.78, stop 0.05, use, wait 1.2, back+run 0.4', build: jobs }),
+  station({ id: 'carry', at: [17, -24.4], face: BACK, from: [2.4, 3.2], say: 'Pick something up and throw it at them.', moves: ['lift', 'toss', 'set_down'], show: 'run 0.26, stop 0.05, use, wait 1, run 0.2, use, stop 0.5, left+run 0.24, stop 0.05, use, wait 1.2, back+run 0.6, use, stop 0.6', build: tins }),
+  station({ id: 'crates', at: [24.6, -25.4], face: BACK, from: [0, 3], say: 'Push the crate onto red, and the gate opens.', moves: ['push', 'pull', 'drag'], show: 'run 3.4, stop 0.4, use+back+run 1.7, stop 0.5', build: crates }),
+  station({ id: 'gate', at: [22.7, -28.6], face: -LEFT, from: [3, 0], say: 'Lift the gate yourself, and run through.', moves: ['gate'], show: 'run 0.26, stop 0.05, use, wait 1.1, run 0.9, stop 0.6' }),
+  station({ id: 'work', at: [18.6, -29.8], face: BACK, from: [0, 2.2], say: 'Hold [interact] at trunk, rock and anvil: you work on.', moves: ['chop', 'mine', 'hammer'], show: 'run 0.2, stop 0.05, use 2.2, wait 0.7, left+run 0.42, stop 0.05, use, wait 1.1, right+run 0.78, stop 0.05, use, wait 1.2, back+run 0.4', build: jobs }),
 
   // ---- all of it in one run ----
-  station({ id: 'proof', at: [-6.5, -26.5], face: BACK, from: [0.8, 7.2], post: [2.9, 5.5], sign: 'Do not stop', moves: ['jump', 'lever', 'door'], say: 'Over the raft, pull the lever in passing, and through the door before it shuts.', show: 'run 0.64, jump 0.25, until land, run 0.26, jump 0.25, until land, right+run 0.26, use, right+run 1.4, stop 0.5', ready: (g) => Math.abs(g.time % 7 - 1.75) < 0.7, // the raft is in the middle twice in seven seconds, and one of them suits
+  station({ id: 'proof', at: [-6.5, -26.5], face: BACK, from: [0.8, 7.2], say: 'Pull the lever as you pass, and run!', moves: ['jump', 'lever', 'door'], show: 'run 0.64, jump 0.25, until land, run 0.26, jump 0.25, until land, right+run 0.26, use, right+run 0.76, stop 0.5', ready: (g) => Math.abs(g.state.raft % 7 - 1.75) < 0.7, // the raft is in the middle twice in seven seconds, and one of them suits
     build(y) {
-      wall(y, [5.1, -7.6], [5.1, -4], [[-5.6, 1.2]]); const d = y.g.door({ at: y.to(5.1, 0, -5.6), rot: LEFT, look: 'wood', auto: false, seconds: 0.3 }); shuts(y, d, 2.2)
+      wall(y, [5.1, -7.8], [5.1, -5], [[-5.6, 1.2]]); y.block('oak', [5.1, 1.1, -4.92], [0.2, 2.2, 0.16]) /* no more than a post by the water: the view follows her through from that side */; const d = y.door({ at: [5.1, 0, -5.6], rot: LEFT, look: 'wood', auto: false, seconds: 0.3 }); shuts(y, d, 2.2)
       const e = lever(y, [3.5, 0, -6.2]); use(y, e, 'Pull', 'lever', () => { d.open(); ding(y, e) })
     } }),
 ]
@@ -106,7 +103,7 @@ function handles(y: Yard) {
   // The crank hoists a flag; at the top it is let go.
   y.block('stone', [2.2, 0.67, z], [0.24, 1.1, 0.22]).block('chalk', [1.9, 2.6, z - 0.2], [0.09, 5, 0.09], { round: 0.03 }); const crank = thing(y, [2.2, 0.12, z], (m) => m.part('crank', [0, 0.95, 0.13], () => { m.paint('#d6dde4', 'paint'); m.box(0.035, 0.24, 0.03).at(0, 1.05, 0.13); m.paint('#ffc020', 'paint'); m.cylinder(0.024, 0.14).turn(Math.PI / 2).at(0, 1.15, 0.21) }), { name: 'crank', ...none })
   const flag = thing(y, [1.86, 1.4, z - 0.2], (m) => { m.paint('#e23c28', 'paint'); m.box(0.9, 0.55, 0.03).at(-0.48, 0, 0) }, { name: 'flag', far: 40, ...none }); let hoist = 0
-  use(y, crank, 'Turn', 'crank', () => { hoist = Math.min(1, hoist + 0.34); if (hoist >= 1) { ding(y, crank, 1.6); g.after(3, () => { hoist = 0 }) } }); flag.update = (dt) => { flag.pos.y += clamp(1.4 + hoist * 3.2 - flag.pos.y, -4 * dt, 1.3 * dt); flag.yaw = Math.sin(g.time * 2.1) * 0.12 }
+  use(y, crank, 'Turn', 'crank', () => { hoist = Math.min(1, hoist + 0.34); if (hoist >= 1) { ding(y, crank, 1.6); g.after(3, () => { hoist = 0 }) } }); flag.update = (dt) => { flag.pos.y += clamp(1.4 + hoist * 3.2 - flag.pos.y, -4 * dt, 1.3 * dt); if (somebody(g, flag.pos, 44)) flag.yaw = Math.sin(g.time * 2.1) * 0.12 }
   // The lever lets a ball fly.
   const arm = lever(y, [0.2, 0.12, z]); use(y, arm, 'Pull', 'lever', () => { const b = g.ball({ pos: y.to(-0.5, 0.9, z - 0.7), r: 0.15, mat: '#ffc020', body: 'dynamic', ...SMALL }); b.vel.set(0, 9.5, -1.2); g.after(7, () => { b.remove() }); g.sfx('cartoon_pop_1', { at: arm, volume: 0.7 }) })
   y.block('stone', [-1.7, 0.6, z], [0.32, 0.96, 0.26]); const button = thing(y, [-1.7, 0.12, z], (m) => m.part('button', [0, 0.95, 0], () => { m.paint('#e23c28', 'paint'); m.cylinder(0.1, 0.07).at(0, 0.985, 0) }), { name: 'button', ...none }); use(y, button, 'Press', 'button', () => { g.fx('confetti', y.to(-1.7, 1.7, z - 0.4), { amount: 0.45 }); g.sfx('cartoon_pop_1', { at: button, pitch: 1.3 }) })
@@ -161,10 +158,10 @@ function crates(y: Yard) {
   for (const s of [-1, 1]) y.block('rubble', [-1.9, 2.05, -3.2 + s * 1.1], [0.4, 4.1, 0.5]); y.block('stone', [-1.9, 4.22, -3.2], [0.54, 0.26, 2.9])
   // Up it goes by hand, for as long as somebody is under it and a little longer, and for good while the crate is on its plate. Pushed away for good the crate comes back.
   const at = crate.pos.clone(); let on = false, far = 0, up = 0, falls = 0; g.use(gate, { label: 'Lift', how: 'gate', when: () => gate.pos.y < 0.3, run: () => { up = 1.6 } })
-  const under = (e: Entity | undefined) => !!e && Math.abs(e.pos.x - gx) < 0.6 && Math.abs(e.pos.z - pz) < 1
+  const under = () => g.players.some(({ entity: e }) => !!e && Math.abs(e.pos.x - gx) < 0.6 && Math.abs(e.pos.z - pz) < 1)
   crate.update = (dt) => {
     const c = crate.pos, is = Math.abs(c.x - px) < 0.7 && Math.abs(c.z - pz) < 0.7; if (is !== on) { on = is; if (on) ding(y, gate) } far = c.distanceTo(at) > 6 ? far + dt : 0; if (far > 3) { far = 0; crate.vel.set(0, 0, 0); c.copy(at); crate.quat.identity(); crate._snap() }
-    up -= dt; const was = gate.pos.y, open = on || up > 0 || was > 0.5 && (under(g.player.entity) || under(g.state.double)); falls = open ? 0 : falls + 14 * dt; gate.pos.y = open ? Math.min(1.95, was + 2.5 * dt) : Math.max(0, was - falls * dt); if (was > 0 && gate.pos.y === 0) g.sfx('impact_metal', { at: gate, volume: 0.6, pitch: 0.7 })
+    up -= dt; const was = gate.pos.y, open = on || up > 0 || was > 0.5 && under(); falls = open ? 0 : falls + 14 * dt; gate.pos.y = open ? Math.min(1.95, was + 2.5 * dt) : Math.max(0, was - falls * dt); if (was > 0 && gate.pos.y === 0) g.sfx('impact_metal', { at: gate, volume: 0.6, pitch: 0.7 })
   }
 }
 
@@ -173,7 +170,7 @@ const TOOLS: Record<string, string> = { chop: 'axe_small', mine: 'pickaxe_bronze
 /** A log, a rock and an anvil. */
 function jobs(y: Yard) {
   const { g } = y, has = new WeakMap<Entity, { tool: string; t: number }>(); void g.prepare(() => { for (const k in TOOLS) g.prop(TOOLS[k], { pos: y.to(0, 0, 0), body: 'none' }) })
-  g.update((dt) => { for (const who of [g.player.entity, g.state.double] as (Partial<Body> & Entity | undefined)[]) {
+  g.update((dt) => { for (const p of g.players) { const who = p.entity as Partial<Body> & Entity | undefined
     if (!who?.hold) continue; const tool = TOOLS[who.skills?.by?.job ?? ''], x = has.get(who); if (tool) { if (x?.tool !== tool) who.hold('right', tool); has.set(who, { tool, t: 0.7 }) } else if (x && (x.t -= dt) < 0) { has.delete(who); who.hold('right') }
   } })
   const job = (name: string, at: V3, size: V3, label: string, how: 'chop' | 'mine' | 'hammer', sound: string, fx: string) => {

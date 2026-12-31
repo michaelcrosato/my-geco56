@@ -19,7 +19,7 @@ const SPEEDS = [1, 0.5, 0.25, 0.1], names = Object.keys(TOOLS) as Tool[]
 export function tools(g: Game, place: Place) {
   const spots = place.stations.map((s) => place.start(s.id)); let speed = 1, health = 1, jumps = 1, still = false, steps = 0, pressed = '', since = 0, mark = place.start(), show: ReturnType<typeof skeleton> | undefined
   const me = () => g.player.entity as Body, skills = () => (me() as unknown as { skills: Record<string, unknown> }).skills, sets: Record<string, boolean> = {}, pace = (v: number) => { speed = g.speed = v; if (still) { still = false; g.pace = undefined } }, bones = (on: boolean) => { if (on === !!show) return; show?.remove(); show = on ? skeleton(g, place) : undefined }
-  // Only the adventurer has one.
+  // Only she can take hers off.
   let cape = false; const caped = () => !g.state.body, wears = (v: boolean) => { cape = v; if (caped()) (me() as unknown as Character).wear('cape', v) }
   const wound = (v: number) => { health = v; if (v < 1 || me().maxHp) { me().maxHp = 100; me().hp = 100 * v } }
   const change = (i: number) => { const old = me(), { pos, yaw } = old, cam = g.player.camera, look = cam.yaw; g.state.body = i; old.remove(); another(g, { pos: [pos.x, pos.y, pos.z], rot: yaw, control: true, skills: true }); Object.assign(skills(), sets); me().jumps = jumps; if (cape) wears(true); wound(health); cam.yaw = look; cam.cut(); if (show) { bones(false); bones(true) } }
@@ -43,7 +43,7 @@ export function tools(g: Game, place: Place) {
     // He starts again at the last station he came by.
     const h = me(); if (h.grounded) for (const b of spots) if (Math.hypot(b.pos[0] - h.pos.x, b.pos[2] - h.pos.z) < 2.2) mark = b
   })
-  g.hud.text('tools', { at: 'top', size: 'small', value: () => {
+  g.hud.text('tools', { at: 'top-left', size: 'small', value: () => {
     if (!still) return speed < 1 ? `Speed ${speed}` : ''
     const narrow = innerWidth < 600
     const sincePress = pressed ? narrow ? ` · [${pressed}] +${since}` : ` · ${since} since [${pressed}]` : ''

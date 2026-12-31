@@ -276,7 +276,7 @@ export class Entity {
   /** @internal jump to the current place without smoothing */
   _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true; if (this.body) this.body._put = true }
   /** @internal What a blow against something does to its own body, whoever listens to 'impact': speed in metres per second. */ _met?(i: { other?: Entity; speed: number }): void
-  /** @internal A step begins: from here to where it is at the end of it it is drawn. */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat) }
+  /** @internal A step begins: from here to where it is at the end of it it is drawn. */ _keep() { const p = this._p0, at = this._pos, q = this._q0 as any, turn = this.quat as any; p.x = at.x; p.y = at.y; p.z = at.z; q._x = turn._x; q._y = turn._y; q._z = turn._z; q._w = turn._w /* there may be thousands of them */ }
   /** @internal Was it put somewhere else for this picture than for the last one? What rests costs nothing. */ _moved = true
   /** @internal A batch draws it, so its own object is empty: nobody walks past that in the scene until something hangs on it, or until it has its shape back. */
   _aside() { const ob = this._ob, all = this.g.scene.children; ob.matrixAutoUpdate = false; if (all[all.length - 1] !== ob) return; all.pop(); ob.addEventListener('childadded', this._back) }
@@ -285,10 +285,11 @@ export class Entity {
   /** @internal A batch shows it there in the next picture, and where it is again in the one after that. */ _lend(_to: Matrix4) {}
   /** @internal draws between the last two steps */
   _place(alpha: number) {
-    const ob = this._ob; this._moved = !(ob.position.equals(this.pos) && ob.quaternion.equals(this.quat) && ob.scale.equals(this.scale) && (this._jump || this._p0.equals(this.pos) && this._q0.equals(this.quat))); if (!this._moved) return
-    if (this._jump || this._p0.distanceToSquared(this.pos) > 25) ob.position.copy(this.pos), ob.quaternion.copy(this.quat)
-    else ob.position.lerpVectors(this._p0, this.pos, alpha), ob.quaternion.slerpQuaternions(this._q0, this.quat, alpha)
-    ob.scale.copy(this.scale)
+    const { _ob: ob, _pos: pos, _scale: scale, quat } = this, rests = this._jump || this._p0.equals(pos) && this._q0.equals(quat); this._moved = !(rests && ob.position.equals(pos) && ob.quaternion.equals(quat) && ob.scale.equals(scale)); if (!this._moved) return
+    // What has come to rest gets the very numbers of the rules: half way between two that are the same they are rounded, and it would count as moved for ever.
+    if (rests || this._p0.distanceToSquared(pos) > 25) ob.position.copy(pos), ob.quaternion.copy(quat)
+    else ob.position.lerpVectors(this._p0, pos, alpha), ob.quaternion.slerpQuaternions(this._q0, quat, alpha)
+    ob.scale.copy(scale)
   }
   /** @internal what is drawn, put where the rules have it, so that a rule may measure it: a picture shows it somewhere between two steps, on every machine another place */
   _true(ob = this._ob): Object3D { let r: Entity = this; while (r.parent) r = r.parent; const o = r === this ? ob : r._ob; o.position.copy(r.pos); o.quaternion.copy(r.quat); o.scale.copy(r.scale); o.updateMatrixWorld(true); return ob }
