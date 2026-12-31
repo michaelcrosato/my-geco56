@@ -131,7 +131,7 @@ export class Entity {
   readonly _p0 = new Vector3(); readonly _q0 = new Quaternion(); _jump = true; _yaw: number | null = null
   /** @internal its speed before it does anything on this step: what has changed since is its own doing, the rest was done to it */ readonly _v0 = new Vector3()
   /** @internal the colour the game gave it, share of its speed that cold and frost leave it, and whether it is frozen stiff */ _hue?: [Tint, number]; _slow = 1; _ice = false
-  /** @internal Events it really sends, though people often mean another one by their names. */ readonly _says?: readonly string[]
+  /** @internal Events it really sends, though people often mean another one by their names. */ _says?: readonly string[]
   private handlers = new Map<string, ((a: any, b: any, c?: any) => void)[]>()
   /** @internal The game has said which way it looks at first. */ _turned = false
   /** @internal Its height came from the ground, so land that is made later lifts it. */ _rests = false

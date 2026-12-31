@@ -251,21 +251,22 @@ export class Character extends Entity {
   /** Walks or runs that way for this step: call it on every one. Length 0..1 sets how fast. */
   move(dir: { x: number; z: number }, run = true) { this._rules.move(dir, run) }
   get grounded() { return this.mover.grounded }
-  /** Flat speed in metres per second. */
+  /** Flat speed, in m/s. */
   get pacing() { return Math.hypot(this.vel.x, this.vel.z) }
   /** What it drives or rides. */
   get vehicle(): Vehicle | undefined { const v = this.parent as Vehicle | undefined; return v?.rider === this ? v : undefined }
-  /** What it is doing: 'run', 'jump', 'wall', 'swing' …. */
+  /** What it is doing. */
   get doing() { return this.skills.doing }
-  // By the names of the new moves (motion/law.ts). Hidden from the docs until the new rules know them all.
-  /** Does a move as a player would, not only for the eye: hero.do('sit', bench). */
+  // By the names of the moves (motion/law.ts).
+  /** Does a move as a player would: hero.do('sit', bench). False: it cannot be, or was given up. */
   do(move: string, at?: Entity | LevelThing): Promise<boolean> { return this._rules.do?.(move, at && 'entity' in at ? at.entity : at) ?? Promise.resolve(false) }
-  /** @internal Why a move does not start now, in a few words. '' if it would. */ why(move: string) { return this._rules.why?.(move) ?? 'these rules know no moves by name' }
+  /** Why the last do() of a move was false: hero.why('hug'). */
+  why(move: string): string { return this._rules.why?.(move) ?? 'these rules know no moves by name' }
   /** @internal The move he makes now: its name, its beat and how long it has lasted. */ get motion(): { name: string; beat: string; t: number } { return this._rules.motion ?? this.cues.now.body }
   /** @internal Is he in that move, or was he within so many seconds? */ did(move: string, seconds = 0) { return this._rules.did?.(move, seconds) ?? this.motion.name === move }
   /** @internal What a hand holds on to: a thing, or true for what is no thing. */ holds(hand: 'left' | 'right') { const h = this.cues.now.holds[hand === 'left' ? 'handL' : 'handR'], on = h?.grip.host; return h ? on && 'matrix' in on ? on.e : on ?? true : undefined }
   /** @internal */ _fresh() { this._rules.fresh() }
-  /** Jumps, if it can. how is passed on to on('jump'): 'ground', 'air', 'wall' …. */
+  /** Jumps, if it can. how goes to on('jump'): 'ground', 'air', 'wall' …. */
   jumpUp(height = this.jumpHeight, how = 'ground') { return this._rules.leap(height, how) }
   /** @internal */ _level(x: number, z: number) { return this._swims(x, z, this.height, 0.35) }
   /** A dash, or a roll that cannot be hurt. */
@@ -320,7 +321,7 @@ export class Character extends Entity {
   /** @internal */ get clinging() { return !!this.nerves?.clinging }
 
   // ---- hands ----
-  /** Puts something in a hand or on the body: hero.hold('right', sword), hero.hold('shoulderL', parrot). Nothing empties it. */
+  /** Puts something in a hand or on the body: hero.hold('right', sword). Nothing empties it. */
   hold(slot: HoldPlace, what?: Held | Entity | null, o: HeldOptions = {}): Object3D | undefined {
     if (!Object.hasOwn(HOLDS, slot)) fail(`${this.label}.hold('${slot}'): there is no such place.`, suggest(String(slot), Object.keys(HOLDS))); slot = HOLDS[slot]
     /* What was there goes only when it is clear that the new thing can be held. */ const drops = () => { const had = this.held.get(slot); if (had) { had.removeFromParent(); this.held.delete(slot); this.pets?.delete(had); this.lets(had.userData.entity) } }; if (!what) { drops(); return }
