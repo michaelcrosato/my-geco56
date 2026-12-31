@@ -190,7 +190,7 @@ export class Field {
   }
   private readonly mown = new Set<number>()
   /** @internal Is it one of its plants that somebody sees at a point of his screen, one that hides the ground behind it? Then that place is in its square. */
-  sees(rig: CameraRig, x: number, y: number, ground: Vector3): boolean { const i = this.plants?.under(screenRay(rig, x, y), this.squares) ?? -1; if (i < 0) return false; this.place(this.squares[i], ground); return true }
+  sees(rig: CameraRig, x: number, y: number, ground: Vector3): boolean { if (!this.plants) return false; const q = this.at(ground), far = q ? Math.hypot(this.place(q, _w).x - ground.x, _w.z - ground.z) / (0.5 * this.cell) : 1, i = this.plants.under(screenRay(rig, x, y), this.squares, q?.i, far); if (i < 0) return false; this.place(this.squares[i], ground); return true }
   /** @internal */ nudge(s: FieldSquare, much: number) { this.plants?.nudge(s.i, much) }
   /** @internal */ frame(dt: number) {
     if (!this.alive || !this.earth) return; this.earth.frame(dt); this.plants!.frame(this.squares, dt); this.crows?.frame(dt); if (this.shown !== this.plot.turn) this.shown = this.plot.turn
