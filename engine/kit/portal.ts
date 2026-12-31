@@ -150,9 +150,13 @@ class Twin {
       const p = m.paint ??= {}; p.gate = here; if (!q.paint || Object.getPrototypeOf(q.paint) !== p) q.paint = Object.create(p) as Paint /* all else he wears is what he wears here */; q.paint.gate = there
     }
   }
-  end() { this.root.removeFromParent(); for (const [m] of this.pairs) if (m.paint) m.paint.gate = 0 }
+  /** An eye looks. From behind a door that stands free one sees into either half of him where he is cut off: that is closed there. */
+  look(at?: Vector3) { for (const l of this.pairs) for (const { paint } of l) if (paint) { const c = GLOBALS.gCut.value[(paint.gate ?? 0) - 1]; paint.lined = !!at && !!c && c.x * at.x + c.y * at.y + c.z * at.z + c.w < 0 } }
+  end() { this.root.removeFromParent(); for (const [m] of this.pairs) if (m.paint) { m.paint.gate = 0; m.paint.lined = false } }
 }
 type Dressed = Mesh & { paint?: Paint }
+/** A batch of creatures of which one stands in an opening. */
+type Halved = object & { halved?: boolean; paint?: Paint }
 /** What is known of a camera: where it was in the last picture; whom it follows, and the openings out of which he has come and it has not, the last one first; how far it keeps from its place to see him through that; and for how many seconds it still looks after him before it goes elsewhere. */
 interface Looker { p: Vector3; q: Quaternion; fov: number; who?: unknown; held: Gate[]; off: Vector3; seen: boolean; stays: number }
 /** So many metres an eye keeps from an opening. */
@@ -163,7 +167,7 @@ class Straddle {
   constructor(readonly g: Game, readonly all: Portal[]) { const { mesh } = g.herd; this.herd = new Twins(mesh as never, 6, mesh.material as Material, 'through'); this.herd.castShadow = this.herd.receiveShadow = true; g.scene.add(this.herd) }
   /** Openings in which somebody stands in this picture, in the order of GLOBALS.gCut. */ private readonly used: Gate[] = []
   /** The number of the plane that cuts off whatever stands in an opening; 0 if there are too many. */
-  private plane(x: Gate): number { const { used } = this, P = GLOBALS.gCut.value; let i = used.indexOf(x); if (i < 0) { if (used.length >= P.length) return 0; i = used.push(x) - 1; P[i].set(x.front.x, x.front.y, x.front.z, -x.front.dot(x.at)) } return i + 1 }
+  private plane(x: Gate): number { const { used } = this, P = GLOBALS.gCut.value; let i = used.indexOf(x); if (i < 0) { if (used.length >= P.length) return 0; i = used.push(x) - 1; P[i].set(x.front.x, x.front.y, x.front.z, -x.front.dot(x.at)); const { o, pane } = this.all.find((p) => p.gate === x)!, t = pane.tint; if ((o.look ?? 'ring') === 'ring') GLOBALS.gCutEnd.value[i].set(t.r, t.g, t.b, 1); else GLOBALS.gCutEnd.value[i].setScalar(0.004) } return i + 1 }
   frame() {
     const { g, all, twins, herd, rows } = this; this.turn++; this.used.length = 0; herd.share(); herd.begin(); for (const p of rows) p.gate = 0; rows.length = 0
     for (const p of all) if (p.gate.open && p.gate.walk) for (const e of g.entities as (Entity & { mover?: unknown; height?: number; radius?: number; _row?: number })[]) {
@@ -172,11 +176,11 @@ class Straddle {
       if (row !== undefined && row >= 0 && g.herd.mesh.getVisibleAt(row)) { const { mesh } = g.herd, own = mesh.each[row].paint!; own.gate = here; rows.push(own); mesh.getMatrixAt(row, _n); herd.copy1(row, mesh.getGeometryIdAt(row), _n.premultiply(way), Object.assign(Object.create(own) as Paint, { gate: there })) }
       let t = twins.get(e); if (!t) { twins.set(e, t = new Twin(e)); if (t.root.children.length) g.scene.add(t.root) } t.seen = this.turn; t.follow(way, here, there)
     }
-    herd.end(); for (const [e, t] of twins) if (t.seen !== this.turn) { t.end(); twins.delete(e) }
+    herd.end(); (g.herd.mesh as Halved).halved = (herd as Halved).halved = rows.length > 0; for (const [e, t] of twins) if (t.seen !== this.turn) { t.end(); twins.delete(e) }
   }
   /** What creatures wear that stand in one. */ private readonly rows: Paint[] = []
   /** Nobody meets his own twin right before his eyes. */
-  viewed(rig: CameraRig | undefined) { for (const [e, t] of this.twins) t.root.visible = !(rig?.mode === 'first' && rig.target === e) }
+  viewed(rig: CameraRig | undefined, eye: Eye) { for (const [e, t] of this.twins) { t.root.visible = !(rig?.mode === 'first' && rig.target === e); t.look(eye.rig && eye.at) } if (this.lined || this.rows.length) { const { mesh } = this.g.herd as { mesh: Halved }; this.lined = !!eye.rig && this.rows.length > 0 && this.used.some((x) => x.before(eye.at) < 0); (mesh.paint ??= {}).lined = ((this.herd as Halved).paint ??= {}).lined = this.lined } } private lined = false
   private looker(rig: CameraRig): Looker { let s = this.eyes.get(rig); if (!s) this.eyes.set(rig, s = { p: rig.three.position.clone(), q: rig.three.quaternion.clone(), fov: 0, held: [], off: new Vector3(), seen: false, stays: 0 }); if (s.who !== rig.target) { s.who = rig.target; s.held.length = 0 } return s }
   /** Whom a camera follows has gone through an opening, and it comes after him; or he has turned back before it was through. A view from behind that would have to turn over for that sees him go, and then looks on from elsewhere. */
   passed(rig: CameraRig, x: Gate) { const s = this.looker(rig), { held, off } = s; if (!rig.goesAlong || rig.mode === 'third' && (x.flat || x.other.flat)) { held.length = 0; off.set(0, 0, 0); s.stays = rig.goesAlong ? 0.1 : 0 } else { x.way(off); if (held[0] === x) held.shift(); else held.unshift(x.other) } }
@@ -185,14 +189,14 @@ class Straddle {
    * Any other opening is nothing to it: whoever walks past a door in the air, or stands with his back to one, is not seen from elsewhere.
    */
   bend(rig: CameraRig, dt: number) {
-    const { g, all } = this, T = rig.target, { three: c } = rig, G = gatesOf(g); rig.free = Infinity; if (!G || rig.inShot) return; const p = c.position.clone(), q = c.quaternion.clone(), image = rig.image.identity(), s = this.looker(rig), { held, off } = s; let bent = false
+    const { g, all } = this, T = rig.target, { three: c } = rig, G = gatesOf(g); rig.free = Infinity; rig.apart = false; if (!G || rig.inShot) return; const p = c.position.clone(), q = c.quaternion.clone(), image = rig.image.identity(), s = this.looker(rig), { held, off } = s; let bent = false
     if (s.stays > 0) { if ((s.stays -= dt) <= 0) rig.fresh = true; c.fov = s.fov; c.updateProjectionMatrix(); rig.bend(s.p, s.q, c.near); return }
     const over = (x: Gate) => { x.place(p); x.turn(q); bent = true; image.premultiply(all.find((o) => o.gate === x)!.pane.way(_m)) }, shut = held.findIndex((x) => !x.open); if (shut >= 0) held.length = shut
     if (T instanceof Entity && rig.goesAlong) {
       const mid = ((T as { height?: number }).height ?? 1) * 0.55, h = _a.copy(T.drawnAt); h.y += mid; let i = 0, x = held[0]; const meets = (x: Gate) => { const d = _b.subVectors(p, h), l = d.length(); return l > 1e-4 && G.cross(h, d.divideScalar(l), l)?.gate === x }
       if (x && x.before(h) < 0) { _c.copy(T.pos).y += mid; if (x.before(_c) < 0) held.length = 0; else { x.place(h); over(x); i = 1 } } // he is drawn up to a step late: then he still stands before the one into which he went
       if (rig.mode === 'first') { // eyes are where he is, or a little ahead of him
-        if (!i) held.length = 0; for (let n = 0; n < 4; n++) { const d = _b.subVectors(p, h), l = d.length(), k = l > 1e-4 ? G.cross(h, d.divideScalar(l), l) : undefined; if (!k?.gate.walk) break; const { gate } = k; h.addScaledVector(d, k.d + 1e-4); gate.place(h); over(gate) }
+        if (!i) held.length = 0; for (let n = 0; n < 4; n++) { const d = _b.subVectors(p, h), l = d.length(), k = l > 1e-4 ? G.cross(h, d.divideScalar(l), l) : undefined; if (!k?.gate.walk) break; const { gate } = k; h.addScaledVector(d, k.d + 1e-4); gate.place(h); over(gate); rig.apart = !rig.apart }
       } else {
         if (!(x = held[i]) || !meets(x)) { const at = x && G.inside(x, h, p, _c); if (at) { const a = x.before(h); off.copy(at).sub(h).multiplyScalar((a - x.before(p)) / a).add(h).sub(p) } else { held.length = Math.min(held.length, i); off.multiplyScalar(Math.exp(-5 * dt)) } } else off.multiplyScalar(Math.exp(-8 * dt))
         if (off.lengthSq() > 1e-5) { const was = _b.subVectors(p, h).normalize().clone(); p.add(off); q.premultiply(_q.setFromUnitVectors(was, _b.subVectors(p, h).normalize())); bent = true }
@@ -227,7 +231,7 @@ export const portalPlugin: Plugin = {
       const dark = lamps.filter(({ s }) => s < ends[0] || s > ends[1]); for (const { x } of dark) x.on = false; both[0].back.push(() => { for (const { x } of dark) x.on = true }); return both
     }
   },
-  sceneStart(g) { g.on('view', (_rig: unknown, eye: Eye) => { if (!portals.get(g)?.length) return; shows.get(g)!.viewed(eye.root?.rig); pierce(g, eye.from) }) },
+  sceneStart(g) { g.on('view', (_rig: unknown, eye: Eye) => { if (!portals.get(g)?.length) return; shows.get(g)!.viewed(eye.root?.rig, eye); pierce(g, eye.from) }) },
   tick(g) {
     const l = portals.get(g); if (!l?.length) return; for (const p of l) {
       if (p.lost && !p.placed) warnHere(`A portal has no place yet, so both ends are shut: ${p.lost.why}.`, 'Begin the ray where nothing stands, or let it find the wall of a room: g.portal({ wall: l.at(3, 1) }, …), a.put({ wall: l.at(3, 1) }).', p.lost.at); p.lost = undefined; p.follow()
@@ -237,8 +241,8 @@ export const portalPlugin: Plugin = {
   },
   postTick(g) {
     const l = portals.get(g), G = g.physics.gates; if (!l?.length || !G) return
-    for (const [e, x, turn] of G.pass()) {
-      const p = l.find((q) => q.gate === x)!; (e as { player?: Player }).player?.input._turned(turn); (e as { _through?(x: Gate, turn: number): void })._through?.(x, turn); g.torches?.get(e as Character)?.through(x); pulled.get(g)!.delete(e); for (const rig of g.render?.rigs ?? []) if (rig.target === e && !rig.inShot) { rig.through(x); shows.get(g)!.passed(rig, x) } e.emit('portal', p); const s = p.o.sfx ?? 'whoosh'; if (s && e.vel.lengthSq() > 0.2) guard('g.portal sfx', () => g.sfx?.(s, { at: p.other, volume: 0.35, pitch: 0.8 }))
+    for (const [e, x, turned] of G.pass()) {
+      const p = l.find((q) => q.gate === x)!, me = (e as { player?: Player }).player?.input, tilts = (x.flat || x.other.flat) && !!(e as { mover?: unknown }).mover; let turn = turned; if (me) { me._turned(turn, tilts ? x : undefined); if (tilts && me.view === 'first') { turn += me.yaw - e.yaw; e.yaw = me.yaw; e._q0.copy(e.quat) } } (e as { _through?(x: Gate, turn: number): void })._through?.(x, turn); g.torches?.get(e as Character)?.through(x); pulled.get(g)!.delete(e); for (const rig of g.render?.rigs ?? []) if (rig.target === e && !rig.inShot) { rig.through(x, turn); shows.get(g)!.passed(rig, x) } e.emit('portal', p); const s = p.o.sfx ?? 'whoosh'; if (s && e.vel.lengthSq() > 0.2) guard('g.portal sfx', () => g.sfx?.(s, { at: p.other, volume: 0.35, pitch: 0.8 }))
     }
   },
   frame(g) { if (portals.get(g)?.length) shows.get(g)!.frame() },
