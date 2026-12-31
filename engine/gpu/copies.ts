@@ -28,7 +28,7 @@ const CALLS = 2000
 const GROUP = 32, /** Where fewer than so many come into question the processor chooses: it has done so before the card has been told of them, and knows how many they are. */ FEW = 96
 
 /** What one eye sees of them: for each step its nearest copy, where their numbers begin in the list, and how many there are. card: the card has the say, and says so in args. */
-export interface Choice { frame: number; sight?: Sight; shadow: boolean; lo: number; hi: number; near: Float64Array; first: Uint32Array; many: Uint32Array; card: boolean; args: number; list: number; room: number; /** Copies that may be in sight, by step. */ about: Float64Array; /** Which step those of a step take: another one than their own where that saves a draw call. */ to: Uint8Array }
+export interface Choice { frame: number; sight?: Sight; shadow: boolean; lo: number; hi: number; near: Float64Array; first: Uint32Array; many: Uint32Array; card: boolean; args: number; list: number; room: number; /** Copies that may be in sight, by step. */ about: Float64Array; /** Which step those of a step take: another one than their own where that saves a draw call. */ to: Uint8Array; /** Do these numbers say anything? */ any: boolean }
 
 /** What stands in a scene for copies: one for each material of their model. Made by copies.show(). */
 export class Throng extends Mesh {
@@ -145,14 +145,14 @@ export class Copies {
   /** Which of them an eye sees, and how finely. all: whoever they are, as for things whose shader moves them far from where they stand. Without anybody to be seen lo is above hi. */
   choose(sight: Sight, shadow: boolean, all = false, byHand = false): Choice {
     const { gpu, last: L } = this, now = gpu.frame; if (L && L.frame === now && L.sight === sight && L.shadow === shadow) return L /* the parts of a model ask one after the other */; let C: Choice | undefined; for (const c of this.choices) if (c.frame !== now) C = c; else if (c.sight === sight && c.shadow === shadow) return this.last = c
-    if (!C) this.choices.push(C = { frame: 0, shadow, lo: 0, hi: -1, near: new Float64Array(STEPS), first: new Uint32Array(STEPS), many: new Uint32Array(STEPS), card: false, args: 0, list: 0, room: 0, about: new Float64Array(STEPS), to: new Uint8Array(STEPS) })
-    this.last = C; C.frame = now; C.sight = sight; C.shadow = shadow; C.card = false; C.lo = STEPS; C.hi = -1; if (!this.count) return C; if (this.tidied !== now) { this.tidied = now; this.tidy() }
+    if (!C) this.choices.push(C = { frame: 0, shadow, lo: 0, hi: -1, near: new Float64Array(STEPS).fill(Infinity), first: new Uint32Array(STEPS), many: new Uint32Array(STEPS), card: false, args: 0, list: 0, room: 0, about: new Float64Array(STEPS), to: new Uint8Array(STEPS), any: false })
+    this.last = C; C.frame = now; C.sight = sight; C.shadow = shadow; C.card = false; C.lo = STEPS; C.hi = -1; if (C.any) { C.any = false; for (let v = 0; v < STEPS; v++) { C.near[v] = Infinity; C.many[v] = C.about[v] = 0 } } if (!this.count) return C; if (this.tidied !== now) { this.tidied = now; this.tidy() }
     const { groups: g, from, bare } = this, { at, lens } = sight, end = lens && !all ? this.far * sight.zoom : Infinity; if (this.count >= FEW) gpu.chooser.need(); const R = gpu.chooser, mark = R.waiting; let n = 0, some = 0, asked = 0; if (row.length < this.G) { row = new Float64Array(this.G * 2); parts = new Float32Array(this.G * 2); falls = new Float32Array(this.G * 2) }
     for (let c = 0; c < this.G; c++) {
       const o = c * 6, r = g[o + 3], x = g[o], y = g[o + 1], z = g[o + 2]; if (!g[o + 5]) continue; const fall = sight.falls && !all ? sight.fall(x, y, z, r, this.below) : 0, share = all ? 1 : fall < 0 ? 0 : sight.part(x, y, z, r); if (!share) continue
       falls[c] = lens ? Math.sqrt((x - at.x) ** 2 + (y - at.y) ** 2 + (z - at.z) ** 2) : fall; if (falls[c] - r > end) continue; asked += from[c + 1] - from[c]; parts[c] = share; row[some++] = (lens ? Math.floor(Math.max(0, falls[c] - r) * 8) * MANY : 0) + c
     }
-    if (!some) return C; for (let v = 0; v < STEPS; v++) { C.near[v] = Infinity; C.many[v] = C.about[v] = 0 } const G = this.grade(shadow), { off } = G // how they look from near to far is only worked out for those that somebody sees
+    if (!some) return C; C.any = true; const G = this.grade(shadow), { off } = G // how they look from near to far is only worked out for those that somebody sees
     const card = !byHand && asked >= FEW && !all && R.able; if (lens) row.subarray(0, some).sort() // the nearest first: they hide what stands behind them
     for (let q = 0; q < some; q++) {
       const c = row[q] % MANY, o = c * 6, r = g[o + 3], big = g[o + 5], share = parts[c], d = falls[c], fall = lens ? 0 : d, d0 = lens ? Math.max(0, d - r) : fall, d1 = lens ? d + r : fall, ease = lens ? 0 : G.leafy ? sight.loose : sight.may(fall) // whose shadow falls far is judged with its whole group
