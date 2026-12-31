@@ -23988,6 +23988,11 @@
      "doc": "Where the landmarks stand."
     },
     {
+     "name": "lawn",
+     "sig": "lawn(at: Place, r: number): this",
+     "doc": "Mows a circle: grass as short as g.world({ lawn: 0.12 }) says, and as thick as before."
+    },
+    {
      "name": "level",
      "sig": "level: number | null",
      "doc": "Height of the water, or null when the world has none."
@@ -26896,6 +26901,11 @@
      "type": "[number, number, number]",
      "optional": true,
      "doc": "Or [width, height, depth] of it."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turns that box, in radians."
     },
     "look": {
      "type": "Place",
@@ -47156,6 +47166,11 @@
      "type": "number",
      "optional": true,
      "doc": "How dense the grass is: 0 none, 1 normal."
+    },
+    "lawn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres that mown grass is high, 0.12 say: then the edges of paths and what world.lawn() has gone over are a lawn, short and thick, instead of a few tufts. Default: nothing is mown."
     },
     "details": {
      "type": "number",

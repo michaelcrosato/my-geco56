@@ -236,7 +236,7 @@ export class Ui {
   later(seconds: number, fn: () => void) { const j = { t: seconds, fn }; this.due.push(j); return () => { const i = this.due.indexOf(j); if (i >= 0) this.due.splice(i, 1) } }
   /** Turns *stars* into emphasis, [jump] into the button for that action, and :coin: into an icon. Everything else is shown as it is written. */
   rich(text: string, p?: Player) {
-    const html = esc(text).replace(/\*([^*\n]+)\*/g, '<em data-layer>$1</em>').replace(/\[(\w+)\]/g, (all, n) => n === 'move' || n === 'look' || this.g.inputs.index.has(n) ? this.glyph(n, p) : all).replace(/:(\w+):/g, (all, n) => this.has(n) ? this.icon(n) : all).replace(/\n/g, '<br>')
+    const html = esc(text).replace(/\*([^*\n]+)\*/g, '<em data-layer>$1</em>').replace(/\[(\w+)\]([.,:;!?]*)/g, (all, n, dot) => n === 'move' || n === 'look' || this.g.inputs.index.has(n) ? dot ? `<span class="ui-bit">${this.glyph(n, p)}${dot}</span>` /* no line begins with a comma */ : this.glyph(n, p) : all).replace(/:(\w+):/g, (all, n) => this.has(n) ? this.icon(n) : all).replace(/\n/g, '<br>')
     // Lines break at the dots between parts first. Browsers that cannot balance lines at least leave no word alone.
     const parts = html.split(' · '), whole = parts.length > 1 && parts.every((x) => x.split('<em').length === x.split('</em>').length); if (whole) return parts.map((x) => `<span class="ui-bit">${x}</span>`).join('<span class="ui-dot">\u00a0·</span> ')
     return this.even || /<br>/.test(html) ? html : html.replace(/((?:\S+\s+){3}\S+) (\S{1,9})$/, '$1\u00a0$2')

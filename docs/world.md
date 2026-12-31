@@ -30,6 +30,7 @@ world.landmarks         // [{ name: 'waterfall', x, z, r }]
 world.flatten([30, 20], 9)   // level and bare, returns the height
 world.path([[0, 0], [15, 12], [30, 20]], { width: 3 })
 world.clear([10, 5], 4)      // no plants here
+world.lawn([0, 0], 14)       // mown, with g.world({ lawn: 0.12 }): short thick grass, along paths too
 ```
 Known sites and roads belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them. `ground: 'square'` paves one: page `places`.
 

@@ -4,7 +4,7 @@ import type { Body } from '../keys'
 import { leap } from '../leap'
 import type { V3 } from '../mason'
 import { BODY, height, lasts, rise } from '../sizes'
-import { somebody, station, type Station, type Yard } from '../yard'
+import { nearest, somebody, station, type Station, type Yard } from '../yard'
 
 const ACROSS = new THREE.Vector3(1, 0, 0), AHEAD = new THREE.Vector3(0, 0, 1), ABOUT = new THREE.Quaternion(0, 1, 0, 0)
 const LEFT = Math.PI / 2, BACK = Math.PI, RUN = 5.5, SPRINT = 8.25, MID = 0.52 * BODY.tall
@@ -28,10 +28,10 @@ export const air: Station[] = [
   station({ id: 'long', at: [35, 4], from: [0, -6], sign: 'The moat', post: [-2.9, -5.6], say: 'Slide, then [jump], and see how far you fly.', moves: ['long'], pits: [{ at: [0, 0, SIDE * 2, DITCH * 2], deep: 1.05 }],
     show: 'sprint 0.44, crouch 0.05, jump 0.3, until land, sprint 0.25, stop 0.6', build: ditch }),
 
-  station({ id: 'hoop', at: [35, 15], from: [0, -6.5], sign: 'Through the paper', post: [-2.8, -5.6], say: '[roll] while you run: in you go, head first.', moves: ['dive', 'belly', 'roll_out'], show: 'sprint 0.7, roll 0.1, until belly, sprint 0.6, stop 0.5', build: hoop }),
+  station({ id: 'hoop', at: [35, 15], from: [0, -6.5], sign: 'Through the paper', post: [-2.8, -5.6], say: '[roll] as you run at it: in you go.', moves: ['dive', 'belly', 'roll_out'], show: 'sprint 0.7, roll 0.1, until belly, sprint 0.6, stop 0.5', build: hoop }),
 
   station({ id: 'flips', at: [26.6, 11.9], face: BACK, look: 0, from: [0, 0], sign: 'Head over heels', post: [-2.3, -1.2], say: 'Stop, [crouch], then [jump]: you turn over backwards.', moves: ['backflip', 'sideflip'], bell: [0, rise(1.65) + BODY.tall + 0.15, 1.3], show: 'crouch 0.3, crouch+jump 0.1, back+run 0.6, until land, stop 0.4, ahead+run 0.7, until land, run 0.06, back+run 0.1, jump 0.3, until land, run 0.1, stop 0.5',
-    build(y) { const h = 2.2, z = 3.55; y.block('stone', [0, (h - 0.12) / 2, z], [3.6, h - 0.12, 3]).block('hands', [0, h - 0.06, z], [3.7, 0.12, 3.1], { round: 0.03 }).block('oak', [0, h + 0.002, z], [3.36, 0.02, 2.76], { round: 0.002 }).paint(`${h}`, [0, h - 0.55, z - 1.506], { tall: 0.42 }) } }),
+    build(y) { const h = 2.2, z = 3.55; y.block('stone', [0, (h - 0.12) / 2, z], [3.6, h - 0.12, 3]).block('hands', [0, h - 0.06, z], [3.7, 0.12, 3.1], { round: 0.03 }).block('oak', [0, h + 0.002, z], [3.36, 0.02, 2.76], { round: 0.002 }) } }),
 
   station({ id: 'spin', at: [21.8, 11.6], from: [-0.2, -0.9], with: 'flips', say: 'Whirl the stick round and [jump]: you sail down.', moves: ['whirl', 'spin_jump'], show: 'run 0.1, left+run 0.13, back+run 0.13, right+run 0.13, ahead+run 0.25, jump 0.3, until land, run 0.08, stop 0.6',
     build(y) {
@@ -45,12 +45,12 @@ export const air: Station[] = [
   station({ id: 'pound', at: [17.2, 13.4], from: [-2, -2.7], with: 'three', say: '[crouch] in the air, and you come down hard.', moves: ['pound', 'pound_jump'], show: 'run 0.26, jump 0.3, crouch 0.1, until land, stop 0, jump 0.3, wait 0.1, crouch 0.1, until land, jump 0.3, wait 0.1, crouch 0.1, until land, left+run 0, jump 0.3, wait 0.32, crouch 0.1, until land, stop 0.3, ahead+run 0.4, stop 0.4',
     build: stakes }),
 
-  station({ id: 'heads', at: [21.8, -4], from: [0, -8.6], sign: 'Spring heads', post: [2, -7.9], say: 'Land on one, and it throws you to the next.', moves: ['stomp'], bell: [0, 1.02 + rise() + BODY.tall - 0.1, 11.1], show: 'run 0.42, jump 3.4, until land, stop 0.5',
+  station({ id: 'heads', at: [21.8, -4], from: [0, -8.6], say: 'Land on one, and it throws you to the next.', moves: ['stomp'], bell: [0, 1.02 + rise() + BODY.tall - 0.1, 11.1], show: 'run 0.42, jump 3.4, until land, stop 0.5',
     build: springheads }),
 
-  station({ id: 'hedges', at: [-29, -5], face: BACK, from: [0, 8.5], sign: 'Two hedges', post: [2.9, 7.6], say: 'Keep jumping as you land: over both of them.', moves: ['double', 'triple'], show: 'run 0.52, jump 0.3, until land, jump 0.3, until land, jump 0.3, until land, run 0.3, stop 0.4',
+  station({ id: 'hedges', at: [-29, -5], face: BACK, from: [0, 8.5], say: 'Keep jumping as you land: over both of them.', moves: ['double', 'triple'], show: 'run 0.52, jump 0.3, until land, jump 0.3, until land, jump 0.3, until land, run 0.3, stop 0.4',
     build(y) {
-      for (const z of [4, -3.2]) y.block('hedge', [0, 0.44, z], [3.5, 0.92, 0.72], { round: 0.16 })
+      for (const z of [4, -3.2]) { y.block('leaf', [0, 0.44, z], [3.5, 0.92, 0.72], { bare: true }); for (let i = 0; i < 6; i++) y.plant('bush', [-1.5 + i * 0.6, -0.12, z + (i % 2) * 0.12 - 0.06], 0.56, false) }
       y.notes(chain([0, 0, 7.1], [0, -1], SPRINT, THREE_UP.slice(1)))
     } }),
 ]
@@ -82,7 +82,7 @@ function hoop(y: Yard) {
     fast -= (13 * Math.sin(swing) + 1.6 * fast) * dt; swing += fast * dt; if (Math.abs(swing) + Math.abs(fast) > 1e-4) for (const e of [ring, torn, sheet]) e.quat.setFromAxisAngle(ACROSS, swing)
     if (way < 0) torn.quat.multiply(ABOUT) // the shreds hang the way he went
     if (torn.visible && g.time - gone > 2.6 && Math.abs(swing) < 0.12) { torn.visible = false; sheet.visible = true; fast += 0.35; g.sfx('paper_slide', { at: ring, volume: 0.5 }) }
-    const me = g.player.entity as Body | undefined; if (!me) return; const z = me.pos.z - y.at[1], v = me.vel.z, before = was; was = z; if (Math.abs(me.pos.x - y.at[0]) > 0.95 || Math.abs(z) > 0.45 && Math.sign(z) === Math.sign(before) || Math.abs(v) < 1) return
+    const me = nearest(g, y.at) as Body | undefined; if (!me) return; const z = me.pos.z - y.at[1], v = me.vel.z, before = was; was = z; if (Math.abs(me.pos.x - y.at[0]) > 0.95 || Math.abs(z) > 0.45 && Math.sign(z) === Math.sign(before) || Math.abs(v) < 1) return
     // Stretched out he fits through. Upright he pushes the hoop before him.
     const flat = me.motion?.name === 'dive' || me.motion?.name === 'roll_out'; if (!flat) { if (z * v < 0 && Math.abs(fast) < 1) fast = Math.sign(-v) * Math.min(4.6, Math.abs(v)) } else if (Math.sign(z) === Math.sign(before)) return; else fast -= Math.sign(v) * 0.7
     if (torn.visible) return; torn.visible = true; sheet.visible = false; gone = g.time; way = Math.sign(v)

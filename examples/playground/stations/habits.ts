@@ -1,5 +1,5 @@
 // Stations: a beam with a plank at its end, and a quiet place to be left alone. The hand along the wall has its own in lawn.ts.
-import { THREE, wrapAngle, type Character } from 'geco'
+import { THREE, wrapAngle, type Character, type Player } from 'geco'
 import { lives } from '../houses'
 import { SIZE } from '../sizes'
 import { somebody, station, type Station, type Yard } from '../yard'
@@ -8,7 +8,7 @@ import { small } from './world'
 const RIGHT = -Math.PI / 2
 
 export const habits: Station[] = [
-  station({ id: 'beam', at: [29.5, -3.6], from: [0, -6.3], with: 'wallrun', say: 'Walk along the beam. Its second half rolls about.', moves: ['beam', 'teeter'], show: 'walk 6.08, stop 2.2, run 0.5, until land, stop 0.4',
+  station({ id: 'beam', at: [29.5, -3.6], from: [0, -6.3], say: 'Walk along the beam. Its second half rolls about.', moves: ['beam', 'teeter'], show: 'walk 6.08, stop 2.2, run 0.5, until land, stop 0.4',
     build(y) {
       // Up by two steps, along a beam to a post, on over one that rolls from side to side, and out onto a plank over nothing.
       const top = 3 * SIZE.step, w = SIZE.beam, trim = (z: number, long: number, wide: number) => y.block('run', [0, top - 0.02, z], [wide, 0.04, long], { round: 0.012 })
@@ -26,7 +26,7 @@ export const habits: Station[] = [
     build(y) {
       // Paving with a low wall round half of it, a mask on a post, and a cat that comes and goes.
       y.shape('stone', new THREE.CylinderGeometry(1.9, 1.94, 0.09, 40).translate(-1.6, 0.015, 0)); for (let i = 0; i < 7; i++) { const a = Math.PI * (0.62 + i * 0.127), r = 2.45; y.block('rubble', [-1.6 + Math.sin(a - Math.PI / 2) * -r, 0.2, Math.cos(a - Math.PI / 2) * r * 0.78], [1.02, 0.4, 0.4], { turn: Math.PI / 2 - a }) }
-      y.g.camera.hint({ at: y.to(-1.3, 1, -0.7), r: 1.5, distance: 3.3, pitch: 0.14 }) // near enough to see a face
+      y.hint({ at: [-1.3, 1, -0.7], r: 1.5, distance: 3.3, pitch: 0.14 }) // near enough to see a face
       mask(y); lives(y, [0, 0, 0], () => cat(y, [-2.9, 0, 0.9]), 26)
     } }),
 ]
@@ -43,24 +43,24 @@ function mask(y: Yard) {
       m.part('mouth' + z, [0, 1.33, z * 0.1], () => { m.ring(0.095, 0.016, Math.PI).turn(Math.PI / 2).at(0, 1.35, z * 0.1) }); for (const s of [-1, 1]) m.part(`brow${s}${z}`, [s * 0.095, 1.565, z * 0.095], () => { m.box(0.1, 0.022, 0.02, 0.008).at(s * 0.095, 1.565, z * 0.095) })
     }
   }, { name: 'mask', shadow: false, sculpt: { shape: 'cylinder' } }), sides = [1, -1].map((z) => ({ mouth: face.part('mouth' + z), brows: [1, -1].map((s) => face.part(`brow${s}${z}`)) })); let mood = 0, bent = MOODS[0][1] as number, frown = 0, who: Character | undefined; const round = turner(y); small(y, face)
-  y.g.use(face, { label: 'Another mood', r: 2.7, run: (e) => { if (e !== y.g.player.entity) return; who = e as Character; mood = (mood + 1) % MOODS.length; who.feel(MOODS[mood][0], 0); round(who, Math.PI - 0.9) } })
+  y.g.use(face, { label: 'Another mood', r: 2.7, run: (e) => { if (who && who !== e && who.alive) who.feel('calm', 0); who = e as Character; mood = (mood + 1) % MOODS.length; who.feel(MOODS[mood][0], 0); round(who, Math.PI - 0.9) } })
   y.g.update(() => { if (!mood || who?.alive && who.dist(face) < 24) return; mood = 0; if (who?.alive) who.feel('calm', 0) })
   y.g.frame((dt) => { const k = 1 - Math.exp(-9 * dt), [, m, b] = MOODS[mood]; bent += (m - bent) * k; frown += (b - frown) * k; for (const { mouth, brows } of sides) { mouth.rotation.z = bent < 0 ? Math.PI : 0; mouth.scale.y = Math.max(0.08, Math.abs(bent)); brows[0].rotation.z = -frown; brows[1].rotation.z = frown } })
 }
 /** Has the view come round somebody by and by, so many radians from behind his back, to the side that is nearer, or where nothing stands in the way; unless he walks off, or whoever plays turns it. */
 function turner(y: Yard) {
-  let left = 0, to = 0, yaw = NaN; y.g.frame((dt) => {
-    if (left <= 0) return; const rig = y.g.player.camera, { x, y: ahead } = y.g.player.input.move; if (x * x + ahead * ahead > 0.02 || Math.abs(wrapAngle(rig.yaw - yaw)) > 0.02) { left = 0; return }
+  let left = 0, to = 0, yaw = NaN, of: Player | undefined; y.g.frame((dt) => {
+    if (left <= 0 || !of) return; const rig = of.camera, { x, y: ahead } = of.input.move; if (x * x + ahead * ahead > 0.02 || Math.abs(wrapAngle(rig.yaw - yaw)) > 0.02) { left = 0; return }
     left -= dt; yaw = rig.yaw = wrapAngle(rig.yaw + wrapAngle(to - rig.yaw) * (1 - Math.exp(-4 * dt)))
   })
   return (who: Character, by: number) => {
-    const { pos: p } = who, open = (a: number) => !y.g.physics.ray([p.x, p.y + 1.2, p.z], [-Math.sin(a), 0.25, -Math.cos(a)], { max: 4, ignore: who }); yaw = y.g.player.camera.yaw
+    of = y.g.players.find((p) => p.entity === who); if (!of) return; const { pos: p } = who, open = (a: number) => !y.g.physics.ray([p.x, p.y + 1.2, p.z], [-Math.sin(a), 0.25, -Math.cos(a)], { max: 4, ignore: who }); yaw = of.camera.yaw
     if (wrapAngle(yaw - who.yaw) < 0) by = -by; to = who.yaw + (!open(who.yaw + by) && open(who.yaw - by) ? -by : by); left = 2.4
   }
 }
 /** It goes about its own business, and comes to whoever gets down to it, to be stroked and to purr. */
 function cat(y: Yard, at: [number, number, number]) {
-  const { g } = y, e = g.creature('cat', { pos: y.to(...at), rot: 1.2, name: 'cat', speed: 2.6, walk: 0.7 }), who = () => { const h = g.player.entity as Character | undefined; return h?.alive && h.crouching && h.grounded && h.vel.lengthSq() < 0.5 && h.dist(e) < 9 ? h : undefined }, round = turner(y); let purr: { stop(fade?: number): void } | undefined, back: (() => void) | undefined
+  const { g } = y, e = g.creature('cat', { pos: y.to(...at), rot: 1.2, name: 'cat', speed: 2.6, walk: 0.7 }), who = () => { let best: Character | undefined; for (const { entity } of g.players) { const h = entity as Character | undefined; if (h?.alive && h.crouching && h.grounded && h.vel.lengthSq() < 0.5 && h.dist(e) < (best?.dist(e) ?? 9)) best = h } return best }, round = turner(y); let purr: { stop(fade?: number): void } | undefined, back: (() => void) | undefined
   g.brain(e, { states: {
     strolls: (b) => { e.wander(4); if (b.t > 1 && who()) return 'comes' },
     comes: (b) => { const h = who(); if (!h) return 'strolls'; e.chase(h, { near: 0.62 }); if (h.dist(e) < 0.95) return 'purrs' },

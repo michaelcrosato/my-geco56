@@ -27,6 +27,17 @@ test('with WebGPU the card grows the meadow: it draws only plants in sight, gras
   await s.eval((g) => g.render.lose()); const c = await read(); fair(c); assert.ok(c.down > 4 && c.down < b.down); await s.close()
 })
 
+test('mown grass is as thick as the meadow and a quarter as high, and nobody mows a land that has no lawn', async () => {
+  const s = await play(`g.state.w = g.world({ biome: 'meadow', size: 80, seed: 3, trees: 0, landmarks: false, water: false, paths: false, lawn: 0.12 }); const y = g.groundAt(0, 14); g.camera.look([0, y + 1.7, 8], [0, y, 14], 58)`, { sees: true, page: { width: 240, height: 135 } })
+  // What the card has grown nearest to the eye: how many blades, and how high they are.
+  const read = () => s.eval(async (g) => {
+    await __geco.run(0.1); const { device } = g.render.gpu, { beds } = g.state.w.fields[0], [plants,,, args] = beds.buffers, take = async (from, size) => { const b = device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), e = device.createCommandEncoder(); e.copyBufferToBuffer(from, 0, b, 0, size); device.queue.submit([e.finish()]); await b.mapAsync(GPUMapMode.READ); return new Uint32Array(b.getMappedRange()) }
+    const half = (h) => { const e = (h >> 10) & 31, m = h & 1023; return e ? (1 + m / 1024) * 2 ** (e - 15) : m / 1024 * 2 ** -14 }, n = (await take(args, 40))[6], from = beds.sow.uniforms.uFirst.value.y, all = await take(plants, (from + n) * 40); let sum = 0; for (let i = from; i < from + n; i++) sum += half(all[i * 10 + 3] & 0xffff); return { n, tall: sum / n }
+  })
+  const meadow = await read(); await s.eval((g) => { g.state.w.lawn([0, 14], 16) }); const lawn = await read(); assert.ok(meadow.n > 200 && lawn.n > meadow.n * 0.7, `${lawn.n} blades after ${meadow.n}`); assert.ok(lawn.tall > 0.05 && lawn.tall < 0.2 && meadow.tall > lawn.tall * 2, `${lawn.tall} m after ${meadow.tall}`)
+  assert.deepEqual(await s.errors(true), []); await s.close(); const t = await play(`g.world({ biome: 'meadow', size: 80, trees: 0 }).lawn([0, 0], 5)`); assert.match((await t.errors(true)).join(), /how high to leave the grass.*\n.*lawn: 0\.12/); await t.close()
+})
+
 test('no sky shines through the middle of a crown, however far away it stands and however coarse the picture', async () => {
   const s = await play(`g.sky({ time: 12, weather: 'clear', haze: 0 }); g.plane({ size: 300, mat: 'olive' }); g.prop('tree_oak_1', { pos: [0, 0] }); g.camera.look([0, 5.4, -46], [0, 5.4, 0], 26); Object.assign(g.render.pipeline.post, { grain: 0, bloom: 0 })`, { sees: true, page: { width: 320, height: 180 }, tool: { quality: 'high' } }); await s.run(0.2)
   const blue = () => s.eval(async (g) => { // pixels of the middle of the crown that are nearer to the sky than to leaves

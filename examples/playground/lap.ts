@@ -1,5 +1,4 @@
-// The lap: once round the yard without a stop. It is written as places, not as times, so that any body can run it, forwards and back. A
-// package that builds a station of the lap puts its legs in here.
+// The lap: once round the yard without a stop. It is written as places, not as times, so that any body can run it, forwards and back.
 import { onTower } from './castle'
 import { keys, type Body, type Driver } from './keys'
 import type { Start } from './yard'
@@ -34,17 +33,19 @@ const up = (left: number, right: number, top: number): Driver => {
   }
 }
 
+/** Where the round begins and ends: where the way from the pier comes to it. */
+export const LINE: XZ = [-21.5, -14]
 /**
  * Along the fence with the right hand on it and along the wall with the left one, under the beams, over the fence, over the ditch in one leap, head first through the paper, up the shaft, over the long house along a beam and along a wall, down
  * the line to the hill, down its chute, off the lip and over both hedges, each jump higher than the last, and home. The way back goes round the house and up the steps.
  */
 export const LAP: readonly Leg[] = [
-  { to: [-18.5, -12.8], near: 0.5 }, { to: [-8.6, -12.8], near: 0.6 }, { to: [12, -14.5] }, { to: [15.6, -15.16], near: 0.6 }, { to: [25.5, -15.16], near: 0.6 }, { to: [29.6, -14.5] }, { to: [34.4, -11.5] },
-  { to: [35, -3], press: [{ key: 'crouch', at: [35, -8], before: 2.9, hold: 0.6 }] }, { to: [35, 0], press: [{ key: 'jump', at: [35, -3.9], before: 1.1 }] }, { to: [35, 9], press: [{ key: 'crouch', at: [35, 4], before: 4.7 }, { key: 'jump', at: [35, 4], before: 3.6, hold: 0.3 }] }, { to: [35, 19], near: 2.6, press: [{ key: 'roll', at: [35, 15], before: 2.05 }] },
+  { to: [-10.4, -12.8], near: 0.5 }, { to: [1.6, -12.8], near: 0.6 }, { to: [12, -14.5] }, { to: [15.6, -15.16], near: 0.6 }, { to: [25.5, -15.16], near: 0.6 }, { to: [29.6, -14.5] }, { to: [34.4, -11.5] },
+  { to: [35, -3], press: [{ key: 'crouch', at: [35, -8], before: 2.9, hold: 0.6 }] }, { to: [35, 0] /* over the fence without a button */ }, { to: [35, 9], press: [{ key: 'crouch', at: [35, 4], before: 4.7 }, { key: 'jump', at: [35, 4], before: 3.6, hold: 0.3 }] }, { to: [35, 19], near: 2.6, press: [{ key: 'roll', at: [35, 15], before: 2.05 }] },
   { to: [35, 27.4], only: 'out', near: 0.6 }, { to: [31, 30.5], only: 'out', near: 1.2, how: () => up(36.5, 33.5, 5) }, { to: [25.6, 32.3], only: 'out', near: 0.5 }, { to: [19, 32.3], only: 'out', near: 0.6 }, { to: [14.4, 32.9], only: 'out', near: 0.7 },
   { to: [6, 34.6], only: 'out', near: 2, press: [{ key: 'jump', at: [13, 33.2], before: 0.7, hold: 0.3 }] }, { to: [-1, 32.3], only: 'out', near: 0.8 }, { to: [-12, 32.3], only: 'out', near: 2.4, press: [{ key: 'jump', at: [-9, 32.3], before: 1.9, hold: 0.3 }] }, { to: [-27, 26.8], only: 'out', near: 2.5 }, { to: [-29.4, 22], only: 'out', near: 0.8 },
   { to: [14, 21.2], only: 'back', near: 2.4 }, { to: [-13, 24.4], only: 'back', near: 1.4 }, { to: [-26.4, 24.4], only: 'back', near: 0.9 }, { to: [-28.6, 22.6], only: 'back', near: 1.2 }, { to: [-29, 14], near: 1 }, { to: [-29, 6.4], near: 1, press: [{ key: 'jump', at: [-29, 6.4], before: 1.5, home: 3.4, hold: 0.3 }] }, { to: [-29, -10], near: 2, press: [{ key: 'jump', at: [-29, -1], before: 3.9, home: 2.9, hold: 0.3 }, { key: 'jump', at: [-29, -8.2], before: 4.9, home: 2.3, hold: 0.3 }] },
-  { to: [-26.6, -13.6], near: 1 }, { to: [-21.5, -14], near: 1 },
+  { to: [-26.6, -13.6], near: 1 }, { to: LINE, near: 1 },
 ]
 /** A place on the great tower, seen from above. */
 const tower = (deg: number, r: number): XZ => { const [x, , z] = onTower(deg, r, 0); return [x, z] }
@@ -57,8 +58,8 @@ export const WAYS: Record<'chain' | 'tower', { from: Start; legs: readonly Leg[]
   chain: { from: { id: '', pos: [-17.4, 0, 18], yaw: Math.PI / 2 }, legs: [{ to: [17, 31], how: () => keys('run 0.6, jump 0.3, until rope, run 0.5, jump 0.3, until go, run 0.3, until bars, run 3, jump 0.3, until high_bar, run 1, until ripe, jump 0.3, until rail, run 1, right+run+jump 0.3, until go, stop 0.3', Math.PI / 2) }] },
   tower: { from: { id: '', pos: [17.2, 5, 34.5], yaw: 0.8 }, legs: [
     { to: tower(-46, 4.35), near: 0.5, press: [{ key: 'jump', at: tower(-46, 5), before: 1.2, hold: 0.3 }] }, { to: tower(-30, 4.62), push: 'walk', near: 0.2 }, { to: tower(-17, 4.66), push: 'walk', near: 0.2 }, { to: tower(-3, 4.62), push: 'walk', near: 0.2 }, { to: tower(9, 4.62), push: 'walk', near: 0.15 },
-    { to: tower(40, 3.6), push: 'walk', near: 0.2, how: by('turn 0, run 0.06, jump 0.35, until hang, stop 0.2, jump, until go') }, { to: tower(10, 4.7), push: 'run', near: 0.4, press: [{ key: 'jump', at: tower(8, 5), before: 1.15, hold: 0.3 }] },
-    { to: tower(-50, 3.7), push: 'walk', near: 0.3, how: by('turn -75, run 0.1, until bars, run 1.4, turn 26, run+jump 0.3, until go') },
+    { to: tower(40, 3.6), push: 'walk', near: 0.2, how: by('turn 0, run 0.06, jump 0.35, until hang, stop 0.2, jump, until go') },
+    { to: tower(-50, 3.7), push: 'walk', near: 0.3, how: by('turn 180, run 0.1, jump 0.35, until bars, turn -112, run 3.1, turn -8, run+jump 0.3, until go') },
     { to: tower(-72, 2.95), push: 'walk', near: 0.3, how: by('turn -40, run 0.15, jump 0.3, until pole, run 1.4, turn 80, run+jump 0.3, until go') }, { to: tower(-38, 2.95), push: 'walk', near: 0.2 },
     { to: tower(82, 7), push: 'walk', near: 0.3, how: by('turn 112, run 0.32, jump 0.3, turn 70, until high_bar, run 1, until ripe, jump 0.3, until land') }, { to: tower(82, 1.4), near: 0.6, press: [{ key: 'jump', at: tower(82, 2.6), before: 1.9, hold: 0.35 }] }, { to: tower(0, 0), push: 'walk', near: 0.3, press: [{ key: 'jump', at: tower(0, 0), before: 0.6, hold: 0.3 }] },
   ] },

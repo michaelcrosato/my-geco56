@@ -8,8 +8,8 @@ import { play } from './harness.mjs'
 import { parse } from './motion-kit.mjs'
 
 const dir = new URL('../examples/playground/', import.meta.url), read = (f) => fs.readFileSync(new URL(f, dir), 'utf8'), files = Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.ts') && f !== 'main.ts').map((f) => [f, read(f)]))
-const main = `import { SIZE } from './sizes'; import { STATIONS as ALL } from './stations'; import { PLACES, placeOf } from './yard'; import { HALF } from './land'; import { groupOf, linesOf, post } from './signs'; import { along } from './garden'; import { drive, keys, parse } from './keys'; import { BODIES } from './bodies'; import { DRIVE } from 'geco/char/motion/drive'; import { NAMES } from 'geco/char/motion/law'; import { HABITS } from 'geco/char/motion/habits'
-${read('main.ts').replace('tools(g, place)', 'tools(g, place); g.state.T = { SIZE, ALL, PLACES, placeOf, HALF, groupOf, linesOf, post, along, drive, keys, parse, BODIES, DRIVE, NAMES, HABITS }')}`
+const main = `import { SIZE } from './sizes'; import { STATIONS as ALL } from './stations'; import { PLACES, placeOf } from './yard'; import { onPier } from './garden'; import { HALF } from './land'; import { groupOf, linesOf, post } from './signs'; import { along } from './garden'; import { drive, keys, parse } from './keys'; import { BODIES } from './bodies'; import { DRIVE } from 'geco/char/motion/drive'; import { NAMES } from 'geco/char/motion/law'; import { HABITS } from 'geco/char/motion/habits'
+${read('main.ts').replace('tools(g, place)', 'tools(g, place); g.state.T = { SIZE, ALL, PLACES, placeOf, onPier, HALF, groupOf, linesOf, post, along, drive, keys, parse, BODIES, DRIVE, NAMES, HABITS }')}`
 /** The playground as it is, with its tables in g.state.T. watch() lets a script run and writes down what came of it, hud() is what stands on the screen. */
 const open = async (o = {}) => {
   const s = await play(main, { files, ...o }); await s.eval(() => {
@@ -34,25 +34,25 @@ test('nothing overlaps, every station stands in its place, its address leads to 
     if (new Set(ALL.map((s) => s.id)).size !== ALL.length) bad.push('an address stands twice')
     for (const s of ALL) {
       if (!placeOf(s)) bad.push(`${s.id} stands in no place`); for (const m of s.moves) if (!NAMES.includes(m) && !(m in HABITS)) bad.push(`${s.id}: nobody knows "${m}"`)
-      // One sign speaks for several; what has none is a surprise, and says nothing.
-      if (s.with && !ALL.find((x) => x.id === s.with)?.sign) bad.push(`${s.id} goes with ${s.with}, which has no sign`); if (!s.sign && !s.with && s.say) bad.push(`${s.id} is a surprise and talks`); if (s.sign?.split(' ').length > 3) bad.push(`"${s.sign}" is too long for a sign`)
+      // One sign speaks for several.
+      if (s.with && !ALL.find((x) => x.id === s.with)?.sign) bad.push(`${s.id} goes with ${s.with}, which has no sign`); if (s.sign?.split(' ').length > 3) bad.push(`"${s.sign}" is too long for a sign`)
       for (const l of [s.say ?? []].flat()) if (l.split(/\s+/).length > 10) bad.push(`${s.id} takes more than ten words: "${l}"`)
       const heard = new Promise((r) => addEventListener('hashchange', r, { once: true })); location.hash = s.id; await heard; await window.__geco.run(0.6); const h = g.player.entity, at = g.state.yard.start(s.id)
       if (near(h, at.pos) > 0.05 || !h.grounded || Math.abs(h.pos.y - at.pos[1]) > 0.1 || h.motion.name !== 'go') bad.push(`#${s.id}: she stands at ${h.pos.toArray().map((x) => x.toFixed(1))} and does "${h.motion.name}"`)
-    } location.hash = 'nowhere'; await new Promise((r) => setTimeout(r, 50)); if (near(g.player.entity, [-21.5, 0, -14]) > 0.05) bad.push('an address that is not there leads to the start of the lap'); return bad
+    } location.hash = 'nowhere'; await new Promise((r) => setTimeout(r, 50)); const [x, z] = g.state.T.onPier(-2.5); if (near(g.player.entity, [x, 0, z]) > 0.05) bad.push('an address that is not there leads to the pier'); return bad
   }); assert.deepEqual(r, []); await fine(s)
 })
 
 test('signs are few and low: none near the track or near another, each with a card, thinner before the eye, and one that is run into swings back', async () => {
   const s = await open(), r = await s.eval(async (g) => {
     const { ALL, along, post, linesOf } = g.state.T, bad = [], track = along(), signs = ALL.filter((s) => s.sign).map((s) => ({ s, ...post(s) })), h = g.player.entity, home = g.state.yard.start('').pos
-    if (signs.length > ALL.length / 2) bad.push(`${signs.length} signs for ${ALL.length} stations are a forest`)
+    if (signs.length > 11) bad.push(`${signs.length} signs are a forest`)
     const all = g.scene.children.find((o) => o.userData.looks?.length === signs.length), leans = (i) => { const m = h.object.matrix.clone(); all.getMatrixAt(i, m); return Math.acos(Math.min(1, m.elements[5])) }
     for (const [i, { s, x, z, a }] of signs.entries()) {
       const way = Math.min(...track.map((p) => Math.hypot(p.x - x, p.z - z))), next = Math.min(...signs.filter((q) => q.s !== s).map((q) => Math.hypot(q.x - x, q.z - z))); if (way < 2) bad.push(`${s.sign} stands ${way.toFixed(1)} m from the middle of the track`); if (next < 3) bad.push(`${s.sign} stands ${next.toFixed(1)} m from another sign`); if (Math.hypot(home[0] - x, home[2] - z) < 5) bad.push(`${s.sign} talks to whoever has just begun`)
       const y = g.groundAt(x, z); if (g.physics.overlap([x, y + 0.7, z], 0.3).some((e) => e !== h)) bad.push(`${s.sign} stands in something`)
       // Whoever comes to it reads it, and is asked whether he wants to be shown.
-      g.state.yard.begin({ id: '', pos: [x - Math.sin(a) * 1.3, y, z - Math.cos(a) * 1.3], yaw: a }); await window.__geco.run(0.5); const card = window.hud(), lines = linesOf(g, ALL, s); if (!lines.length || lines.length > 4) bad.push(`${s.sign} has ${lines.length} lines`); if (!card.includes(s.sign) || /\[\w+\]/.test(card) || !card.includes('Show me')) bad.push(`${s.sign}: the screen says "${card}"`)
+      g.state.yard.begin({ id: '', pos: [x - Math.sin(a) * 1.3, y, z - Math.cos(a) * 1.3], yaw: a }); await window.__geco.run(0.5); const card = window.hud(), lines = linesOf(g, ALL, s); if (!lines.length || lines.length > 2) bad.push(`${s.sign} has ${lines.length} lines`); if (!card.includes(s.sign) || /\[\w+\]/.test(card) || !card.includes('Show me')) bad.push(`${s.sign}: the screen says "${card}"`)
       if (i % 6) continue; g.player.input.set({ move: [0, 1], hold: ['sprint'] }); let most = 0; for (let k = 0; k < 24; k++) { await window.__geco.tick(1); window.__geco.draw(); most = Math.max(most, leans(i)) } g.player.input.free(); await window.__geco.run(2); window.__geco.draw(); const left = leans(i); if (most < 0.3 || left > 0.03) bad.push(`${s.sign} leans ${most.toFixed(2)} as she runs into it, and ${left.toFixed(2)} later`)
     }
     // Between the eye and her it is hardly there.
@@ -99,7 +99,7 @@ test('the heights of sizes.ts are true for the body the yard is built for', asyn
   const s = await open(), r = await s.eval(async (g) => {
     const { SIZE, drive, keys } = g.state.T, h = g.player.entity, out = {}
     /** Runs at a block of this height and tells how high he ends, and what he did. */
-    const at = async (tall, text) => { const b = g.box({ pos: [0, tall / 2, 4], size: [8, tall, 4], mat: 'stone_wall' }); h.pos.set(0, 0, -2); h.vel.set(0, 0, 0); h.yaw = 0; h._snap(); await window.__geco.tick(2); const r = await window.watch(drive(g, keys(text)), 20); b.remove(); return [r.end[1], r.moves] }
+    const at = async (tall, text) => { const b = g.box({ pos: [-5, tall / 2, 4], size: [7, tall, 4], mat: 'stone_wall' }); h.pos.set(-5, 0, -2); h.vel.set(0, 0, 0); h.yaw = 0; h._snap(); await window.__geco.tick(2); const r = await window.watch(drive(g, keys(text)), 20); b.remove(); return [r.end[1], r.moves] }
     const jump = 'run 0.35, jump 0.35, until land, run 0.2, stop 0.4', hang = 'run 0.45, jump 0.4, until hang, stop 0.2, jump, wait 1.2, stop 0.4'
     out.stair = await at(SIZE.stair, 'run 1, stop 0.4'); out.step = await at(SIZE.step, 'run 1, stop 0.4'); out.vault = await at(SIZE.vault[0], 'run 1, stop 0.4'); out.onto = await at(SIZE.onto, jump); out.scramble = await at(SIZE.scramble, jump); out.hang = await at(SIZE.hang, hang); out.two = await at(SIZE.two, 'run 0.35, jump 0.4, until scramble, until go, run 0.2, stop 0.4')
     out.never = []; for (const t of [hang, 'sprint 0.35, jump 0.4, until fall, jump 0.4, ahead+run 1, jump 0.3, run 1, stop 0.4', 'run 0.5, jump 0.3, wait 0.15, jump 0.3, run 0.3, jump 0.3, run 0.3, jump 0.3, run 1']) out.never.push(await at(SIZE.never, t + ', stop 1')); return { SIZE, out }
@@ -114,7 +114,7 @@ test('the lap: once round without a stop, and back, and every body can run it', 
   // Out he goes up the shaft and over the roof, back round the house.
   for (const m of ['wall_kick', 'wall_run', 'zip']) assert.ok(there.moves.includes(m) && !back.moves.includes(m), `${m}: ${told(there)}`); assert.ok(there.top > 5)
   // Near enough for a hand on the fence with which the lap begins, and on the long wall after it; on the way home only on the wall.
-  const beside = (r, x0, x1, gap) => { const l = r.path.filter(([x, , z]) => x > x0 && x < x1 && z < -11).map(([, , z]) => gap(z)); return l.filter((d) => d > 0.34 && d < 0.62).length / l.length }; const fence = beside(there, -18, -9, (z) => -12.28 - z); assert.ok(fence > 0.9, `a hand reaches the fence for ${fence} of the way`); for (const r of [there, back]) { const wall = beside(r, 15, 26, (z) => z + 15.64); assert.ok(wall > 0.8, `a hand reaches the wall for ${wall} of the way`) }
+  const beside = (r, x0, x1, gap) => { const l = r.path.filter(([x, , z]) => x > x0 && x < x1 && z < -11).map(([, , z]) => gap(z)); return l.filter((d) => d > 0.34 && d < 0.62).length / l.length }; const fence = beside(there, -9.5, 1, (z) => -12.28 - z); assert.ok(fence > 0.9, `a hand reaches the fence for ${fence} of the way`); for (const r of [there, back]) { const wall = beside(r, 15, 26, (z) => z + 15.64); assert.ok(wall > 0.8, `a hand reaches the wall for ${wall} of the way`) }
   for (const [i, name] of (await s.eval((g) => g.state.T.BODIES.map(([n]) => n))).entries()) { if (!i) continue; await s.eval(async (g) => { g.player.input.set({ press: ['body'] }); await window.__geco.tick(5) }); assert.equal(await s.eval((g) => g.state.body), i); const r = await lap(false); assert.ok(r.over && r.still < 0.4, `${name}: ${told(r)}`) }
   await fine(s)
 })
@@ -239,15 +239,15 @@ test('Show me: a double does what each sign speaks of, the view goes along and c
   }); for (const [id, came, seen, far, moved, players, back, doing] of r.out) assert.ok(came && seen && (far > 2 || id === 'target') && moved < 0.1 && players === 1 && back, `${id}: ${JSON.stringify([came, seen, far, moved, players, back, doing])}`)
   assert.deepEqual([r.on, r.off, r.players], [true, true, 1])
   // Who shows a thing has to come to it: a pole, a bar and an edge are narrow.
-  const KEY = { deep: 'leap_out', shaft: 'wall_kick', ledges: 'pull_up', terrace: 'hop_down', twosteps: 'two_steps', lower: 'lower', ladders: 'pull_up', pole: 'pole_top', ivy: 'climb_leap', rope: 'rope', bars: 'bars', highbar: 'high_bar', rail: 'rail', zip: 'zip', glide: 'glide', vault: 'vault', wallrun: 'wall_run' }; for (const [id, ...x] of r.out) if (KEY[id]) assert.ok(x.at(-1).split(' ').includes(KEY[id]), `${id}: she does ${x.at(-1)}`); for (const id in KEY) assert.ok(r.out.some(([x]) => x === id), `nobody can ask for ${id}`)
+  const KEY = { deep: 'leap_out', shaft: 'wall_kick', twosteps: 'two_steps', lower: 'lower', rope: 'rope', bars: 'bars', highbar: 'high_bar', rail: 'rail', glide: 'glide', wallrun: 'wall_run', long: 'long', hoop: 'dive', flips: 'backflip', spin: 'spin_jump', pound: 'pound' }; for (const [id, ...x] of r.out) if (KEY[id]) assert.ok(x.at(-1).split(' ').includes(KEY[id]), `${id}: she does ${x.at(-1)}`); for (const id in KEY) assert.ok(r.out.some(([x]) => x === id), `nobody can ask for ${id}`)
   await fine(s)
 })
 
 test('behind the title she runs the lap by herself before the whole valley; Play flies in to her, and any push of the stick is there at once', async () => {
   const s = await open({ tool: { scene: 'title' } }), way = await s.eval(async (g) => { const h = g.player.entity, out = []; for (let i = 0; i < 112; i++) { await window.__geco.run(0.5); out.push(h.pos.toArray().map((x) => Math.round(x * 10) / 10)) } window.__geco.draw(); return { out, eye: g.camera.three.position.toArray() } })
   const { out, eye } = way, rests = out.filter((p, i) => i && Math.hypot(p[0] - out[i - 1][0], p[1] - out[i - 1][1], p[2] - out[i - 1][2]) < 0.5).length; assert.ok(rests < 5 && out.filter(([x, , z]) => Math.hypot(x - 35, z - 9) < 3).length >= 2 && out.some(([, y]) => y > 4.9) && out.some(([x, , z]) => x < -27 && z > 10), `twice round: ${JSON.stringify(out)}`); assert.ok(eye[0] < -35 && eye[1] > 9 && eye[2] < -30, `seen from over the lake: ${eye}`)
-  await s.run(0.5); await s.page.keyboard.press('Enter'); for (let i = 0; i < 4; i++) await s.run(0.3); const look = () => s.eval((g) => { window.__geco.draw(); const e = g.player.entity.pos, c = g.camera.three.position; return { on: [g.sceneName, g.players.length, g.players[0].bot], shot: g.camera.inShot, far: Math.hypot(c.x - e.x, c.z - e.z) } }), first = await look(); assert.deepEqual(first.on, ['play', 1, false]); assert.ok(first.shot && first.far > 12, `it flies: ${JSON.stringify(first)}`)
-  await s.page.keyboard.down('KeyW'); for (let i = 0; i < 10; i++) await s.run(0.1); await s.page.keyboard.up('KeyW'); const then = await look(); assert.ok(!then.shot && then.far < 7, `it is there: ${JSON.stringify(then)}`); assert.ok(await s.eval((g) => Math.hypot(g.player.entity.pos.x + 21.5, g.player.entity.pos.z + 14)) > 2); await fine(s)
+  await s.run(0.5); await s.page.keyboard.press('Enter') /* who plays? */; await s.run(0.6); await s.page.keyboard.press('Enter'); for (let i = 0; i < 4; i++) await s.run(0.3); const look = () => s.eval((g) => { window.__geco.draw(); const e = g.player.entity.pos, c = g.camera.three.position; return { on: [g.sceneName, g.players.length, g.players[0].bot], shot: g.camera.inShot, far: Math.hypot(c.x - e.x, c.z - e.z) } }), first = await look(); assert.deepEqual(first.on, ['play', 1, false]); assert.ok(first.shot && first.far > 12, `it flies: ${JSON.stringify(first)}`)
+  await s.page.keyboard.down('KeyW'); for (let i = 0; i < 10; i++) await s.run(0.1); await s.page.keyboard.up('KeyW'); const then = await look(); assert.ok(!then.shot && then.far < 7, `it is there: ${JSON.stringify(then)}`); assert.ok(await s.eval((g) => { const [x, z] = g.state.T.onPier(-2.5), { pos } = g.player.entity; return Math.hypot(pos.x - x, pos.z - z) }) > 2); await fine(s)
 })
 
 test('what it costs to draw: under 120 draws on a weak phone and 200 on a good machine from every station', async () => {
