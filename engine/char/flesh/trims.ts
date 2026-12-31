@@ -1,7 +1,7 @@
 // What is laid over clothes and faces: collars, lapels, ruffs, scarves, bows, aprons, capes, glasses, patches, bags, plates of armour, beards.
-import { Rng } from '../../core/math'
+import { Rng, smooth } from '../../core/math'
 import type { Blob, V3 } from '../creature-mesh'
-import { band, cross, girth, gripOf, hang, onto, pinned, rowsOf, sheet, strand, type Spot } from './cloth'
+import { band, cross, girth, gripOf, hang, onto, pinned, rowsOf, sheet, strand, type Grip, type Shared, type Spot } from './cloth'
 import { add, ARM, LEG, mix, shade, sign, SIDES, sub, unit, type Figure } from './figure'
 import { Heap, lock } from './hair'
 import { type Head } from './head'
@@ -15,8 +15,8 @@ type Look = Stuff & { region: number }
 const front = (w: Wardrobe, x: number, y: number, lift = 0) => onto(w.f, w.round(w.outer), [x, y, w.f.n.tall], [0, 0, -1], lift)
 /** A collar that is folded over: a slope from the neck outwards, longer where it ends in front. points: how long its tips are; gap: turns that it stands open. */
 export function collar(w: Wardrobe, L: Look, o: { wide?: number; points?: number; gap?: number; stand?: number } = {}) {
-  const { f, k } = w, N = f.at('neck_01'), R = 0.054 * k * (0.35 + 0.65 * f.n.thick) + 0.008 * k + w.over.trunk * 0.5, H = new Heap(), gap = (o.gap ?? 0.035) * Math.PI * 2, W = (o.wide ?? 0.034) * k, P = (o.points ?? 0.028) * k, up = (o.stand ?? 0.03) * k, all = w.round(w.outer), F = f.field(all), ix = all.map((_, i) => i)
-  const at = (u: number, t: number): V3 => { const a = gap / 2 + u * (Math.PI * 2 - gap), c = Math.cos(a), near = Math.pow(Math.abs(u - 0.5) * 2, 6), long = W + P * near, d: V3 = [Math.sin(a), 0, c], r = R * (1.02 + 0.1 * (1 - t)), y = N[1] + 0.018 * k + up * (0.55 - 0.5 * c); if (t < 0.2) return [d[0] * r, y - 0.006 * k * (1 - t * 5), N[2] + 0.014 * k + d[2] * r * 1.02]
+  const { f, k } = w, N = f.at('neck_01'), R = 0.054 * k * (0.35 + 0.65 * f.n.thick) + 0.008 * k + w.over.trunk * 0.5, H = new Heap(), gap = (o.gap ?? 0.035) * Math.PI * 2, W = (o.wide ?? 0.034) * k, P = (o.points ?? 0.028) * k, up = (o.stand ?? 0.03) * k, dip = Math.max(0, 0.05 * k - f.at('head')[1] + N[1]) /* whose chin sits low has it lower in front */, all = w.round(w.outer), F = f.field(all), ix = all.map((_, i) => i)
+  const at = (u: number, t: number): V3 => { const a = gap / 2 + u * (Math.PI * 2 - gap), c = Math.cos(a), near = Math.pow(Math.abs(u - 0.5) * 2, 6), long = W + P * near, d: V3 = [Math.sin(a), 0, c], r = R * (1.02 + 0.1 * (1 - t)), y = N[1] + 0.018 * k + up * (0.55 - 0.5 * c) - dip * (0.5 + 0.5 * c); if (t < 0.2) return [d[0] * r, y - 0.006 * k * (1 - t * 5), N[2] + 0.014 * k + d[2] * r * 1.02]
     let p: V3 = [d[0] * (r + long * 0.62 * (t - 0.2)), y - long * 0.95 * (t - 0.2), N[2] + 0.014 * k + d[2] * (r * 1.02 + long * 0.62 * (t - 0.2))]; const lies = Math.min(1, (t - 0.2) / 0.4); for (let i = 0; i < 6; i++) { const v = F.at(p[0], p[1], p[2], ix), to = 0.0042 * k; if (v < to || v > to + 0.002 * k) p = add(p, unit([d[0], 0.9, d[2]]), v < to ? to - v : (to - v) * lies * 0.7) } return p }
   sheet(H, 34, [0, 0.1, 0.2, 0.36, 0.6, 0.8, 1], at, 0.0045 * k); f.patch({ ...L, ...H.arrays })
 }
@@ -52,26 +52,38 @@ export function scarf(w: Wardrobe, L: Look, long: number) {
   hang(E, pins, (t) => [0.05 * k * (0.86 + 0.2 * t), 0.012 * k], [0, 0, 1], 12); f.patch({ ...L, ...E.arrays })
 }
 
-/** A cloth down his back from both shoulders. It hangs from whatever stands out furthest under it, and does not go in again below that. */
+/** Where the outside of all that he wears lies at a place, seen from behind: how far ahead of his heels that is, or 9 where nothing is. */
+const behind = (w: Wardrobe, all: Blob[], x: number, y: number): number => { const { f, k } = w, z = f.at('pelvis')[2] + 0.03 * k, r = w.sheets(x < 0 ? Math.PI * 1.02 : Math.PI * 0.98, y); return Math.min(f.meet(all, [x, y, -f.n.tall], [0, 0, 1], 2 * f.n.tall)?.[2] ?? 9, r > Math.abs(x) ? z - Math.sqrt(r * r - x * x) : 9) }
+/** What holds a cape and long hair off him while he moves: rods from side to side across his back and his seat, and along his arms, as far out as he is there with all he wears. */
+export function backbone(w: Wardrobe) {
+  const { f, k } = w, all = w.upright, P = f.at('pelvis'), T = f.at('spine_03'), N = f.at('neck_01'), side = 0.06 * k, thick = 0.08 * k, off = 0.012 * k + w.plates; if (f.props.length) return
+  for (const [bone, y] of [['pelvis', P[1] - 0.02 * k], ['spine_01', f.at('spine_01')[1]], ['spine_02', f.at('spine_02')[1]], ['spine_03', T[1]], ['spine_03', T[1] + (N[1] - T[1]) * 0.55]] as const) {
+    const z = Math.min(...[0, 0.05, 0.09, 0.12].map((x) => behind(w, all, x * k, y) + Math.sqrt(thick * thick - Math.min(1, ((x * k - side) / thick) ** 2) * thick * thick))); if (z < 8) f.props.push({ a: [bone, [side, y, z]], b: [bone, [-side, y, z]], r: thick + off, s: thick + off })
+  }
+  for (const l of SIDES) { const [S, E, H] = [`upperarm_${l}`, `lowerarm_${l}`, `hand_${l}`], g = w.over.arms + off; f.props.push({ a: [S, mix(f.at(S), f.at(E), 0.45)], b: [E, f.at(E)], r: 0.048 * f.t + g, s: 0.043 * f.t + g }, { a: [E, f.at(E)], b: [H, f.at(H)], r: 0.043 * f.t + g, s: 0.034 * f.t + g }) }
+}
+/** A cloth from a collar over both shoulders and down his back. It hangs from whatever stands out furthest under it, and does not go in again below that. */
 export function cape(w: Wardrobe, L: Look, long: number, c: Cloth, clasp?: V3) {
-  const { f, k } = w, N = f.at('neck_01'), sh = f.at('upperarm_l'), all = w.upright, y1 = w.high(-0.78 * Math.min(1.24, long)), W = sh[0] * 0.98 + w.over.trunk, cols = 6, rows = long > 0.8 ? 5 : 4, seed = c.c[1] * 9, P = f.at('pelvis'), z = P[2] + 0.03 * k, far = f.n.tall, gap = 0.02 * k + w.plates
-  /** Where the outside of all that is under it lies, seen from behind. */ const behind = (x: number, y: number): number => { const q = f.meet(all, [x, y, -far], [0, 0, 1], 2 * far)?.[2] ?? 9, r = w.sheets(x < 0 ? Math.PI * 1.02 : Math.PI * 0.98, y); return Math.min(q, r > Math.abs(x) ? z - Math.sqrt(r * r - x * x) : 9) }
-  // Its rows: close to each other where it goes over the shoulders.
-  const ts = [0, 0.014, 0.032, 0.055, 0.085, 0.125, ...Array.from({ length: 12 }, (_, i) => 0.18 + 0.79 * i / 11), 1], across = 14, X = (u: number, t: number) => (1 - u * 2) * W * (1.02 + 0.14 * Math.min(1, t * 5) + 0.62 * t * c.wide)
-  const top = Array.from({ length: across + 1 }, (_, i): V3 => { const x = X(i / across, 0), a = Math.abs(x) / W, ridge = N[2] - (0.03 + 0.012 * a) * k + 0.4 * (sh[2] - N[2]) * a, q = f.meet(all, [x, far * 1.2, ridge], [0, -1, 0]); return [x, Math.min(N[1] + 0.012 * k, q?.[1] ?? 9) + 0.006 * k, ridge] }), Z: number[][] = []; ts.forEach((t, j) => {
-    const row = top.map(([, y, ridge], i) => { const u = i / across; return Math.min(ridge - 0.12 * k * t, j ? behind(X(u, t), y + (y1 - y) * t) - gap * Math.min(1, 0.3 + t * 12) : 9, j ? Z[j - 1][i] - 0.05 * k * (t - ts[j - 1]) : 9) })
-    for (let q = 0; q < 6; q++) for (let i = 1; i < across; i++) row[i] = Math.min(row[i], (row[i - 1] + row[i + 1]) / 2); Z.push(row) // it spans what lies lower between two that stand out
+  const { f, k } = w, N = f.at('neck_01'), sh = f.at('upperarm_l'), all = w.upright, y1 = w.high(-0.78 * Math.min(1.24, long)), cols = 6, rows = long > 0.8 ? 5 : 4, seed = c.c[1] * 9, far = f.n.tall, gap = 0.02 * k + w.plates, R = 0.058 * k * (0.35 + 0.65 * f.n.thick) + w.over.trunk
+  const above = (x: number, z: number) => f.meet(all, [x, far * 1.2, z], [0, -1, 0])?.[1] ?? -9; const full = sh[0] + 0.024 * k + w.over.trunk, low = sh[1] - 0.03 * k; let W = full; while (W > 0.3 * full && above(W, sh[2]) < low) W -= 0.004 * k // out to where there is a shoulder to lie on
+  if (above(W, sh[2]) < low) W = full // there is none: somebody without a body
+  // Its rows: close to each other where it goes over the shoulders. Before 0 it lies on them, from the collar on.
+  const ts = [0, 0.014, 0.032, 0.055, 0.085, 0.125, ...Array.from({ length: 12 }, (_, i) => 0.18 + 0.79 * i / 11), 1], across = 16, X = (u: number, t: number) => (1 - u * 2) * W * (1 + 0.14 * Math.min(1, t * 5) + 0.62 * t * c.wide)
+  const neck = N[2] + 0.014 * k, end = Math.max(low, above(W, sh[2])), top = Array.from({ length: across + 1 }, (_, i): V3 => { const x = X(i / across, 0), a = Math.pow(Math.abs(x) / W, 1.4), z = neck - (R * 1.25 + 0.026 * k) * (1 - a) + (sh[2] + 0.018 * k - neck) * a; return [x, Math.max(N[1] + 0.014 * k + (end - N[1] - 0.014 * k) * a, Math.min(N[1] + 0.03 * k, above(x, z))) + 0.007 * k, z] }), Z: number[][] = []; ts.forEach((t, j) => {
+    const row = top.map(([, y, z], i) => { const u = i / across; return Math.min(z - 0.12 * k * t, j ? behind(w, all, X(u, t), y + (y1 - y) * t) - gap * Math.min(1, 0.3 + t * 12) : 9, j ? Z[j - 1][i] - 0.05 * k * (t - ts[j - 1]) : 9) })
+    Z.push(row.map((z, i) => { let m = z; for (let a = 0; a < i; a++) for (let b = i + 1; b <= across; b++) m = Math.min(m, row[a] + (row[b] - row[a]) * (i - a) / (b - a)); return z + (m - z) * 0.85 })) // it spans what lies lower between two that stand out, and sags a little there
   })
-  const at = (u: number, t: number, wavy = 1): V3 => { let j = 0; while (j < ts.length - 2 && ts[j + 1] <= t) j++; const i = Math.min(across - 1, Math.floor(u * across)), a = (t - ts[j]) / (ts[j + 1] - ts[j]), b = u * across - i, x = u * 2 - 1, m = (l: number[]) => l[i] * (1 - b) + l[i + 1] * b, y = m(top.map((p) => p[1])); return [X(u, t), y + (y1 - y) * t, m(Z[j]) * (1 - a) + m(Z[j + 1]) * a - wavy * (1 + Math.cos(x * 11 + seed) * 0.6 + Math.cos(x * 19 + 2) * 0.4) * c.folds * 0.014 * k * Math.pow(t, 0.8)] }
-  const pins = pinned(f, 'cape', 'spine_03', cols, rows, false, (u, t) => at(u, t, 0), 1, 'back', (0.01 + 0.04 * c.folds) * k)
-  // What holds it off while he moves: rods along his spine, across his seat and in his arms, as thick as he is there with all he wears.
-  const S = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01'], round = (y: number, z0: number) => Math.max(...[0, 0.05, 0.09].map((x) => Math.hypot(Math.max(0, z0 - behind(x * k, y)), x * k))) + 0.012 * k + w.plates; for (let i = 0; i < 4; i++) { const a = f.at(S[i]), b = f.at(S[i + 1]), m = mix(a, b, 0.5), r = round(m[1], m[2]); f.props.push({ a: [S[i], a], b: [i > 2 ? S[i] : S[i + 1], i > 2 ? m : b], r: Math.max(r, round(a[1], a[2])), s: i > 2 ? 0.7 * r : Math.max(r, round(b[1], b[2])) }) }
-  const s = 0.074 * k * f.n.hips, q = P[1] - 0.028 * k, seat = P[2] - 0.034 * k, r = Math.max(0.05 * k, seat - Math.min(behind(s, q), behind(s, q + 0.04 * k))) + 0.012 * k; f.props.push({ a: ['pelvis', [s, q, seat]], b: ['pelvis', [-s, q, seat]], r, s: r })
-  for (const l of SIDES) { const [S, E, H] = [`upperarm_${l}`, `lowerarm_${l}`, `hand_${l}`], g = w.over.arms + 0.012 * k + w.plates; f.props.push({ a: [S, f.at(S)], b: [E, f.at(E)], r: 0.052 * f.t + g, s: 0.043 * f.t + g }, { a: [E, f.at(E)], b: [H, f.at(H)], r: 0.043 * f.t + g, s: 0.034 * f.t + g }) }
-  const H = new Heap(); sheet(H, 32, [...ts.slice(0, -1), 0.975, 1].filter((t, i, l) => !i || t > l[i - 1]), at, 0.005 * k, { grip: (u, t) => gripOf(f, pins, u, t), hem: { from: ts.length, c: [0.8, 0.8, 0.8] }, c: (_u, t) => 1.02 - 0.14 * t, back: c.d.map((x, i) => x / Math.max(0.02, c.c[i])) as V3 }); f.patch({ ...L, ...H.arrays, less: H.less, near: 0.03 * k, lining: { from: H.back[0], to: H.back[1], deep: 0.03 * k } })
+  const yoke = [-1, -0.7, -0.4], lies = yoke.map((t) => top.map(([x, y, z]): V3 => { const a = x / W, turn = Math.PI - Math.sign(a) * 1.85 * Math.pow(Math.abs(a), 0.8), n: V3 = [Math.sin(turn) * R * 1.2, N[1] + (0.02 - 0.028 * Math.cos(turn)) * k, neck + Math.cos(turn) * R * 1.12], p = mix(n, [x, y, z], 1 + t); return t > -1 ? [p[0], Math.max(p[1] - 0.012 * k, above(p[0], p[2]) + 0.007 * k), p[2]] : p })), rest = [...lies, top]
+  const at = (u: number, t: number, wavy = 1): V3 => {
+    const i = Math.min(across - 1, Math.floor(u * across)), b = u * across - i; if (t < 0) { let j = 0; while (j < yoke.length - 1 && yoke[j + 1] <= t) j++; const to = j < yoke.length - 1 ? yoke[j + 1] : 0, a = (t - yoke[j]) / (to - yoke[j]); return mix(mix(rest[j][i], rest[j][i + 1], b), mix(rest[j + 1][i], rest[j + 1][i + 1], b), a) }
+    let j = 0; while (j < ts.length - 2 && ts[j + 1] <= t) j++; const a = (t - ts[j]) / (ts[j + 1] - ts[j]), x = u * 2 - 1, m = (l: number[]) => l[i] * (1 - b) + l[i + 1] * b, y = m(top.map((p) => p[1])); return [X(u, t), y + (y1 - y) * t, m(Z[j]) * (1 - a) + m(Z[j + 1]) * a - wavy * (1 + Math.cos(x * 11 + seed) * 0.6 + Math.cos(x * 19 + 2) * 0.4) * c.folds * 0.014 * k * Math.pow(t, 0.8)]
+  }
+  // His shoulders take it along, more the further out it lies.
+  const shared: Shared = (u) => ({ bone: u < 0.5 ? 'clavicle_l' : 'clavicle_r', share: 0.8 * smooth(0.3, 0.9, Math.abs(1 - 2 * u)) }), spine = f.bone('spine_03'), nape = f.bone('neck_01'), NECK = 0.3, pins = pinned(f, 'cape', 'spine_03', cols, rows, false, (u, t) => at(u, t, 0), 1, 'back', (0.01 + 0.04 * c.folds) * k, shared), grip = (u: number, t: number): Grip => { if (t >= 0) return gripOf(f, pins, u, t); const { bone, share } = shared(u); return [[spine, f.bone(bone), nape, 0], [1 - share * (1 + t) + NECK * t, share * (1 + t), -NECK * t, 0]] }
+  backbone(w); w.cloak = [-0.5, 0.01, 0.05, 0.1, 0.16, 0.23, 0.3, 0.38, 0.46].map((t) => { const [a, b] = [0.12, 0.88].map((u) => add(at(u, t, 0), t < 0 ? [0, -0.05 * k, 0] : [0, 0, 0.05 * k])); return limb(0, a, b, 0.055 * k, 0.055 * k, 0.03 * k) }) // as thick as the room under it, or hair would find a way there
+  const H = new Heap(), all1 = [...yoke, ...ts.slice(0, -1), 0.975, 1].filter((t, i, l) => !i || t > l[i - 1]); sheet(H, 32, all1, at, 0.005 * k, { grip, hem: { from: all1.length - 1, c: [0.8, 0.8, 0.8] }, c: (_u, t) => 1.02 - 0.14 * Math.max(0, t), back: c.d.map((x, i) => x / Math.max(0.02, c.c[i])) as V3 }); f.patch({ ...L, ...H.arrays, less: H.less, near: 0.02 * k, lining: H.back })
   // Its collar, and what holds it before the throat.
-  const R = 0.058 * k * (0.35 + 0.65 * f.n.thick) + w.over.trunk, C = new Heap()
-  band(C, Array.from({ length: 22 }, (_, i): Spot => { const a = 0.35 + i / 21 * (Math.PI * 2 - 0.7), d: V3 = [Math.sin(a), 0, Math.cos(a)]; return { p: [d[0] * R * 1.3, N[1] + (0.018 - 0.028 * Math.cos(a)) * k, N[2] + 0.014 * k + d[2] * R * 1.22], out: unit([d[0], 0.6, d[2]]) } }), 0.045 * k, 0.012 * k, { round: 1 }); f.patch({ ...L, ...C.arrays })
+  const C = new Heap(); band(C, Array.from({ length: 22 }, (_, i): Spot => { const a = 0.35 + i / 21 * (Math.PI * 2 - 0.7), d: V3 = [Math.sin(a), 0, Math.cos(a)], x = d[0] * R * 1.3, z = neck + d[2] * R * 1.22; return { p: [x, Math.max(N[1] + (0.018 - 0.028 * Math.cos(a)) * k, above(x, z) + 0.014 * k) /* on the shoulders of a strong man */, z], out: unit([d[0], 0.45, d[2]]) } }), 0.045 * k, 0.012 * k, { round: 1 }); for (let v = 0; v < C.n; v++) { C.bones.push(spine, nape, 0, 0); C.shares.push(1 - NECK, NECK, 0, 0) } f.patch({ ...L, ...C.arrays })
   if (clasp) for (const x of [1, -1]) { const q = front(w, x * 0.028 * k, N[1] - 0.022 * k, 0.008 * k); if (q) knob(f, q, 0.015 * k, 0.009 * k, { c: clasp, metal: 1, rough: 0.3, stuff: STUFF.metal.id, region: f.region('metal', clasp) }) }
 }
 /** A cloth before his lap, with a bib and ribbons. */

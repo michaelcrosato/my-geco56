@@ -156,7 +156,7 @@ export class Traffic {
   }
   private looks() { const { g } = this; return { F: this.fleet ??= new Fleet(g, KINDS), C: this.crowd ??= new Crowd(g, this.figures, Math.min(900, this.want.people + 70)) } }
   /** Two of five drivers have somebody beside them: always the same one. */
-  private beside(d: Dress) { let w = this.pals.get(d); if (!w) { const k = (n: number) => (d.style * n) % 1; this.pals.set(d, w = { ...d, kind: Math.floor(k(37) * 8), style: k(71), skin: d.skin, hair: undefined, top: k(13) > 0.5 ? '#6b4a6e' : '#4d7a86', scale: 0.95 + k(29) * 0.1 }) } return w }
+  private beside(d: Dress) { let w = this.pals.get(d); if (!w) { const k = (n: number) => (d.style * n) % 1, kind = Math.floor(k(37) * (this.figures.length - 1) /* all but the police */); this.pals.set(d, w = { ...d, kind, style: k(71), skin: d.skin, hair: undefined, top: this.figures[kind].own ? undefined : k(13) > 0.5 ? '#6b4a6e' : '#4d7a86', scale: 0.95 + k(29) * 0.1 }) } return w }
   private pals = new Map<Dress, Dress>()
   /** Who sits at which wheel. It is the same object every time: whoever asks reads it at once. */
   private *seats(F: Fleet): Generator<Seat> {

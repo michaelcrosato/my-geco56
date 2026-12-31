@@ -9,7 +9,7 @@ import { digest } from '../core/stored'
 import { KINDS } from './creature-kinds'
 import { bonesOf } from './flesh/bones'
 import { compose } from './flesh/compose'
-import type { Figure } from './flesh/figure'
+import type { Figure, Prop } from './flesh/figure'
 import { Frame, numbers } from './flesh/frame'
 import { outline } from './flesh/knit'
 import { fleshMaterial } from './flesh/look'
@@ -27,11 +27,12 @@ const kin = () => usual ??= new Object3D().add(bonesOf(new Frame(numbers(), turn
 
 const TRUNK = ['pelvis', 'spine_01', 'spine_03']
 /** What swings on him, by the names of its bones. */
-function hangsOf({ frame, frame: { list }, drapes, props, wings, n, k, t, over, sleeves, shaft, skirt }: Figure, s: number, [thigh, knee]: [thigh: number, knee: number], belly?: [front: number, flank: number]): Hangs {
+function hangsOf({ frame, frame: { list }, drapes, props, hips, wings, n, k, t, over, sleeves, shaft, skirt }: Figure, s: number, [thigh, knee]: [thigh: number, knee: number], belly?: [front: number, flank: number]): Hangs {
   const local = (bone: string, p: number[]) => { const on = list[frame.no(bone)]; return new Vector3(...p).sub(on.at).applyQuaternion(on.way.clone().invert()).divideScalar(s).toArray() }
+  const rod = (p: Prop) => ({ a: p.a[0], from: local(...p.a), b: p.b[0], to: local(...p.b), r: p.r, s: p.s })
   return {
-    skirt, belly, grip: ['hand_l', 'hand_r'].flatMap((h) => new Vector3(0, 1, 0).applyQuaternion(new Quaternion(...GRIP)).applyQuaternion(list[frame.no(h)].lies).toArray()), k: n.tall / 1.78, s, big: [Math.max(0.074 * t + over, thigh), Math.max(0.05 * t + over, shaft, knee), 0.115 * k * (0.5 + 0.5 * n.thick) + over, 0.036 * t + sleeves], wings: wings.map((i) => list[i].name), props: props.map((p) => ({ a: p.a[0], from: local(...p.a), b: p.b[0], to: local(...p.b), r: p.r, s: p.s })),
-    list: drapes.map((d) => ({ on: d.on, lies: list[frame.no(d.on)].lies.toArray(), cols: d.cols, rows: d.rows, closed: d.closed, pins: d.pins.map((i) => list[i].name), top: d.top.flatMap((p) => local(d.on, p)), stiff: d.stiff, legs: d.legs, back: d.back, deep: d.deep / s, ...(d.waist ? { waist: { on: d.waist.bone, share: d.waist.share, top: d.top.flatMap((p) => local(d.waist!.bone, p)) } } : {}) })),
+    skirt, belly, grip: ['hand_l', 'hand_r'].flatMap((h) => new Vector3(0, 1, 0).applyQuaternion(new Quaternion(...GRIP)).applyQuaternion(list[frame.no(h)].lies).toArray()), k: n.tall / 1.78, s, big: [Math.max(0.074 * t + over, thigh), Math.max(0.05 * t + over, shaft, knee), 0.115 * k * (0.5 + 0.5 * n.thick) + over, 0.036 * t + sleeves], wings: wings.map((i) => list[i].name), props: props.map(rod), hips: hips && rod(hips),
+    list: drapes.map((d) => ({ on: d.on, lies: list[frame.no(d.on)].lies.toArray(), cols: d.cols, rows: d.rows, closed: d.closed, pins: d.pins.map((i) => list[i].name), top: d.top.flatMap((p) => local(d.on, p)), stiff: d.stiff, legs: d.legs, back: d.back, deep: d.deep / s, shared: d.shared?.map(({ bone, share }, c) => ({ on: bone, share, top: local(bone, d.top[c]) })) })),
   }
 }
 /** Whoever is told to walk by a word that is no move would walk like everybody, and nobody would know why. */
@@ -48,11 +49,11 @@ const WAYS: Partial<Record<FleshBuild, [walk: number, moves?: Record<string, str
 /** Makes a body and enters it under its name, as if it were one of the library. */
 function make(g: Game, made: Map<string, { as: string; n: number }>, name: string, o: FleshOptions, tell: (b: BodyMaker) => void): string {
   const recipe: Recipe = { o, seed: String(o.seed ?? name), wear: [], bare: [], without: [], lumps: [], own: [] }; tell(new BodyMaker(recipe, `g.body('${name}')`)); const as = digest(recipe), was = made.get(name); if (was?.as === as) return name // the same words make the same body
-  const { f, who, h, features, worn } = compose(recipe, turnsOf()), plan = f.plan(), { root: carry, bones, undo, s } = bonesOf(f.frame, HIPS), root = new Object3D(), n = (was?.n ?? 0) + 1, skin = new Skin(plan, f.regions), skeleton = new Skeleton(bones as any, undo); made.set(name, { as, n }); root.name = name; root.add(carry); if (features) carry.userData.features = { ...features, K: f.K / s } satisfies Features
+  const { f, who, h, features, worn, round } = compose(recipe, turnsOf()), plan = f.plan(), { root: carry, bones, undo, s } = bonesOf(f.frame, HIPS), root = new Object3D(), n = (was?.n ?? 0) + 1, skin = new Skin(plan, f.regions), skeleton = new Skeleton(bones as any, undo); made.set(name, { as, n }); root.name = name; root.add(carry); if (features) carry.userData.features = { ...features, K: f.K / s } satisfies Features
   // How far he sticks out ahead and to his sides: whoever has a belly stands further off from others, and in his lap his hands go round it.
   const { tall } = f.n, F = f.field(worn), sticks = (b: string, x: number, z: number) => { const y = f.at(b)[1]; let t = 0, v = 0; while (t < tall && (v = F.at(x * t, y, z * t, F.all)) < 0) t += Math.max(0.002 * tall, -0.8 * v); return t } /* from his middle outwards: from outside one would come upon his hands */, ahead = Math.max(...TRUNK.map((b) => sticks(b, 0, 1))), stout = Math.max(0, ahead - 0.082 * tall), belly = stout > 0.024 * tall ? [ahead, Math.max(sticks('pelvis', 1, 0), sticks('spine_01', 1, 0))] as [number, number] : undefined
   // How thick his legs are in what he wears, to the side and ahead: wide breeches and the thighs of a giant would come through whatever hangs over them. (sway.ts takes a little more than what it is told.)
-  const thigh = f.at('thigh_l'), calf = f.at('calf_l'), leg = (u: number) => { const p = thigh.map((v, i) => v + (calf[i] - v) * u); return Math.max(...[[1, 0], [0.7, 0.7], [0, 1]].map(([x, z]) => { let r = 0, v = 0; while (r < 0.2 * tall && (v = F.at(p[0] + x * r, p[1], p[2] + z * r, F.all)) < 0) r += Math.max(0.002 * tall, -0.8 * v); return r })) }
+  const G = f.field(round), thigh = f.at('thigh_l'), calf = f.at('calf_l'), leg = (u: number) => { const p = thigh.map((v, i) => v + (calf[i] - v) * u); return Math.max(...[[1, 0], [0.7, 0.7], [0, 1]].map(([x, z]) => { let r = 0, v = 0; while (r < 0.2 * tall && (v = G.at(p[0] + x * r, p[1], p[2] + z * r, G.all)) < 0) r += Math.max(0.002 * tall, -0.8 * v); return r })) }
   if (f.drapes.length || f.wings.length || belly) carry.userData.hangs = hangsOf(f, s, [Math.max(leg(0.15), leg(0.35)) / 1.12, Math.max(leg(0.65), leg(0.85)) / 1.3], belly)
   skin.shapes.forEach((shape, i) => { const m = new SkinnedMesh(shape, fleshMaterial()); m.name = i ? `body_lod${i}` : 'body'; m.bind(skeleton, new Matrix4()); root.add(m) }); skin.begin(!!g.tool.hold)
   // How far he reaches is found out when he first comes into a scene: whoever is described ahead has that much less to wait for.
