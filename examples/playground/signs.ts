@@ -5,6 +5,7 @@ import { THREE, type Entity, type Game } from 'geco'
 import type { Yard } from './builder'
 import { double } from './double'
 import type { Body } from './keys'
+import { slim } from './mason'
 import type { Place, Station } from './yard'
 
 /** Metres from which one reads a sign, and seconds that one has to stand there; the same for a place without a sign. */ const NEAR = [2.6, 0.3], QUIET = [1.9, 2.2]
@@ -22,11 +23,7 @@ export function post({ at, from, face = 0, look: a = face, post: own }: Station)
 
 export function signs(yard: Yard, place: Place) {
   const { g } = yard, all = place.stations, posts = all.filter((s) => s.sign).map((s) => {
-    const { x, z, a } = post(s), y = g.groundAt(x, z), hides = (eye: THREE.Vector3, { pos }: Entity) => {
-      const dx = pos.x - eye.x, dz = pos.z - eye.z, k = ((x - eye.x) * dx + (z - eye.z) * dz) / (dx * dx + dz * dz || 1); if (k >= 0.92) return false
-      return Math.hypot(x - eye.x, z - eye.z) < 1.6 || k > 0 && Math.hypot(eye.x + dx * k - x, eye.z + dz * k - z) < 0.85 && Math.abs(eye.y + (pos.y - eye.y) * k - y) < 2.2
-    }
-    return { s, x, y, z, a, board: yard.board(s.sign!, { hides }), shown: 0, bent: new THREE.Vector2(), fast: new THREE.Vector2(), still: 0 }
+    const { x, z, a } = post(s), y = g.groundAt(x, z); return { s, x, y, z, a, board: yard.board(s.sign!, slim([x, y, z], 0.85)), shown: 0, bent: new THREE.Vector2(), fast: new THREE.Vector2(), still: 0 }
   })
   for (const p of posts) {
     const group = groupOf(all, p.s), before = (e: Body) => !g.state.double && e.grounded && e.pacing < 1 && !e.skills?.by?.carries && (e.pos.x - p.x) * Math.sin(p.a) + (e.pos.z - p.z) * Math.cos(p.a) < 0.3 && e.forward.dot(e.dirTo([p.x, p.z])) > 0.5
