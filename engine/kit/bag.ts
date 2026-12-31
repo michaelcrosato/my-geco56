@@ -15,6 +15,7 @@ import { Sculpture } from '../render/sculpt'
 import { shown, t } from '../ui/lines'
 import { bagOf, shelfOf, type BagItem, type BagItemOptions, type BagLike, type BagNote, type Holding, type Stack } from './bag/of'
 import { Bars } from './bag/bar'
+import { tokenOf } from './bag/token'
 import { before, eyes } from './bag/eyes'
 import { BagScreen, type Side } from './bag/screen'
 import { keepsOf } from './keep'
@@ -156,7 +157,7 @@ export class Bag implements BagLike {
   /** Something that lies there and goes into the bag of whoever takes it, as much as finds room. by: he has just dropped it, so it does not jump back into his bag at the next step, but only when he comes back for it. */
   private lay(id: string, n: number, at: [number, number, number], from: Vector3, magnet = 3, by?: Entity) {
     const { g } = this, x = this.item(id), m = modelOf(g, x), { lying } = bagsOf(g), of = (who: Entity) => (bagOf(g, who) as Bag | undefined) ?? this
-    const e: Entity = g.pickup({ ...(m ? { model: m } : { shape: 'orb' as const }), pos: at, toss: from, magnet, sfx: 'pickup', when: (who) => { if (who === it.by) return false; const B = of(who); if (B.room(id)) return true; if (Math.hypot(who.pos.x - e.pos.x, who.pos.z - e.pos.z) < 1.2) B.full(who); return false }, get: (who) => { const left = of(who).add(id, n); if (left) g.after(0.4, () => this.lay(id, left, at, new Vector3(...at).setY(at[1] + 0.4), 0)) } })
+    const e: Entity = g.pickup({ ...(m ? { model: m } : g.render && x.icon ? { model: tokenOf(g, x.icon) } : { shape: 'orb' as const }), pos: at, toss: from, magnet, sfx: 'pickup', when: (who) => { if (who === it.by) return false; const B = of(who); if (B.room(id)) return true; if (Math.hypot(who.pos.x - e.pos.x, who.pos.z - e.pos.z) < 1.2) B.full(who); return false }, get: (who) => { const left = of(who).add(id, n); if (left) g.after(0.4, () => this.lay(id, left, at, new Vector3(...at).setY(at[1] + 0.4), 0)) } })
     const it = { id, n, e, at, by }; lying.add(it); e.on('remove', () => { lying.delete(it) })
   }
   /** Shows it: with a chest both, side by side. */
