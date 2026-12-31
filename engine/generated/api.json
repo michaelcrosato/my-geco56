@@ -660,6 +660,11 @@
      "doc": "Metres: width, height, depth."
     },
     {
+     "name": "solid",
+     "sig": "solid: number[][]",
+     "doc": "Convex pieces that a building is solid by, instead: Piece in physics/physics.ts."
+    },
+    {
      "name": "src",
      "sig": "src: string",
      "doc": "Pack it came from, for the credits."
@@ -14849,8 +14854,8 @@
    "members": [
     {
      "name": "add",
-     "sig": "add(e: Entity, o: BodyOptions, shapeObject?: Object3D): Body",
-     "doc": "Gives an entity a body. shapeObject is what the shape is measured from (default: its model)."
+     "sig": "add(e: Entity, o: BodyOptions, shapeObject?: Object3D | readonly Piece[]): Body",
+     "doc": "Gives an entity a body. shapeObject is what the shape is measured from (default: its model), or the pieces of it."
     },
     {
      "name": "addWorld",
@@ -47887,6 +47892,10 @@
   "PickupShape": {
    "is": "'stone' | 'coin' | 'key' | 'heart' | 'star' | 'flare' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo' | 'bottle' | 'can'",
    "doc": ""
+  },
+  "Piece": {
+   "is": "readonly number[]",
+   "doc": "One of the convex pieces that a building is solid by, in its own space: a box by its lowest and its highest corner, or, with more than six numbers, the points of a hull. The library has them for its houses as `solid` (pipeline/solids.mjs)."
   },
   "Place": {
    "is": "[number, number, number] | [number, number] | { x: number; y: number; z: number } | { pos: Vector3 }",

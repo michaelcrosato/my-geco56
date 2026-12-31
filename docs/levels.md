@@ -57,7 +57,7 @@ const l = g.level(`
 ```ts
 const d = g.dungeon({ style: 'crypt', rooms: 10, keys: 2, secrets: 1, // d.start .end .order (rooms) .keys .spots .map
   enemy: (at, depth) => spawn(at, 20 + depth * 40), treasure: (at, value) => chest(at, value), exit: (at) => boss(at) })
-g.village({ houses: 12, at: [40, -20] }); g.city({ blocks: [4, 3], shops: 2 })
+g.village({ houses: 12, at: [40, -20] }); g.city({ blocks: [4, 3], shops: 2 })   // solid as one sees them: roofs carry, eaves hold hands
 g.building({ size: [14, 10], floors: 2, enterable: true, at: [0, 30] })
 const a = g.arena({ shape: 'round', r: 16, gates: 3 }) // a.gates[0].open(), a.random()
 ```

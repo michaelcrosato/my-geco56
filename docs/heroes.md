@@ -16,7 +16,7 @@ The same for characters, creatures and own models. Always there: a jump pressed 
 | `skills` | |
 |---|---|
 | `wall` | slides down walls, jumps off them |
-| `ledge` | hangs on edges, goes along them, leaps to the next one, pulls itself up |
+| `ledge` | hangs on edges and eaves, goes along them, leaps to the next one, pulls itself up; up on the stick is up from every side of the view |
 | `glide` | jump again in the air and hold |
 | `pound` | crouch in the air; what it lands on hears `pounded` |
 | `slide` | crouch while running: under low things, or jump for a long leap |
