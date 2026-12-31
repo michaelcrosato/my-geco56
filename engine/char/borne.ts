@@ -9,7 +9,7 @@ import { loadsOf, type Burden } from './carry'
 import type { Character } from './character'
 import type { Body } from './motion/body'
 import type { LimbName } from './motion/move'
-import { Flesh, on, room, type Bone } from './motion/pairs'
+import { bones, Flesh, on, room, type Bone } from './motion/pairs'
 import { B, type Pose } from './motion/pose'
 
 /** How somebody is carried. */
@@ -30,8 +30,6 @@ type Beast = { _skin?(bone: string, x: number, y: number, z: number, out: Vector
 const LIMP = new Set(['asleep', 'downed', 'floored', 'face_down', 'dazed', 'lying'])
 const _v = new Vector3(), _w = new Vector3(), _b = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), AHEAD = new Vector3(1, 0, 0), ONE = new Quaternion()
 
-/** Does he have arms and legs that can be taken hold of? */
-export const bones = (m: Body) => !!(m.e as unknown as Character).rig
 const isLimp = (m: Body) => LIMP.has(m.body.name)
 /** Is his head so wide that nobody finds a place on his shoulder, nor over it with his chin, as with toys? */
 export const wideHead = (b: Body) => b.skull > 0.14 * b.grown

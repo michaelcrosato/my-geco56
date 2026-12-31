@@ -11,7 +11,7 @@ import { cardGone } from '../gpu/card'
 import { lend } from '../gpu/globals'
 import { still, waits, type Pane } from '../gpu/pane'
 import type { Player } from '../input/input'
-import { grow, spanOf, type Plant } from './creature-grow'
+import { grow, spanOf, type Plant, type Rig } from './creature-grow'
 import { Body } from './creature-body'
 import { FURRY, Herd, type Grown } from './creature-draw'
 import { SLOT } from './creature-slots'
@@ -26,7 +26,7 @@ import { openAt } from '../ai/body'
 import { underfoot } from '../world/underfoot'
 import { letsGo } from './skills'
 import type { Print } from './motion/body'
-import { ruled, Skills, type HeroOptions } from './skills'
+import { ruled, Skills, type Girth, type HeroOptions } from './skills'
 import { Round } from './motion/join'
 import { RECORDED } from './motion/law'
 import { Runner } from './motion/runner'
@@ -155,7 +155,7 @@ export interface Reaching { at: Vector3; down: boolean; limb: string; /** Half i
 interface Grab { limb: Reach['limb']; to: Vector3; t: number; warn: number; stay: number; landed: boolean; back: number; size: number; o: CreatureReachOptions; mark?: Telegraph; hits: Entity[]; done: (l: Entity[]) => void; now: Reach }
 export type Expression = keyof typeof FACES | (string & {})
 
-const plants = new Map<string, Plant>(), _m = new Matrix4(), _r = new Matrix4(), _q = new Quaternion(), _t = new Quaternion(), _p = new Vector3(), _s = new Vector3(), _a = new Vector3(), _up = new Vector3(0, 1, 0), _e = new Euler(), _sphere = new Sphere(), _twin = new Vector3()
+const plants = new Map<string, Plant>(), girths = new WeakMap<Rig, Girth>(), _m = new Matrix4(), _r = new Matrix4(), _q = new Quaternion(), _t = new Quaternion(), _p = new Vector3(), _s = new Vector3(), _a = new Vector3(), _up = new Vector3(0, 1, 0), _e = new Euler(), _sphere = new Sphere(), _twin = new Vector3()
 /** How fine the skin is at each level of detail, in heads-up units. */
 const DETAIL: Record<string, number[]> = { low: [1 / 28, 1 / 18, 1 / 12], medium: [1 / 36, 1 / 22, 1 / 13], high: [1 / 42, 1 / 25, 1 / 14], ultra: [1 / 50, 1 / 28, 1 / 15] }
 const MATERIALS: Record<string, [number, number, number]> = { soft: [0.72, 0.4, 0], smooth: [0.4, 0.15, 0], fuzzy: [0.95, 0.9, 1], slimy: [0.13, 0.1, 0], metal: [0.42, 0.05, 0], glow: [0.6, 0.6, 0], stone: [0.95, 0, 0] }
@@ -429,6 +429,11 @@ export class Creature extends Entity {
   /** World position of a hand, the head, the mouth, or a bone by name: g.fx('flame', dragon.part('mouth')). */
   part(name: string, out = new Vector3()) { return this.socket(name).getWorldPosition(out) }
   /** @internal Does it go on four legs? */ get _four() { return this.made.look.plan === 'quadruped' }
+  /** @internal Where it ends as it stands at rest, in shares of its height, for whoever comes so near that they touch. */
+  get _girth(): Girth {
+    const { rig } = this.plant; let w = girths.get(rig); if (w) return w; const T = rig.top, H = rig.at[rig.hips], C = rig.at[rig.chest], h = rig.at[rig.head], head = (T - h[1]) / 2, half = this._four ? rig.deep / 2 : rig.deep
+    girths.set(rig, w = { chest: (this._four ? C[2] + half : half) / T, back: (this._four ? half - H[2] : half) / T, breast: C[1] / T, hips: H[1] / T, head: head / T, crown: (h[1] + head) / T, pokes: h[2] / T, snout: Math.max(0, (rig.sockets.mouth?.at[2] ?? 0) - h[2] - head) / T }); return w
+  }
   /** @internal A place on its skin as it stands at rest, seen from its feet, in metres: of its trunk at the hips or the chest, or of its head, on the side that x (its left), y and z say. For hands that carry or stroke it. */
   _skin(bone: string, x: number, y: number, z: number, out: Vector3) {
     const { rig } = this.plant, u = this.unit * this.scale.x, H = rig.at[rig.hips], C = rig.at[rig.chest], h = rig.at[rig.head], l = Math.hypot(x, y, z) || 1; let a = 0, b = 0, c = 0, m = 0, n = 0

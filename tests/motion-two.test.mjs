@@ -51,6 +51,27 @@ test('nobody stands in anybody: heads as wide as those of toys stay beside each 
   const far = await lawn(`g.box({ pos: [0, 2.4, 22], size: [6, 4.8, 4], body: 'static' })`); far.h.pos.set(0, 4.8, 20.5); far.b.pos.set(0, 0, 18.6); far.h._snap(); far.b._snap(); await far.go(0.4); assert.equal(await far.do(far.h, 'hand_up', far.b), false); assert.match(far.h.why('hand_up'), /reach/); await far.close()
 })
 
+test('an animal is stroked with the hand on its head, however big it is, and its muzzle is not in whoever strokes it; what that hand does moves no other', async () => {
+  for (const kind of ['cat', 'chick', 'wolf', 'horse', 'giraffe']) {
+    const L = await lawn('', { other: kind, creature: true }), { h, b } = L, V3 = h.pos.constructor, w = b._girth, k = b.height, ball = b._skin('head', 0, 0, 0, new V3()); await L.put(1.6); let off = 0, n = 0, near = 9, ok; void h.do('pet', b).then((x) => { ok = x })
+    await L.go(5, { each: () => { if (h.motion.beat === 'stroke' && h.motion.t > 0.7) { n++; near = Math.min(near, flat(h.pos, b.pos) - (w.pokes + w.head + w.snout) * k); if (kind !== 'giraffe' /* she gets no higher than its chest */) off = Math.max(off, h.part('handR').distanceTo(b.local(ball.x, ball.y, ball.z)) - w.head * k) } return ok === undefined } })
+    assert.ok(ok && n > 60 && off < 0.17 /* from the wrist, and the hand is lifted to come back */, `${kind}: ${ok}, her wrist is ${cm(off)} from its skin`); assert.ok(kind === 'giraffe' || near > 0.1, `${kind}: the muzzle ends ${cm(near)} before her`)
+    // In a hug both hands lie on it, and she goes down on a knee only for a small one.
+    await L.put(1.8); let held = 0, low = 9; ok = undefined; void h.do('hug', b).then((x) => { ok = x }); await L.go(5, { each: () => { if (h.motion.beat === 'hold' && h.motion.t > 0.9) { if (L.seen(h).held.handL && L.seen(h).held.handR) held++; low = Math.min(low, h.part('hips').y) } return ok === undefined } }); assert.ok(ok && held > 50 && (low < 0.62) === (k < 1.2), `${kind}: held for ${held}, her hips ${low.toFixed(2)} m high`)
+    // It is over before its time, and the next hand lies where it should.
+    await L.go(0.4); void h.do('pet', b); await L.go(1.6); await L.go(0.4, { dir: V(-1, 0) }); await L.put(1.6); void h.do('pet', b); await L.go(1.2, { each: () => !h.skills.by.b.holds.handR }); const { at } = h.skills.by.b.holds.handR.grip; assert.ok(Math.hypot(at.x, at.y, at.z) < 0.07, JSON.stringify(at)); await L.close()
+  }
+})
+
+test('somebody with a big head gives a leg up: she is not in his helmet, and she goes on up while the stick is pushed on, but not when it is pulled away', async () => {
+  const L = await lawn(`g.box({ pos: [0, 1.6, 21], size: [3, 3.2, 2], body: 'static' })`, { other: 'toy_knight' }), { h, b } = L, wide = b._girth.head * b.height
+  for (const [push, after] of [[0, 9], [1, 0.45], [-1, 0.45]]) {
+    h.pos.set(0, 0, 18.2); h.yaw = 0; b.pos.set(0, 0, 19.25); b.yaw = Math.PI; h._snap(); b._snap(); await L.go(0.3); let ok, near = 9, up = 0, t = 0; void h.do('leg_up', b).then((x) => { ok = x })
+    const each = () => { t += 1 / 60; up = Math.max(up, h.pos.y); if (L.name(h) !== 'climbs') return; const m = b.part('head'); m.y += wide; for (const p of ['head', 'chest']) near = Math.min(near, h.part(p).distanceTo(m) - wide) }; await L.go(Math.min(after, 1.2), { each }); if (push) await L.go(0.9, { dir: V(0, push), each }); else await L.go(0.6, { each })
+    assert.ok(near > 0.03, `stick ${push}: her head or her chest is ${cm(-near)} in his`); assert.ok(push < 0 ? ok === false && up < 1.5 : ok && up > 3.1, `stick ${push}: ${ok}, up to ${up.toFixed(2)}`); await L.go(1.5)
+  } await L.close()
+})
+
 test('rough: a tackle and a throw lay him on his back, and a blow of the game falls with them; a driver is dragged out of his car', async () => {
   const L = await lawn(`g.state.car = g.vehicle('real_sedan', { pos: [60, 0], rot: 0 })`), { h, b, g } = L
   for (const move of ['tackle', 'throw']) { await L.put(2.4); let hit = 0; const use = { how: move, run: () => { hit = g.time } }, t0 = g.time; assert.ok(h.skills.by.offers(move, b, use)); let down = 0; await L.go(2.4, { each: () => { if (!down && L.name(b) === 'floored') down = g.time } }); assert.ok(hit > t0 && down > t0 && Math.abs(hit - down) < 0.4, `${move}: hit after ${(hit - t0).toFixed(2)}, down after ${(down - t0).toFixed(2)}`); await L.go(1.6); assert.deepEqual([L.name(h), L.name(b)], ['go', 'go'], move) }

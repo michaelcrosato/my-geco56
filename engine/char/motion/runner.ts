@@ -174,7 +174,7 @@ export class Runner implements Rules, Maker {
   /** hero.do: a move that is asked for by name begins with the next step, as if every button were pressed just now. */
   private orders() {
     // The same work once more, on another thing: what he found the last time is over, and so is the move he is still in, but not this order.
-    const o = this.order; if (!o || o.on) return; const { b } = this; b.target = o.at; b.found = undefined; b.pad.willing = true; const no = this.against(o.x); if (!no) { if ('legs' in o.x.m && b.busy && b.job.x === o.x) { const { found } = b; this.puts(undefined, true); b.found = found } o.on = true; this.begins(o.x); if (this.order === o && 'legs' in o.x.m && endless(o.x)) this.finish(true) /* nobody waits for the end of a dance */ } b.pad.willing = false; b.found = undefined /* the next press of [use] is about something else */; this.refused = no ? { move: o.move, no } : undefined; if (no) this.finish(false)
+    const o = this.order; if (!o || o.on) return; const { b } = this; b.target = o.at; b.found = undefined; b.undone = false; b.pad.willing = true; const no = this.against(o.x); if (!no) { if ('legs' in o.x.m && b.busy && b.job.x === o.x) { const { found } = b; this.puts(undefined, true); b.found = found } o.on = true; this.begins(o.x); if (this.order === o && 'legs' in o.x.m && endless(o.x)) this.finish(true) /* nobody waits for the end of a dance */ } b.pad.willing = false; b.found = undefined /* the next press of [use] is about something else */; this.refused = no ? { move: o.move, no } : undefined; if (no) this.finish(false)
   }
   private finish(ok: boolean, by?: Entry) {
     const o = this.order; this.order = this.b.target = undefined; if (!o) return; if (!ok && o.on) this.refused = { move: o.move, no: by && !RESTS.has(by.name) && by !== o.x ? `it began, and '${by.name}' came in between` : o.x.m.beats && 'come' in o.x.m.beats ? 'he set out for it and did not get there' : 'it began, and he did not get to the end of it' }
@@ -186,7 +186,7 @@ export class Runner implements Rules, Maker {
   private passes(x: Entry) { const o = this.order; if (!o?.on || o.x !== this.b.job.x) return; if (endless(x)) this.finish(true); else o.x = x }
   /** The move that was asked for is over: did it run to its end? Whoever has gone up to somebody and now makes a move with him that has an end is done with that one. */
   private done(x: Entry, ok: boolean, next?: Entry) {
-    const o = this.order, l = this.b.body; if (!o?.on || o.x !== x) return; const waits = WAITS[x.name]; if (waits) { if (next?.name === waits[0]) o.x = next; else this.finish(ok && waits[1], next ?? l.x); return }
+    const o = this.order, l = this.b.body; if (!o?.on || o.x !== x) return; ok &&= !this.b.undone; const waits = WAITS[x.name]; if (waits) { if (next?.name === waits[0]) o.x = next; else this.finish(ok && waits[1], next ?? l.x); return }
     if (ok && 'legs' in x.m && !l.t && (isFinite(l.seconds) || l.name in WAITS) && !RESTS.has(l.name)) o.x = l.x; else this.finish(ok && !(MEETS.has(x.name) && (RESTS.has(l.name) || l.t)), next ?? l.x)
   }
   /** With the whole body, or with the hands while the legs go on. */

@@ -120,7 +120,7 @@ export interface HeroOptions {
 /** Whom a player steered until now stands still: he takes over somebody else. */
 export function letsGo(p: Player, to: Entity) { const was = p.entity as (Nimble & { move?(way: { x: number; z: number }): void }) | undefined; if (!was || was === to || was.player !== p) return; was.player = undefined; was.removeTag('player'); was.move?.({ x: 0, z: 0 }) }
 /** @internal Where somebody ends as he stands at rest, in his heights, from the line through his middle: how far his chest and his back stand out and how high that is, how high his hips are; and his head, which is a ball: how wide, how high its middle is, and how far ahead of him. */
-export interface Girth { readonly chest: number; readonly back: number; readonly breast: number; readonly hips: number; readonly head: number; readonly crown: number; readonly pokes: number }
+export interface Girth { readonly chest: number; readonly back: number; readonly breast: number; readonly hips: number; readonly head: number; readonly crown: number; readonly pokes: number; /** How far the muzzle of an animal goes on ahead of that ball. */ readonly snout?: number }
 /** What the moves need to know about a body. Characters, creatures and heroes have it. */
 export interface Nimble extends Entity {
   readonly mover?: Mover; readonly height: number; readonly radius: number
