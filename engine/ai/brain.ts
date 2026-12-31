@@ -88,7 +88,7 @@ export interface BrainOptions {
   shadows?: boolean
   /** What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it. */
   light?: 'seek' | 'flee' | 'freeze'
-  /** Follows prints in snow, ash, sand and mud, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }. */
+  /** Follows prints in snow, ash, sand, mud, dry and rotten ground, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }. */
   tracks?: boolean
   /** Metres at which its shout brings others of its team. Default 12, 0 keeps quiet. */
   calls?: number

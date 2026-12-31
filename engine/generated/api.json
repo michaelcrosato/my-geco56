@@ -8932,7 +8932,7 @@
     {
      "name": "prints",
      "sig": "prints: Prints",
-     "doc": "Prints in snow, ash, sand and mud, and those of wet soles: g.prints.near(hero, 8) gives { who, kind, foot, place, yaw, age, surface, left }, the newest first; g.prints.of(thief), g.prints.next(print) to follow a trail, g.prints.lay(points, { kind: 'paw' }) for one that is there already. They come by themselves; g.prints.on = false, or prints: false for g.world, turns them off.",
+     "doc": "Prints in snow, ash, sand, mud, dry and rotten ground, and those of wet soles: g.prints.near(hero, 8) gives { who, kind, foot, place, yaw, age, surface, left }, the newest first; g.prints.of(thief), g.prints.next(print) to follow a trail, g.prints.lay(points, { kind: 'paw' }) for one that is there already. They come by themselves; g.prints.on = false, or prints: false for g.world, turns them off.",
      "file": "engine/world/prints.ts"
     },
     {
@@ -26352,7 +26352,7 @@
     "tracks": {
      "type": "boolean",
      "optional": true,
-     "doc": "Follows prints in snow, ash, sand and mud, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }."
+     "doc": "Follows prints in snow, ash, sand, mud, dry and rotten ground, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }."
     },
     "calls": {
      "type": "number",
@@ -32669,7 +32669,7 @@
     "tracks": {
      "type": "boolean",
      "optional": true,
-     "doc": "Follows prints in snow, ash, sand and mud, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }.",
+     "doc": "Follows prints in snow, ash, sand, mud, dry and rotten ground, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }.",
      "from": "BrainOptions"
     },
     "calls": {

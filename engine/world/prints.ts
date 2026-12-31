@@ -102,7 +102,7 @@ export class Prints {
 declare module '../game' {
   interface Game {
     /**
-     * Prints in snow, ash, sand and mud, and those of wet soles: g.prints.near(hero, 8) gives { who, kind, foot, place, yaw, age, surface, left }, the newest first; g.prints.of(thief), g.prints.next(print) to follow a trail, g.prints.lay(points, { kind: 'paw' }) for one that is there already.
+     * Prints in snow, ash, sand, mud, dry and rotten ground, and those of wet soles: g.prints.near(hero, 8) gives { who, kind, foot, place, yaw, age, surface, left }, the newest first; g.prints.of(thief), g.prints.next(print) to follow a trail, g.prints.lay(points, { kind: 'paw' }) for one that is there already.
      * They come by themselves; g.prints.on = false, or prints: false for g.world, turns them off.
      */
     prints: Prints

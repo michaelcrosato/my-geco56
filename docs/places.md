@@ -21,7 +21,7 @@ game({ title: 'Market day', look: 'storybook', controls: { jump: true, map: true
 
 | With | |
 |---|---|
-| `name`, `text`, `icon` | a title at the first visit, a sign on the map from then on (`known: true`: from the start). `g.on('found', (place) => …)`, `g.map.places` |
+| `name`, `text`, `icon` | a title at the first visit, in split screen for whoever is there, a sign on the map from then on (`known: true`: from the start). `g.on('found', (place) => …)`, `g.map.places` |
 | `music` | fades over; what played before comes back. Every device plays that of its own player; `null` is silence |
 | `sky` | weather and air, not the hour. With several players the place where most of them are has its way, for all alike, so rules may count on it |
 | `camera` | `distance height pitch yaw fov look`, as `g.camera.hint` |
@@ -40,4 +40,4 @@ Of places that lie in each other the smallest counts: a cellar within a farm wit
 | `earth` | bare trodden ground of the land, with a soft edge |
 | `cobblestone_fan` … | any surface of the library: `./geco find --kind material stone` |
 
-`{ at, r }` is round, `{ at, size: [w, d], rot }` a rectangle; `color`, `high` above the ground, `height` of the ground itself. In a landscape the land is made level first and nothing grows there; without one it lies on what is there. Right in the landscape: `g.world({ flat: [{ at: [0, 0], r: 9, ground: 'square' }] })`. Snow, rain, regions and prints treat it like any ground; the map shows it; cars hold on it as on a road.
+`{ at, r }` is round, `{ at, size: [w, d], rot }` a rectangle; `color`, `high` above the ground, `height` of the ground itself. In a landscape the land is made level first and nothing grows there, but what was laid before stays as it is; without one it lies on what is there. Right in the landscape: `g.world({ flat: [{ at: [0, 0], r: 9, ground: 'square' }] })`. Snow, rain, regions and prints treat it like any ground, but fire stops at stone and asphalt; the map shows it; cars hold on it as on a road.

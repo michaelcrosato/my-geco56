@@ -34,7 +34,7 @@ Metres at which a guard with `sight: 16` sees somebody who …
 - Less from the corner of its eye, through fog and smoke (`g.mist`, page `looks`), and when only a head shows; whoever holds a burning torch is seen as under a lamp. Bushes: `who.cover = 0.7` hides that share.
 - **To be sure** it needs about a second (`notice: 1.3`), longer from afar: a ? grows over its head, then comes a !. Back into the dark in time, and it only goes to look.
 - **It hears** running at 8 m, walking at 3, crouching at 1: a third more on metal, a quarter less on grass, half on carpet, less in rain. A door 6, a stone (`g.toss(hero, { look: 'stone' })`) 10, `g.noise(place, 15, hero)`; half of it through walls.
-- **It finds** doors left open (`auto: false`), lamps that went out, who lies on the ground, and **prints in snow, ash, sand and mud**: those it follows (page `regions`).
+- **It finds** doors left open (`auto: false`), lamps that went out, who lies on the ground, and **prints in snow, ash, sand, mud and dry earth**: those it follows (page `regions`).
 - **Who steps into a locker before its eyes** is pulled out.
 
 **Takedown**: from behind, `[interact]` puts it to sleep for 45 seconds. It fails before its eyes and once it has seen you: then it turns round. Silenced within a second of seeing you, it has called nobody. From code: `e.brain.takedown(hero)`, `.sleep(40)`, `.wake()`.
