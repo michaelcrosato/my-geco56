@@ -103,6 +103,8 @@ const _box = new Box3(), _at = new Vector3(), _first = new Vector3(), _d = new V
 /** So far from where it was held a stick means what one sees, and nothing else. */
 const RIM = Math.PI / 2
 /** Bones of heads. */
+/** Lies in his arms or over his shoulder: there he is seen. Whoever sits on his back is behind his eyes. */
+const held = (o: any, e: Entity) => { const r = o.skills?.by?.b?.rider; return r?.b.e === e && r.hold !== 'back' }
 const heads = new WeakMap<object, any>()
 /** What the chase view reads from the thing it follows, if it is there. */
 interface Hint { o: CameraHintOptions; at: Vector3; /** Taken away: every camera only glides back from it. */ gone: boolean }
@@ -268,13 +270,14 @@ export class CameraRig {
   zoom(by: number) { const z = this.o.zoom; if (z) this.distance = clamp(this.distance * by, z[0], z[1]) }
   /** Flat direction the camera looks along. */
   get forward() { return new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)) }
+  /** Metres that eyes in first person are lower than when he stands. */ private sunk = 0
   /** How far whoever stands before these eyes is drawn from where he is. */ private readonly pushed = new WeakMap<object, number>()
   /** Eyes stay inside the head they belong to: a step to the side or a quick turn never carries them into a wall, a shelf or a door frame, and whoever comes too close is drawn a little further off. */
   private clear(e: Entity, dt: number) {
     const cam = this.three.position, p = _h.copy(e.drawnAt); p.y = cam.y; _k.copy(cam).sub(p); const off = _k.length()
     if (off > 0.01 && off < 2) { _k.divideScalar(off); const free = this.g.physics.room(p, _k, 0.16, off, e); if (free < off) cam.copy(p).addScaledVector(_k, free) }
     for (const o of this.g.entities as any[]) {
-      if (!o.actor || o === e || !o.visible || o.parent) continue; const at = o._ob.position, dx = at.x - cam.x, dz = at.z - cam.z, flat = Math.hypot(dx, dz), was = this.pushed.get(o) ?? 0; if (flat > 2.4 || flat < 0.05) { if (was) this.pushed.delete(o); continue }
+      if (!o.actor || o === e || !o.visible || o.parent || held(o, e)) continue; const at = o._ob.position, dx = at.x - cam.x, dz = at.z - cam.z, flat = Math.hypot(dx, dz), was = this.pushed.get(o) ?? 0; if (flat > 2.4 || flat < 0.05) { if (was) this.pushed.delete(o); continue }
       let head = heads.get(o); if (head === undefined) { head = null; o._ob.traverse((x: any) => { if (!head && x.isBone && /^(mixamorig:?)?head$/i.test(x.name)) head = x }); heads.set(o, head!) }
       if (head && o.pivot?.visible === false) head.updateWorldMatrix(true, false); const M = o._ob.matrixWorld.elements, H = head?.matrixWorld.elements, hx = H ? at.x + H[12] - M[12] : at.x, hz = H ? at.z + H[14] - M[14] : at.z, hy = H ? at.y + H[13] - M[13] : cam.y, ux = dx / flat, uz = dz / flat
       const along = (hx - cam.x) * ux + (hz - cam.z) * uz, aside = Math.hypot((hx - cam.x) - ux * along, (hz - cam.z) - uz * along, hy - cam.y), want = aside < 0.7 ? clamp(Math.sqrt(0.49 - aside * aside) - along, 0, 0.9) : 0, k = damp(was, want, want > was ? 22 : 6, dt)
@@ -349,6 +352,7 @@ export class CameraRig {
       this.look1 = damp(this.look1, !on && T.vel.y < -9 ? clamp((T.vel.y + 9) * 0.16, -2.4, 0) : 0, 3, dt); at.y = this.level + this.look1
     }
     if (this.mode !== 'group') at.y += h; else at.y += o.height ?? 0
+    if (this.mode === 'first') { const down = o.height === undefined ? (T as any)?._sunk ?? 0 : 0; this.sunk = this.fresh ? down : damp(this.sunk, down, 9, dt); at.y -= this.sunk } // with him to the ground, onto a chair, into a crouch
     const A = this.asks(at, T instanceof Entity ? _at.copy(T.drawnAt) : at, fov, dt), far = A.far * (cam.aspect < 1 ? this.mode === 'side' ? 1.2 : 1 : this.fits && this.g.render.height < 500 ? 0.82 : 1); fov = A.fov
     if (this.fresh) this.aim.copy(at)
     else { const k = 1 - Math.exp(-lag * dt); this.aim.x += (at.x - this.aim.x) * k; this.aim.z += (at.z - this.aim.z) * k; this.aim.y = damp(this.aim.y, at.y, this.mode === 'first' ? 30 : this.mode === 'side' ? 14 : 7 + 8 * clamp(Math.abs(at.y - this.aim.y) - 0.8), dt) }
