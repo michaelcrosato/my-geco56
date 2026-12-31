@@ -9,6 +9,7 @@ import { STEP } from '../core/time'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import type { Player } from '../input/input'
 import { Prop } from '../world/props'
+import { underfoot } from '../world/underfoot'
 import { Character } from './character'
 import { Walker, waysOf } from './creature-walk'
 import { Lively } from './lively'
@@ -120,7 +121,7 @@ export class Hero extends Prop {
     const s = this.pacing; if (this.grounded && s > 1) { this.stepped += s * dt; if (this.stepped > clamp(1 + s * 0.16, 1.1, 2.4) * Math.sqrt(this.height / 1.6)) { this.stepped = 0; this.trod(s) } }
   }
   private landed(hard: number) { if (hard <= 2.2) return; this.emit('land', hard); this.sound('land', clamp(hard / 18, 0.15, 0.8)); if (hard > 9) this.g.fx?.('land', this.pos, { scale: clamp(hard / 14, 0.5, 1.5) * this.height }) }
-  /** A foot comes down. */ private trod(s: number, print?: unknown) { const g = this.g, on = (this.mover.ground?.data.surface as string) ?? g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone'; this.emit('step', on, this, print); if (this.player) { this.sound('footstep_' + on, 0.3); if (s > 4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 }) } }
+  /** A foot comes down. */ private trod(s: number, print?: unknown) { const g = this.g, on = underfoot(g, this.pos, this.mover.ground); this.emit('step', on, this, print); if (this.player) { this.sound('footstep_' + on, 0.3); if (s > 4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 }) } }
   /** @internal */ _place(alpha: number) {
     super._place(alpha); const M = this.walker?.mover; if (!M || !this.life2) return; if (!this.parent) this._ob.position.y += M.lift; const now = this.g.time + alpha * STEP, dt = clamp(now - this.drawn, 0, 0.1); this.drawn = now; if (this.runner) this.round.lay(this, this.runner.spun, this.height / 1.8, dt)
     if (this.lively > 0 && this.alive) { this.life2.update(dt, { vx: this.vel.x, vy: this.vel.y, vz: this.vel.z, yaw: this.yaw + this.round.off, grounded: M.grounded, doing: this.doing, move: this.motion?.name, top: this.speed, tilt: this.skills.tilt, rate: this.skills.rate, flips: this.skills.flips, swing: this.skills.state === 'swing' ? this.leans() : undefined }); if (this.lively !== 1) { const p = this.pivot, k = this.lively; p.scale.lerp(_s.set(1, 1, 1), 1 - k); p.rotation.x *= k; p.rotation.z *= k; p.position.y *= k } }

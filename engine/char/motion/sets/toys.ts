@@ -6,6 +6,7 @@ import { t as text } from '../../../ui/lines'
 import { toys as all, type Toy } from '../../toys'
 import type { Body } from '../body'
 import type { HeroJob, MoveSet } from '../move'
+import { underfoot } from '../small'
 import { runOf, Work } from '../work'
 
 export const toyOf = (b: Body, e = b.target) => all.get(b.e.g)?.find((t) => t.e === e)
@@ -18,7 +19,7 @@ export const riding: MoveSet = {
   rides: { of: 'go', like: 'run', say: text`On a board, on skates, on a sledge: push the stick to push off and to steer, pull it back to brake, [jump] to jump, [crouch] to go low. [use], or [crouch] when you stand, and you are off.`, starts: { world: 'ground' }, tall: 0.92, beats: { push: 0.55, roll: Infinity }, cut: { world: false, jump: 0, hit: 0, dash: false, roll: false, crouch: false, attack: 0 }, then: { left: 'fall' },
     when: (b: Body) => b.toy?.n ? undefined : 'he has nothing to ride on', begin: (b: Body) => { const { toy } = b; b.body.stretch = toy!.n!.every / 0.55; if (!toy!.slow) b.body.t = 9; b.stick = 0; b.dust = 0 },
     step: (b: Body) => {
-      const t = b.toy; if (!t?.n) return ''; if (t.rolls(b)) { if ((b.dust -= STEP) < 0) { b.dust = 0.09; b.e.g.fx?.('step', b.pos, { amount: 0.7 }); b.e.g.sfx?.('skid', { at: b.e, volume: 0.12 }) } }
+      const t = b.toy; if (!t?.n) return ''; if (t.rolls(b)) { if ((b.dust -= STEP) < 0) { b.dust = 0.09; b.e.g.fx?.('step', b.pos, { amount: 0.7 }); b.e.g.sfx?.('skid', { at: b.e, volume: 0.12 }) } } b.e.g.prints._rolls(t.e, t.kind === 'sledge' ? t.kind : 'wheels', underfoot(b), t.n.wide)
       // One foot after the other on skates, the same one on a board.
       const { every } = t.n; if (b.body.t > every * 1.04 && t.slow) { b.body.t = 0; b.steps++; if (t.kind === 'skates') b.stick = 1 - b.stick; scrape(b, t) } b.body.side = t.kind === 'skates' && b.stick ? 0 : 1
       // Straight into a wall: it stays there, and he does not.

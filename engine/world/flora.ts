@@ -401,7 +401,7 @@ fn paint(u: vec2f, px: vec2f) -> vec4f {
 }` })
 
 const PLANT: Hook = {
-  name: 'plants', flags: { ONE_FACE: 1, CUTS: 1 }, attrs: 'aPic: vec4f', vary: 'pic: vec4f, lift: f32', defs: '#include dusted, season, open',
+  name: 'plants', flags: { ONE_FACE: 1, CUTS: 1 }, attrs: 'aPic: vec4f', vary: 'pic: vec4f, lift: f32', defs: '#include dusted, season, open, leaving',
   vertex: /* wgsl */`
     let leaf = in.aPic.w; let r = length(p); v.pic = in.aPic; v.lift = mix(0.08, min(1.0, 0.2 * r), select(select(0.0, 0.8, leaf > 0.1), 1.0, leaf > 0.2));
 #if SHADOW // leaves, the dark heart of a crown, toy crowns and bark each stay clear of their own shadow
@@ -411,6 +411,9 @@ const PLANT: Hook = {
     let t = textureSample(tPic, tPicS, v.pic.xy, i32(v.pic.z + 0.5)); let leaf = v.pic.w; let kind = v.pic.z; let wide = f32(textureDimensions(tPic).x); let d = fwidth(v.pic.xy) * wide; var a = t.g * (1.0 + max(0.0, log2(max(d.x, d.y))) * 0.28); // far leaves are thinner in the picture than they look
     if (leaf > 0.9 && (kind < 1.5 || abs(kind - 9.0) < 0.5 || abs(kind - 12.0) < 0.5)) { let coarse = step(wide, 200.0); a *= smoothstep(0.06 + 0.16 * coarse, 0.34 + 0.24 * coarse, abs(dot(normalize(spot.slope), spot.view))); } // twigs seen from the side would be stripes, all the more where weak devices filter less
     let see = select(1.0, smoothstep(0.3, 0.9, length(apart)), leaf > 0.1); // a leaf right before the lens would only be a blot; crowns in the way fade as a whole (render/veil.ts)
+#if VEIL
+    if (leaf > 0.1) { let left = leavesLeft(v.id, v.at); a *= left.a; s.glow += left.rgb; }
+#endif
 #if A2C
     s.alpha = clamp((a - 0.45) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0) * see; if (s.alpha < 0.02) { discard; }
 #else
@@ -429,7 +432,10 @@ const PLANT: Hook = {
     s.glow += s.albedo * max(0.0, leaf - 1.0) * m.shine; s.leaf = max(1e-4, 0.9 * min(leaf, 1.0)); // light wraps round everything that grows, but shines only through leaves
     spot.shadeAt += (g.sunDir * 0.55 + normalize(v.face) * 0.6) * v.lift; // twigs would throw stripes of shadow on themselves, so they look for shade a little nearer to the sun`,
   ready: 's.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));',
-  holes: 'if (textureSample(tPic, tPicS, v.pic.xy, i32(v.pic.z + 0.5)).g < 0.45 || (v.pic.w > 0.9 && abs(dot(normalize(cross(dpdx(v.rel), dpdy(v.rel))), g.look)) < 0.4)) { discard; }',
+  holes: `if (textureSample(tPic, tPicS, v.pic.xy, i32(v.pic.z + 0.5)).g < 0.45 || (v.pic.w > 0.9 && abs(dot(normalize(cross(dpdx(v.rel), dpdy(v.rel))), g.look)) < 0.4)) { discard; }
+#if VEIL
+  if (v.pic.w > 0.1 && leavesLeft(v.id, v.at).a < 0.5) { discard; }
+#endif`,
 }
 /** The material of everything that grows. shine: how strongly glowing plants shine. */
 export function floraMaterial(g: Game, shine = 0, /** For what grows in beds: it keeps its green whatever season it is, and is free of snow where the earth is warm. */ beds = false): Material {

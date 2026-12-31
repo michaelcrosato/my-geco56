@@ -12,6 +12,7 @@ import { num, say, shown, sourceOf, t, texts } from '../ui/lines'
 import type { Layer } from '../ui/nav'
 import { esc } from '../ui/ui'
 import { drawMap, type WorldMap } from '../world/map'
+import { drawVeils } from '../world/veil/above'
 import { hasPlan, inPlan } from './plan'
 
 export interface MapPlaceOptions {
@@ -28,7 +29,7 @@ export interface MapPlaceOptions {
 }
 /** Something with a name on the map. */
 export class MapPlace {
-  readonly at = new Vector3(); /** @internal of the land, not of the game: nobody is told */ quiet = false
+  readonly at = new Vector3(); /** @internal of the land, not of the game: nobody is told */ quiet = false; /** @internal found by walking into a zone (zone.ts), not by coming near */ entered = false
   constructor(/** @internal */ readonly g: Game, /** Its name, as the game wrote it. */ readonly name: string, readonly o: MapPlaceOptions) {}
   /** Has somebody been there? */ get found(): boolean { return !!this.o.known || foundOf(this.g).includes(this.name) }
   /** Takes it off the map. */ remove() { const l = kitOf(this.g).places, i = l.indexOf(this); if (i >= 0) l.splice(i, 1) }
@@ -157,7 +158,7 @@ class Atlas {
   }
   private draw(dpr: number) {
     const { x, W, H, k, cx, cz, map: m, g, p } = this, u = g.ui.u * (+(this.el.dataset.k ?? 1) || 1), { mx, my } = this, X = (v: number) => (v - cx) * k + mx, Y = (v: number) => (v - cz) * k + my; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = m.rim ?? '#141a21'; x.fillRect(0, 0, this.c.width, this.c.height)
-    x.save(); x.translate(mx * dpr, my * dpr); x.beginPath(); x.rect((m.x - cx) * k * dpr, (m.z - cz) * k * dpr, m.w * k * dpr, m.h * k * dpr); x.clip(); x.imageSmoothingQuality = 'high'; { const wide = Math.max(mx, W - mx) / k, high = Math.max(my, H - my) / k; drawMap(x, m, cx, cz, k * dpr, Math.max(wide, high), [wide, high]) } x.restore(); x.setTransform(dpr, 0, 0, dpr, 0, 0)
+    x.save(); x.translate(mx * dpr, my * dpr); x.beginPath(); x.rect((m.x - cx) * k * dpr, (m.z - cz) * k * dpr, m.w * k * dpr, m.h * k * dpr); x.clip(); x.imageSmoothingQuality = 'high'; { const wide = Math.max(mx, W - mx) / k, high = Math.max(my, H - my) / k; drawMap(x, m, cx, cz, k * dpr, Math.max(wide, high), [wide, high]) } if (g._veils.length) drawVeils(x, g, cx, cz, k * dpr, p.entity?.place.y); x.restore(); x.setTransform(dpr, 0, 0, dpr, 0, 0)
     // Its edge, and lines at round distances.
     const step = nice(Math.max(140, W / 6) / k), a = X(m.x), b = Y(m.z), e = X(m.x + m.w), f = Y(m.z + m.h); x.beginPath(); for (let v = Math.ceil(m.x / step) * step; v < m.x + m.w; v += step) { x.moveTo(X(v), Math.max(0, b)); x.lineTo(X(v), Math.min(H, f)) } for (let v = Math.ceil(m.z / step) * step; v < m.z + m.h; v += step) { x.moveTo(Math.max(0, a), Y(v)); x.lineTo(Math.min(W, e), Y(v)) } x.strokeStyle = 'rgba(255,255,255,.09)'; x.lineWidth = 1; x.stroke(); if (!m.rim) { x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 2; x.strokeRect(a, b, e - a, f - b) }
     // The way that the guide shows on the ground, and one's own mark.
@@ -213,9 +214,10 @@ export const atlasPlugin: Plugin = {
   sceneStart(g) { kits.delete(g); (g as any)._atlasK = undefined },
   tick(g) {
     if (g.demo) return; const K = kitOf(g); if (g.inputs.index.has('map')) { for (const p of g.players) p.input._own = true; for (const p of g.players) if (p.local && !p.bot && p.input.pressed('map') && !p.input._asked.has('map') /* a map of the game's own */) g.map(p); for (const p of g.players) p.input._own = false }
-    if (g.clock.tick % 12 !== 5) return; sights(g, K); for (const q of K.places) if (!q.found) for (const p of g.players) { const e = p.entity; if (!e || p.bot) continue; const w = e.place, x = w.x - q.at.x, y = (w.y - q.at.y) * 0.5, z = w.z - q.at.z, r = q.o.r ?? 40; if (x * x + y * y + z * z < r * r) { find(g, K, q, p); break } }
+    if (g.clock.tick % 12 !== 5) return; sights(g, K); for (const q of K.places) if (!q.found && !q.entered) for (const p of g.players) { const e = p.entity; if (!e || p.bot) continue; const w = e.place, x = w.x - q.at.x, y = (w.y - q.at.y) * 0.5, z = w.z - q.at.z, r = q.o.r ?? 40; if (x * x + y * y + z * z < r * r) { find(g, K, q, p); break } }
   },
 }
+/** @internal Somebody has walked into it. */ export const foundAt = (g: Game, q: MapPlace, p: Player) => find(g, kitOf(g), q, p)
 function find(g: Game, K: Kit, q: MapPlace, p: Player) {
   ((g.state as any).$found ??= []).push(q.name); if (q.quiet) return; const all = K.places.filter((x) => !x.quiet), n = all.filter((x) => x.found).length
   void g.hud.banner(title(q), q.o.text ? shown(q.o.text) : all.length > 1 ? t`Discovered: ${n} of ${all.length}` /* a place on the map; below its name */ : t`Discovered` /* a place on the map; below its name */); g.music?.stinger?.('discovery'); g.emit('found', q, p)

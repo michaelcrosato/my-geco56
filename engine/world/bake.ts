@@ -65,11 +65,24 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(clamp(a * 0.95 + 0.5, 0.0, 1.0), clamp(b * 0.95 + 0.5, 0.0, 1.0), clamp(c.y - c.x, 0.0, 1.0), h1(floor(uv * 256.0) + 7.0));
 }` })
 }
+let blots: Sheet | undefined
+/** Patches of two sizes in green and blue, as every shader finds them in cloudMap under a sky: for scenes that have none, such as rooms. */
+export function patches(g: Game): Sheet {
+  return blots ??= bake(g, { name: 'patches', w: 256, repeat: true, mips: true, aniso: 4, code: /* wgsl */`#include tiles
+fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(1.0, clamp(gfbm(uv * 5.0, 5.0, 6) * 0.95 + 0.5, 0.0, 1.0), clamp(gfbm(uv * 15.0 + 3.0, 15.0, 4) * 0.95 + 0.5, 0.0, 1.0), 1.0); }` })
+}
 /** Weather on things that paint their own colours: snow settles on what faces up, rain darkens. */
 part('dusted', /* wgsl */`
 #include globals
+#if VEIL
+#include veilLight
+#endif
 fn dusted(c: vec3f, up: f32, grain: f32) -> vec3f {
-  if (g.cover.x + g.cover.y <= 0.0) { return c; } let s = smoothstep(0.0, 0.28, up * 1.5 - 1.32 + g.cover.x * 1.05 + (grain - 0.5) * 0.7) * smoothstep(0.0, 0.12, g.cover.x);
+  var white = g.cover.x;
+#if VEIL
+  white *= snowLeft;
+#endif
+  if (white + g.cover.y <= 0.0) { return c; } let s = smoothstep(0.0, 0.28, up * 1.5 - 1.32 + white * 1.05 + (grain - 0.5) * 0.7) * smoothstep(0.0, 0.12, white);
   return mix(c * mix(vec3f(1), mix(vec3f(0.8), sqrt(max(c, vec3f(0))), 0.25), g.cover.y), vec3f(0.84, 0.89, 0.96) * (0.82 + 0.25 * grain), s);
 }
 `)

@@ -16,12 +16,12 @@ interface Numbers {
   /** m/s that one push of his foot adds, seconds from one to the next, and up to how many of his runs they take him. */ readonly push: number; readonly every: number; readonly top: number
   /** m/s it loses each second, and the part of that which grows with its speed. */ readonly loss: number; readonly drag: number
   /** Radians a second that it turns, slowly and at a gallop, and how hard it brakes. */ readonly turn: readonly [number, number]; readonly brake: number
-  /** Metres from the ground to his soles, for somebody 1.78 m tall. */ readonly high: number
+  /** Metres from the ground to his soles, for somebody 1.78 m tall. */ readonly high: number; /** Metres from its left track to its right one. */ readonly wide: number
 }
 export const RIDES: Record<Ride, Numbers> = {
-  board: { push: 2.1, every: 0.62, top: 1.3, loss: 0.4, drag: 0.011, turn: [3.6, 1.7], brake: 8, high: 0.115 },
-  skates: { push: 1.7, every: 0.46, top: 1.6, loss: 0.3, drag: 0.01, turn: [5, 2.3], brake: 7, high: 0.075 },
-  sledge: { push: 1.3, every: 0.55, top: 0.4, loss: 0.7, drag: 0.007, turn: [2.2, 1.3], brake: 6, high: 0.19 },
+  board: { push: 2.1, every: 0.62, top: 1.3, loss: 0.4, drag: 0.011, turn: [3.6, 1.7], brake: 8, high: 0.115, wide: 0.17 },
+  skates: { push: 1.7, every: 0.46, top: 1.6, loss: 0.3, drag: 0.01, turn: [5, 2.3], brake: 7, high: 0.075, wide: 0.22 },
+  sledge: { push: 1.3, every: 0.55, top: 0.4, loss: 0.7, drag: 0.007, turn: [2.2, 1.3], brake: 6, high: 0.19, wide: 0.4 },
 }
 /** What of it moves by itself. */ const PARTS: Partial<Record<Ride | Plays, readonly string[]>> = { skates: ['left', 'right'], drum: ['left', 'right'], rod: ['line', 'float', 'fish'] }
 /** How strongly a hill pulls, m/s² on one as steep as a wall. */ const PULL = 15

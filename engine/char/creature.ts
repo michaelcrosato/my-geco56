@@ -23,7 +23,10 @@ import { GROUPS } from '../physics/physics'
 import { Walker, waysOf, type Manner } from './creature-walk'
 import { leave, type Leaves } from '../kit/status'
 import { openAt } from '../ai/body'
-import { letsGo, ruled, Skills, type HeroOptions } from './skills'
+import { underfoot } from '../world/underfoot'
+import { letsGo } from './skills'
+import type { Print } from './motion/body'
+import { ruled, Skills, type HeroOptions } from './skills'
 import { Round } from './motion/join'
 import { RECORDED } from './motion/law'
 import { Runner } from './motion/runner'
@@ -496,9 +499,10 @@ export class Creature extends Entity {
     if (!this.alive || this.tumble > 0 || this.riding) return; const q = this.quarry, w = this.wish; if (q) { openAt(q, this.pos, _at); this.yaw = dampAngle(this.yaw, yawOf(_at.x - this.pos.x, _at.z - this.pos.z), 13, dt) } else if (!this.strafe && !(this.rooted > 0) && w.lengthSq() > 1e-4) this.skills.turn(w.x, w.z, dt, this.turnRate ?? (this.made.look.plan === 'crawl' ? 9 : 13))
   }
   private landed(hard: number) { this._pose.bump(-Math.min(9, hard * 0.75)); if (hard <= 2.2) return; this.emit('land', hard); this.sound('land', clamp(hard / 18, 0.12, 0.8)); if (hard > 9) (this.g as any).fx?.('land', this.pos, { scale: clamp(hard / 14, 0.5, 1.6) * this.height }) }
+  private readonly print: Print = { foot: 0, x: 0, y: 0, z: 0, yaw: 0 }
   /** A foot comes down. */
   private tread(speed: number) {
-    const g = this.g as any, surface: string = (this.mover?.ground?.data.surface as string) ?? g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone', hero = g.player?.entity as Entity | undefined; this.emit('step', surface); if (this.mime) return
+    const g = this.g as any, surface = underfoot(g, this.pos, this.mover?.ground), hero = g.player?.entity as Entity | undefined, P = this.print, foot = P.foot = this._phase < 0.5 ? 0 : 1, k = (foot ? -0.13 : 0.13) * this.height, { pos, yaw } = this; P.yaw = yaw; P.x = pos.x + Math.cos(yaw) * k; P.y = pos.y; P.z = pos.z - Math.sin(yaw) * k; this.emit('step', surface, this, P); if (this.mime) return
     if (this.player || hero && this.dist(hero) < 14) this.sound(this.made.look.material === 'slimy' ? 'bounce' : 'footstep_' + surface, clamp((speed > 2.6 ? 0.34 : 0.2) * this.height, 0.06, 0.6) * (this.player || this.made.look.feet !== 'paw' ? 1 : 0.4 /* on soft soles */)); if (this.player && speed > 3.4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 })
   }
   /** By the buttons of a player. led: the runner reads stick and moves. */

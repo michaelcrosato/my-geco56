@@ -23,7 +23,7 @@ export interface FieldSquare {
 }
 export interface Weather { season?: FieldSeason; /** 0 to 1. */ rain: number; /** 0 day, 1 night. */ dark: number; frost: boolean }
 export interface PlotRules { cols: number; rows: number; crops: Map<string, Crop>; /** Days without water after which a plant dies; Infinity: never. */ withers: number; /** Under a roof: no rain, no frost, every season. */ roofed: boolean; /** Warm from below: no frost, every season. */ warm?: boolean; weeds: boolean; giants: number }
-export interface PlotNews { ripe?(s: FieldSquare): void; dead?(s: FieldSquare, why: 'dry' | 'frost'): void }
+export interface PlotNews { ripe?(s: FieldSquare): void; dead?(s: FieldSquare, why: 'dry' | 'frost' | 'fire'): void }
 
 /** Hours that wet earth takes to dry when nothing drinks from it, and hours a plant takes off that with a thirst of 1. */
 const DRIES = 40, DRINKS = 18
@@ -70,6 +70,8 @@ export class Plot {
       }
     }
   }
+  /** Fire takes all that grows, frost only what is tender, and nothing where it is kept off. Is it dead now? */
+  struck(s: FieldSquare, by: 'fire' | 'frost'): boolean { const k = s.crop && !s.dead ? this.o.crops.get(s.crop) : undefined; if (!k || by === 'frost' && (!k.tender || this.o.roofed || this.o.warm)) return false; s.dead = true; s.ripe = false; this.turn++; this.news.dead?.(s, by); return true }
   private empty(s: FieldSquare) { s.crop = undefined; s.age = s.dry = s.hours = 0; s.ripe = s.dead = s.giant = false; s.care = 1 }
 
   /** So many hours pass, all in one weather. In steps of a quarter, so that a night comes out the same however it is cut. */
@@ -80,7 +82,7 @@ export class Plot {
       if (rain > 0.05) s.wet = Math.min(1, s.wet + SHOWER * rain * h); else if (s.wet > 0) s.wet = Math.max(0, s.wet - h * (night ? 0.6 : 1.1) / (DRIES - (live ? DRINKS * k!.thirst : 0)))
       if (this.o.weeds && s.weeds < 1 && (s.weeds > 0 || this.rng.chance(day * 0.05))) s.weeds = Math.min(1, s.weeds + day * 0.7)
       if (!k || s.dead) continue
-      if (w.frost && k.tender && !roofed && !this.o.warm) { s.dead = true; s.ripe = false; this.news.dead?.(s, 'frost'); continue }
+      if (w.frost && this.struck(s, 'frost')) continue
       if (s.ripe || !live) continue // it waits for whoever picks it, or for its season, and needs nothing
       const drinks = s.wet > DRY || k.thirst === 0, was = s.hours; s.hours += h; s.care = (s.care * was + (drinks ? h : 0)) / s.hours
       if (drinks) s.dry = Math.max(0, s.dry - day * 3); else if ((s.dry += day * k.thirst) >= withers) { s.dead = true; this.news.dead?.(s, 'dry'); continue } else continue

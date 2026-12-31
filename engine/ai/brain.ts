@@ -9,6 +9,7 @@ import { armsLength } from './space'
 import { Senses, type Alert } from './sense'
 import type { Alarm } from './alarm'
 import { moth } from './moth'
+import { follows } from './tracks'
 import { takes, type Stop, type StopOptions } from './watch'
 import { act, gaze, knock, level, lunge, radiusOf, wear } from './body'
 import { attackOf, isShot, perform, type Attack, type AttackOptions } from './attacks'
@@ -87,6 +88,8 @@ export interface BrainOptions {
   shadows?: boolean
   /** What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it. */
   light?: 'seek' | 'flee' | 'freeze'
+  /** Follows prints in snow, ash, sand and mud, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }. */
+  tracks?: boolean
   /** Metres at which its shout brings others of its team. Default 12, 0 keeps quiet. */
   calls?: number
   /** Jumps over gaps up to this wide, in metres. true is 3. */
@@ -303,6 +306,7 @@ export class Brain {
     if (this.arts.length && this.kind !== 'boss' && !this.act && this.level === 'alert' && this.target && (this.next < 0 || (this.g.clock.tick + e.id) % 90 === 0)) this.choose()
     if (this.o.tick) guard(`${e.label} brain`, () => this.o.tick!(this, dt)); if (!this.on) return
     if (this.o.light && !(this.dazed > 0) && moth(this, dt)) return
+    if (this.o.tracks && !led && !(this.dazed > 0) && follows(this, dt)) return
     if (led && this.ai.pace.steer(this, dt)) return
     const s = this.states[this.state], fn = typeof s === 'function' ? s : s?.tick; if (!fn) return
     let to: unknown; try { to = fn(this, dt) } catch (x) { guard(`state "${this.state}" of ${e.label}`, () => { throw x }) } if (typeof to === 'string' && to !== this.state && this.on) this.go(to)

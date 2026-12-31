@@ -41,6 +41,7 @@ export class Eyes {
   /** So many of them at once at most, as things are now: whoever makes room for each of them makes it for all. */ most = 1
   /** Metres from the nearest of them to a place. */ near(p: Vector3): number { let d = Infinity; for (const e of this.list) d = Math.min(d, e.at.distanceToSquared(p)); return Math.sqrt(d) }
   /** The same, as large as it looks: a coarse picture counts as farther away. */ far(p: Vector3): number { let d = Infinity; for (const e of this.list) d = Math.min(d, e.far(p)); return d }
+  /** The same, as large as it looks through its lens: from high above with a long one people are as near as from behind them. */ looks(p: Vector3): number { let d = Infinity; for (const e of this.list) d = Math.min(d, e.at.distanceTo(p) / e.zoom); return d }
   /** The nearest of them. */ nearest(p: Vector3): Eye { let best = this.list[0], d = Infinity; for (const e of this.list) { const x = e.at.distanceToSquared(p); if (x < d) { d = x; best = e } } return best }
   /** Does any of them see some of a ball? */ sees(x: number, y: number, z: number, r: number) { for (const e of this.list) if (e.sees(x, y, z, r)) return true; return false }
 }

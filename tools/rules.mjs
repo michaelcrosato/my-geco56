@@ -15,6 +15,7 @@ const LOOKS = new RegExp(`^engine/(${[
   'kit/(cues|dread|view|arms|sheet|plan|inside)[.]ts', // marks and sounds of danger, dizziness, the hands before the eyes, paper, the inside of a hiding place
   'kit/garage/', 'kit/hook/(show|line)[.]ts', 'kit/(ward/shell|flask/bottle|rest/dusk)[.]ts', 'kit/(rhythm|race|battle)/hud[.]ts', 'kit/town/display[.]ts', 'char/(veil|perch)[.]ts', 'char/motion/(show-today|aloft|blow|hangs|clips|gaits|stances|pose|join|poser|limbs|grips|springs|habits|bearing|trail|eyes|idle|traces|hair|together|ailing|astride|tool)[.]ts', 'world/sky/(weather|heavens)[.]ts', 'world/level/(fit|mesh|doors)[.]ts',
   'world/(chart|above)[.]ts', 'world/wide/sheets[.]ts', // maps, and what the card keeps of a large land
+  'world/veil/(above|front|shown)[.]ts', 'world/prints/stamp[.]ts', // regions on maps, what flies at their edge, what the card knows of them and of prints
 ].join('|')})`)
 /** In the motion system a file is either a look or a rule: whatever LOOKS does not name there is one, with every function in it. */
 const MOTION = /^engine\/char\/motion\//, isLook = (file) => MOTION.test(file) && LOOKS.test(file), isRule = (file) => MOTION.test(file) && !LOOKS.test(file)

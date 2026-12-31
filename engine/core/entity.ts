@@ -210,7 +210,7 @@ export class Entity {
   emit(event: EntityEvent, a?: any, b: any = this, c?: any) {
     const l = this.handlers.get(event), { _echo: echo } = this.g
     if (l) for (const fn of [...l]) { const run = () => this.g.clock.own(() => guard(`${this.label} on '${event}'`, () => fn(a, b, c)), false); if (echo) echo(event, this, !!(fn as Shows).shows, run); else run() }
-    this.g._emit(event, this, a)
+    this.g._emit(event, this, a, c)
   }
   /** @internal */ _has(event: string) { return this.handlers.has(event) }
   /** @internal its listeners, a list for each event */ get _ears() { return this.handlers.values() }

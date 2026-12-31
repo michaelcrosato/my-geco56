@@ -165,7 +165,7 @@ export class Actor extends Entity {
     const { g, pos, half } = this, s = Math.sin(this.yaw), c = Math.cos(this.yaw), l = Math.max(0.2, half.z * 0.85), w = Math.max(0.15, half.x * 0.85), top = pos.y + Math.max(1.2, half.y * 2), kinds: (Entity | undefined)[] = []
     const at = (x: number, z: number) => { const h = g.physics.world ? g.physics.ground(x, z, top, this) : undefined; kinds.push(h?.entity); return Math.max(h?.y ?? g.terrainHeight?.(x, z) ?? -Infinity, g.water?.height?.(x, z) ?? -Infinity) }
     const mid = at(pos.x, pos.z), bow = at(pos.x + s * l, pos.z + c * l), stern = at(pos.x - s * l, pos.z - c * l), left = at(pos.x + c * w, pos.z - s * w), right = at(pos.x - c * w, pos.z + s * w), ok = Number.isFinite(mid + bow + stern + left + right), y = ok ? (mid * 2 + bow + stern + left + right) / 6 : mid
-    const gap = pos.y - y, deep = this.deep(pos.x, pos.z), kind = this.surface = deep > 0.1 ? 'water' : (kinds[0]?.data.surface as string) ?? g.surfaceAt?.(pos.x, pos.z) ?? 'road'; this.grounded = gap < 0.35
+    const gap = pos.y - y, deep = this.deep(pos.x, pos.z), kind = this.surface = deep > 0.1 ? 'water' : (kinds[0]?.data.surface as string) ?? g.surfaceAt?.(pos.x, pos.z) ?? 'road'; this.grounded = gap < 0.35; if (this.lies && this.grounded && this.asked.tracks !== false) g.prints._rolls(this, 'sled', kind, this.half.x * 1.6)
     return { y, gap, deep, pitch: ok ? Math.atan2(bow - stern, l * 2) : 0, roll: ok ? Math.atan2(left - right, w * 2) : 0, kind }
   }
 
@@ -280,7 +280,7 @@ export class Actor extends Entity {
     if (this.spinning > 0) this.body3.rotation.y = (1 - this.spinning / this.spun) * Math.PI * 2 * Math.max(1, Math.round(this.spun * 1.7)); else if (this.body3.rotation.y) this.body3.rotation.y = 0
     if (this._show) guard(`${this.label} frame`, () => this._show!(dt, this))
     // What lies on the ground leaves the tracks of a vehicle, on water the wake of a boat.
-    if (this.lies && this.asked.tracks !== false && this.visible) {
+    if (this.lies && this.asked.tracks !== false && this.visible && !this.g.prints._keeps(this.surface)) {
       if (!this.trace) { const { half: h, scale: s } = this; for (const m of [1, -1]) this.rig.wheels.push({ x: m * h.x * 0.8 / s.x, z: -h.z * 0.55 / s.z, r: Math.min(0.3, h.x * 0.24), drop: 0 }); this.trace = Object.create(this, { kind: { get: () => this.surface === 'water' ? 'boat' : 'buggy' } }) as Vehicle }
       (this.g as any)._wheelFx.emit(this.trace, dt, soilAt(this.g, this.surface))
     }

@@ -1,6 +1,6 @@
 # geco56: 3D games in one HTML file
 
-You write `games/<name>/main.ts`. The engine brings pictures, physics, animated people and creatures, landscapes, levels, effects, sound, music, menus, saving, phones and computers with touch, keyboard and mouse or controllers, split screen and online play.
+You write `games/<name>/main.ts`. The engine brings pictures, physics, animated people and creatures, landscapes, levels, effects, sound, music, menus, saving, touch, keyboard, mouse and controllers, split screen and online play.
 
 **Do not read `engine/`, `tools/` or `examples/` to learn it**: 300,000 tokens, more than a game costs. `./geco docs` answers every question, in plain words too. Trust the parts: movement, cameras, touch, combat, menus and bots are tuned on every device; write your own only if your idea needs it.
 
@@ -79,7 +79,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | endless runner, skis | runner |
 | music, dance | rhythm audio |
 | flying, space | flying sky models |
-| open world | open-world |
+| open world | open-world regions places |
 | tower defence, strategy | defense strategy boards |
 | town, factory, shop | towns strategy |
 | city, cabs, police | cities missions |
@@ -89,7 +89,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | life, story | world houses characters story |
 | your own rules | actors engine controls |
 
-More pages: **`finish`** all round a game, instead of `challenges` `attract` `dev` `page` `words` `52in1` · `abilities` cooldowns · `supplies` · `under` cellars · `rest` fires, hooks · `missions` jobs · `menus` settings · `html` titles, input · `bodies` own people · `heroes` own model · `moves` hugs · `looks` style, fog · `sky` · `water` `wakes` · `shapes` lamps · `assets` files · `nav` ways · `physics` · `audio` · `camera` `views` mirrors, portals · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins.
+More pages: **`finish`** all round a game, instead of `challenges` `attract` `dev` `page` `words` `52in1` · `abilities` · `supplies` · `under` cellars · `rest` fires, hooks · `missions` jobs · `menus` settings · `html` titles · `bodies` own people · `heroes` own model · `moves` hugs · `looks` style, fog · `regions` fire, prints · `places` names · `sky` · `water` `wakes` · `assets` files · `nav` ways · `physics` · `audio` · `camera` `views` mirrors, portals · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.

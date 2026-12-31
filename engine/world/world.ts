@@ -6,6 +6,7 @@ import { Entity } from '../core/entity'
 import { check, fail, pickNamed, suggest, warn } from '../core/errors'
 import { loading } from '../core/loading'
 import { Rng, clamp, noise2, smooth, toVec, type Place, type Tint } from '../core/math'
+import { beyond, type Laid, type PaveKind } from './pave'
 import { GLOBALS } from '../gpu/globals'
 import type { Eye } from '../render/eyes'
 import { BIOMES, type BiomeDef, type BiomeName, type WaterKind } from './biomes'
@@ -50,10 +51,12 @@ export type { BiomeName, WaterKind, GrassKind, Edge, Surface, WorldMap, Landmark
 export type { WaterArea, WaterOptions } from './water'
 export type { RoadsideOptions }
 export { World, Water }
+/** What a layer of the ground is called that has no name: two grounds, cliff, path, shore, heights; and the number of ice that lies on it. */ const BARE: Surface[] = ['grass', 'grass', 'rock', 'path', 'sand', 'snow'], ICE = -1
 export interface FlatOptions {
   /** The middle. */ at: Place
   /** Radius in metres. */ r: number
   /** Height of the level ground. Default: the average of what was there. */ height?: number
+  /** What lies there instead of grass: 'square' (paved), 'deck' (boards), 'carpark', 'dancefloor', 'court', or 'earth' for bare trodden ground. More of it, as rectangles and colours: g.pave. */ ground?: PaveKind
 }
 export interface PathOptions {
   /** Metres across. Default 3. */ width?: number
@@ -101,6 +104,8 @@ export interface WorldOptions {
   width?: number
   /** Library materials instead of the painted ground: { path: 'cobblestone' }. Search: ./geco find --kind material ground */
   materials?: GroundOptions
+  /** false: no feet, paws or wheels leave prints in snow, sand and mud (docs regions). */
+  prints?: boolean
   /** How the world ends. Default: what suits the biome. */
   edge?: Edge
   /** What stands far away. Default: what suits the biome. High ones hide a low sun: for a sunrise over snow take { biome: 'snow', edge: 'none', horizon: 'plain' }, or 'sea'. */
@@ -223,9 +228,12 @@ class World extends Scenery {
   }
   /** What footsteps sound like: the ground, unless someone stands on a thing above it. */
   private underfoot = (x: number, z: number, e?: Entity) => e && e.pos.y > this.height(x, z) + 0.6 ? undefined : this.g.surfaceAt!(x, z)
+  private greening = false
+  /** @internal A region of the land turns green: grass and flowers for places where nothing of the kind grows. */ greens() { if (this.greening) return; this.greening = true; for (const f of this.fields.splice(0)) f.dispose(); this.sow(); this.shine() }
   /** Grass and flowers. */
   private sow() {
-    for (const l of this.def.grass) { const k = l.kind === 'grass' || l.kind === 'wheat' ? this.grassAmount : this.grassAmount * this.details; if (k <= 0) continue; const toy = this.plants.toy, blade = l.kind === 'grass' || l.kind === 'wheat', f = new GrassField(this.g, this.source, { ...l, cover: this.def.cover, density: (l.density ?? (l.kind === 'grass' ? 62 : 2)) * k * (toy && blade ? 0.3 : 1), ...(toy ? { width: (l.width ?? 0.017) * (blade ? 2.6 : 1.7), tall: (l.tall ?? 0.42) * (blade ? 0.75 : 1) } : {}) }); this.fields.push(f); this.root.add(f.root) }
+    const own = this.def.grass, more = this.greening ? BIOMES.meadow.grass.filter((l) => !own.some((q) => q.kind === l.kind && (q.density ?? 62) > 40)).map((l) => ({ ...l, where: 'region' as const })) : []
+    for (const l of [...own, ...more]) { const region = l.where === 'region', much = region ? Math.max(0.8, this.grassAmount) : this.grassAmount, k = l.kind === 'grass' || l.kind === 'wheat' ? much : much * this.details; if (k <= 0) continue; const toy = this.plants.toy, blade = l.kind === 'grass' || l.kind === 'wheat', f = new GrassField(this.g, this.source, { ...l, cover: region ? 1 : this.def.cover, density: (l.density ?? (l.kind === 'grass' ? 62 : 2)) * k * (toy && blade ? 0.3 : 1), ...(toy ? { width: (l.width ?? 0.017) * (blade ? 2.6 : 1.7), tall: (l.tall ?? 0.42) * (blade ? 0.75 : 1) } : {}) }); this.fields.push(f); this.root.add(f.root) }
     const u = this.ground.uniforms.uFade.value, far = this.fields[0]?.far ?? 1; u.z = far * 0.62; u.w = far * 0.95
   }
   private get source(): GroundSource { return { uniforms: this.ground.uniforms, height: this.height, half: this.terrain.half + 30, flags: this.soil.flags } }
@@ -285,15 +293,18 @@ class World extends Scenery {
     }
   }
   /** What the ground is made of: 'grass', 'rock', 'sand', 'snow', 'path', 'water', 'mud', 'dirt', 'leaves', 'gravel' … */
-  surface(x: number, z: number): Surface {
-    const t = this.terrain, L = this.ground.layers, s = this.def.ground, y = t.height(x, z), sea = this.waterAt(x, z), low = sea < -999 ? this.level : sea, name = (l: typeof L[0], or: Surface) => l?.surface ?? or
-    if (waters.some((w) => w.alive && w.kind === 'ice' && (w.shore ? w.shore.edge(x, z) < 0 : w.covers(x, z) && (!w.open || y < w.level)))) return 'ice'; if (low !== null && y < low - 0.12 && this.def.water !== 'ice') return 'water'
-    if (L[3] && t.read(1, x, z) > 0.5) return 'path'
-    const cl = s.cliff ?? [0.62, 0.95]; if (this.slope(x, z) > (cl[0] + cl[1]) / 2) return name(L[2], 'rock')
+  surface(x: number, z: number): Surface { const i = this.layer(x, z); return i === 3 ? 'path' : i < 0 ? i === ICE ? 'ice' : 'water' : this.ground.layers[i]?.surface ?? BARE[i] }
+  /** What its ground is painted with there, whatever feet call it: a path through snow is snow as well. */
+  painted(x: number, z: number): string { const i = this.layer(x, z); return i < 0 ? i === ICE ? 'ice' : 'water' : this.ground.layers[i]?.paint ?? BARE[i] }
+  private layer(x: number, z: number): number {
+    const t = this.terrain, L = this.ground.layers, s = this.def.ground, y = t.height(x, z), sea = this.waterAt(x, z), low = sea < -999 ? this.level : sea
+    if (waters.some((w) => w.alive && w.kind === 'ice' && (w.shore ? w.shore.edge(x, z) < 0 : w.covers(x, z) && (!w.open || y < w.level)))) return ICE; if (low !== null && y < low - 0.12 && this.def.water !== 'ice') return -2
+    if (L[3] && t.read(1, x, z) > 0.5) return 3
+    const cl = s.cliff ?? [0.62, 0.95]; if (this.slope(x, z) > (cl[0] + cl[1]) / 2) return 2
     // The shore is where one sees it: painted round pools and streams, and as high as the sea reaches. A lawn that lies as low, far from any water, is a lawn.
-    if (L[4]) { const high = s.shore ?? 0.9; if (Math.max(t.read(2, x, z), 1 - smooth(high * 0.55, high, y - this.ground.uniforms.uLevel.value)) > 0.5) return name(L[4], 'sand') }
-    if (L[5] && s.top && y > s.top[0] + s.top[1] * 0.5) return name(L[5], 'snow')
-    return name(L[1] && t.read(0, x, z) > 0.5 ? L[1] : L[0], 'grass')
+    if (L[4]) { const high = s.shore ?? 0.9; if (Math.max(t.read(2, x, z), 1 - smooth(high * 0.55, high, y - this.ground.uniforms.uLevel.value)) > 0.5) return 4 }
+    if (L[5] && s.top && y > s.top[0] + s.top[1] * 0.5) return 5
+    return L[1] && t.read(0, x, z) > 0.5 ? 1 : 0
   }
   /** Is this inside the part people can reach? */
   inside(x: number, z: number, margin = 0) { return this.land.out(x, z) < -margin }
@@ -336,6 +347,15 @@ class World extends Scenery {
   private even(p: XZ, r: number, y: number, mine?: Floor, grass?: (x: number, z: number) => number) {
     const far = r * 1.4 + 5; this.mould([p.x - far, p.z - far, p.x + far, p.z + far], () => this.land.level(p.x, p.z, r + 0.5, far, y), mine); this.plants.clear(p.x, p.z, r); this.plants.settle(p.x, p.z, r * 1.4 + 6); if (grass) this.soil.stamp([p.x - r, p.z - r, p.x + r, p.z + r], (t) => t.each(p.x - r, p.z - r, p.x + r, p.z + r, (k, x, z) => { t.mask[k * 4 + 3] = Math.round(t.mask[k * 4 + 3] * grass(x, z)) }), []); else this.mow(p.x, p.z, r, 0); this.touch(true); return y
   }
+  /** @internal What g.pave has laid, for maps. */ readonly laid: Laid[] = []
+  /** @internal Ground for something that lies on it, round or a turned rectangle: it is made level, and nothing grows there. bare: trodden earth shows. Gives back its height. */
+  lay(p: XZ, r: number, half: readonly [number, number] | undefined, rot: number, bare: boolean, height?: number): number {
+    const R = half ? Math.sqrt(half[0] ** 2 + half[1] ** 2) : r, spot = { x: p.x, z: p.z, r, half, rot }, far = R * 1.35 + 4, y = height ?? Math.max(this.land.mean(p.x, p.z, R), (this.level ?? -1e9) + 0.6)
+    const box: Box = [p.x - far, p.z - far, p.x + far, p.z + far]
+    this.mould(box, () => this.land.level(p.x, p.z, R + 0.5, far, y)); this.plants.cut((t) => beyond(spot, t.x, t.z) < t.r * 0.6 + 0.2); this.plants.settle(p.x, p.z, R * 1.4 + 6)
+    this.soil.stamp(box, (t) => { const m = t.mask; t.each(...box, (k, a, b) => { const d = beyond(spot, a, b); if (d > 1.2) return; m[k * 4 + 3] = Math.round(m[k * 4 + 3] * smooth(0, 1.1, d)); if (bare) m[k * 4 + 1] = Math.max(m[k * 4 + 1], Math.round(255 * (1 - smooth(-0.9, 0.7, d + noise2(a * 0.7, b * 0.7) * 0.6)))) }) }, [])
+    this.touch(true); this.plants.take({ x: p.x, z: p.z, r: half ? Math.min(...half) : r }); return y
+  }
   /** Floors of houses that stand here. */ private readonly floors: Floor[] = []
   /** @internal Ground for a house w by d metres, level r metres around. Beside one that stands already it lies as high as that, where the land is not too steep for it: a farmyard is one piece of ground. y: it has its height, and the land is only not to change under it any more. grass: how much of the grass is left at a place, 0 to 1, where the ground is not to be bare. */
   found(at: XZ, r: number, w: number, d: number, y?: number, grass?: (x: number, z: number) => number): Floor {
@@ -374,7 +394,7 @@ class World extends Scenery {
   }
   /** Adds a path along some points, pressed into the land. */
   path(points: Place[], o: PathOptions = {}) {
-    check(o, 'PathOptions', 'world.path'); if (!Array.isArray(points) || points.length < 2) fail('world.path() needs a list of at least two points.', 'Example: world.path([[0, 0], [20, 10], [40, 0]], { width: 4 }).')
+    check(o, 'PathOptions', 'world.path'); if (!Array.isArray(points) || points.length < 2) fail('world.path() needs a list of at least two points.', "Example: world.path([[0, 0], [20, 10], [40, 0]], { width: 4 }). For a paved square, a deck, a car park or bare ground: g.pave('square', { at: [0, 0], r: 12 }).")
     const w = o.width ?? 3, p = points.map((q) => { const v = toVec(q, new Vector3(), undefined, 'world.path'); return { x: v.x, z: v.z } }), { bridges } = this.land, had = bridges.length, way = this.land.lead(p, w), far = w / 2 + 24; this.mould([Math.min(...way.map((q) => q.x)) - far, Math.min(...way.map((q) => q.z)) - far, Math.max(...way.map((q) => q.x)) + far, Math.max(...way.map((q) => q.z)) + far], () => this.land.trail(way, w)); const line = this.land.trails[this.land.trails.length - 1].pts; for (const c of bridges.slice(had)) bridge(this.g, this.root, this.plants.flora, c, new Rng(`bridge/${this.seed}/${Math.round(c.a.x)}/${Math.round(c.a.z)}`))
     if (this.soil.wide) this.soil.woods?.way(line, w / 2); for (const t of [...this.plants.taken]) if (t.item && line.some((q) => (q.x - t.x) ** 2 + (q.z - t.z) ** 2 < (w * 0.5 + t.r * 0.7) ** 2)) this.plants.remove(t)
     const box: Box = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of line) { box[0] = Math.min(box[0], q.x - w); box[1] = Math.min(box[1], q.z - w); box[2] = Math.max(box[2], q.x + w); box[3] = Math.max(box[3], q.z + w) } this.soil.stamp(box, (t) => t.along(line, w, (k, d) => { t.mask[k * 4 + 3] = Math.min(t.mask[k * 4 + 3], 255 * smooth(w * 0.35, w * 0.8, d)) }), []); for (const q of line) this.plants.settle(q.x, q.z, w * 0.5 + 6); this.touch(true); return this
@@ -560,16 +580,16 @@ export const worldPlugin: Plugin = {
   name: 'world', order: 0,
   install(g) {
     floats(); g.world = (o = {}) => { check(o, 'WorldOptions', 'g.world'); if (live) fail('g.world() was called twice in one scene.', 'Make one world per scene; use g.go() to change to another.'); if (g.boards.length) fail('g.world() came after g.board().', 'A board is a landscape of its own: use one or the other.')
-      const before = loose ? 'g.scatter()' : fields.length ? 'g.grass()' : waters.length ? 'g.water()' : ''; if (before) warn(`g.world() came after ${before}, so the land does not know of that: it stands on the ground that was there before.`, `Call g.world() first, then ${before}.`); const early = g.entities.filter((e) => e._rests && !e.parent); live = new World(g, o); for (const e of early) e._raise(live.height(e.pos.x, e.pos.z)); lost(g, live); return live }
+      const before = loose ? 'g.scatter()' : fields.length ? 'g.grass()' : waters.length ? 'g.water()' : ''; if (before) warn(`g.world() came after ${before}, so the land does not know of that: it stands on the ground that was there before.`, `Call g.world() first, then ${before}.`); const early = g.entities.filter((e) => e._rests && !e.parent); live = new World(g, o); if (o.prints !== undefined) g.prints.on = o.prints; g.prints.stamps.ahead(); for (const f of o.flat ?? []) if (f.ground) g.pave(f.ground, { at: f.at, r: f.r, height: f.height }); for (const e of early) e._raise(live.height(e.pos.x, e.pos.z)); lost(g, live); return live }
     const water = ((o: WaterOptions = {}) => { check(o, 'WaterOptions', 'g.water'); const w = live ? live.pour(o) : new Water(g, o); waters.push(w); const apart = meet(w, waters); if (apart && g.tool.catalog) warn(`g.water(): between the pools at [${mid(w)}] and [${mid(apart.other)}] a gap of ${apart.gap.toFixed(1)} m stays dry: one looks down through it.`, 'Two waters with a gate between them touch right under it: let the area of one end where that of the other begins.'); if (g.tool.catalog && o.area) g.after(0.4, () => inspect(w, o)); return w }) as WaterCall
-    water.all = waters; water.height = (x, z, t) => { let y = -Infinity; for (const w of waters) if (w.alive && w.kind !== 'ice') { const h = w.height(x, z, t); if (h > y) y = h } return y }
+    water.all = waters; water.height = (x, z, t) => { let y = -Infinity; if (g._iced?.(x, z) !== undefined) return y; for (const w of waters) if (w.alive && w.kind !== 'ice') { const h = w.height(x, z, t); if (h > y) y = h } return y }
     /** What lies under a place, if anything does. */ const bed = (x: number, z: number) => g.physics.floor(x, z) ?? g.terrainHeight?.(x, z)
     water.depth = (x, z) => { const y = water.height(x, z); return y === -Infinity ? 0 : Math.max(0, y - (bed(x, z) ?? y - FATHOMS)) }; water.at = (x, z) => { let y = bed(x, z) ?? -Infinity, top: Water | undefined; for (const w of waters) if (w.alive) { const h = w.height(x, z); if (h > y) { y = h; top = w } } return top } 
     water.flow = (x, z) => { const out = new Vector3(); return poolAt(g, x, z)?.flowAt(x, z, out) ?? out }
     water.splash = (at, power = 1) => { if (!(power >= 0)) fail(`g.water.splash() was given the power ${JSON.stringify(power)}.`, 'Give a number: 0.2 for a pebble, 1 for a person, 2 for a boulder. g.water.splash([4, 10], 1)'); const p = toVec(at, new Vector3(), undefined, 'g.water.splash'), y = water.height(p.x, p.z); if (y > -Infinity) spray(g, p.set(p.x, y, p.z), power) }
     water.press = (at, o = {}) => { check(o, 'PressOptions', 'g.water.press'); if (!((o.r ?? 1) > 0 && (o.r ?? 1) <= 20)) fail(`g.water.press() was given r: ${o.r}.`, 'It is a radius in metres, up to 20. More water than that rises or falls: sea.rise(2, 40).'); if (Math.abs(o.depth ?? 0) > 3) warn(`g.water.press() was given depth: ${o.depth}, but waves are no higher than 3 m.`, 'Take a larger r for a mightier one: { r: 8, depth: 3 }.'); const p = toVec(at, new Vector3(), undefined, 'g.water.press'); wakesOf(g).hold(p.x, p.z, o.r ?? 1, o.depth ?? 0.5, o.seconds ?? 0.15, o.foam ?? 0) }
     water.struck = (from, to, power) => struck(g, from, to, power); water.slapped = (at, power, vel, r) => { const y = water.height(at.x, at.z); if (y > -Infinity) spray(g, new Vector3(at.x, y, at.z), power, vel, r) }; g.water = water
-    g.surfaceAt = (x, z) => { if (water.depth(x, z) > 0.12) return 'water'; return live?.surface(x, z) ?? 'stone' }
+    g.surfaceAt = (x, z) => { if (water.depth(x, z) > 0.12) return 'water'; return g._lies?.(x, z) ?? g._under(x, z) }; const over = (x: number, z: number) => live?.laid.find((l) => beyond(l, x, z) < 0)?.sound; g._under = (x, z) => over(x, z) ?? live?.surface(x, z) ?? 'stone'; g._earth = (x, z) => over(x, z) ?? live?.painted(x, z)
     // Whoever keeps a journal has the maps that he was given, or has drawn himself of the rooms he has seen: nobody looks from above into a place that he is afraid of.
     const chart = () => ((g as any)._levels?.() as { _chart?: WorldMap }[] | undefined)?.find((l) => l._chart)?._chart, kept = () => g.inputs.index.has('journal'); Object.defineProperty(g, '_mapped', { configurable: true, get: () => !!(own ?? live ?? chart()) || !kept() })
     Object.defineProperty(g, 'worldMap', { configurable: true, get: () => own ?? live?.map ?? chart() ?? (g.demo || kept() ? undefined : (above ??= new Above(g)).look()), set: (m: MapImage | WorldMap | null | undefined) => { own = m ? ownMap(g, m, 'g.worldMap') : undefined } })

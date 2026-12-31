@@ -176,7 +176,8 @@ export class Field {
 
   // ---- in the engine ----
   /** @internal */ tick() {
-    if (!this.alive) return; this.crows?.tick(); for (const p of this.g.players) if (p.entity && !this.workers.has(p.entity) && this.near(p.entity.pos, 3)) this.worker(p.entity)
+    if (!this.alive) return; this.crows?.tick(); const { g } = this; if (g._veils?.length && g.clock.tick % 30 === 0 && this.plot.o.withers < Infinity) { let some = false; for (const s of this.squares) if (s.crop && !s.dead) { const { x, y, z } = this.place(s, _v), by = g._harms!(x, z, y); if (by && this.plot.struck(s, by)) some = true } if (some) this.draw() }
+    for (const p of g.players) if (p.entity && !this.workers.has(p.entity) && this.near(p.entity.pos, 3)) this.worker(p.entity)
     for (const [e, w] of this.workers) if (!e.alive || w.player && w.player.entity !== e) { w.end(); this.framed.get(e)?.dispose(); this.framed.delete(e); this.workers.delete(e) } else w.tick()
   }
   /** @internal */ _draw() { this.draw() }
@@ -265,7 +266,7 @@ export const fieldPlugin: Plugin = {
     teaches('gardener', (a, _o, dt) => { if (!of(a.player).tick(dt)) { a.legs.wander(5, { walk: true, rest: [1, 4] }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt) } }); const under = (at: Vector3) => { for (const f of fieldsOf(g)) { const s = f.at(at); if (s && Math.abs(at.y - f.pos.y) < 1) return [f, s] as const } return undefined }
     g._plots = { asks: (who, at) => { const u = under(at); return !!u && !!u[0].tapped(u[1], who) }, taps: (who, at) => { const u = under(at); return u?.[0].worker(who).taps(u[1]) }, draws: (who, at) => { const u = under(at); u?.[0].worker(who).waits(u[1]) }, next: (who) => { for (const f of fieldsOf(g)) { const x = f.workers.get(who)?.next(); if (x) return x } return undefined } }
     g._gardens = (p, rest) => fieldsOf(g).length > 0 && (rest ? of(p).rests(0.2) : of(p).tick(0.2))
-    const was = g.surfaceAt; g.surfaceAt = (x, z) => { for (const f of beds.get(g)?.all ?? []) { const s = f.alive && f.ground(x, z); if (s) return s } return was?.(x, z) ?? 'stone' }
+    const was = g.surfaceAt; g.surfaceAt = (x, z) => { for (const f of beds.get(g)?.all ?? []) { const s = f.alive && f.ground(x, z); if (s) return s } return was?.(x, z) ?? 'stone' }; g._warm = (x, z) => { for (const f of beds.get(g)?.all ?? []) if (f.alive && f.warm && f.at([x, z])) return true; return false }
   },
   sceneStart(g) { beds.set(g, { all: [] }) },
   tick(g) { hoursOf(g).tick(); for (const f of beds.get(g)!.all) { f.tick(); if (g.tool.catalog && g.clock.tick === 30) f.blocked() } },

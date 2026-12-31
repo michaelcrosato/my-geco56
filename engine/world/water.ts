@@ -269,7 +269,7 @@ const round = (v: number) => Math.round(v * 4096) / 4096, SIGHT = new Sight()
 const SURF = 0.12
 /** @internal Tells the author when a pool is no pool: hardly any water over the ground, or a surface that hangs in the air beside it. */
 export function inspect(w: Water, o: WaterOptions) {
-  const g = w.g, a = o.area; if (!w.alive || !a || w.kind === 'ice') return
+  const g = w.g, a = o.area; if (!w.alive || !a || w.kind === 'ice' || g._iced?.((w.bounds[0] + w.bounds[2]) / 2, (w.bounds[1] + w.bounds[3]) / 2) !== undefined) return
   const [x0, z0, x1, z1] = w.bounds, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, land = !!w.terrain, at = `[${Math.round(cx)}, ${Math.round(cz)}]`, out = (t: number) => w.shore ? w.shore.reach(t) : a.size ? Math.min(a.size[0] / 2 / Math.max(1e-6, Math.abs(Math.cos(t))), a.size[1] / 2 / Math.max(1e-6, Math.abs(Math.sin(t)))) : (x1 - x0) / 2
   let deep = w.level - g.groundAt(cx, cz), open = 0, drop = 0; for (let i = 0; i < 24; i++) {
     const t = i / 24 * 6.283185, c = Math.cos(t), s = Math.sin(t), r = out(t); deep = Math.max(deep, w.level - g.groundAt(cx + c * r * 0.5, cz + s * r * 0.5)); const y = w.level - g.groundAt(cx + c * (r + 0.4), cz + s * (r + 0.4))
@@ -337,6 +337,9 @@ const WATER = /* wgsl */`#include object, shade, behind
 #endif
 #if SWELL
 #include swell
+#endif
+#if VEIL
+#include frozen
 #endif
 struct In {
   position: vec3f,
@@ -425,7 +428,11 @@ fn awayAt(p: vec3f) -> f32 {
 #endif
   v.uv = in.uv; v.foot = in.aFoot; v.run = vec4f(in.aFlow.xy, fract(in.aFlow.z), in.aFlow.w); v.wave = vec4f(1, 0, 0, floor(in.aFlow.z) / 64.0);
 #else
-  let bed = bedDepth(p.xz); let calm = smoothstep(0.0, 0.6 + m.uSea.y * 3.4, bed) * hush(p.xz); let away = awayAt(p); var d = vec3f(0); var top = 0.0; var turns: array<f32, ${WAVES}>;
+  let bed = bedDepth(p.xz); var calm = smoothstep(0.0, 0.6 + m.uSea.y * 3.4, bed) * hush(p.xz);
+#if VEIL && !LAVA
+  calm *= 1.0 - smoothstep(0.25, 0.55, frozenAt(p)); // ice lies still
+#endif
+  let away = awayAt(p); var d = vec3f(0); var top = 0.0; var turns: array<f32, ${WAVES}>;
   for (var i = 0; i < ${WAVES}; i++) { let w = m.uWave[i]; let l = length(w.xy); let a = dot(w.xy, p.xz) - w.w; turns[i] = a - 0.25; let s = swing(a) * w.z; let y = swing(a - 0.25) * w.z; top += y; d += vec3f(w.xy / l * s, y).xzy * smoothstep(0.42, 0.2, cell * l); }
   v.wave = vec4f(calm, top / max(m.uSea.y, 0.001), 0, 0);
 #if SURF
@@ -787,6 +794,9 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 #endif
 #if GLOWS
   let bubble = smoothstep(0.55, 0.9, textureSample(tRip, tRipS, q * 0.07 + m.uScroll.xy * 0.4).a); col += m.uGlowCol * m.uClear.z * (0.35 + bubble * 0.9) * (0.85 + 0.15 * sin(time * 1.3 + q.x * 0.4));
+#endif
+#if VEIL && !ICE
+  { let there = onWater(vec4f(col, 1), v.at, light, px, dist * 2.0 * g.texel.y / g.proj[1][1]); col = mix(there.rgb, mir, F * there.a * 0.5); alpha = mix(alpha, 1.0, there.a * smoothstep(-0.02, 0.05, thick)); show *= 1.0 - there.a; }
 #endif
   return vec4f(mix(col, air.rgb, air.a) * alpha, alpha * (1.0 - show * (1.0 - air.a)));
 #endif

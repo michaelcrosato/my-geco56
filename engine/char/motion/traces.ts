@@ -74,7 +74,7 @@ export class Traces {
       // None under water, and none where his feet were before somebody put him elsewhere.
       const { g, pos } = this.c, sea = g.water; if (Math.abs(_a.x - pos.x) + Math.abs(_a.z - pos.z) > this.c.height || sea && sea.depth(_a.x, _a.z) > 0.02 && sea.height(_a.x, _a.z) > _a.y) continue
       const [color, takes, seconds] = SOLES[this.on], long = 0.47 * this.body.size.hip * this.c.scale.y, host = q.floor.host && 'data' in q.floor.host ? q.floor.host : undefined, on = host?.data.surface as string | undefined ?? g.surfaceAt?.(_a.x, _a.z) ?? 'stone'
-      if (this.much > 0.06 && !(this.on === 'wet' && DRINKS.test(on)) && !puddleAt(g, _a)) g.decal?.('foot', [_a.x - Math.sin(way) * 0.2 * long, _a.y, _a.z - Math.cos(way) * 0.2 * long], { size: [0.85 * long, long], rot: way, color: color || this.dirt.value, seconds, opacity: Math.min(1, 1.15 * this.much), on: moves(host) ? host : undefined })
+      if (this.much > 0.06 && !(this.on === 'wet' && (DRINKS.test(on) || (g as Partial<typeof g>).prints?._drips(this.c) /* they are drawn as everybody's */)) && !puddleAt(g, _a)) g.decal?.('foot', [_a.x - Math.sin(way) * 0.2 * long, _a.y, _a.z - Math.cos(way) * 0.2 * long], { size: [0.85 * long, long], rot: way, color: color || this.dirt.value, seconds, opacity: Math.min(1, 1.15 * this.much), on: moves(host) ? host : undefined })
       this.much = Math.max(0, this.much - takes); if (!this.much) this.on = undefined
     }
   }
