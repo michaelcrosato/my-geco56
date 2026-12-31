@@ -30,8 +30,8 @@ async function room(n, body, { config = '', sim = { ping: 40, jitter: 10, loss: 
     /** Nobody drifted, and the same step gave the same fingerprint everywhere. */
     async same() {
       assert.ok((await s.all((g) => !(g.camera.target?.tags && g.player.entity) || g.camera.target === g.player.entity)).every(Boolean), 'a camera looks at somebody else')
-      const got = await s.all((g) => ({ differed: g.net.session.differed, prints: [...g.net.session.prints] })), first = new Map(got[0].prints); let n = 0
-      for (const x of got) { assert.equal(x.differed, 0); for (const [k, v] of x.prints) if (first.has(k)) { n++; assert.equal(v, first.get(k), `step ${k}`) } } assert.ok(n > 1, 'nothing was compared')
+      const got = await s.all((g) => ({ differed: g.net.session.differed, at: g.net.session.differ?.step, prints: [...g.net.session.prints] })), first = new Map(got[0].prints); let n = 0
+      for (const x of got) { assert.equal(x.differed, 0, `out of step ${x.differed} times, first found on step ${x.at}`); for (const [k, v] of x.prints) if (first.has(k)) { n++; assert.equal(v, first.get(k), `step ${k}`) } } assert.ok(n > 1, 'nothing was compared')
     },
     /** Everybody is in the same round again, under this host, and nobody still waits to be told of it. */
     async together(host) { const t = Date.now(), ms = await patience(25000); for (let n = 0; n < 4; await new Promise((k) => setTimeout(k, 60))) { const l = await s.all((g) => { const s = g.net.session, r = s?.h.room; return s?.on && !s.stale && !s.starting && !s.catching && g.net.status === 'playing' && s.log.last - s.step < 20 && [`${g.net.people.find((p) => p.host)?.name} ${r.term} ${s.scene.at}`, s.step] }), far = l.map((x) => x[1]); n = l.every((x) => x && x[0] === l[0][0]) && l[0][0].startsWith(host + ' ') && Math.max(...far) - Math.min(...far) < 40 ? n + 1 : 0; if (Date.now() - t > ms) throw new Error(`not together under ${host} after ${ms} ms: ${JSON.stringify(l)}`) } },
@@ -212,11 +212,22 @@ test('a lost connection comes back where it was', async () => {
   await cut(bob, true); await bob.p.waitForFunction(() => window.__geco.g.net.status === 'lost', null, { timeout: await patience(20000) }); const at = await bob.eval((g) => g.net.session.step); await cut(bob, false)
   await s.until((g, at) => g.net.status === 'playing' && g.net.session.step > at + 100 && g.net.session.log.last - g.net.session.step < 20, at); await s.play(78); await s.same(); assert.equal(await s.pages[1].eval((g) => g.net.session.mended), 0); await s.close()
 })
-test('through a relay of your own: a direct line forms, and when it dies without a word the relay carries on until there is a new one', async () => {
-  const relay = await startRelay({ port: 0 }), s = await room(2, ARENA, { config: 'bots: true', sim: undefined, tool: { where: [relay.url], ice: [] } }); await s.all(move)
+test('while the computer holds the place of somebody, all machines do the same: what they had just pressed, and how they look from the side, only their own machine knows; and they have it again when they are back, however soon', async () => {
+  const s = await room(2, `g.plane({ size: 60 }); g.on('join', () => { g.state.back = true }); for (const p of g.players) { const e = p.entity = g.ball({ pos: [p.index * 3 - 4, 1, 0], r: 0.6, body: 'dynamic' }); if (p.index < 2) p.camera.follow(e, 'side')
+    e.update = () => { e.vel.x += p.input.move.x * 0.5; if (p.input.pressed('jump')) { e.vel.y = 6; p.score++ } }; p.think = () => p.input.set({ dir: { x: Math.sin(g.time * 2 + p.index), z: 0 } }) } g.camera.follow(g.player.entity!, 'side')`, { config: 'bots: true' }), [ann, bob] = s.pages
+  // The room does this with somebody it has not heard for six seconds. quick: their hello is here before the next step.
+  const lose = (g, quick) => { const { room, session: s } = g.net, m = room.members[1]; m.away = true; room.on.left(m); if (quick) { m.away = false; room.on.joined(m, { on: true, at: s.scene.at, have: s.log.last, term: room.term }) } room.share() }
+  // Their own machine runs through the step with which the computer takes over as well, once they are back, and a timer of their page may fire right before it, as between any two: here it does.
+  await bob.eval((g) => { const s = g.net.session, step = g._tick.bind(g); g._tick = () => { if (s.step < s.log.last && new TextDecoder().decode(s.log.get(s.step + 1)).includes('"leave"')) g.player.input.set({ press: ['jump'], hold: ['jump'] }); return step() } })
+  await s.play(60); await ann.eval(lose); await s.until((g) => g.state.back); await ann.eval(lose, true); const cy = await s.add('Cy'); assert.equal(await cy.eval((g, c) => g.net.join(c), s.code), true); await s.until((g) => g.net.status === 'playing' && g.players[2].name === 'Cy' && !g.players[2].bot)
+  await s.play(78); await s.same(); assert.deepEqual(await s.all((g) => g.players.map((p) => p.bot)), Array(3).fill([false, false, false, true])); await s.close()
+})
+test('through a relay of your own: a direct line forms, and when it dies without a word the relay carries on until there is a new one', async (t) => {
+  const relay = await startRelay({ port: 0 }); t.after(() => relay.close()) // also when the test fails: its server would keep the process for ever
+  const s = await room(2, ARENA, { config: 'bots: true', sim: undefined, tool: { where: [relay.url], ice: [] } }); await s.all(move)
   await s.until((g) => [...g.net.room.lines.values()][0].kind === 'direct', null, 15000); await s.all((g) => { const d = [...g.net.room.lines.values()][0].direct; window.born = d.since; d.send = () => {}; d.fast.onmessage = d.sure.onmessage = null })
   await s.until((g) => [...g.net.room.lines.values()][0].direct?.since !== window.born, null, 25000); const at = await s.pages[1].eval((g) => g.net.session.step); await s.until((g, at) => g.net.status === 'playing' && g.net.session.step > at + 90, at, 12000); await s.until((g) => [...g.net.room.lines.values()][0].kind === 'direct', null, 15000)
-  await s.play(78); await s.same(); assert.deepEqual(await s.pages[0].eval((g) => g.players.map((p) => p.name)), ['Ann', 'Bob', 'CPU 1', 'CPU 2']); await s.close(); await relay.close()
+  await s.play(78); await s.same(); assert.deepEqual(await s.pages[0].eval((g) => g.players.map((p) => p.name)), ['Ann', 'Bob', 'CPU 1', 'CPU 2']); await s.close()
 })
 test('phones are controllers for one shared screen: Play online on a computer offers it, they join, steer the menus and play', async (t) => {
   const dir = path.join(ROOT, '.cache', 'tests', `net-${process.pid}-pads`); fs.mkdirSync(path.join(dir, 'assets'), { recursive: true }); dirs.push(dir); fs.writeFileSync(path.join(dir, 'assets', 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
