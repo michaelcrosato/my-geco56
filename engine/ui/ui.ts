@@ -324,7 +324,7 @@ export class Ui {
   }
 
   // ---- running ----
-  private posed = 0
+  private posed = 0; /** Seconds for which more than one has played. */ private several = 0
   /** @internal */ frame(dt: number) {
     const g = this.g, hold = !!g.tool.hold; if (hold && g.paused) dt = Math.max(dt, 0.6)
     for (const j of [...this.due]) if ((j.t -= dt) <= 0) { const i = this.due.indexOf(j); if (i >= 0) this.due.splice(i, 1); guard('interface', j.fn) }
@@ -333,7 +333,7 @@ export class Ui {
     if (this.shell.acting) this.talk.tick(dt); if (this.shell.acting || g.paused && !this.shell.pausing) { this.talk.settle(); this.boxes.tick() }
     if (!g.demo) { for (const h of this.huds) h.frame(dt); if ((this.glance -= dt) < 0) this.look(); this.seat(); for (const h of this.huds) h.follow(dt) }
     // Whoever plays is photographed while they stand there: at the end they may be gone.
-    if (!g.demo && g.players.length > 1 && g.time > 0.5 && (this.posed -= dt) < 0) { this.posed = 1; for (const p of g.players) if (p.entity?.alive && !this.shell.chosenBy(p)?.model) this.studio.portrait(null, p.entity, `p:${p.index}`) }
+    if (g.demo || g.players.length < 2 || g.time <= 0.5) this.several = 0; else if ((this.several += dt) > (g.work > 12 ? 20 : 0) /* where pictures have no time to spare it waits a while */ && (this.posed -= dt) < 0) { this.posed = 1; for (const p of g.players) if (p.entity?.alive && !this.shell.chosenBy(p)?.model) this.studio.portrait(null, p.entity, `p:${p.index}`) }
     this.studio.frame(dt)
     if (hold) this.step(dt)
   }
