@@ -82,7 +82,7 @@ const HANDS: readonly LimbName[] = ['handL', 'handR'], TAU = Math.PI * 2, wave =
 
 /** Both palms on a wall that he runs into: there before he is, so that his arms catch him; and as long as he pushes. On the last metre he comes upright, or he would have his head in it. On a beam that he does not fit under as well: then he looks what is behind it. */
 const palms: HeroHabit = {
-  say: text`Run straight at a wall.`, limb: 'arms', after: 0.05, out: 0.13, back: 0.22, patience: 0.1, mind: () => ({ at: new Vector3(), out: new Vector3(), high: 0, beam: 0, gap: 9, /** How much he leans on a wall, and bends before a beam. */ leans: 0, bends: 0 }),
+  say: text`Run straight at a wall.`, limb: 'arms', after: 0.05, out: 0.13, back: 0.22, patience: 0.1, mind: () => ({ at: new Vector3(), out: new Vector3(), high: 0, beam: 0, gap: 9, /** Metres that it goes back on a metre up. */ back: 0, /** How much he leans on a wall, and bends before a beam. */ leans: 0, bends: 0 }),
   want: (f, _s, on) => {
     const { cue, size, reach: k, on: d, at, speed, mind: m } = f, asks = cue.asked > (on ? 0.3 : 0.8); if (cue.on !== 'ground' || cue.job /* a door, say */ || cue.tall < 0.9 || !asks && speed < 1.5) return false
     // He may be drawn lower than he is, on his way up stairs for one: inside a tread no ray finds the next.
@@ -93,18 +93,19 @@ const palms: HeroHabit = {
       // Under one that he only has to duck for he runs on.
       const duck = feet + (HELP.roof[1] + 0.02) * f.who.height; if (h > duck && f.ray(w.at.x - 0.04 * w.out.x, duck - 0.01, w.at.z - 0.04 * w.out.z, 0, 1, 0, h - duck + 0.01)) { w = null; continue } beam = b * size.shoulder; break
     }
-    if (!w || Math.abs(w.out.y) > 0.3) return false; m.beam = beam; const { out } = w, face = -(d.x * out.x + d.z * out.z), gap = (at.x - w.at.x) * out.x + (at.z - w.at.z) * out.z; if (face < (on ? 0.7 : 0.82)) return false
-    m.at.copy(w.at); m.out.set(out.x, 0, out.z).normalize(); if (gap > near && speed < 1) return
+    // Rock that leans back stands nearer to his feet than to his hands.
+    if (!w || Math.abs(w.out.y) > (beam ? 0.3 : 0.55)) return false; const leans = !beam && w.out.y > 0.12; m.beam = beam; m.back = leans ? w.out.y / Math.hypot(w.out.x, w.out.z) : 0; m.out.set(w.out.x, 0, w.out.z).normalize(); const { out } = leans ? m : w, face = -(d.x * out.x + d.z * out.z), gap = (at.x - w.at.x) * out.x + (at.z - w.at.z) * out.z; if (face < (on ? 0.7 : 0.82)) return false
+    m.at.copy(w.at); if (gap > near && speed < 1 && !leans) return
     // A low wall takes the hands on its edge. Steps are no wall: not quite half way up to that edge one of them stands nearer. The foot of a wall is lower than that.
     if (beam) m.high = 0; else if (!on) { const h = 1.05 * size.shoulder, t = f.ray(m.at.x - m.out.x * 0.05, at.y + h, m.at.z - m.out.z * 0.05, 0, -1, 0, h - y + 0.1 /* a look is as thick as a finger */); m.high = t && t.out.y > 0.8 ? t.at.y - at.y : 0
-      const low = f.ray(at.x, Math.max(at.y + 0.45 * (m.high || h), feet + 0.2 * k), at.z, d.x, 0, d.z, gap / face + 0.1); if (low && (at.x - low.at.x) * m.out.x + (at.z - low.at.z) * m.out.z < gap - 0.12) return
+      const low = f.ray(at.x, Math.max(at.y + 0.45 * (m.high || h), feet + 0.2 * k), at.z, d.x, 0, d.z, gap / face + 0.1); if (!leans && low && (at.x - low.at.x) * m.out.x + (at.z - low.at.z) * m.out.z < gap - 0.12) return
       // A tall step can be at chest height for a toy. Keep the hands
       // free if the controller will walk straight up onto it.
       if (m.high && at.y + m.high <= cue.pos.y + f.who.mover.s.step + 0.015) return false
     }
     return m
   },
-  at: (f, s, m, g) => { const { at, reach: k, size } = f, n = m.out, gap = (at.x - m.at.x) * n.x + (at.z - m.at.z) * n.z, low = m.high > 0, x = (s ? -1 : 1) * (size.wide + 0.05 * k), y = low ? m.high : m.beam || (0.9 + (s ? 0.03 : 0)) * size.shoulder, z = low ? gap + 0.05 * k : gap; g.kind = 'point'; g.palm = 'flat'; if (low) { g.out.x = g.out.z = 0; g.out.y = 1 } else copy(g.out, n); g.at.x = at.x - n.x * z - n.z * x; g.at.y = at.y + y; g.at.z = at.z - n.z * z + n.x * x },
+  at: (f, s, m, g) => { const { at, reach: k, size } = f, n = m.out, gap = (at.x - m.at.x) * n.x + (at.z - m.at.z) * n.z, low = m.high > 0, x = (s ? -1 : 1) * (size.wide + 0.05 * k), y = low ? m.high : m.beam || (0.9 + (s ? 0.03 : 0)) * size.shoulder, z = low ? gap + 0.05 * k : m.back ? gap + m.back * (y - 0.58 * size.shoulder) : gap; g.kind = 'point'; g.palm = 'flat'; if (low) { g.out.x = g.out.z = 0; g.out.y = 1 } else copy(g.out, n); g.at.x = at.x - n.x * z - n.z * x; g.at.y = at.y + y; g.at.z = at.z - n.z * z + n.x * x },
   // The faster he comes, the sooner: where he is a moment later his face has to be before the wall.
   pose: ({ at, speed, reach: k, mind: m }, p) => { const gap = m.gap = (at.x - m.at.x) * m.out.x + (at.z - m.at.z) * m.out.z; p.begin(false).chest(speed < 1 ? 0.12 : 0.02).head(0.04); return m.beam ? 0 : smooth(1.05, 0.5, (gap - 0.045 * speed) / k) },
   lay: (f, _s, share, add) => {

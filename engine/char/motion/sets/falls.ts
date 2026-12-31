@@ -103,12 +103,20 @@ export const falls: MoveSet = {
   // Both feet overtake him.
   whoops: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.7, say: text`Turn on oil at a sprint.`, cut: { ...THROWN, jump: 0 }, then: { land: 'dazed' }, begin: (b: Body) => lost(b, 2.4), step: (b) => flight(b as Body), look: { effort: 'hah', face: 'shock', stance: 'whoops', feet: 'free' } },
   // Too steep to stand: down on his seat, faster and faster. Whoever wants to go up still can.
-  hill_slide: { of: 'falls', like: 'slide', say: text`Run down where it is too steep to walk: you slide. Steer with the stick, pull it back to brake, [jump] off the end.`, starts: { world: 'ground' }, tall: 0.6, nums: { grip: 3.5 }, cut: { jump: 0, dash: 0, roll: 0, crouch: false, world: false }, then: { left: 'fall' },
-    when: (b: Body) => { const now = b.e.g.clock.tick; if (!steep(b)) { b.level = now; return 'it is not steep, or he does not go down' } return (now - b.level) * STEP < HELP.hill[1] ? 'not for long enough yet' : undefined }, begin: (b: Body) => { b.stick = b.dust = 0; b.e.g.sfx?.('skid', { at: b.e, volume: 0.25 }) },
+  hill_slide: { of: 'falls', like: 'slide', say: text`Run down where it is too steep to walk: you slide. Steer with the stick, pull it back to brake, [jump] off the end.`, starts: { world: ['ground', 'air'] }, tall: 0.6, nums: { grip: 3.5 }, cut: { jump: 0, dash: 0, roll: 0, crouch: false, world: false }, then: { left: 'fall' },
+    when: (b: Body) => {
+      const { m } = b; if (!m.grounded) return !b.flows ? 'he falls' : m.leant > 0.05 && b.vel.y < 0 ? undefined : 'nothing steep is under him'
+      const now = b.e.g.clock.tick; if (!steep(b)) { b.level = now; return 'it is not steep, or he does not go down' } return (now - b.level) * STEP < HELP.hill[1] ? 'not for long enough yet' : undefined
+    },
+    begin: (b: Body) => {
+      const { m, vel: v } = b, n = m.slope; b.stick = b.dust = 0; b.e.g.sfx?.('skid', { at: b.e, volume: 0.25 }); if (m.grounded) return
+      // He has come down on it from above: what is left of that takes him along it.
+      m.normal.copy(n); const l = Math.hypot(n.x, n.z), s = clamp((v.x * n.x + v.z * n.z) / l - v.y * n.y * l, 0.45 * b.e.speed, 1.2 * b.e.speed * Math.min(1, n.y / STEEPEST)) - (v.x * n.x + v.z * n.z) / l; v.x += n.x / l * s; v.z += n.z / l * s; v.y = 0; if (!b.e.strafe) b.yaw = yawOf(v.x, v.z)
+    },
     step: (b: Body) => {
-      const { e, m, vel: v } = b, n = m.normal, s = b.speed, hill = (n.x * v.x + n.z * v.z) / Math.max(s, 0.1), back = pushed(b) && Math.abs(b.pad.turn) > 2; v.x += n.x * 22 * STEP; v.z += n.z * 22 * STEP
+      const { e, m, vel: v } = b, n = m.normal, s = b.speed, hill = (n.x * v.x + n.z * v.z) / Math.max(s, 0.1), back = pushed(b) && Math.abs(b.pad.turn) > 2; m.slides = b.flows; v.x += n.x * 22 * STEP; v.z += n.z * 22 * STEP
       b.stick = hill < 0.15 ? b.stick + STEP : 0; if (b.stick > (pushed(b) && !back ? 0.16 : 0.6) || hill < 0.3 && b.speed < 0.4 * e.speed) return ''
-      const most = e.sprintSpeed * DRIVE.cap[1], over = Math.min(1, most / Math.max(b.speed, 0.1)); v.x *= over; v.z *= over; b.glide((b.stick ? 6 : b.n.grip) + (back ? 12 : 0), back ? 0 : 0.5)
+      const most = e.sprintSpeed * DRIVE.cap[1] * Math.min(1, n.y / STEEPEST), over = Math.min(1, most / Math.max(b.speed, 0.1)); v.x *= over; v.z *= over; b.glide((b.stick ? 6 : b.n.grip) + (back ? 12 : 0), back ? 0 : 0.5)
       if ((b.dust -= STEP) < 0 && m.grounded) { b.dust = 0.07; e.g.fx?.('step', e.pos, { amount: 0.8 }) }
     },
     look: { face: 'joy', stance: 'hill_slide', feet: 'free', join: 0.3 } },
@@ -124,6 +132,7 @@ export const falls: MoveSet = {
   look_back: { of: 'falls', like: 'run', legs: 1, say: text`A glance over your shoulder while you run on.`, beats: { turn: 0.2, see: 0.45, back: 0.25 }, look: { stance: 'look_back', part: 'head', side: 'foot' } } as HeroJob,
 }
 const GASP: RecipeOptions = { volume: 0.4, layers: [{ wave: 'noise', seconds: 0.16, attack: 0.03, filter: 'band', cutoff: 900, cutoffTo: 2600, q: 1.2, fade: 2, volume: 1.1 }, { wave: 'tri', freq: 520, to: 880, seconds: 0.11, fade: 2, volume: 0.35 }] }
+/** Cosine of the steepest hill that one can stand on. Down what is steeper than that nobody gets faster along the ground: the more of it goes down. */ const STEEPEST = 0.64
 /** Does he go another way than the stick points, by more than so many radians, or on without it? */
 const astray = (b: Body, by: number) => b.pad.push < 0.2 || Math.abs(b.pad.turn) > by
 /** Ground that he cannot stand on, while he goes down it or wants to. */
