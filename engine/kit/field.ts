@@ -214,7 +214,7 @@ export class Field {
   /** Takes it away, with all that grows there. */
   remove() { if (!this.alive) return; this.alive = false; for (const f of this.leave) f(); for (const w of this.workers.values()) w.end(); for (const f of [...this.framed.values(), ...this.marks]) f.dispose(); this.plants?.clear(); this.crows?.clear(); this.warm = false; this.tent?.removeFromParent(); this.tent?.geometry.dispose(); this.tent?.material.dispose(); this.earth?.dispose(); this.body?.remove() }
 }
-/** Metres that a raised bed is high. */ const RIM = 0.17; /** Share of the grass that stands where nobody has dug yet, and metres over which it goes over into the meadow. */ const LAWN = 0.44, FADES = 1.8; /** Squares after taps that are framed at most. */ const MARKS = 16
+/** Metres that a raised bed is high. */ const RIM = 0.17; /** Share of the grass that stands where nobody has dug yet, and metres over which it goes over into the meadow. */ const LAWN = 0.28, FADES = 3; /** Squares after taps that are framed at most. */ const MARKS = 16
 /** Does it stand alone on a hill of its own? */ const single = (look: string) => LOOKS[look].to === 1
 /** The frame of a raised bed: boards with posts at the corners, or stones side by side; and the earth in it, on which one stands. */
 function frameModel(g: Game, w: number, d: number, stones: boolean): Sculpture {
