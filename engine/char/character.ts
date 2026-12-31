@@ -31,6 +31,7 @@ import type { V3 } from './motion/move'
 import { chosen, type Habit, type HabitsOptions } from './motion/habits'
 import { careFor, Poser } from './motion/poser'
 import { stepRiders } from './borne'
+import { cargoOf } from './carry'
 import { stepToys } from './toys'
 import { paired, stepPairs } from './motion/pairs'
 import { Runner } from './motion/runner'
@@ -255,6 +256,7 @@ export class Character extends Entity {
   get pacing() { return Math.hypot(this.vel.x, this.vel.z) }
   /** What it drives or rides. */
   get vehicle(): Vehicle | undefined { const v = this.parent as Vehicle | undefined; return v?.rider === this ? v : undefined }
+  /** Whom or what it carries just now: a friend on its back, a crate. hero.carries === friend; friend.carriedBy === hero. */ get carries(): Entity | undefined { return cargoOf(this) }
   /** What it is doing. */
   get doing() { return this.skills.doing }
   // By the names of the moves (motion/law.ts).
@@ -284,7 +286,7 @@ export class Character extends Entity {
   _through(gate: Gate, turn: number) {
     const { before, now } = this.cues, half = this.height / 2, on = (p: V3) => { _v.set(p.x, p.y + half, p.z); gate.place(_v); p.x = _v.x; p.y = _v.y - half; p.z = _v.z }, way = (p: V3) => { gate.way(_v.set(p.x, p.y, p.z)); p.x = _v.x; p.y = _v.y; p.z = _v.z }
     for (const q of [before, now] as Note[]) { on(q.pos); on(q.eyes); way(q.vel); way(q.push); way(q.wind); q.yaw = wrapAngle(q.yaw + turn); if (!gate.flat && !gate.other.flat) { way(q.floor.out); way(q.floor.push) } } now.still = true; now.leaps++ /* what holds on to the world lets go */; this._rules.through?.(gate)
-    if (Math.hypot(this.vel.x, this.vel.z) > this.speed && !this.mover.grounded) this.skills.keep = 9 // flung out of a wall he flies on, wherever the stick points
+    if (Math.hypot(this.vel.x, this.vel.z) > this.speed && !this.mover.grounded && !this.carriedBy) this.skills.keep = 9 // flung out of a wall he flies on, wherever the stick points
   }
   /** @internal When everybody has moved: writes down what a look may know, also of those who are carried. */ _tell() { this._rules.tell(this.cues.next(this, this.lifted > 9)) }
   /** Does deep water carry it? */ swimming = false

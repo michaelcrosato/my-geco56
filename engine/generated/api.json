@@ -4253,6 +4253,11 @@
      "doc": "Has it this move, for play() or do()?"
     },
     {
+     "name": "carries",
+     "sig": "carries: Entity",
+     "doc": "Whom or what it carries just now: a friend on its back, a crate. hero.carries === friend; friend.carriedBy === hero."
+    },
+    {
      "name": "center",
      "sig": "center: Vector3",
      "doc": "Middle of the body."
@@ -5153,6 +5158,11 @@
      "name": "can",
      "sig": "can(move: string): boolean",
      "doc": "Has it this move, for play() or do()?"
+    },
+    {
+     "name": "carries",
+     "sig": "carries: Entity",
+     "doc": "Whom or what it carries just now: a friend on its back, a crate. hero.carries === friend; friend.carriedBy === hero."
     },
     {
      "name": "center",
@@ -6647,6 +6657,11 @@
      "name": "brain",
      "sig": "brain: Brain",
      "doc": "Its mind, if it has one: e.brain.state, e.brain.target."
+    },
+    {
+     "name": "carriedBy",
+     "sig": "carriedBy: Entity",
+     "doc": "Who carries it: in the arms, on the back, in the hands. Whoever sits in a car has it as parent instead."
     },
     {
      "name": "chase",
@@ -10450,6 +10465,11 @@
      "name": "bump",
      "sig": "bump(v: number): this",
      "doc": "Squashes it (below 0) or stretches it for a moment, like rubber: 3 is a hop, -6 a hard landing."
+    },
+    {
+     "name": "carries",
+     "sig": "carries: Entity",
+     "doc": "Whom or what it carries just now: a friend on its back, a crate. hero.carries === friend; friend.carriedBy === hero."
     },
     {
      "name": "center",

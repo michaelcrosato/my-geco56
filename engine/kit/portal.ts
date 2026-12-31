@@ -1,6 +1,7 @@
 // Portals: two openings, and whoever goes into one comes out of the other. The rules stand in physics/gates.ts, the pictures in render/panes.ts. Here is what a game calls, and all that makes one believe it: whoever stands in
 // an opening is seen on both sides, lamps shine through, sounds come through, walkers and the computer's own players know the way, and the camera of whoever goes through does not jump.
 import { BoxGeometry, BufferGeometry, Group, Material, Matrix4, Mesh, type Object3D, Quaternion, SkinnedMesh, TorusGeometry, Vector3 } from 'three'
+import { bearerOf } from '../char/carry'
 import type { Character } from '../char/character'
 import { Twins } from '../char/creature-draw'
 import { Entity } from '../core/entity'
@@ -245,8 +246,8 @@ export const portalPlugin: Plugin = {
   },
   postTick(g) {
     const l = portals.get(g), G = g.physics.gates; if (!l?.length || !G) return
-    for (const [e, x, turned] of G.pass()) {
-      const p = l.find((q) => q.gate === x)!, me = (e as { player?: Player }).player?.input, tilts = (x.flat || x.other.flat) && !!(e as { mover?: unknown }).mover; let turn = turned; if (me) { me._turned(turn, tilts ? x : undefined); if (tilts && me.view === 'first') { turn += me.yaw - e.yaw; e.yaw = me.yaw; e._q0.copy(e.quat) } } (e as { _through?(x: Gate, turn: number): void })._through?.(x, turn); g.torches?.get(e as Character)?.through(x); pulled.get(g)!.delete(e); for (const rig of g.render?.rigs ?? []) if (rig.target === e && !rig.inShot) { rig.through(x, turn); shows.get(g)!.passed(rig, x) } e.emit('portal', p); const s = p.o.sfx ?? 'whoosh'; if (s && e.vel.lengthSq() > 0.2) guard('g.portal sfx', () => g.sfx?.(s, { at: p.other, volume: 0.35, pitch: 0.8 }))
+    for (const [e, x, turned, by] of G.pass((e) => bearerOf(g, e) ?? e.data.$rider /* a board goes with whoever stands on it */)) {
+      const p = l.find((q) => q.gate === x)!, me = (e as { player?: Player }).player?.input, tilts = (x.flat || x.other.flat) && !!(e as { mover?: unknown }).mover; let turn = turned; if (me) { me._turned(turn, tilts ? x : undefined); if (tilts && me.view === 'first') { turn += me.yaw - e.yaw; e.yaw = me.yaw; e._q0.copy(e.quat) } } (e as { _through?(x: Gate, turn: number): void })._through?.(x, turn); g.torches?.get(e as Character)?.through(x); pulled.get(g)!.delete(e); for (const rig of g.render?.rigs ?? []) if (rig.target === e && !rig.inShot) { rig.through(x, turn); shows.get(g)!.passed(rig, x) } e.emit('portal', p, e, by); for (const c of e.children) if (c.actor) c.emit('portal', p, c, e); const s = p.o.sfx ?? 'whoosh'; if (s && !by && e.vel.lengthSq() > 0.2) guard('g.portal sfx', () => g.sfx?.(s, { at: p.other, volume: 0.35, pitch: 0.8 }))
     }
   },
   frame(g) { if (portals.get(g)?.length) shows.get(g)!.frame() },

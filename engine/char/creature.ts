@@ -24,6 +24,7 @@ import { Walker, waysOf, type Manner } from './creature-walk'
 import { leave, type Leaves } from '../kit/status'
 import { openAt } from '../ai/body'
 import { underfoot } from '../world/underfoot'
+import { cargoOf } from './carry'
 import { letsGo } from './skills'
 import type { Print } from './motion/body'
 import { ruled, Skills, type Girth, type HeroOptions } from './skills'
@@ -258,6 +259,7 @@ export class Creature extends Entity {
     this.wish.set(x, 0, z); if (this.wish.lengthSq() > 1) this.wish.normalize(); this.gait = run ? 1 : 0; if (this.runner) this.runner.b.runs = run; return this
   }
   /** Does deep water carry it? */ get swimming() { return !!this.walker?.swimming }
+  /** Whom or what it carries just now: a friend on its back, a crate. hero.carries === friend; friend.carriedBy === hero. */ get carries(): Entity | undefined { return cargoOf(this) }
   /** What it is doing: 'stand', 'run', 'jump', 'fall', 'swim', 'wall', 'hang', 'climb', 'glide' …. */
   get doing() { return this.skills.doing }
   /** @internal */ _fresh() { this.walker?.fresh(); this.runner?.fresh() }

@@ -232,3 +232,15 @@ test('through a portal goes with her who sits on her back, and the board she sta
   b.pos.set(-30, 0, 0); b._snap(); board.pos.set(0, 0, 1); board._snap(); h.pos.set(0, 0, 0); h.yaw = 0; h._snap(); await L.go(0.3); assert.equal(await L.do(h, 'ride', board), true); await L.go(4, { dir: V(0, 1), each: () => h.pos.x < 30 }); await L.go(0.4, { dir: V(0, 1) }); assert.ok(h.pos.x > 55 && board.data.$rider === h && flat(board.pos, h.pos) < 0.1, 'on the board')
   h.pos.set(-60, 0, 0); h._snap(); await L.go(0.2); assert.ok(!board.data.$rider && board.pos.x > 55, 'left behind'); const { z } = board.pos; await L.go(0.5); assert.equal(board.pos.z, z, 'and lies still'); await L.close()
 })
+
+test('each passage through a portal is told once to everybody who goes through, and to whoever is carried by whom: in the arms, on the back, in the hands, under the feet; and one can ask who carries whom', async () => {
+  for (const [what, o] of [['arms', { tall: 1 }], ['back', {}], ['crate', {}], ['board', {}]]) {
+    const L = await lawn(`g.portal({ at: [0, 8], yaw: Math.PI }, { at: [60, 0], yaw: 0 }, { size: [2.4, 2.6] }); g.state.thing = ${what === 'board' ? `g.toy('board', { pos: [0, -1] })` : `g.box({ pos: [0, 0.25, -1], size: 0.5, body: 'dynamic' })`}; ${what === 'crate' ? 'g.carry(g.state.thing)' : ''}; const S = g.state; S.heard = []; g.on('portal', (e: any, from: any, by: any) => { S.heard.push([e, by, from.pos.x]) }); S.own = []; for (const e of [hero, b, S.thing]) e.on('portal', (_from: any, self: any, by: any) => { S.own.push([self, by]) })`, o), { h, b, g } = L, { thing, heard, own } = g.state, friend = what === 'arms' || what === 'back' ? b : thing
+    if (friend === b) await L.put(1.6); else { b.pos.set(-30, 0, 0); b._snap() } assert.deepEqual([h.carries, friend.carriedBy], [undefined, undefined])
+    h.pos.set(0, 0, friend === b ? 0 : -1.7); h.yaw = 0; h._snap(); await L.go(0.3); assert.equal(await L.do(h, { crate: 'lift', board: 'ride' }[what] ?? 'carry', friend), true, `${what}: ${h.why('carry')}`); await L.go(0.6); if (what !== 'board') assert.deepEqual([h.carries === friend, friend.carriedBy === h], [true, true], what)
+    let near = 9; await L.go(5, { dir: V(-0.1 * h.pos.x, 1), each: () => h.pos.x < 30 }); await L.go(0.5, { dir: V(0, 1), each: () => { near = Math.min(near, 2 - flat(h.pos, friend.pos)) } }); assert.ok(h.pos.x > 55 && near > 0.9, `${what}: at ${h.pos.x.toFixed(1)}, ${(2 - near).toFixed(2)} m apart`)
+    // And back again by the same way.
+    await L.go(0.2); await L.go(3, { dir: V(0, -1), each: () => h.pos.x > 30 }); await L.go(0.4, { dir: V(0, -1) }); assert.ok(h.pos.x < 5, `${what}: back at ${h.pos.x.toFixed(1)}`)
+    const names = heard.map(([e, by, x]) => `${e === h ? 'she' : 'it'}${by ? by === h ? ' by her' : ' by somebody' : ''} from ${x < 30 ? 'here' : 'there'}`); assert.deepEqual(names, ['she from here', 'it by her from here', 'she from there', 'it by her from there'], what); assert.deepEqual(own.map(([e, by]) => [e === h, by === h]), [[true, false], [false, true], [true, false], [false, true]], what); await L.close()
+  }
+})

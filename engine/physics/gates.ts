@@ -100,16 +100,18 @@ export class Gates {
   size(e: Entity): number {
     let r = this.sizes.get(e); if (r !== undefined) return r; r = 0.2; for (const c of e.body?.colliders ?? []) { const s = c.shape as any, t = c.translationWrtParent?.() as Vector3 | null, h = s.halfExtents; r = Math.max(r, (t ? Math.hypot(t.x, t.y, t.z) : 0) + (h ? Math.hypot(h.x, h.y, h.z) : (s.radius ?? 0.3) + (s.halfHeight ?? 0))) } this.sizes.set(e, r); return r
   }
-  /** Whoever has gone into an opening with this step comes out of the other one. Gives back who, into which, and by how much that has turned them round. */
-  pass(): [Entity, Gate, number][] {
-    const out: [Entity, Gate, number][] = []; for (const e of this.g.entities as Walker[]) {
-      if (e.parent || !e.alive && !e.tags.has('corpse') || e.pos.equals(e._p0) || e._jump || e.body?.kind === 'static' || e.tags.has('shot')) continue; const now = middle(e, e.pos, _a), was = middle(e, e._p0, _b)
+  /** Whoever has gone into an opening with this step comes out of the other one, and with him whom and what he carries, before him or behind him: they never go by themselves. bearer says who carries somebody. Gives back who, into which, by how much that has turned them round, and who has carried them. */
+  pass(bearer: (e: Entity) => Entity | undefined): [Entity, Gate, number, Entity?][] {
+    const out: [Entity, Gate, number, Entity?][] = []; let borne: [Entity, Entity][] | undefined; for (const e of this.g.entities as Walker[]) {
+      const by = bearer(e); if (by) { (borne ??= []).push([e, by]); continue } if (e.parent || !e.alive && !e.tags.has('corpse') || e.pos.equals(e._p0) || e._jump || e.body?.kind === 'static' || e.tags.has('shot')) continue; const now = middle(e, e.pos, _a), was = middle(e, e._p0, _b)
       for (const x of this.all) { if (!x.open || !x.walk) continue; const d = x.before(now), d0 = x.before(was); if (d > 0 || d0 <= 0 || d < -6 || !x.holds(_c.lerpVectors(was, now, d0 / (d0 - d)), 0.1)) continue; const yaw = e.yaw; this.send(e, x); out.push([e, x, e.yaw - yaw]); break }
-    } return out
+    }
+    if (borne) for (let i = 0; i < out.length; i++) for (const [e, by] of borne) if (by === out[i][0]) { const x = out[i][1], { yaw } = e; this.send(e, x, true); out.push([e, x, e.yaw - yaw, by]) }
+    return out
   }
-  /** Takes somebody through. */
-  send(e: Walker, x: Gate) {
-    const half = upright(e) ? (e.height ?? 1.8) / 2 : 0, o = x.other, over = (p: Vector3) => { p.y += half; x.place(p); p.y -= half }; over(e.pos); over(e._p0); const past = o.before(middle(e, e.pos, _a)); if (past < 1e-3) e.pos.addScaledVector(o.front, 1e-3 - past); x.way(e.vel); x.way(e._v0)
+  /** Takes somebody through. borne: he is where he is on somebody else, also if that is still before the opening. */
+  send(e: Walker, x: Gate, borne = false) {
+    const half = upright(e) ? (e.height ?? 1.8) / 2 : 0, o = x.other, over = (p: Vector3) => { p.y += half; x.place(p); p.y -= half }; over(e.pos); over(e._p0); const past = o.before(middle(e, e.pos, _a)); if (past < 1e-3 && !borne) e.pos.addScaledVector(o.front, 1e-3 - past); x.way(e.vel); x.way(e._v0)
     if (!upright(e)) { x.turn(e.quat); x.turn(e._q0); if (e.body?.kind === 'dynamic') x.way(e.body.spin) } else {
       // Nobody walks on his head: he looks where he looked, as far as that is along the ground.
       const f = x.way(_c.copy(e.forward)); if (Math.hypot(f.x, f.z) < 0.35) { if (o.flat) x.way(f.set(0, f.y < 0 ? 1 : -1, 0)); else f.copy(o.front) } if (Math.hypot(f.x, f.z) > 1e-3) e.yaw = yawOf(f.x, f.z); e._q0.copy(e.quat); const m = e.mover!; x.way(m.carry); m.ground = undefined; if (o.flat || x.flat) { m.grounded = false; m.free = 0.1 }
