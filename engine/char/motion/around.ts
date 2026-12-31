@@ -203,8 +203,9 @@ export class Senses implements Around {
     } return false
   }
   water() {
-    const a = this.wet; if (this.known(a)) return a.yes ? a.is : null; const p = this.b.e.pos, W = (this.b.e.g as any).water; a.is.depth = W?.depth?.(p.x, p.z) ?? 0; if (!(a.is.depth > 0)) return null
-    a.is.top = W.height(p.x, p.z); a.yes = a.is.top > p.y; return a.yes ? a.is : null
+    const a = this.wet; if (this.known(a)) return a.yes ? a.is : null; const p = this.b.e.pos, W = (this.b.e.g as any).water; if (!W?.depth) return null
+    a.is.top = W.height(p.x, p.z); if (!(a.is.top > p.y)) return null // how deep it is under him takes a line through all that stands there: nobody asks who stands above it
+    a.is.depth = W.depth(p.x, p.z); a.yes = a.is.depth > 0; return a.yes ? a.is : null
   }
   thing(kind: string): Knob | null {
     const { b } = this, g = b.e.g, gear = gearOf(g); this.best = undefined; this.near = HELP.use[0] + b.speed * HELP.use[1]

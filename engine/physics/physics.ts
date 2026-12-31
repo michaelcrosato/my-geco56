@@ -386,9 +386,12 @@ export class Physics {
   }
   /** The lowest surface at x, z where somebody could stand: the floor of a room rather than its roof, the top of a rock rather than its inside. A g.floor is there to be stood on, whatever lies below it: its top storey comes first. */
   floor(x: number, z: number, room = 1.2): number | undefined {
-    this.flush(); const tops: number[] = [], bottoms: number[] = [], R = RAPIER, skip = (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); return !e || (e.body?.kind !== 'dynamic' && !e.is('player')) }
+    this.flush(); const tops: number[] = [], bottoms: number[] = [], R = RAPIER, skip = this.bears
     const land = this.land?.wide ? this.land.height(x, z) : undefined, top = land === undefined ? 500 : land + 400; for (let y = top, i = 0; i < 24 && y > top - 1000; i++) { const h = this.world.castRayAndGetNormal(new R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 1000, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, skip); if (!h) break; const at = y - h.timeOfImpact; if (h.normal.y > 0.02 && typeof (this.owners.get(h.collider.handle) as { firm?: unknown } | undefined)?.firm === 'function') return at; (h.normal.y > 0.02 && !h.collider.containsPoint({ x, y: at + 0.003, z }) ? tops : bottoms).push(at); y = at - 0.004 } // leaving a thick thing at its underside is no floor
     if (land !== undefined && !tops.some((t) => Math.abs(t - land) < 0.01)) tops.push(land)
+  /** What bears somebody who stands on it: all but loose things and people. */ private bears = (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); return !e || (e.body?.kind !== 'dynamic' && !e.is('player')) }
+  /** @internal Is there anything solid under a place, however deep, that floor() would find as well? */
+  under(x: number, y: number, z: number): boolean { this.flush(); return !!this.world.castRay(new RAPIER.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 1000, false, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, this.bears) }
     // A surface counts when nothing hangs too low above it.
     const buried = (y: number) => { let on = false; this.world.intersectionsWithPoint({ x, y: y + 0.25, z }, () => { on = true; return false }, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, undefined, skip); return on }
     for (const t of [...tops].sort((a, b) => a - b)) if (!buried(t) && !tops.some((o) => o > t + 0.01 && o < t + room) && !bottoms.some((o) => o > t + 0.01 && o < t + room)) return t
