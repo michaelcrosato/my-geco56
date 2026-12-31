@@ -22,6 +22,7 @@ import { Eye, Eyes } from './eyes'
 import { fourthOf, type FourthPart } from '../ui/fourth'
 import { Panes } from './panes'
 import { Halos, HALOS } from './halos'
+import type { Outlet } from './images'
 import { cone, CONES, placeCone, Sun, type ConeShadow } from './sun'
 import { Surroundings } from './surroundings'
 import { t } from '../ui/lines'
@@ -53,8 +54,9 @@ export interface LightOptions {
 }
 /** A light you can change while it shines. */
 export class Lamp {
-  pos = new Vector3(); dir = new Vector3(0, -1, 0); color = new Color('#ffd9a8'); power = 1; range = 9; flicker = 0; cone = 0; shadow = false; glow = false; /** The light of a hand torch: hot middle, clear edge, soft spill as far as the cone goes. */ beam = false; /** The box its light stays in. */ room?: Box3; /** @internal The window that its light comes out of, so many metres before it. */ pane?: { min: Vector3; max: Vector3; deep: number }; /** @internal The hole that it shines through, and which way: it is the image of a lamp before the other end of a portal. */ hole?: Shine['hole']; on?: Entity; alive = true; enabled = true
-  /** @internal */ _w = new Vector3(); /** @internal */ _d = new Vector3(); /** @internal */ _f = 1; /** @internal how far it has come in, so that none pops up */ _level = 0; /** @internal */ _shine: Shine = { at: this._w, color: this.color, power: 0, range: 9, decay: 2 }; /** @internal */ _cone?: ConeShadow
+  pos = new Vector3(); dir = new Vector3(0, -1, 0); color = new Color('#ffd9a8'); power = 1; range = 9; flicker = 0; cone = 0; shadow = false; glow = false; /** The light of a hand torch: hot middle, clear edge, soft spill as far as the cone goes. */ beam = false; /** The box its light stays in. */ room?: Box3; /** @internal The window that its light comes out of, so many metres before it. */ pane?: { min: Vector3; max: Vector3; deep: number }; /** @internal The hole that it shines through, and which way: it is the image of a lamp before the other end of a portal. */ hole?: Shine['hole']; /** @internal The opening that all of its light comes out of: it is the image of a lamp in a mirror, or of one before the other end of a portal. */ out?: Outlet; on?: Entity; alive = true; enabled = true
+  /** @internal It stands for something large that glows: its light falls off slowly, and is no glare close by. */ _wide = false
+  /** @internal */ _w = new Vector3(); /** @internal */ _d = new Vector3(); /** @internal */ _f = 1; /** @internal Right before an opening into which all of its light goes. */ _in = false; /** @internal how far it has come in, so that none pops up */ _level = 0; /** @internal */ _shine: Shine = { at: this._w, color: this.color, power: 0, range: 9, decay: 2 }; /** @internal */ _cone?: ConeShadow
   remove() { this.alive = false }
 }
 
@@ -101,7 +103,7 @@ export class Render {
   /** True when there is no graphics card and the processor draws. */
   software = false
   /** What the last picture cost: draw calls (a batch of many pieces counts as one), triangles, things and passes, and how many solid things in sight still wait for their shaders; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say). */
-  get info() { const { gpu, cost } = this; return { ...cost, triangles: Math.round(cost.triangles), shaders: gpu.shaders, pictures: gpu.pictures.count, shapes: gpu.shapes.kept, late: [...gpu.late.keys()], mb: Math.round(gpu.pictures.bytes / 1e5) / 10, ms: gpu.time } }
+  get info() { const { gpu, cost } = this; return { ...cost, views: this.panes.load, triangles: Math.round(cost.triangles), shaders: gpu.shaders, pictures: gpu.pictures.count, shapes: gpu.shapes.kept, late: [...gpu.late.keys()], mb: Math.round(gpu.pictures.bytes / 1e5) / 10, ms: gpu.time } }
   /** @internal */ spent(s: { calls: number; triangles: number; things: number; passes: number; waits: number }) { const { cost } = this; cost.calls += s.calls; cost.triangles += s.triangles; cost.things += s.things; cost.passes += s.passes; cost.waits += s.waits }
   private cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }; private asked: ((x: Promise<Uint8Array>) => void)[] = []
   /** The picture as numbers: red, green, blue and alpha of every pixel, row by row from the top. It is drawn anew for that, and the numbers arrive a moment later. */
@@ -269,21 +271,23 @@ export class Render {
     for (const l of list) {
       if (l.on) { const { _ob: o, parent } = l.on; if (parent) { o.getWorldPosition(_at); o.getWorldQuaternion(_turn) } else { _at.copy(o.position); _turn.copy(o.quaternion) } l._w.copy(l.pos).applyQuaternion(_turn).add(_at) } else l._w.copy(l.pos)
       l._d.copy(l.dir).normalize(); if (Number.isNaN(l._w.x + l._w.y + l._w.z + l._d.x + l._d.y + l._d.z + l.range + l.color.r + l.color.g + l.color.b)) { warn('A lamp is nowhere: one of its numbers (pos, dir, range, color) is NaN, so it does not shine.', 'Look for 0 / 0 or a missing number in what moves it.'); continue }
-      if (l.flicker || l._f < 1) l._f += ((l.flicker ? 1 - l.flicker * 0.5 * fxRng.next() : 1) - l._f) * Math.min(1, dt * 14); const lit = l.enabled && l.power > 0; l._level = clamp(l._level + (lit ? dt * 12 : -1)); if (!lit) continue
+      if (l.flicker || l._f < 1) l._f += ((l.flicker ? 1 - l.flicker * 0.5 * fxRng.next() : 1) - l._f) * Math.min(1, dt * 14); const lit = l.enabled && l.power > 0; l._level = clamp(l._level + (lit ? dt * 12 : -1)); if (!lit || l._in) continue
       if (l.glow) glow.push(l)
-      const s = l._shine; s.power = l.power * (l.cone ? 60 : 14) * l._f * l._level; s.range = l.range; s.box = l.room; s.pane = l.pane; s.shade = -1; s.dir = undefined; s.decay = 2
-      if (l.cone) { if (l.on) l._d.applyQuaternion(_turn); s.dir = l._d; s.outer = Math.min(1.5, l.cone / 2); s.inner = s.outer * 0.4; s.torch = l.beam; s.decay = 1.6; if (l.shadow) dark.push(l) } if ((s.hole = l.hole)) s.dir = l._d
+      const s = l._shine; s.power = l.power * (l.cone ? 60 : 14) * l._f * l._level; s.range = l.range; s.box = l.room; s.pane = l.pane; s.shade = -1; s.dir = undefined; s.decay = l._wide ? 1 : 2
+      if (l.cone) { if (l.on) l._d.applyQuaternion(_turn); s.dir = l._d; s.outer = Math.min(1.5, l.cone / 2); s.inner = s.outer * 0.4; s.torch = l.beam; s.decay = 1.6; if (l.shadow) dark.push(l) } if ((s.hole = l.hole)) s.dir = l._d; s.out = l.out
       S.push(s)
     }
     if (glow.length > HALOS) glow.sort(nearest); this.halos.begin(); for (const l of glow.slice(0, HALOS)) this.halos.add(l._w, l.color, Math.min(4, 1.3 * l.power * l._f), 0.35 + l.range * 0.11); this.halos.end()
     if (dark.length > CONES) dark.sort(nearest) // a street full of headlamps: the nearest ones cast shadows
-    dark.slice(0, CONES).forEach((l, i) => { const c = l._cone ??= cone(); placeCone(l._w, l._d, l._shine.outer!, l.range, c); l._shine.shade = i; C.push(c) })
+    dark.slice(0, CONES).forEach((l, i) => { const c = l._cone ??= cone(); placeCone(l._w, l._d, l._shine.outer!, l.range, c, l.out); l._shine.shade = i; C.push(c) })
+    if (this.panes.all.length) for (let i = S.length - 1; i >= 0; i--) if (S[i].out && (S[i].shade! < 0 || !P.outlets)) S.splice(i, 1) // without a map such a light would come through every wall
   }
+  /** @internal From the air one sees woods whose trees would throw no shadow: so many times farther they reach while every eye is high above the ground (World.frame). */ loft = 1
   /** Metres up to which the sun throws shadows. 0: as far as the device affords. The sky sets it: g.sky({ shadows: 600 }). */ reach = 0
   /** How big the scene is: 1 for people, 0.2 for things on a table. Shadows and contact darkening follow it. The sky sets it indoors. */
   size = 1
   /** @internal */ frame(dt: number) {
-    GLOBALS.gTime.value += dt; this.pipeline.now = this.g.time; const q = this.pipeline.quality; this.sun.far = this.reach || (this.size < 1 ? Math.max(3, q.shadowFar * this.size ** 1.6) : q.shadowFar); GLOBALS.gSoft.value.x = q.taps; GLOBALS.gSoft.value.w = this.pipeline.size = Math.max(0.05, this.size)
+    GLOBALS.gTime.value += dt; this.pipeline.now = this.g.time; const q = this.pipeline.quality; this.sun.far = this.reach || (this.size < 1 ? Math.max(3, q.shadowFar * this.size ** 1.6) : q.shadowFar * this.loft); GLOBALS.gSoft.value.x = q.taps; GLOBALS.gSoft.value.w = this.pipeline.size = Math.max(0.05, this.size)
     const l = this.look; this.sun.intensity = this.sunPower * (l.sun ?? 1); GLOBALS.gEnv.value.x = this.ambient * (l.ambient ?? 1); setColor(GLOBALS.gHemiSky, this.hemi.color, this.hemi.intensity); setColor(GLOBALS.gHemiGround, this.hemi.groundColor, this.hemi.intensity)
     GLOBALS.gSunDir.value.copy(this.sun.position).normalize(); setColor(GLOBALS.gSunColor, this.sun.color, this.sun.intensity); const rim = GLOBALS.gRim.value; GLOBALS.gWhite.value = clamp(Math.max(rim.x, rim.y, rim.z), 0.03, 1) ** 0.42 // the sky dims the rim light with the day
     this.updateLamps(dt)
@@ -297,7 +301,7 @@ export class Render {
   /** Tells all shaders what there is in the scene: what it lacks they leave out. What goes away may come back in a moment, as the light does between sunset and moonrise. */
   private switches() {
     const G = GLOBALS, now = G.gTime.value, need = (k: keyof Gpu['turns'], on: boolean) => { if (on) this.last[k] = now; this.pipeline.turn(k, on || now - (this.last[k] ?? -9) < 3) }, sun = G.gSunColor.value, asks = this.gpu.common?.asks
-    need('SUN', sun.x + sun.y + sun.z > 0); need('COVER', G.gCover.value.x + G.gCover.value.y > 0); need('TIDE', G.gTide.value.y > 0); need('ROOF', G.gShade.value.y > 0); need('SEASON', G.gSeasonA.value.w + G.gSeasonLow.value.w > 0); this.pipeline.turn('AIR', this.pipeline.air.wanted); need('CONES', this.pipeline.aimed || this.lamps.some((l) => l.cone > 0 || l.hole) || !!this.g.inputs?.index.has('light') /* somebody will have a torch: all shaders would be made anew when it is found */); { const P = this.pipeline, Q = P.quality, native = this.gpu.card.kind === 'webgpu'; this.pipeline.turn('NEAR', Q.ao && native && (P.post.ao > 0 || Q.bounce && P.post.bounce > 0)); this.pipeline.turn('SHINE', this.full.mirrors && native && P.post.mirrors > 0) } if (asks) { need('LV_SUN', !!asks.LV_SUN); need('LV_AGE', !!asks.LV_AGE); need('LV_YEARS', !!asks.LV_YEARS); this.pipeline.turn('LV_CUT', !!asks.LV_CUT) }
+    need('SUN', sun.x + sun.y + sun.z > 0); need('COVER', G.gCover.value.x + G.gCover.value.y > 0); need('TIDE', G.gTide.value.y > 0); need('ROOF', G.gShade.value.y > 0); need('GATES', !!this.g.physics?.gates?.all.length); need('VEIL', this.gpu.wants.veil); need('PRINTS', this.gpu.wants.prints); need('SEASON', G.gSeasonA.value.w + G.gSeasonLow.value.w > 0); this.pipeline.turn('AIR', this.pipeline.air.wanted); need('CONES', this.pipeline.aimed || this.lamps.some((l) => l.cone > 0 || l.hole) || !!this.g.inputs?.index.has('light') /* somebody will have a torch: all shaders would be made anew when it is found */); { const P = this.pipeline, Q = P.quality, native = this.gpu.card.kind === 'webgpu'; this.pipeline.turn('NEAR', Q.ao && native && (P.post.ao > 0 || Q.bounce && P.post.bounce > 0)); this.pipeline.turn('SHINE', this.full.mirrors && native && P.post.mirrors > 0) } if (asks) { need('LV_SUN', !!asks.LV_SUN); need('LV_AGE', !!asks.LV_AGE); need('LV_YEARS', !!asks.LV_YEARS); this.pipeline.turn('LV_CUT', !!asks.LV_CUT) }
   }
   /** @internal A little light from the eye itself, or round whoever a camera follows: so nobody stands before a black wall. */
   eyeLight(e: Eye) {

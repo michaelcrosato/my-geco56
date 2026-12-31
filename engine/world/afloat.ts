@@ -133,7 +133,7 @@ const soaked = new WeakMap<Entity, { wet: boolean; since: number }>()
 /** Whoever drops or wades into water tells the game: g.on('splash', (e, { kind, speed, at }) => …). */
 export function plunge(g: Game) {
   for (const e of g.entities) {
-    if (e.tags.has('shot')) { if (e.vel.y < 0) struck(g, _a.copy(e.pos).addScaledVector(e.vel, -1 / 60), e.pos, 0.2); continue }
+    if (e.asleep) continue; if (e.tags.has('shot')) { if (e.vel.y < 0) struck(g, _a.copy(e.pos).addScaledVector(e.vel, -1 / 60), e.pos, 0.2); continue }
     const walks = 'mover' in e; if (!walks && e.body?.kind !== 'dynamic' && e.body?.kind !== 'kinematic') continue
     const was = soaked.get(e), top = g.water.height(e.pos.x, e.pos.z), wet = top > e.pos.y + (was?.wet ? -0.6 : walks ? 0.2 : 0); if (wet === was?.wet) continue
     soaked.set(e, { wet, since: was ? g.time : -9 }); if (!wet || !was || e._afloat) continue

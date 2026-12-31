@@ -90,6 +90,6 @@ test('papers are written in packed fonts on one sheet of their own', async () =>
 })
 test('taking the mouse does not throw the view at the ceiling', async () => {
   const s = await play(ROOM, { config }); await s.run(0.2); const move = (y) => s.eval((_g, y) => { dispatchEvent(new MouseEvent('mousemove', { movementX: 0, movementY: y, bubbles: true })) }, y)
-  await s.eval((g) => { const k = g.inputs.devices.keys; k.started = true; Object.defineProperty(k, 'locked', { value: true, writable: true }); k.heldAt = performance.now() }); await move(-230); await s.run(0.05); assert.equal(await s.eval((g) => g.player.camera.pitch), 0)
+  await s.eval((g) => { const k = g.inputs.devices.keys; k.started = true; Object.defineProperty(k, 'locked', { value: true, writable: true }); k.heldAt = performance.now() + 5000 /* just now, however long the way to the next line takes here */ }); await move(-230); await s.run(0.05); assert.equal(await s.eval((g) => g.player.camera.pitch), 0)
   await s.eval((g) => { g.inputs.devices.keys.heldAt = -1e4 }); await move(-30); await s.run(0.05); assert.ok(await s.eval((g) => g.player.camera.pitch) < 0, 'afterwards it looks')
 })

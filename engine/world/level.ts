@@ -37,7 +37,7 @@ export const levelPlugin: Plugin = {
   name: 'level', order: 0,
   install(g: Game) {
     const make = (map: MapText, o: LevelMapOptions = {}) => { const l = new Level(g, map, check(o, 'LevelMapOptions', 'g.level')); live.push(l); return l }
-    ;(g as any)._levels = () => live.filter((l) => !l.gone); (g as any).roofAt = (p: Vector3) => Math.min(Infinity, ...live.filter((l) => !l.gone).map((l) => l.ceiling(p))); g.level = make; g.dungeon = (o = {}) => makeDungeon(g, make, check(o, 'DungeonOptions', 'g.dungeon')); g.city = (o = {}) => makeCity(g, make, check(o, 'CityOptions', 'g.city'))
+    ;(g as any)._levels = () => live.filter((l) => !l.gone); (g as any).roofAt = (p: Vector3) => { let y = Infinity; for (const l of live) if (!l.gone) { const c = l.ceiling(p); if (c > p.y /* not that of a cellar under him */ && c < y) y = c } return y }; g.level = make; g.dungeon = (o = {}) => makeDungeon(g, make, check(o, 'DungeonOptions', 'g.dungeon')); g.city = (o = {}) => makeCity(g, make, check(o, 'CityOptions', 'g.city'))
     g.building = ((o: BuildingOptions = {}) => makeBuilding(g, make, check(o, 'BuildingOptions', 'g.building'))) as Game['building']; g.village = (o = {}) => makeVillage(g, (b) => makeBuilding(g, make, b) as Building, check(o, 'VillageOptions', 'g.village'))
     g.arena = (o = {}) => makeArena(g, check(o, 'ArenaOptions', 'g.arena'))
   },

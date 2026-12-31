@@ -4,7 +4,7 @@ test('monitors and mirrors are enough to find her three times', async (t, g) => 
   const { edith, rooms, house } = g.state, me = t.hero; let shots = 0; await t.wait(0.1)
   while (!g.over && shots < 12) {
     const r = rooms.find((x) => x.view.sees(edith)), found = () => r.mirror.sees(me, edith) && g.physics.clear([me.pos.x, me.eye, me.pos.z], [edith.pos.x, 0.9, edith.pos.z], [me, edith]); if (!r) { await t.wait(0.5); continue }
-    for (let i = 0; i < 20 && r.view.sees(edith) && !found(); i++) { const to = house.random({ room: r.it }); if (g.nav.reachable(me.pos, to)) await t.goTo(to, { near: 0.6 }); else await t.wait(0.1) }
+    for (let i = 0; i < 20 && r.view.sees(edith) && !found(); i++) { const to = house.random({ room: r.it }); if (g.nav.reachable(me.pos, to)) await t.goTo(to, { near: 0.6 }).catch(() => {}) /* right beside a chair or the mirror is near enough */; t.look(r.mirror.entity); await t.wait(0.1) }
     if (found()) { shots++; t.look(edith); await t.wait(0.3); await t.press('fire'); await t.wait(1.5) }
   }
   await t.wait(2); t.expect(g.won, `${g.state.taken()} of ${shots} photographs show her, ${rooms.filter((r) => r.lit).length} rooms are lit`)

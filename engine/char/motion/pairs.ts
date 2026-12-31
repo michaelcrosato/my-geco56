@@ -15,15 +15,17 @@ import type { Grip, Knob, LimbName, Palm, V3 } from './move'
 /** The bones that a hand can lie on, by how high they are on somebody who stands, in shares of his height. */
 const HIGH = { head: 0.93, neck: 0.85, chest: 0.75, middle: 0.66, hips: 0.53, armL: 0.76, armR: 0.76, forearmL: 0.62, forearmR: 0.62, handL: 0.48, handR: 0.48, thighL: 0.46, thighR: 0.46, calfL: 0.24, calfR: 0.24, footL: 0.03, footR: 0.03 }
 export type Bone = keyof typeof HIGH
-const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), _x = new Vector3(), _y = new Vector3(), _z = new Vector3()
+const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), _s = new Vector3(), _o = new Vector3(), _x = new Vector3(), _y = new Vector3(), _z = new Vector3()
 /** Axes of a place: z out of it, x along what runs through it. */
 export function axes(at: Vector3, out: Vector3, along: Vector3, to: Matrix4): number[] { _z.copy(out).normalize(); _x.copy(along).addScaledVector(_z, -along.dot(_z)); if (_x.lengthSq() < 1e-6) _x.crossVectors(Math.abs(_z.y) < 0.9 ? Y : X, _z); _x.normalize(); return to.makeBasis(_x, _y.crossVectors(_z, _x), _z).setPosition(at).elements }
 /** A place on somebody's body: on the skin of a bone, on the side of it that way says (to his left, up, ahead, as he stands at rest), so far along it to the next joint. For the rules he stands there upright. */
 export class Flesh implements Knob {
   private readonly m = new Matrix4()
   constructor(readonly e: Entity, readonly bone: Bone, readonly way: V3, readonly along = 0) {}
-  matrix(_drawn: boolean): ArrayLike<number> {
-    const { e, bone, way } = this, h = (e as Nimble).height ?? 1, side = bone.endsWith('L') ? 0.1 : bone.endsWith('R') ? -0.1 : 0; const at = e.local(way.x * 0.07 * h + side * h, HIGH[bone] * h, way.z * 0.07 * h)
+  matrix(drawn: boolean): ArrayLike<number> {
+    const { e, bone, way } = this, skin = (e as { _skin?(bone: string, x: number, y: number, z: number, out: Vector3): Vector3 })._skin
+    if (skin) { const { x, y, z } = way, ob = drawn ? e._ob : undefined, at = skin.call(e, bone, x, y, z, _s), out = _o.set(x, y, z); if (ob) return axes(at.applyQuaternion(ob.quaternion).add(ob.position), out.applyQuaternion(ob.quaternion), Y, this.m); return axes(e.local(at.x, at.y, at.z), e._abroad(out), Y, this.m) }
+    const h = (e as Nimble).height ?? 1, side = bone.endsWith('L') ? 0.1 : bone.endsWith('R') ? -0.1 : 0; const at = e.local(way.x * 0.07 * h + side * h, HIGH[bone] * h, way.z * 0.07 * h)
     return axes(at, e._abroad(new Vector3(way.x, way.y, way.z)), Y, this.m)
   }
 }
@@ -31,7 +33,10 @@ export class Flesh implements Knob {
 export class Meet implements Knob {
   readonly now = new Vector3(); readonly was = new Vector3(); readonly out = new Vector3(0, 0, 1); readonly rod = new Vector3(1, 0, 0); private readonly m = new Matrix4(); private tick = -1
   constructor(readonly e: Entity) {}
-  /** Where it is by the end of this step. */ goes(x: number, y: number, z: number) { const t = this.e.g.clock.tick; if (t !== this.tick) { if (this.tick < 0) this.now.set(x, y, z); this.was.copy(this.now); this.tick = t } this.now.set(x, y, z) }
+  /** Where it is by the end of this step. */ goes(x: number, y: number, z: number) { const t = this.e.g.clock.tick, l = this.asks; if (t !== this.tick) { if (this.tick < 0) this.now.set(x, y, z); this.was.copy(this.now); this.tick = t } this.now.set(x, y, z); if (l) { this.asks = undefined; for (const f of l) f() } }
+  private asks?: (() => void)[]
+  /** Does this as soon as it is known where it is. The half of the mate may begin before that of who leads, and a hand laid on a place of which nobody has said anything looks for its way round in the middle of the world: an arm that then bends far never finds the right one again. */
+  once(f: () => void) { if (this.tick >= 0) f(); else (this.asks ??= []).push(f) }
   matrix(_drawn: boolean): ArrayLike<number> { return this.at(this.now) }
   at(p: Vector3) { return axes(p, this.out, this.rod, this.m) }
 }
@@ -41,8 +46,10 @@ export const on = (host: Knob, palm: Palm, back = false): Grip => ({ host, kind:
 // ---- two of them ----
 /** Whoever has legs and moves by the rules of motion, be it a person, a creature or a model of a game's own. */
 export const bodyOf = (e?: Entity): Body | undefined => ((e as Nimble | undefined)?.skills?.by as { b?: Body } | undefined)?.b
-/** How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, how far away, and how much higher he stands, in metres. */
-export interface Mate { h: number; off: number; up: number }
+/** Has he a body that such moves can be seen on? Realistic monsters on four legs, on stilts or with two trunks have none. */
+export const able = (b: Body) => (b.e as { nerves?: { human: boolean } }).nerves?.human !== false
+/** How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, and how high the shoulders of the other one are, in those of his own; how far away, and how much higher he stands, in metres. */
+export interface Mate { h: number; low: number; off: number; up: number }
 export class Pair {
   /** From who leads to his mate, over the ground. */ readonly way = new Vector3(0, 0, 1); /** Between their middles, where they have met. */ readonly mid = new Vector3(); readonly meet: Meet
   /** What it does, once they have hold of each other. */ does?: () => void; /** What each of them does in it. */ moves = ['', '']
@@ -50,7 +57,7 @@ export class Pair {
   /** Takes the way from one to the other as it is now. */ looks() { const { lead: a, mate: b, way, mid } = this; way.set(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z); if (way.lengthSq() < 1e-4) way.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); way.normalize(); mid.copy(a.pos as Vector3).add(b.pos as Vector3).multiplyScalar(0.5) }
   other(b: Body) { return b === this.lead ? this.mate : this.lead }
   /** What the look of one of them may know of the other. */
-  tells(b: Body, to: Mate): Mate { const o = this.other(b); to.h = o.full / b.full; to.off = Math.hypot(o.pos.x - b.pos.x, o.pos.z - b.pos.z); to.up = o.pos.y - b.pos.y; return to }
+  tells(b: Body, to: Mate): Mate { const o = this.other(b); to.h = o.grown / b.grown; to.low = o.shoulder / b.shoulder; to.off = Math.hypot(o.pos.x - b.pos.x, o.pos.z - b.pos.z); to.up = o.pos.y - b.pos.y; return to }
 }
 const pairs = new WeakMap<Game, Pair[]>()
 const pairsOf = (g: Game) => { let l = pairs.get(g); if (!l) pairs.set(g, l = []); return l }
@@ -66,15 +73,21 @@ export function leaves(P: Pair) { const l = pairsOf(P.lead.e.g), i = l.indexOf(P
 export function stepPairs(g: Game) {
   const l = pairs.get(g); if (!l?.length) return; for (let i = l.length - 1; i >= 0; i--) { const { lead: a, mate: b } = l[i]; if (!a.e.alive || !b.e.alive || a.e.parent || b.e.parent) { parts(a.e.alive ? a : b); continue } if (a.body.name === l[i].moves[0] && b.body.name === l[i].moves[1]) b.body.t = a.body.t }
 }
-/** Do these two make one move, or is one of them carried? Then nothing pushes them apart. */
-export const paired = (a: Entity, b: Entity) => { const p = bodyOf(a), q = bodyOf(b); return !!p && !!q && (!!p.pair && p.pair === q.pair || !!p.rider || !!q.rider || p.load?.e === b || q.load?.e === a) }
+/** Do these two make one move, is one of them carried, or in a bed, before which he only stands by the rules? Then nothing pushes them apart. */
+export const paired = (a: Entity, b: Entity) => { const p = bodyOf(a), q = bodyOf(b); return !!p && !!q && (!!p.pair && p.pair === q.pair || !!p.rider || !!q.rider || p.load?.e === b || q.load?.e === a || p.body.name === 'lying' || q.body.name === 'lying') }
 
 /** Walks to where he belongs in it, within a few steps, and turns there: through Mover, so no wall is in his way. */
 export function stands(b: Body, x: number, z: number, yaw: number, rate = 9) {
   const X = (x - b.pos.x) * rate, Z = (z - b.pos.z) * rate, l = Math.hypot(X, Z), k = l > 2.6 ? 2.6 / l : 1; b.vel.x = X * k; b.vel.z = Z * k; b.yaw += clamp(wrapAngle(yaw - b.yaw), -11 * STEP, 11 * STEP); b.glide(0)
 }
-/** Face to face, so many metres from one to the other, about the place where they have met. */
-export function faces(b: Body, apart: number) { const { pair: P } = b; if (!P) return; const k = (b === P.lead ? -0.5 : 0.5) * apart, { way: w, mid: m } = P; stands(b, m.x + w.x * k, m.z + w.z * k, yawOf(-w.x * k, -w.z * k)) }
+/** Metres that somebody with a belly stands further off than he would without it, as long as his arms still reach. */
+export const belly = (b: Body, off: number) => Math.min(b.stout, Math.max(0, 0.8 * b.arm - off))
+/** So far from the place where hands meet somebody stands, k: for people so many of his heights. With short arms he stands nearer, with a belly further off. */
+export const offs = (b: Body, k: number) => { const d = k * Math.min(b.full, b.arm / 0.365); return d + belly(b, d) }
+/** Face to face, so many metres from one to the other and their bellies between, about the place where they have met; and each of them so many to his right. */
+export function faces(b: Body, apart: number, aside = 0) { const { pair: P } = b; if (!P) return; const s = b === P.lead ? 1 : -1, k = -s * (0.5 * apart + belly(b, 0.5 * apart)), a = s * aside, { way: w, mid: m } = P; stands(b, m.x + w.x * k - w.z * a, m.z + w.z * k + w.x * a, yawOf(-w.x * k, -w.z * k)) }
+/** How far somebody goes down on a knee to give his hand to one whose shoulders are only so high, in heights of his own: 0..1; and how far he bends to one before whom he can stand. Rules and pose go by the same. */
+export const kneels = (low: number) => clamp((0.66 - low) / 0.16), stoops = (low: number) => clamp((1 - low) / 0.34)
 /** Hands of both of them on the place where they meet: he from one side, the other one from the other. */
-export function clasps(b: Body, limb: LimbName, palm: Palm, seconds: number) { const P = b.pair; if (P) b.hold(limb, on(P.meet, palm, b !== P.lead), seconds) }
+export function clasps(b: Body, limb: LimbName, palm: Palm, seconds: number) { const P = b.pair; if (P) P.meet.once(() => { if (b.pair === P) b.hold(limb, on(P.meet, palm, b !== P.lead), seconds) }) }
 export const UPWARDS = Y

@@ -1,6 +1,7 @@
 // The sun or moon, and where its shadow is drawn: a sharp map near the eye and coarser ones behind it, or one map for all where the eye is far from all there is to see.
 import { Color, Matrix4, Object3D, Vector3, Vector4, type Camera, type OrthographicCamera, type PerspectiveCamera } from 'three'
 import { Sight } from '../gpu/draw'
+import type { Outlet } from './images'
 
 const _turn = new Matrix4(), _back = new Matrix4(), _dir = new Vector3(), _up = new Vector3(), _mid = new Vector3(), _eye = new Vector3(), _ahead = new Vector3(), _v = new Vector3(), _proj = new Matrix4(), _view = new Matrix4(), _all = new Sight()
 /** From the screen of a light (x and y -1 to 1) to its shadow map (0 to 1 from the top left). */
@@ -73,14 +74,18 @@ export class Sun extends Object3D {
   }
 }
 /** A light other than the sun that throws a shadow, as this picture's map of it sees the world. */
-export interface ConeShadow { screen: Matrix4; map: Matrix4; sight: Sight }
+export interface ConeShadow { screen: Matrix4; map: Matrix4; sight: Sight; /** The opening that its light comes out of: nothing before that throws a shadow, and beside it all is dark. */ out?: Outlet }
 export const cone = (): ConeShadow => ({ screen: new Matrix4(), map: new Matrix4(), sight: new Sight() })
 /** So many of them at once. */
 export const CONES = 4
-/** The world as a cone light sees it. */
-export function placeCone(at: Vector3, dir: Vector3, angle: number, range: number, { screen, map, sight }: ConeShadow) {
-  _up.set(0, 1, 0); if (Math.abs(dir.y) > 0.99) _up.set(0, 0, 1); _turn.lookAt(_v.set(0, 0, 0), dir, _up); _view.copy(_turn).setPosition(at).invert()
-  const n = 0.08, f = Math.max(1, range), k = 1 / Math.tan(Math.min(1.5, angle * 1.02)); _proj.set(k, 0, 0, 0, 0, k, 0, 0, 0, 0, -f / (f - n), -f * n / (f - n), 0, 0, -1, 0); screen.multiplyMatrices(_proj, _view); map.multiplyMatrices(TO_MAP, screen); sight.from(screen); sight.lens = true; sight.wide = 2 / k; sight.mask = ALL; sight.at.copy(at); sight.dir.copy(dir)
+/** The world as a cone light sees it. out: it begins at an opening, wherever the light stands behind that. */
+export function placeCone(at: Vector3, dir: Vector3, angle: number, range: number, c: ConeShadow, out?: Outlet) {
+  const { screen, map, sight } = c; _up.set(0, 1, 0); if (Math.abs(dir.y) > 0.99) _up.set(0, 0, 1); _turn.lookAt(_v.set(0, 0, 0), dir, _up); _view.copy(_turn).setPosition(at).invert(); c.out = out
+  const n = 0.08, f = Math.max(1, range), t = Math.tan(Math.min(1.5, angle * 1.02)), k = 1 / t; _proj.set(k, 0, 0, 0, 0, k, 0, 0, 0, 0, -f / (f - n), -f * n / (f - n), 0, 0, -1, 0)
+  if (out) { // depth is 0 in the opening, and grows behind it as it does for other cones: so lampPlace() takes the same metres off
+    const { x, y, z } = _v.copy(out.front).transformDirection(_view), far = Math.max(1e-3, _mid.subVectors(out.at, at).dot(out.front)), s = Math.min(n / far, 0.999 / Math.max(1e-3, (Math.abs(x) + Math.abs(y)) * t - z)), e = _proj.elements; e[2] = s * x; e[6] = s * y; e[10] = s * z; e[14] = -s * far
+  }
+  screen.multiplyMatrices(_proj, _view); map.multiplyMatrices(TO_MAP, screen); sight.from(screen); sight.lens = true; sight.wide = 2 / k; sight.mask = ALL; sight.at.copy(at); sight.dir.copy(dir); if (out) sight.p.set([-dir.x, -dir.y, -dir.z, dir.dot(at) + f], 20)
 }
 /** Can any of its light fall on what an eye sees? What stands in the ball round its cone counts. */
 export function shinesOn({ sight: { at, dir, p, wide, lens } }: ConeShadow, eye: Sight): boolean {

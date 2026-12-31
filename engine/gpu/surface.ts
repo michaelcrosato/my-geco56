@@ -11,6 +11,12 @@ fn bent(first: f32, which: vec4u, weight: vec4f) -> Bent { var r = Bent(vec4f(0)
 #endif
 `)
 
+part('nearer', /* wgsl */`
+#include globals
+/// A corner at the same place in the picture, but as far away as if it were so many metres nearer to the eye, or farther from it below 0.
+fn nearer(clip: vec4f, at: vec3f, by: f32) -> vec4f { let far = distance(g.eye, at); let to = select(-g.look, (g.eye - at) / max(far, 1e-4), g.persp > 0.5) * min(by, far * 0.5); let c = g.viewProj * vec4f(at + to, 1); return vec4f(clip.xy, c.z / max(c.w, 1e-4) * clip.w, clip.w); }
+`)
+
 /** Where the corners lie and nothing else: the shadow of whatever does not move them itself and has no holes, however it looks. All such things share these few shaders, and the card has next to nothing to do for a corner. */
 export const DARK = /* wgsl */`
 #include corner
@@ -57,6 +63,9 @@ struct In {
   w += pushAt(w, in.gSway);
 #endif
 #endif
+#if GATES
+  w = pressed(o.more.w, w);
+#endif
   return g.viewProj * vec4f(w, 1);
 }
 `
@@ -64,6 +73,12 @@ struct In {
 export const SURFACE = /* wgsl */`
 diagnostic(off, derivative_uniformity);
 #include globals, object, corner, maths, bump, shade, paint, cover, wind
+#if VEIL
+#include veiled
+#endif
+#if PRINTS
+#include printed
+#endif
 //!material
 struct In {
   position: vec3f,
@@ -159,6 +174,9 @@ struct Vary {
 #endif
 #endif
   //!world
+#if GATES && (PEOPLE || SKIN || SHADOW)
+  w = pressed(o.more.w, w);
+#endif
 #if UVMAT
   uv = (m.uvMat * vec3f(uv, 1)).xy;
 #endif
@@ -254,12 +272,19 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #if CUT
   if (s.alpha < m.cut) { discard; }
 #endif
-  let more = moreOf(v.id);
+  var more = moreOf(v.id);
+#if GATES
+  if (cutOff(more.w, v.at) < -0.006) { discard; } more.w = more.w % 2.0;
+#endif
 #if PEOPLE || PARTLY
   if (more.w < 0.996 && more.w <= dots(px)) { discard; }
 #endif
 #if PEOPLE
   if (g.gap.w > 0.0) { let a = g.gap.xyz - g.eye; let b = v.at - g.eye; let l = length(a); let t = dot(b, a) / l; let d = length(b - a * t / l); let w = g.gap.w * (0.4 + 0.6 * t / l); if (t < l - 0.7 && smoothstep(0.72, 1.12, d / w) <= dots(px)) { discard; } }
+  else if (g.gap.w < 0.0) { // one of our own size goes as a whole, but for a haze that tells where he is: nobody is left standing there from the hips down
+    let at = whereIs(v.id); let a = g.gap.xz - g.eye.xz; let b = at.xz - g.eye.xz; let l = max(length(a), 1e-3); let t = dot(b, a) / l; let line = mix(g.eye.y, g.gap.y, saturate(t / l)) - at.y;
+    let k = smoothstep(0.66, 0.42, abs(b.x * a.y - b.y * a.x) / l) * smoothstep(l - 0.3, l - 0.75, t) * step(-0.4, line) * step(line, 2.6) * saturate(-g.gap.w); if (1.0 - 0.7 * k <= dots(px)) { discard; }
+  }
 #endif
 #if FADE
   if (v.fade < 0.996) {
@@ -285,6 +310,17 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #endif
 #if COVER && !NO_COVER
   s = covered(s, spot, vec3f($KEEP_SNOW, $KEEP_WET, $KEEP_FLAT));
+#endif
+#if VEIL && (PEOPLE || OWN_VEIL)
+  veilShade(spot.at);
+#if OWN_VEIL // a petal that shines a little by day
+  s.glow *= skyLeft;
+#endif
+#elif VEIL
+  s = veiled(s, spot, v.id);
+#endif
+#if PRINTS && !PEOPLE && !OWN_VEIL && !THIN
+  s = printed(s, spot);
 #endif
   //!ready
   var color = shade(s, spot);

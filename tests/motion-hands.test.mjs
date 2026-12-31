@@ -73,6 +73,16 @@ test('how a thing is worked is guessed from its prompt, its name and its parts, 
   const e = g.state.make.lever([0, 0, 1.6]); await L.put(0, 0); await L.go(0.07, { press: ['interact'] }); await L.go(1, { press: ['jump'] }); assert.equal(e.data.n, 1, 'a use, and a jump at once'); await L.put(0, 0); await L.go(0.12, { press: ['interact'] }); await L.go(1.4, { press: ['interact'] }); assert.equal(e.data.n, 2, 'pressed twice in a tenth of a second'); await L.close()
 })
 
+// "Hand over the letter" once did nothing at all: the prompt stood there, one pressed, and no error came.
+test('whatever a prompt says, at a person and at a thing, what the game wants happens within a second of the press', async () => {
+  const SAY = ['Talk', 'Trade', 'Knock', 'Unlock it', 'Turn the valve', 'Wind the crank', 'Pump', 'Ring the bell', 'Pull the lever', 'Open the drawer', 'Open the chest', 'Raise the gate', 'Enter', 'Press the button', 'Lie down', 'Sit', 'Read the letter', 'Look', 'Take the letter', 'Harvest', 'Chop', 'Mine', 'Dig', 'Hammer', 'Sweep', 'Water', 'Plant', 'Give the letter', 'Hand over the letter', 'Hand him the key', 'Feed', 'Put it down', 'Open', 'Cook', 'Search', 'Heal', 'Eat', 'Drink', 'Lean on it', 'Kneel', 'Push', 'Follow me', 'Wake', 'Help him up', 'Revive']
+  const l = await lawn(`g.state.did = {}; ${JSON.stringify(SAY)}.forEach((label, i) => { for (const [k, e] of [['person', g.character('villager_f_2', { pos: [i * 4 - 90, 1.7], rot: Math.PI })], ['thing', g.box({ pos: [i * 4 - 90, 0.4, 31.7], size: [0.7, 0.8, 0.5] })]] as const) g.use(e, { label, run: () => { g.state.did[label + ', ' + k] ??= g.clock.tick } }) })`), late = []
+  for (const [i, label] of SAY.entries()) for (const [k, z] of [['person', 0.55], ['thing', 30.6]]) { await l.put(i * 4 - 90, z); const from = l.g.clock.tick; await l.go(1, { press: ['interact'] }); const at = l.g.state.did[`${label}, ${k}`]; if (!(at - from <= 60)) late.push(`${label}, ${k}`) }
+  await l.close()
+  // What takes two: each begins with somebody else, for the one before is still in his arms. It may take a quarter of a second longer: whoever throws somebody over his shoulder steps up, seizes and swings him, and the game hears of it when he lands.
+  for (const label of ['Hug', 'High five', 'Shake hands', 'Carry him', 'Lead the way', 'Take her hand', 'Pet', 'Boost', 'Leg up', 'Tackle', 'Throw']) { const m = await lawn(`g.use(g.character('villager_f_2', { pos: [0, 1.7], rot: Math.PI }), { label: '${label}', run: () => { g.state.did ??= g.clock.tick } })`); await m.put(0, 0.55); const from = m.g.clock.tick; await m.go(1.25, { press: ['interact'] }); if (!(m.g.state.did - from <= 75)) late.push(`${label}, with somebody`); await m.close() }
+  assert.deepEqual(late, [])
+})
 test('the button says what the next press does: Close at a door or a drawer that is open, and whatever a game says by a function', async () => {
   const L = await lawn(`const S: any = g.state; S.said = []; g.on('usable', (_: any, u: any) => { if (u) S.said.push(u.label) }); g.door({ at: [0, 8], auto: false }); M.drawer([20, 0, 1.1], { label: 'Open' }); M.lever([40, 0, 1.1], { label: () => S.on ? 'Lights off' : 'Lights on', run: () => { S.on = !S.on } })`), { said } = L.g.state
   for (const [x, z, shut, open] of [[0, 7, 'Open', 'Close'], [20, 0, 'Open', 'Close'], [40, 0, 'Lights on', 'Lights off']]) { said.length = 0; await L.put(x, z); for (let i = 0; i < 3; i++) await L.go(1.5, { press: ['interact'] }); assert.deepEqual(said, [shut, open, shut, open]) }
@@ -140,6 +150,12 @@ test('with a post between him and the thing he goes round to where he can stand;
     await L.put(x, z, yaw); const was = h.pos.clone(), from = h.pos.clone(), t0 = g.clock.tick, n = e.data.n ?? 0; let way = 0, on = false; await L.go(1.6, { press: ['interact'], each: () => { if ((e.data.n ?? 0) > n) { on ||= !!(L.seen.held.handL || L.seen.held.handR); return !on && g.clock.tick < e.data.at + 16 /* he has to get down to it */ } way += h.pos.distanceTo(was); was.copy(h.pos) } })
     const after = (e.data.at - t0) / 60, say = `${e.name} from ${x}, ${z}: after ${after.toFixed(2)} s, ${way.toFixed(2)} m walked to come ${h.pos.distanceTo(from).toFixed(2)} m`; assert.equal(e.data.n, n + 1, say); assert.ok(on, `${say}: no hand is on it`); assert.ok(after < most && way < h.pos.distanceTo(from) * 1.7 + 0.2, say); await L.go(0.6)
   } await L.close()
+})
+
+test('nobody is led over an edge: to what lies or drifts beyond it he goes as far as the ground does, and no step further; down a low step he goes', async () => {
+  const l = await lawn(`g.box({ pos: [0, 4, 10], size: [6, 0.4, 6], body: 'static' }); const at = (z: number, y = 4.2, v = 0) => { const e: any = g.box({ pos: [0, y + 0.2, z], size: 0.4, body: 'kinematic' }); g.use(e, { label: 'Take', r: 4, run: () => { e.data.n = 1 } }); if (v) g.update((dt) => { e.pos.z += v * dt }); return e }; g.state.at = at`), { h, g } = l
+  for (const [z, v] of [[14, 0], [13.6, 0.8]]) { const e = g.state.at(z, 4.2, v); h.pos.set(0, 4.21, 11); h._snap(); await l.go(0.3); await l.go(2.5, { press: ['interact'] }); assert.ok(h.pos.y > 4.1 && h.pos.z < 13, `he stands at ${h.pos.toArray().map((x) => x.toFixed(2))}`); assert.ok(h.pos.z > 12.7, `right at the edge: ${h.pos.z}`); assert.ok(e.data.n, 'and takes it'); e.remove(); await l.go(0.2) }
+  g.box({ pos: [0, 0.2, -5], size: [4, 0.4, 4], body: 'static' }); const e = g.state.at(-1.6, 0); h.pos.set(0, 0.41, -4.2); h.yaw = 0; h._snap(); await l.go(0.3); await l.go(2.5, { press: ['interact'] }); assert.ok(h.pos.z > -2.6 && e.data.n, `down a step to what lies there: ${h.pos.z}`); await l.close()
 })
 
 test('pressed in a leap, a box is picked up once he is down, or let be; his arm points at nothing that he leaves behind', async () => {

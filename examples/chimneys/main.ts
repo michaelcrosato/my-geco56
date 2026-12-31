@@ -14,7 +14,7 @@ const CROPS = ['radish', 'carrot', 'turnip', 'beet', 'leek', 'kale', 'pumpkin', 
 
 game({
   title: 'Chimney Green', tagline: 'A garden above the town', look: 'storybook', controls: ['hero', 'bag', 'placing'], players: { max: 2, split: true },
-  menu: { howto: ['*Dig, sow, water, harvest* with [interact]. Hold it to go on along the row.', 'Send your neighbours what they like: their stoves keep your earth warm, in winter too.', 'Sleep when you are done. Everything is kept.'] },
+  menu: { howto: ['The *spade* digs, the *can* waters, *seeds* are sown: [interact] does what you hold. Hold it to go on along the row. An empty hand does whatever is due.', 'Send your neighbours what they like: their stoves keep your earth warm, in winter too.', 'Sleep when you are done, by day with the button held. Everything is kept.'] },
   play(g) {
     const S = g.state, windows = build(g); S.fires = [2, 0, 0]; S.gifts = [0, 0, 0]
     const bag = g.bag({ start: { spade: 1, can: 1, radish_seeds: 6, carrot_seeds: 6 }, money: 40 }), home = g.placing({ area: (at) => roofAt(at) >= 0 || 'That would fall into the street.' })
@@ -49,7 +49,7 @@ game({
     g.on('dusk', () => { if (days.feasts().length && !S.met) void party(g, beds) })
     g.update(() => { for (const s of stoves) s(); for (const h of heroes) if (h.pos.y < -4) { h.pos.set(0, 0.1, -1.6); h.vel.set(0, 0, 0); g.hud.toast('Tilda’s washing line has caught you.', { icon: 'shirt' }) } })
     g.frame(() => windows(g.sky.now.dark > 0.25))
-    g.hud.count('stoves', { value: () => S.fires.filter((n: number) => n > 0).length, max: 3, icon: 'flame', label: 'stoves' }); if (!g.continued) void g.hud.hint('*Tilda* wants radishes: [interact] digs, sows and waters. Hold it along the row.', { once: 'row' })
+    g.hud.count('stoves', { value: () => S.fires.filter((n: number) => n > 0).length, max: 3, icon: 'flame', label: 'stoves' }); if (!g.continued) void g.hud.hint('*Tilda* wants radishes: dig, then take the seeds, then the can. Hold [interact] along the row.', { once: 'row' })
   },
 })
 const vec3 = ([x, z]: readonly [number, number], y: number): [number, number, number] => [x, y, z]

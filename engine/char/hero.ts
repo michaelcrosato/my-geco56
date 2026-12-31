@@ -9,6 +9,7 @@ import { STEP } from '../core/time'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import type { Player } from '../input/input'
 import { Prop } from '../world/props'
+import { underfoot } from '../world/underfoot'
 import { Character } from './character'
 import { Walker, waysOf } from './creature-walk'
 import { Lively } from './lively'
@@ -17,7 +18,7 @@ import { Veil } from './veil'
 import { Round } from './motion/join'
 import { Runner } from './motion/runner'
 import type { SkillsToday } from './motion/skills-today'
-import { gearOf, ruled, Skills, type HeroOptions } from './skills'
+import { gearOf, letsGo, ruled, Skills, type HeroOptions } from './skills'
 import { loadsOf, makeCarry, stepLoads, type CarryOptions } from './carry'
 import { makeBar, makeBars, makeLadder, makePole, makeRail, makeUpdraft, Rope, showGlider, showWheel, type BarOptions, type BarsOptions, type LadderOptions, type PoleOptions, type RailOptions, type RopeOptions, type UpdraftOptions } from './gear'
 import { clearDrops, dropShadows } from './drop'
@@ -63,7 +64,7 @@ export class Hero extends Prop {
         roll: () => this.tumbles(), rolls: () => { this.skills.flips++; this.sound('whoosh', 0.4) },
       }), o.handling); this.walker.left = (how) => this.runner!.flies(how)
     }
-    if (o.control) this.possess(o.control === true ? g.player : o.control, o.camera)
+    if (o.control) this.steered(o.control === true ? g.player : o.control, o.camera)
   }
   /** @internal Its rules (motion/runner.ts). */ readonly runner?: Runner
   // By the names of the moves (motion/law.ts), as people have it. Hidden from the docs until these rules are everybody's.
@@ -72,8 +73,9 @@ export class Hero extends Prop {
   /** @internal Is it in that move, or was it within so many seconds? */ did(move: string, seconds = 0) { return this.runner?.did(move, seconds) ?? false }
   /** @internal The move it makes now. */ get motion(): { name: string; beat: string; t: number } | undefined { return this.runner?.motion }
   /** Its own three.js object. */ get object(): Object3D { return this._ob }
-  /** Lets a player steer it, and points their camera at it. */
-  possess(p: Player, camera?: CameraMode | CameraOptions | false) {
+  /** Lets a player steer it, and points their camera at it. Whom they steered before stands still. */
+  possess(p: Player, camera?: CameraMode | CameraOptions | false) { letsGo(p, this); return this.steered(p, camera) }
+  private steered(p: Player, camera?: CameraMode | CameraOptions | false) {
     this.player = p; p.entity = this; this.addTag('player'); if (camera !== false) { const o: CameraOptions = typeof camera === 'string' ? { mode: camera } : camera ?? {}; p.camera.follow(this, (o.mode ?? 'third') === 'third' ? { distance: 2.6 + this.height * 1.7, ...o } : o); if (o.mode === 'first') { this.strafe = true; this.visible = false } } return this
   }
   /** What keeps it out of walls and on the ground. */ get mover() { return this.walker.mover }
@@ -119,7 +121,7 @@ export class Hero extends Prop {
     const s = this.pacing; if (this.grounded && s > 1) { this.stepped += s * dt; if (this.stepped > clamp(1 + s * 0.16, 1.1, 2.4) * Math.sqrt(this.height / 1.6)) { this.stepped = 0; this.trod(s) } }
   }
   private landed(hard: number) { if (hard <= 2.2) return; this.emit('land', hard); this.sound('land', clamp(hard / 18, 0.15, 0.8)); if (hard > 9) this.g.fx?.('land', this.pos, { scale: clamp(hard / 14, 0.5, 1.5) * this.height }) }
-  /** A foot comes down. */ private trod(s: number, print?: unknown) { const g = this.g, on = (this.mover.ground?.data.surface as string) ?? g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone'; this.emit('step', on, this, print); if (this.player) { this.sound('footstep_' + on, 0.3); if (s > 4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 }) } }
+  /** A foot comes down. */ private trod(s: number, print?: unknown) { const g = this.g, on = underfoot(g, this.pos, this.mover.ground); this.emit('step', on, this, print); if (this.player) { this.sound('footstep_' + on, 0.3); if (s > 4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 }) } }
   /** @internal */ _place(alpha: number) {
     super._place(alpha); const M = this.walker?.mover; if (!M || !this.life2) return; if (!this.parent) this._ob.position.y += M.lift; const now = this.g.time + alpha * STEP, dt = clamp(now - this.drawn, 0, 0.1); this.drawn = now; if (this.runner) this.round.lay(this, this.runner.spun, this.height / 1.8, dt)
     if (this.lively > 0 && this.alive) { this.life2.update(dt, { vx: this.vel.x, vy: this.vel.y, vz: this.vel.z, yaw: this.yaw + this.round.off, grounded: M.grounded, doing: this.doing, move: this.motion?.name, top: this.speed, tilt: this.skills.tilt, rate: this.skills.rate, flips: this.skills.flips, swing: this.skills.state === 'swing' ? this.leans() : undefined }); if (this.lively !== 1) { const p = this.pivot, k = this.lively; p.scale.lerp(_s.set(1, 1, 1), 1 - k); p.rotation.x *= k; p.rotation.z *= k; p.position.y *= k } }
@@ -150,7 +152,7 @@ declare module '../game' {
     rail(points: Place[], o?: RailOptions): Entity
     /** Rising air that lifts gliders. */
     updraft(o: UpdraftOptions): Entity
-    /** Makes a loose thing one that can be lifted with interact, carried and thrown. */
+    /** Makes a loose thing one that can be lifted with interact, carried and thrown: interact again throws it, or puts it down with throw: 0, and crouch always puts it down. */
     carry(e: Entity, o?: CarryOptions): void
     /** A clock with split times that keeps the best run and shows its ghost: const run = g.run(hero, { name: 'meadow' }), run.split('Bridge'), run.finish(). */
     run(who: Entity, o?: RunOptions): Run

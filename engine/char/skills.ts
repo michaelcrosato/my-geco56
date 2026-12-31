@@ -117,6 +117,8 @@ export interface HeroOptions {
   /** Highest step it walks up. Default 0.4. */
   step?: number
 }
+/** Whom a player steered until now stands still: he takes over somebody else. */
+export function letsGo(p: Player, to: Entity) { const was = p.entity as (Nimble & { move?(way: { x: number; z: number }): void }) | undefined; if (!was || was === to || was.player !== p) return; was.player = undefined; was.removeTag('player'); was.move?.({ x: 0, z: 0 }) }
 /** What the moves need to know about a body. Characters, creatures and heroes have it. */
 export interface Nimble extends Entity {
   readonly mover?: Mover; readonly height: number; readonly radius: number
@@ -126,7 +128,8 @@ export interface Nimble extends Entity {
   /** Where it wants to go, length 0..1. */ readonly wish: Vector3
   /** Leaves the ground. */ jumpUp(height?: number, how?: string): boolean
   /** Has all its jumps again. */ _fresh(): void
-  /** How high its hands reach, in body heights. */ readonly _reach: number; /** How long its legs are, the same way. */ readonly _legLength?: number
+  /** How high its hands reach, in body heights. */ readonly _reach: number; /** How long its legs are, the same way; and its arms, if they are not as usual. */ readonly _legLength?: number; readonly _arm?: number
+  /** Metres that it is thicker ahead of it than people usually are. */ readonly _stout?: number
   /** The same for a line it hangs from by a strap, where its arms are shorter than its head. */ readonly _strap?: number
 }
 /** Something to climb: a ladder or a rope. */
@@ -143,9 +146,10 @@ export const gearOf = (g: Game) => { let x = gear.get(g); if (!x) gear.set(g, x 
 const SIX = ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], DEEP = new Set(['tricks', 'dive', 'wallrun', 'swing']), ALL = Object.keys(WORDS).filter((w) => w !== 'go')
 /** @internal Whoever makes the moves: lets go of what he holds, and dashes. */
 export interface Maker {
-  stop(): void; as(state: 'hook' | 'swing' | ''): void; darts(): boolean; again: number
+  stop(): void; /** Ends what he does by name, or only that move, if it has no end of its own: a dance, a song, hands that wait to be stepped on. */ quits(move?: string): void; as(state: 'hook' | 'swing' | ''): void; darts(): boolean; again: number
   /** Something offers itself to his hands: a door, a load, what g.use has made usable. The move of that name begins if nothing is against it. */ offers(move: string, at: Entity, o?: Use): boolean
   /** What his hands are on, and what they do besides his move, by its name, or ''. */ readonly work?: Work; readonly job: string
+  /** What [use] does now to what he has or is at, in a word for its button, or nothing; and whether it is for nothing else meanwhile. */ readonly says?: string; readonly alone: boolean; /** Has he such a move, with all that it shows? */ knows(move: string): boolean
   /** What he carries: metres from his middle ahead to its own, half its width, and the hands it takes. */ readonly carries?: { readonly ahead: number; readonly half: number; readonly limbs: readonly unknown[] }
   /** A crate before him that his hands reach: he takes hold of it with the button that uses things. */ readonly crate?: Entity
   /** Both begin a move that takes two, at once: what each of them makes, and what happens when they have hold of each other. False if they have no such moves. */ makes(at: Entity, lead: string, mate: string, does?: () => void): boolean; /** Are they still at it? */ readonly made: boolean; /** What he does reaches somebody else, or a toy, and not only himself: nobody plays him on ahead of the world (net/hub/ahead.ts). */ readonly bound: boolean; /** Does he make one with this one, carry him, or go up to him for it? */ with(e: Entity): boolean

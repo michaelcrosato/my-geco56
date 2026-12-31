@@ -29,6 +29,8 @@ export interface Hook {
   vertex?: string
   /** Changes it in the world: w (place), wn (normal). */
   world?: string
+  /** Last of all, v.clip: v.clip = nearer(v.clip, v.at, 0.02) has it cover what lies up to 2 cm before it, without moving in the picture; below 0 it gives way to what lies behind it. */
+  clip?: string
   /** Before the material's own pictures are read. uv may be changed here. */
   before?: string
   /** Changes the surface s before the light falls on it: s.albedo, s.normal, s.rough, s.metal, s.glow, s.alpha, s.ao … v.at is the place in the world, spot.flat the normal without dents. */
@@ -175,14 +177,14 @@ export class Dress {
   private shiny() { const m = this.m as any, { COVER, TIDE, LV_AGE } = this.gpu.turns; return this.own || this.lit && !DULL.test(m.type) && (COVER || TIDE || LV_AGE || smooth(m) || !!m.hooks?.some((h: Hook) => /\brough\b/.test(`${h.surface}${h.worn}${h.ready}`))) }
   /** The shaders for one kind of wearer. */
   program(w: Wearer, way: Way, samples: number): Program {
-    const { gpu } = this, bare = way === 'shadow' || way === 'skin', key = `${w.key}|${bare ? 's' : (samples > 1 ? 'm' : 'o') + (way === 'late' ? 'l' : '') + gpu.turned}`; let p = this.programs.get(key); if (p) return p
+    const { gpu } = this, bare = way === 'shadow' || way === 'skin', key = `${w.key}|${bare ? 's' + (gpu.turns.GATES ? 'g' : '') + (gpu.turns.VEIL ? 'v' : '') : (samples > 1 ? 'm' : 'o') + (way === 'late' ? 'l' : '') + gpu.turned}`; let p = this.programs.get(key); if (p) return p
     const m = this.m as any, common = bare ? undefined : this.common, where = `The shader of "${m.name || m.type}"`, f: Flags = { ...w.flags, ...this.flags, ...common?.flags, GL: gpu.card.kind === 'webgl2', ...gpu.turns, SOFT: gpu.turns.SOFT && gpu.card.kind !== 'webgl2', NEAR: gpu.turns.NEAR && way === 'solid', SHINE: gpu.turns.SHINE && !bare && !w.flags.SKIN && !w.flags.SWAY && this.shiny() /* nobody looks for a mirror in people, beasts and leaves */, UP: '-1.0', SHADOW: bare }
     if (!this.own) { const a2c = m.alphaToCoverage && (samples > 1 || bare); f.A2C = a2c; f.CUT = !a2c && (m.alphaTest > 0 || m.alphaToCoverage); if (!w.flags.COLOR || !(m.vertexColors || f.COLORS)) f.COLOR = 0; if (!f.MAP && !f.ALPHAMAP && !f.CUTS) f.CUT = f.A2C = 0; if (!w.flags.SWAY) f.WIND = 0; if (f.A2C || f.CUT || f.WIND) f.THIN = 1; if (w.flags.SKIN && f.PEOPLE === undefined) f.PEOPLE = 1; const [snow, wet, flat] = f.PEOPLE ? ['0.65', '0.7', '0.5'] : f.WIND ? ['0.72', '0.35', '0.0'] : ['1.0', '1.0', '0.0']; f.KEEP_SNOW ??= snow; f.KEEP_WET ??= wet; f.KEEP_FLAT ??= flat }
     if (bare) { const q = this.dark(f, where); if (q) { this.programs.set(key, q); return q } }
     let code = this.own ? apart({ code: m.code as string }, new Set(lent(m.code)), '_own').code : SURFACE
     if (!this.own) {
       const given = hooksOf(m), taken = new Set([...names(SURFACE), ...HANDED, ...given.flatMap((h) => lent(h.defs ?? ''))]), hooks = given.map((h, i) => apart(h, taken, `_${i}`))
-      const all = (k: keyof Hook, wrap = true) => hooks.map((h) => h[k] ? wrap ? `  { // ${h.name}\n${h[k]}\n  }` : h[k] as string : '').join('\n'); code = code.replace(/^\s*\/\/!(\w+)$/gm, (_, k) => k === 'material' ? this.decl : ['attrs', 'vary', 'defs', 'vertex', 'world', 'before', 'surface', 'worn', 'ready', 'lit', 'end', 'holes'].includes(k) ? all(k, !['attrs', 'vary', 'defs'].includes(k)) : '') } else code = code.includes('//!material') ? code.replace('//!material', () => this.decl) : `${this.decl}\n${code}`
+      const all = (k: keyof Hook, wrap = true) => hooks.map((h) => h[k] ? wrap ? `  { // ${h.name}\n${h[k]}\n  }` : h[k] as string : '').join('\n'); code = code.replace(/^\s*\/\/!(\w+)$/gm, (_, k) => k === 'material' ? this.decl : ['attrs', 'vary', 'defs', 'vertex', 'world', 'clip', 'before', 'surface', 'worn', 'ready', 'lit', 'end', 'holes'].includes(k) ? all(k, !['attrs', 'vary', 'defs'].includes(k)) : '') } else code = code.includes('//!material') ? code.replace('//!material', () => this.decl) : `${this.decl}\n${code}`
     w.rows?.forEach(([name, n], k) => { code = code.replace(/struct\s+In\s*\{[^}]*\}/, (all) => all.replace(new RegExp(`\\b${name}\\s*:\\s*[\\w<>]+[ \\t]*,?`, 'g'), '')).replace(new RegExp(`\\bin\\.${name}\\b`, 'g'), `bone(u32(moreOf(in.slot).y) + ${k}u)${['.x', '.xy', '.xyz', ''][n - 1]}`) })
     const text = finish(`${this.own ? 'diagnostic(off, derivative_uniformity);\n' : ''}${code}`, f, where)
     p = gpu.compile(m.name || m.type, text, where, common); this.programs.set(key, p); return p
@@ -191,7 +193,7 @@ export class Dress {
   private dark(f: Flags, where: string): Program | undefined {
     if (this.own || f.CUT || f.A2C || f.CUTS || f.POINTS || f.SPRITE || f.MANY) return; const has = (code: string | undefined, sets: RegExp) => !!code && sets.test(resolve(code, f, where))
     if (((this.m as any).hooks as Hook[] | undefined)?.some((h) => has(h.vertex, MOVES.vertex) || has(h.world, MOVES.world))) return
-    const own: Flags = { GL: f.GL, SKIN: f.SKIN, COPIES: f.COPIES, LISTED: f.LISTED, WIND: f.WIND, BEND: f.WIND ? f.BEND : 0 }, p = this.gpu.compile('shape', finish(DARK, own, where), where); p.free = true; return p
+    const own: Flags = { GL: f.GL, SKIN: f.SKIN, COPIES: f.COPIES, LISTED: f.LISTED, WIND: f.WIND, BEND: f.WIND ? f.BEND : 0, GATES: f.GATES }, p = this.gpu.compile('shape', finish(DARK, own, where), where); p.free = true; return p
   }
   /** How the card mixes, tests and writes, for a kind of target. only: which side to leave out, whatever the material says. */
   state(way: Way, only?: GPUCullMode): { key: string; blend?: GPUBlendState; write: number; depthWrite: boolean; depth: GPUCompareFunction; cull: GPUCullMode; bias: [number, number]; stencil?: { face: GPUStencilFaceState; read: number; write: number; ref: number } } {

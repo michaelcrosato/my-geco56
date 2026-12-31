@@ -52,3 +52,20 @@ export class NearLamp {
   }
   remove() { for (const l of this.lamps.splice(0)) l.lamp?.remove() }
 }
+/** A lake of fire, or a stretch of a stream: its middle, how high its surface lies, and how wide it is. */
+export interface Hot { x: number; y: number; z: number; r: number }
+/** The pieces of a large land have no room for that picture. There a wide lamp hangs over each of the few hot places that matter most to whoever looks: it lights the walls of a crater, the trees round it and a plane on its way across. */
+export class HotLamps {
+  private readonly lamps: { lamp: Lamp; spot?: Hot; much: number }[] = []; private turn = 0; private best: { spot: Hot; much: number }[] = []
+  constructor(readonly g: Game, readonly color: Color, public spots: Hot[]) {}
+  frame(eyes: readonly { x: number; y: number; z: number }[]) {
+    const { g, lamps, spots, best } = this, most = g.render.quality.name === 'low' ? 3 : 5
+    if (this.turn++ % 9 === 0) {
+      best.length = 0; for (const spot of spots) { const far = 130 + spot.r * 6; let near = Infinity; for (const e of eyes) near = Math.min(near, (e.x - spot.x) ** 2 + (e.y - spot.y) ** 2 + (e.z - spot.z) ** 2); const much = 1 - Math.sqrt(near) / far; if (much > 0) best.push({ spot, much: Math.min(1, much * 2) }) }
+      best.sort((a, b) => b.much * (20 + b.spot.r) - a.much * (20 + a.spot.r)); if (best.length > most) best.length = most
+      for (const l of lamps) { const b = best.find((q) => q.spot === l.spot); l.much = b?.much ?? 0; if (!b && l.lamp.power < 0.02) l.spot = undefined } for (const b of best) if (!lamps.some((l) => l.spot === b.spot)) { let l = lamps.find((q) => !q.spot); if (!l) { if (lamps.length > most) continue; lamps.push(l = { lamp: g.light({ pos: [0, 0, 0], power: 0, color: this.color }), much: 0 }); l.lamp._looks = l.lamp._wide = true } const { x, y, z, r } = l.spot = b.spot; l.much = b.much; l.lamp.pos.set(x, y + 2 + r * 0.4, z); l.lamp.range = 16 + r * 2.6 }
+    }
+    for (const l of lamps) { const want = l.spot ? l.much * (1 + l.spot.r * 0.085) : 0; l.lamp.power += (want - l.lamp.power) * 0.08; l.lamp.enabled = l.lamp.power > 0.02 }
+  }
+  remove() { for (const l of this.lamps.splice(0)) l.lamp.remove() }
+}

@@ -108,3 +108,11 @@ test('a page that dies ends the script with the reason, and scene and players of
   const s = await open(PLAY(`g.plane({ size: [9, 0, 9] })`, `menu: false, players: { max: 2, split: true }`)); assert.deepEqual(await run(s, `await t.start('play', { players: 2 }); t.log(g.players.length); await t.start('title'); t.log(g.players.length, g.sceneName)`), ['2', '1 play'])
   const lost = s.pilot(await compile('await t.wait(1e5)', 'x.js')); await new Promise((r) => setTimeout(r, 500)); s.page.goto('chrome://crash').catch(() => {}); const r = await lost; assert.equal(r.crashed, true); assert.match(r.error.message, /the page died.*out of memory/); await s.close()
 })
+test('after an errand a real key counts again, a stick that the script still holds is named, and in an open map time passes for a key that is held', async () => {
+  const s = await open(`import { game } from 'geco'
+game({ title: 'Errand', controls: { jump: true, interact: true, map: true }, play(g) { g.plane({ size: 400 }); const hero = g.state.hero = g.character('ranger_f', { control: true }), chest = g.state.chest = g.box({ pos: [6, 0.5, 0] }); g.use(chest, { label: 'Open', run: () => { g.state.open = true } }) } })`)
+  const out = await run(s, `await t.use(g.state.chest); t.expect(g.state.open, 'the chest is open'); await t.key('Space', 0.2); t.expect(!g.state.hero.grounded, 'a real key is heard after an errand'); await t.wait(1.5)
+    t.move(0, 1); await t.wait(0.2); await t.key('Space', 0.2); t.expect(g.state.hero.grounded, 'nobody hears it while the script holds the stick'); await t.release(); await t.wait(0.3)
+    const near = async (hold) => { g.map(); await t.wait(0.4); if (hold) await t.key('KeyE', hold); await t.key('Escape'); await t.wait(0.4); return g._atlasK.k }; t.log(await near(0), await near(2))`)
+  assert.match(out.join('\n'), /t\.key\(\): this script holds the stick \(t\.hold, t\.move\)[\s\S]*await t\.release\(\)/); const [was, now] = out.at(-1).split(' ').map(Number); assert.ok(now > was * 3, `two seconds on E bring ${was} pixels a metre up to ${now}`); await s.close()
+})

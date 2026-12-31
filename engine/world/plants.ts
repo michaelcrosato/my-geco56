@@ -37,10 +37,11 @@ export interface Taken { x: number; z: number; r: number; tree?: boolean; rock?:
 const NONE: Taken[] = [], weed = (t: Taken) => !!t.wild && !t.tree && t.r < 1.3
 const _m = new Matrix4(), _q = new Quaternion(), _q2 = new Quaternion(), _p = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0), _n = new Vector3()
 
+/** Up to so many metres from its middle a thing is looked for in the cells round a place. */ const ROOMY = 7
 export class Plants {
   readonly crowd: Crowd; readonly taken: Taken[] = []; /** What glows and lights the ground. */ readonly embers: Ember[] = []; private crystalLight: Color
   readonly flora: Material; readonly crystal: Material; /** Plain rounded shapes instead of leaves. */ readonly toy: boolean; /** Weak devices get one shape of each kind: fewer things to draw. */ /** @internal */ readonly plain: boolean; /** @internal Of a land of kilometres: what has grown there by itself. */ woods?: Woods
-  private grid = new Map<number, Taken[]>(); private mats: Material[] = []
+  private grid = new Map<number, Taken[]>(); /** What is too large for one of its cells: level sites. */ private broad: Taken[] = []; private mats: Material[] = []
   constructor(readonly g: Game, readonly terrain: Pick<Terrain, 'height' | 'gradient'>, ground: Ground | null, o: { crystals?: [string, string, string]; mossy?: number; glow?: number; toy?: boolean } = {}) {
     const light = o.crystals ?? ['#2a3aa8', '#5a8cff', '#d8f4ff']; this.crystalLight = new Color(light[1]).lerp(new Color(light[2]), 0.25); this.toy = !!o.toy; this.plain = g.render.quality.name === 'low' && !g.net?.enabled /* online, stones must have the same shape on every machine */
     this.crowd = new Crowd(g); g.scene.add(this.crowd.root); this.flora = floraMaterial(g, o.glow ?? 0.6); this.rock = () => rockMaterial(o.toy ? null : ground ?? looseStone(g), { top: o.mossy ?? 0.6, color: o.toy ? ground?.spec.layers.cliff.colors[1] : undefined }); this.crystal = crystalMaterial(light as [string, string, string], 0.95); this.mats.push(this.flora, this.crystal)
@@ -76,14 +77,14 @@ export class Plants {
   }
   private key(x: number, z: number) { return (Math.floor(x / 8) + 4096) * 8192 + Math.floor(z / 8) + 4096 }
   /** Marks ground as taken: by a thing of the game for as long as that is there. */
-  take(t: Taken) { if (t.entity) { t.foot = this.terrain.height(t.x, t.z); t.entity.on('remove', () => this.untake(t)) } this.taken.push(t); const k = this.key(t.x, t.z); let c = this.grid.get(k); if (!c) this.grid.set(k, c = []); c.push(t); return t }
+  take(t: Taken) { if (t.entity) { t.foot = this.terrain.height(t.x, t.z); t.entity.on('remove', () => this.untake(t)) } this.taken.push(t); if (t.r > ROOMY) { this.broad.push(t); return t } const k = this.key(t.x, t.z); let c = this.grid.get(k); if (!c) this.grid.set(k, c = []); c.push(t); return t }
   /** Gives a glowing one its light. */
   private kindle(t: Taken, sp: Species, scale: number) { const e = sp.glow; if (e) this.embers.push(t.ember = { x: t.x, y: this.terrain.height(t.x, t.z), z: t.z, r: e[0] * scale, power: e[1], color: e[2] ? new Color(e[2]) : this.crystalLight }); return t }
-  private untake(t: Taken) { t.gone = true; if (t.ember) { const i = this.embers.indexOf(t.ember); if (i >= 0) this.embers.splice(i, 1); t.ember = undefined } const i = this.taken.indexOf(t); if (i >= 0) this.taken.splice(i, 1); const c = this.grid.get(this.key(t.x, t.z)); if (c) { const j = c.indexOf(t); if (j >= 0) c.splice(j, 1) } }
+  private untake(t: Taken) { t.gone = true; if (t.ember) { const i = this.embers.indexOf(t.ember); if (i >= 0) this.embers.splice(i, 1); t.ember = undefined } const i = this.taken.indexOf(t); if (i >= 0) this.taken.splice(i, 1); const b = this.broad.indexOf(t); if (b >= 0) this.broad.splice(b, 1); const c = this.grid.get(this.key(t.x, t.z)); if (c) { const j = c.indexOf(t); if (j >= 0) c.splice(j, 1) } }
   /** Is a circle of ground free? Building sites count as taken unless sites is false, and small wild plants unless weeds is false. */
   free(x: number, z: number, r: number, sites = true, weeds = true) { return this.apart(x, z, r, sites, weeds) && (!this.woods || this.woods.free(x, z, r, weeds)) }
   /** @internal The same without what grows on a land of kilometres by itself. */
-  apart(x: number, z: number, r: number, sites = true, weeds = true) { const n = Math.ceil((r + 7) / 8); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const c = this.grid.get(this.key(x + i * 8, z + j * 8)); if (c) for (const t of c) { if (t.site && !sites || !weeds && weed(t)) continue; const d = r + t.r, dx = t.x - x, dz = t.z - z; if (dx * dx + dz * dz < d * d) return false } } return true }
+  apart(x: number, z: number, r: number, sites = true, weeds = true) { const far = (l: Taken[]) => { for (const t of l) { if (t.site && !sites || !weeds && weed(t)) continue; const d = r + t.r, dx = t.x - x, dz = t.z - z; if (dx * dx + dz * dz < d * d) return false } return true }; if (!far(this.broad)) return false; const n = Math.ceil((r + ROOMY) / 8); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const c = this.grid.get(this.key(x + i * 8, z + j * 8)); if (c && !far(c)) return false } return true }
   /** Takes away the small wild plants in a circle, for something the game itself puts there. */
   weed(x: number, z: number, r: number) { this.woods?.clear(x, z, r); const n = Math.ceil((r + 7) / 8), gone: Taken[] = []; for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (const t of this.grid.get(this.key(x + i * 8, z + j * 8)) ?? NONE) if (weed(t) && (t.x - x) ** 2 + (t.z - z) ** 2 < (r + t.r) ** 2) gone.push(t); for (const t of gone) this.remove(t) }
 

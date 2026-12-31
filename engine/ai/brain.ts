@@ -9,6 +9,7 @@ import { armsLength } from './space'
 import { Senses, type Alert } from './sense'
 import type { Alarm } from './alarm'
 import { moth } from './moth'
+import { follows } from './tracks'
 import { takes, type Stop, type StopOptions } from './watch'
 import { act, gaze, knock, level, lunge, radiusOf, wear } from './body'
 import { attackOf, isShot, perform, type Attack, type AttackOptions } from './attacks'
@@ -87,6 +88,8 @@ export interface BrainOptions {
   shadows?: boolean
   /** What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it. */
   light?: 'seek' | 'flee' | 'freeze'
+  /** Follows prints in snow, ash, sand and mud, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }. */
+  tracks?: boolean
   /** Metres at which its shout brings others of its team. Default 12, 0 keeps quiet. */
   calls?: number
   /** Jumps over gaps up to this wide, in metres. true is 3. */
@@ -203,7 +206,7 @@ export class Brain {
 
   // ---- doing things ----
   /** Turns towards its target, or a place. */
-  face(at: Place | undefined = this.target, rate = 9) { if (!at) return; const p = toVec(at, _v), dx = p.x - this.e.pos.x, dz = p.z - this.e.pos.z; if (dx * dx + dz * dz > 0.01 && !((this.e as any).rooted > 0.3)) this.e.yaw = dampAngle(this.e.yaw, yawOf(dx, dz), rate, 1 / 60) }
+  face(at: Place | undefined = this.target, rate = 9) { if (!at) return; const p = toVec(at === this.senses.last && this.senses.beyond || at, _v), dx = p.x - this.e.pos.x, dz = p.z - this.e.pos.z; if (dx * dx + dz * dz > 0.01 && !((this.e as any).rooted > 0.3)) this.e.yaw = dampAngle(this.e.yaw, yawOf(dx, dz), rate, 1 / 60) }
   /** Radians between where it looks and a place. */ off(at: Place) { const p = toVec(at, _v); return Math.abs(angleTo(this.e.yaw, yawOf(p.x - this.e.pos.x, p.z - this.e.pos.z))) }
   /** Plays a move if its body knows it. Returns the seconds it takes, or 0. */
   play(name: string, o?: { seconds?: number; speed?: number; upper?: number; fade?: number }): number { return act(this.e, this.o.moves?.[name] ?? name, o) }
@@ -275,7 +278,7 @@ export class Brain {
 
   // ---- inside ----
   private mood(now: Alert, was: Alert) {
-    const e = this.e, o = this.o, T = this.target; this.look = wear(e, now, !!this.def.peaceful, this.look); gaze(e, now === 'calm' ? undefined : T && now === 'alert' ? T : this.last); e.emit('alert', now); if (o.onAlert) guard(`${e.label} onAlert`, () => o.onAlert!(now, this))
+    const e = this.e, o = this.o, T = this.target; this.look = wear(e, now, !!this.def.peaceful, this.look); gaze(e, now === 'calm' ? undefined : this.senses.beyond ?? (T && now === 'alert' ? T : this.last)); e.emit('alert', now); if (o.onAlert) guard(`${e.label} onAlert`, () => o.onAlert!(now, this))
     if (now === 'alert') { this.cool('attack', (0.75 - 0.5 * this.skill) * (this.watched ? 1 : 1.5)); if (T) { e.emit('see', T); if (o.onSee) guard(`${e.label} onSee`, () => o.onSee!(T, this)) } if (T) { if (this.alarm) this.call(T); else if (o.calls) this.ai.shout(this, T, o.calls) } }
     if (now === 'lost' && was === 'alert') { e.emit('lose', T); if (o.onLose) guard(`${e.label} onLose`, () => o.onLose!(T, this)) }
   }
@@ -303,6 +306,7 @@ export class Brain {
     if (this.arts.length && this.kind !== 'boss' && !this.act && this.level === 'alert' && this.target && (this.next < 0 || (this.g.clock.tick + e.id) % 90 === 0)) this.choose()
     if (this.o.tick) guard(`${e.label} brain`, () => this.o.tick!(this, dt)); if (!this.on) return
     if (this.o.light && !(this.dazed > 0) && moth(this, dt)) return
+    if (this.o.tracks && !led && !(this.dazed > 0) && follows(this, dt)) return
     if (led && this.ai.pace.steer(this, dt)) return
     const s = this.states[this.state], fn = typeof s === 'function' ? s : s?.tick; if (!fn) return
     let to: unknown; try { to = fn(this, dt) } catch (x) { guard(`state "${this.state}" of ${e.label}`, () => { throw x }) } if (typeof to === 'string' && to !== this.state && this.on) this.go(to)

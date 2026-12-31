@@ -91,13 +91,15 @@ export async function need(built, o) {
 const short = (v) => typeof v === 'object' && v ? JSON.stringify(v).replace(/"/g, '').slice(0, 24) : String(v)
 /** { level: 2, weapon: 'sword' } becomes "level 2, weapon sword". */
 export const say = (params) => Object.entries(params ?? {}).map(([k, v]) => `${k} ${short(v)}`).join(', ')
+/** How many of the draw calls of a picture are for what mirrors, cameras and portals show: they take turns, and it is the dearest turn. */
+export const viewed = ({ views }) => views?.most ? ` (${views.most} of them for the turn of ${views.count === 1 ? 'one mirror, camera or portal' : `${views.count} mirrors, cameras or portals`})` : ''
 /** What the player sees at the end: one line about the state of a run. */
 export async function summary(s, brief = false) {
   if (s.dead) return 'It had to be stopped.'
   const a = await s.page.evaluate(() => { const x = window.__gecoAudit(), h = window.__geco.g.player?.entity; return { ...x, played: window.__geco.played, won: window.__geco.g.won, hp: h?.maxHp ? `${Math.ceil(h.hp)} of ${h.maxHp} health` : '' } })
   const p = await s.page.evaluate(() => window.__gecoPace()), pace = p ? ` ${p.fps.toFixed(0)} pictures a second${p.slow ? `, ${p.slow} took over 50 ms, the longest ${p.worst.ms.toFixed(0)} ms at ${p.worst.at.toFixed(1)} s in "${p.worst.scene}"` : ', none took over 50 ms'}${s.gpu === 'software' ? ' (without a graphics card: that says nothing about players)' : ''}.` : ''
   if (brief) return `${a.played.toFixed(0)} s${a.over ? `, ${a.won ? 'won' : 'lost'}` : ''}${a.scene === 'play' ? '' : `, in "${a.scene}"`}${a.hero ? `, at ${a.hero.join(', ')}` : ''}${a.hp ? `, ${a.hp}` : ''}${pace && `;${pace}`}`
-  return `${a.played.toFixed(1)} s played${a.over ? `, ${a.won ? 'won' : 'lost'}` : ''}. In "${a.scene}"${Math.abs(a.played - a.time) > 1 ? ` for ${a.time.toFixed(1)} s` : ''}: ${a.entities} entities, ${a.calls} draw calls, ${(a.tris / 1000).toFixed(0)}k triangles${a.hero ? `, player at ${a.hero.join(', ')}${a.hp ? `, ${a.hp}` : ''}` : ''}.${pace}`
+  return `${a.played.toFixed(1)} s played${a.over ? `, ${a.won ? 'won' : 'lost'}` : ''}. In "${a.scene}"${Math.abs(a.played - a.time) > 1 ? ` for ${a.time.toFixed(1)} s` : ''}: ${a.entities} entities, ${a.calls} draw calls${viewed(a)}, ${(a.tris / 1000).toFixed(0)}k triangles${a.hero ? `, player at ${a.hero.join(', ')}${a.hp ? `, ${a.hp}` : ''}` : ''}.${pace}`
 }
 /** Every level of the game's menu and every mode that has none, as the menu would start them: [{ scene, params }]. */
 export const LEVELS = `(window.__geco.g.ui?.shell?.rounds?.() ?? []).map(({ scene, params }) => ({ scene, params }))`

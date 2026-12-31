@@ -210,7 +210,7 @@ export class Entity {
   emit(event: EntityEvent, a?: any, b: any = this, c?: any) {
     const l = this.handlers.get(event), { _echo: echo } = this.g
     if (l) for (const fn of [...l]) { const run = () => this.g.clock.own(() => guard(`${this.label} on '${event}'`, () => fn(a, b, c)), false); if (echo) echo(event, this, !!(fn as Shows).shows, run); else run() }
-    this.g._emit(event, this, a)
+    this.g._emit(event, this, a, c)
   }
   /** @internal */ _has(event: string) { return this.handlers.has(event) }
   /** @internal its listeners, a list for each event */ get _ears() { return this.handlers.values() }
@@ -266,6 +266,11 @@ export class Entity {
   local(x: number, y: number, z: number) { const v = new Vector3(x, y, z).applyQuaternion(this.quat).add(this.pos); for (let p = this.parent; p; p = p.parent) v.multiply(p.scale).applyQuaternion(p.quat).add(p.pos); return v }
   get label() { return `${this.constructor.name} "${this.name || [...this.tags][0] || '#' + this.id}"` }
 
+  /** @internal It is there only in a glass, see Mirror.shows: nobody runs into it, nothing hits it. */ bodiless = false
+  /** @internal */ _part(on: boolean) {
+    if (on === this.bodiless) return; this.bodiless = on; const e = this as { weight?: number; _weight?: number }; if (e.weight !== undefined) if (on) { e._weight = e.weight; e.weight = 0 } else e.weight = e._weight ?? 1
+    for (const c of this.body?.colliders ?? []) c.setEnabled(!on); this.g.physics.dirty = true
+  }
   /** @internal the ground it rests on lies higher by so much */
   _raise(by: number) { this.pos.y += by; this._snap() }
   /** @internal jump to the current place without smoothing */

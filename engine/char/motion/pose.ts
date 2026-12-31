@@ -53,7 +53,7 @@ export function norm(q: Float32Array, bones: readonly number[]) { for (let k = 0
 // A skeleton family can have very different boots, sleeves and helmets. Only copies of the same model share a shape.
 const BACK = [B.hips, B.spine, B.middle, B.chest, B.shoulderL, B.armL, B.shoulderR, B.armR]
 const TRUNK = [...BACK, B.head], MEASURE = [...TRUNK, B.handL, B.handR, B.footL, B.footR, B.toeL, B.toeR, B.forearmL, B.forearmR]
-interface Shape { head?: Float32Array; egg: Float32Array; radius: Float32Array; shell: Float32Array; seat: Float32Array; extremes: Float32Array[] }
+interface Shape { head?: Float32Array; egg: Float32Array; /** How far out chest and back come over each patch of the bones of the trunk, seen from ahead and from behind: a hand that lies there does not sink in. */ relief: (Float32Array | undefined)[]; radius: Float32Array; shell: Float32Array; seat: Float32Array; extremes: Float32Array[] }
 // A garment can be part of the same mesh as the body. The free hem
 // follows the pose, but it must never carry the weight of the character.
 export const looseCloth = new WeakMap<BufferGeometry, ReadonlySet<number>>()
@@ -117,6 +117,8 @@ function seatOf(patches: number[], at: readonly Vector3[]) {
 /** How thick arms and legs are, in heights of the hips. */
 const LIMBS: Record<number, number> = { [B.armL]: 0.055, [B.armR]: 0.055, [B.forearmL]: 0.042, [B.forearmR]: 0.042, [B.thighL]: 0.085, [B.thighR]: 0.085, [B.calfL]: 0.06, [B.calfR]: 0.06 }
 
+/** Chest, waist and hips are looked at in so many patches from side to side and from top to bottom. */ const PATCHES = 5
+const patch = (egg: Float32Array, o: number, x: number, y: number) => { const at = (v: number, k: number) => Math.min(PATCHES - 1, Math.max(0, Math.floor(((v - egg[o + k]) / (egg[o + 3 + k] || 1) + 1) / 2 * PATCHES))); return at(x, 0) + PATCHES * at(y, 1) }
 /** Points in the axes of the resting body, from the joint. Hair and hats move with the head,
  * fingers with the hand. A point on the back or a shoulder can move with several joints.
  * Loose cloth gives way and doesn't carry the body's weight. */
@@ -180,6 +182,7 @@ function measure(parts: readonly Part[], at: readonly Vector3[]): Shape {
       links[a].push(weights)
     }
   }
+  const relief: Shape['relief'] = []
   for (const i of MEASURE) {
     const o = i * 6, [x, y, z] = spots[i], few = x.length < 20
     // A rounded support under the spine, and a fallback for a joint without enough points of its own.
@@ -187,6 +190,10 @@ function measure(parts: readonly Part[], at: readonly Vector3[]): Shape {
       const s = Float32Array.from(l).sort(), n = s.length, lo = few ? -0.1 * at[0].y : s[Math.floor(0.02 * n)], hi = few ? -lo : s[Math.ceil(0.98 * n) - 1]
       egg[o + a] = (lo + hi) / 2; egg[o + 3 + a] = (hi - lo) / 2
     })
+    if (!few && i < B.neck) {
+      const R = relief[i] = new Float32Array(2 * PATCHES * PATCHES)
+      for (let j = 0; j < x.length; j++) { const k = patch(egg, o, x[j], y[j]); R[2 * k] = Math.max(R[2 * k], z[j]); R[2 * k + 1] = Math.min(R[2 * k + 1], z[j]) }
+    }
     if (i <= B.head) {
       const low = egg[o + 1] - egg[o + 4], more = -(egg[o + 3] + egg[o + 5]) / 2 - low
       if (more > 0) { egg[o + 1] += more / 2; egg[o + 4] -= more / 2 }
@@ -214,7 +221,7 @@ function measure(parts: readonly Part[], at: readonly Vector3[]): Shape {
       }
     }
   }
-  return { head, egg, radius, seat: seatOf(patches, at), shell: Float32Array.from(shell), extremes }
+  return { head, egg, relief, radius, seat: seatOf(patches, at), shell: Float32Array.from(shell), extremes }
 }
 
 /** A body at rest, and the bones of the model that belong to it. Made while the model still stands as it was stored. */
@@ -248,7 +255,8 @@ export class Build {
   /** A place on the skin of a bone, on the side of it that way says, in the axes of the resting body and from its joint. along: of an arm or a leg, how far down it is to the next joint. */
   skin(i: number, way: V3, along: number, out: Vector3) {
     const { x, y, z } = way, r = (LIMBS[i] ?? 0) * this.hip.y; if (r) { out.fromArray(this.off, i * 3 + 3).multiplyScalar(along); return out.set(out.x + x * r, out.y + y * r, out.z + z * r) }
-    const { egg: e } = this.shape, o = i * 6, a = e[o + 3], b = e[o + 4], c = e[o + 5], l = Math.sqrt((x * a) ** 2 + (y * b) ** 2 + (z * c) ** 2) || 1; out.fromArray(e, o); return out.set(out.x + x * a * a / l, out.y + y * b * b / l, out.z + z * c * c / l)
+    const { egg: e } = this.shape, o = i * 6, a = e[o + 3], b = e[o + 4], c = e[o + 5], l = Math.sqrt((x * a) ** 2 + (y * b) ** 2 + (z * c) ** 2) || 1; out.fromArray(e, o); out.set(out.x + x * a * a / l, out.y + y * b * b / l, out.z + z * c * c / l)
+    const R = Math.abs(z) > 0.5 ? this.shape.relief[i] : undefined; if (R) { const k = 2 * patch(e, o, out.x, out.y); out.z = z < 0 ? Math.min(out.z, R[k + 1]) : Math.max(out.z, R[k]) } return out
   }
   headCenter(out: Vector3) { return out.fromArray(this.shape.egg, B.head * 6) }
   /** How each bone is turned at rest, and the turn of what carries it, undone. */ private readonly rest = new Float32Array(N * 4); private readonly undo = new Float32Array(N * 4)

@@ -8,6 +8,8 @@ import { CELLS, PAD, SIDE } from './tile'
 export interface NatureSpec { edge: Edge; horizon: Horizon; /** Metres of the far relief. */ far?: number; /** Gullies on steep ground, 0..1. */ erode?: number; /** Water height, or null for a dry world. */ level: number | null; hills: number; seed: number; /** The shape has a coast. */ ocean?: boolean; /** A volcano in it. */ cone?: Cone }
 /** Metres between the points for which nature is worked out where people walk. */
 export const LATTICE = 4
+/** Metres between the points of a piece from which on its ground is as patchy as on the average, everywhere alike. */
+export const GRAINY = 16
 const SQ = (a: number, b: number, k: number) => { const d = a > b ? a - b : b - a, m = a > b ? a : b; return d < k ? m + (k - d) * (k - d) / (4 * k) : m }
 
 export class Nature {
@@ -41,26 +43,41 @@ export class Nature {
     }
     return h
   }
-  /** Which points a piece is worked out for: how many in a row, how far apart, and which of them lies on its corner. One row more than it needs says how steep the last ones are. */
-  static net(step: number) { const base = Math.max(LATTICE, step), k = base / step, off = k > 1 ? Math.ceil(PAD / k) + 1 : PAD, w = (k > 1 ? CELLS / k + 2 * off + 1 : SIDE) + 1; return { base, k, off, w } }
+  /** Which points a piece is worked out for: how many in a row, how far apart, which of them lies on its corner, and how many more there are on every side, for what is made of a place hangs on what lies round it. */
+  static net(step: number) { const base = Math.max(LATTICE, step), k = base / step, round = base <= 4 ? 4 : base <= 8 ? 3 : 2, off = (k > 1 ? Math.ceil(PAD / k) + 1 : PAD) + round, w = (k > 1 ? CELLS / k + 1 : CELLS + 1) + 2 * off; return { base, k, off, w, round } }
   /** Nature at those points. x, z: the corner of the piece. */
   points(x: number, z: number, step: number, out: Float64Array): Float64Array { const { base, off, w } = Nature.net(step); for (let j = 0, q = 0; j < w; j++) for (let i = 0; i < w; i++, q++) out[q] = this.full(x + (i - off) * base, z + (j - off) * base, base); return out }
-  /** What makes the ground of a piece patchy where people walk: two numbers for each of its points, one for the ground and one for the grass, behind the first `from` of a list. Coarser pieces do without. */
+  /** What makes the ground of a piece patchy where people walk: two numbers for each of its points, one for the ground and one for the grass, behind the first `from` of a list. In coarser pieces than GRAINY there is no room for it. */
   static grain(x: number, z: number, step: number, out: Float64Array, from = 0): Float64Array {
-    if (step < 8) for (let j = 0, q = from; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q += 2) { const a = x + (i - PAD) * step, b = z + (j - PAD) * step; out[q] = noise2(a / 26, b / 26, 21) * 0.6 + noise2(a / 9, b / 9, 22) * 0.4; out[q + 1] = noise2(a / 17, b / 17, 23) * 0.6 + noise2(a / 6, b / 6, 24) * 0.4 } return out
+    if (step < GRAINY) for (let j = 0, q = from; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q += 2) { const a = x + (i - PAD) * step, b = z + (j - PAD) * step; out[q] = noise2(a / 26, b / 26, 21) * 0.6 + noise2(a / 9, b / 9, 22) * 0.4; out[q + 1] = noise2(a / 17, b / 17, 23) * 0.6 + noise2(a / 6, b / 6, 24) * 0.4 } return out
   }
   /** The heights of a piece. own: the game's own height(), and given: nature at its points, if somebody has worked that out already. */
   piece(X: number, Z: number, step: number, h: Float32Array, own?: (x: number, z: number, natural: number) => number, given?: Float64Array) {
-    const { base, k, off, w } = Nature.net(step), m = w - 1, S = given ?? this.points(X, Z, step, NET), V = own ? OWN : S, cut = RAIN, deep = (this.o.erode ?? 0) * 3.2; if (own) for (let j = 0, q = 0; j < w; j++) for (let i = 0; i < w; i++, q++) V[q] = own(X + (i - off) * base, Z + (j - off) * base, S[q])
-    // How deep rain has cut into the slopes there.
-    for (let j = 0, q = 0; j < m; j++, q++) for (let i = 0; i < m; i++, q++) cut[q] = deep ? gullies(X + (i - off) * base, Z + (j - off) * base, (V[q + 1] - V[q]) / base, (V[q + w] - V[q]) / base, base, this.tools.seed, 168, 0.4) * deep : 0
-    if (k === 1) { for (let j = 0, q = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q++) h[q] = V[j * w + i] + cut[j * w + i]; return }
+    const { base, k, off, w } = Nature.net(step), S = given ?? this.points(X, Z, step, NET), V = own ? OWN : S, cut = RAIN, low = this.o.level ?? -1e9; if (own) for (let j = 0, q = 0; j < w; j++) for (let i = 0; i < w; i++, q++) V[q] = own(X + (i - off) * base, Z + (j - off) * base, S[q])
+    // Seen at so few points a steep wall that runs across them would be a row of teeth. So each point stands for the ground round it; but where people walk a game's own heights are what it says.
+    if (!own || k === 1) even(V, w); this.rain(V, X, Z, step, cut)
+    if (k === 1) { for (let j = 0, q = 0; j < SIDE; j++) for (let i = 0, o = (j + off - PAD) * w + off - PAD; i < SIDE; i++, q++, o++) h[q] = V[o] + cut[o]; return }
     // Where people walk its points lie closer together than nature is worked out for: between those the land is drawn round, with small dents of its own.
-    if (!own) for (let q = 0; q < w * m; q++) SUM[q] = S[q] + cut[q]; rounded(own ? S : SUM, w, k, off, FINE); if (own) rounded(cut, w, k, off, DEEP)
-    for (let j = 0, q = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q++) { const x = X + (i - PAD) * step, z = Z + (j - PAD) * step, y = FINE[q] + noise2(x / 4, z / 4, 61) * 0.16 + noise2(x / 2, z / 2, 62) * 0.06; h[q] = own ? own(x, z, y) + DEEP[q] : y }
+    if (!own) for (let q = 0; q < w * w; q++) SUM[q] = S[q] + cut[q]; rounded(own ? S : SUM, w, k, off, FINE); if (own) rounded(cut, w, k, off, DEEP)
+    for (let j = 0, q = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q++) { const x = X + (i - PAD) * step, z = Z + (j - PAD) * step, y = FINE[q] + noise2(x / 4, z / 4, 61) * 0.16 + noise2(x / 2, z / 2, 62) * 0.06; if (!own) { h[q] = y; continue } const o = own(x, z, y), d = Math.min(0, DEEP[q]) /* a round line through the cuts swings above them at an edge */; h[q] = o > low ? Math.max(o + d, Math.min(o, low + 0.4)) : o + d }
+  }
+  /** How deep rain has cut into the slopes. It only takes away: ridges stay as high as they were. Nowhere does it dig deeper than the lowest ground close by, so the foot of a wall and a rim stay what they are, and dry land stays dry. */
+  private rain(V: Float64Array, X: number, Z: number, step: number, cut: Float64Array) {
+    const { base, off, w, round } = Nature.net(step), R = round - 1, deep = (this.o.erode ?? 0) * 3.2, low = this.o.level ?? -1e9, r = Math.min(2, R); cut.fill(0, 0, w * w); if (!deep) return
+    for (let j = round; j < w - round; j++) for (let i = round, q = j * w + i; i < w - round; i++, q++) {
+      // How steep it is on the whole: a rim or a step alone would tear it into teeth.
+      const gx = (V[q + r] - V[q - r] + V[q - w + r] - V[q - w - r] + V[q + w + r] - V[q + w - r]) / (6 * r * base), gz = (V[q + r * w] - V[q - r * w] + V[q + r * w - 1] - V[q - r * w - 1] + V[q + r * w + 1] - V[q - r * w + 1]) / (6 * r * base), steep = Math.sqrt(gx * gx + gz * gz); if (steep < 0.12) continue
+      const v = (gullies(X + (i - off) * base, Z + (j - off) * base, gx, gz, base, this.tools.seed, 168, 0.4) - 2.5 * smooth(0.12, 0.75, steep)) * deep, y = V[q]; if (v >= 0) continue; let least = y; for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) { const u = V[q + b * w + a]; if (u < least) least = u }
+      const c = Math.max(v, (least - y) * 0.9); cut[q] = y > low ? Math.max(c, Math.min(0, low + 0.4 - y)) : c
+    }
   }
 }
-/** Room to work in. */ const ROOM = (SIDE + 2) ** 2, NET = new Float64Array(ROOM), OWN = new Float64Array(ROOM), SUM = new Float64Array(ROOM), RAIN = new Float64Array(ROOM), FINE = new Float64Array(SIDE * SIDE), DEEP = new Float64Array(SIDE * SIDE), ROWS = new Float64Array(SIDE * (SIDE + 2))
+/** Room to work in. */ const ROOM = (SIDE + 8) ** 2, NET = new Float64Array(ROOM), OWN = new Float64Array(ROOM), SUM = new Float64Array(ROOM), RAIN = new Float64Array(ROOM), FINE = new Float64Array(SIDE * SIDE), DEEP = new Float64Array(SIDE * SIDE), ROWS = new Float64Array(SIDE * (SIDE + 8))
+/** Puts in place of every point but those at the rim what lies round it on the average: a quarter of it, an eighth of each neighbour, a sixteenth of those across. */
+function even(V: Float64Array, w: number) {
+  for (let j = 0, q = 0; j < w; j++, q++) { let was = V[q]; q++; for (let i = 1; i < w - 1; i++, q++) { const y = V[q]; V[q] = (was + 2 * y + V[q + 1]) / 4; was = y } }
+  for (let i = 0; i < w; i++) { let was = V[i]; for (let j = 1, q = w + i; j < w - 1; j++, q += w) { const y = V[q]; V[q] = (was + 2 * y + V[q + w]) / 4; was = y } }
+}
 /** Draws a smooth land through points that lie k times as far apart as those of a piece. w: numbers in a row of them, off: which of them lies on the corner of the piece. */
 function rounded(from: Float64Array, w: number, k: number, off: number, to: Float64Array) {
   const at = (i: number) => { const u = off + (i - PAD) / k, q = Math.floor(u); return [q, u - q] }, cubic = (a: number, b: number, c: number, d: number, t: number) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))

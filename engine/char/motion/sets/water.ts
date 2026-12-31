@@ -50,7 +50,9 @@ const FLAT = ['knockdown', 'pitched', 'flung', 'bonk', 'slumped', 'whoops'], LAI
 /** The edge of a quay or a boat before him, low enough over the water: its height. Which way it faces is in b.out, how far off it is in b.mark. */
 function bank(b: Body): number | undefined {
   blocked(b); if (b.mark > 2) { const a = b.yaw; b.out.set(-Math.sin(a), 0, -Math.cos(a)); b.mark = b.r } _a.copy(b.pos).addScaledVector(b.out, b.r - b.mark)
-  for (const deeper of PLANKS) { const top = b.around.top(b.out, 1.25 * b.h / 1.78, 0.6, _a.addScaledVector(b.out, -deeper)); if (top !== undefined && top > b.pos.y - 0.15) return top } return undefined
+  for (const deeper of PLANKS) { const top = b.around.top(b.out, 1.25 * b.h / 1.78, 0.6, _a.addScaledVector(b.out, -deeper)); if (top !== undefined && top > b.pos.y - 0.15) return top }
+  // The edge of ice is thin, and no wall to feel for: the ice itself says how high it lies.
+  const k = b.mark + b.r + 0.2, ice = b.e.g._iced?.(b.pos.x - b.out.x * k, b.pos.z - b.out.z * k); return ice !== undefined && ice > b.pos.y - 0.15 ? ice : undefined
 }
 /** Of crouch and jump the last press counts, for a thumb that holds crouch down by itself. */ const dips = (b: Body) => b.pad.down('crouch') && b.pad.since('crouch') < b.pad.since('jump')
 /** At the surface: with the speed of a kick he shoots out of it. */ const shoots = (b: Body) => b.vel.y > RISES + 0.4 ? 'breach' : ''

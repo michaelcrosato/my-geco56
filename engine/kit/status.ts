@@ -2,7 +2,7 @@
 // many uses. Any number of them at once, and one rule for characters, creatures, vehicles, models and plain shapes.
 import type { Game } from '../game'
 import { Entity, type Hurt } from '../core/entity'
-import { check, fail, guard, pickNamed } from '../core/errors'
+import { check, fail, guard, pickNamed, warn } from '../core/errors'
 import type { Effect } from '../fx/effects'
 import type { RecipeOptions } from '../audio/dsp'
 import type { Player } from '../input/input'
@@ -82,7 +82,7 @@ interface Ill { until: number; next: number; damage: number; doses: number; pace
 
 declare module '../core/entity' {
   interface Entity {
-    /** Leaves something behind on it, with look, sound and damage. False when it is immune. Fire and ice undo each other; bosses shake off freeze and stun soon. */
+    /** Leaves something on it, with look, sound and damage. False when it is immune, or has no health for 'burn' and 'poison'. Fire and ice undo each other; bosses shake off freeze and stun soon. */
     afflict(what: StatusName, o?: AfflictOptions): boolean
     /** Does it suffer from this, or from anything? */ afflicted(what?: StatusName): boolean
     /** Takes one of them away, or all. */ cure(what?: StatusName): void
@@ -94,7 +94,7 @@ declare module '../core/entity' {
     /** By name: the one it has now. */
     power(name: string): Power | undefined
     readonly powers: readonly Power[]
-    /** @internal */ _ill?: Map<StatusName, Ill>; _mods?: Map<string, ModOptions & { until: number }>; _powers?: Power[]
+    /** @internal He is up already, so his sleep is over. */ _woke?(): void; /** @internal */ _ill?: Map<StatusName, Ill>; _mods?: Map<string, ModOptions & { until: number }>; _powers?: Power[]
   }
 }
 /** Its colour while nothing flashes: what it suffers from, or what the game gave it. */
@@ -137,13 +137,16 @@ export function installStatus(g: Game) {
     if (o.start) guard(`${this.label}.power('${name}') start`, () => o.start!(this, p)); g.emit('power', this, p); return p
   }
   Object.defineProperty(P, 'powers', { configurable: true, get(this: Entity) { return this._powers ?? NONE } })
-  const end = (e: Entity, k: StatusName) => { const s = e._ill?.get(k); if (!s) return; s.fx?.stop(); e._ill!.delete(k); pace(e); if (e.alive) { if (k === 'sleep') { e.brain?.wake?.(); if ((e as any).did?.('asleep')) void (e as any).do('comes_to') } else if (k === 'fear' && !e.brain && !playerOf(e)) e._legs?.stop(); dye(e); if (KINDS[k].end) g.sfx?.(KINDS[k].end!, { at: e, volume: 0.4 }); e.emit('cure', k) } }
+  const end = (e: Entity, k: StatusName, up = false) => { const s = e._ill?.get(k); if (!s) return; s.fx?.stop(); e._ill!.delete(k); pace(e); if (e.alive) { if (k === 'sleep') { e.brain?.wake?.(); if (!up && (e as any).did?.('asleep')) void (e as any).do('comes_to') } else if (k === 'fear' && !e.brain && !playerOf(e)) e._legs?.stop(); dye(e); if (KINDS[k].end) g.sfx?.(KINDS[k].end!, { at: e, volume: 0.4 }); e.emit('cure', k) } }
   const known = (e: Entity, what: string, where: string) => pickNamed(KINDS, what, 'status', `${e.label}.${where}`)
   P.afflicted = function (what) { if (what) known(this, what, 'afflicted'); return !!this._ill && (what ? this._ill.has(what) : this._ill.size > 0) }
+  P._woke = function () { end(this, 'sleep', true) }
   P.cure = function (what) { if (what) known(this, what, 'cure'); if (!this._ill) return; if (what) end(this, what); else for (const k of [...this._ill.keys()]) end(this, k) }
   P.afflict = function (what, o = {}) {
     const K = known(this, what, 'afflict'), now = g.time; for (const k of this.immune ?? []) known(this, k, 'immune'); check(o, 'AfflictOptions', `${this.label}.afflict`)
-    if (!this.alive || this.maxHp <= 0 || this.safe > 0 || this.immune?.includes(what) || (o.from?.team && o.from.team === this.team)) return false
+    if (!this.alive || this.safe > 0 || this.immune?.includes(what) || (o.from?.team && o.from.team === this.team)) return false
+    // Sleep, wine and fear cost no health, so nobody needs any for them; fire and poison have to take it from something.
+    if (this.maxHp <= 0 && (K.damage || !this.actor)) { if (this.actor) warn(`${this.label}.afflict('${what}') does nothing: ${what} takes health, and it has none.`, "Give it some: hp: 100. 'sleep', 'dizzy', 'drunk', 'fear', 'slow', 'freeze' and 'stun' work without."); return false }
     const held = what === 'freeze' || what === 'stun' || what === 'sleep', boss = held && (this.brain?.kind === 'boss' || this.is('boss')); if (boss && (this.data.$held ?? 0) > now) return false
     const seconds = (o.seconds ?? K.seconds) * (boss ? 1 / 3 : 1); if (!(seconds > 0)) fail(`${this.label}.afflict('${what}'): seconds is ${o.seconds}.`, "Give a time above 0, or end it with e.cure('" + what + "')."); if (boss) this.data.$held = now + seconds + 4
     if (what === 'burn') { end(this, 'freeze'); end(this, 'slow') } if (what === 'freeze') end(this, 'burn')
@@ -153,7 +156,7 @@ export function installStatus(g: Game) {
     ill.set(what, s); own(this); pace(this)
     if (!was) { if (K.fx) s.fx = g.fx?.(K.fx, this, { on: this, scale: Math.max(0.6, ((this as any).height ?? 1.4) / 1.8) }); if (K.start) g.fx?.(K.start, this, { scale: Math.max(0.6, ((this as any).height ?? 1.4) / 1.8) }); if (K.sfx) g.sfx?.(K.sfx, { at: this, volume: 0.6 }); dye(this) }
     // Whatever it was about to do comes to nothing.
-    const x = this as any; if (what === 'sleep') { if (this.brain?.sleep) this.brain.sleep(seconds); else if (x.do) void x.do('asleep'); else this.emit('stun', seconds) } else if (held) { if (what === 'stun' && typeof x.stun === 'function') x.stun(seconds); else this.emit('stun', seconds) }
+    const x = this as any; if (what === 'sleep') { if (this.brain?.sleep) this.brain.sleep(seconds); else if (x.motion?.name === 'lying' /* in his bed he sleeps where he is */) this.emit('stun', seconds); else if (x.do && x.can('asleep')) void x.do('asleep'); else this.emit('stun', seconds) } else if (held) { if (what === 'stun' && typeof x.stun === 'function') x.stun(seconds); else this.emit('stun', seconds) }
     // Whoever has a mind of his own runs by that (ai/brain.ts).
     if (what === 'fear' && !this.brain && !playerOf(this)) x.flee?.(s.from ?? this.pos.clone(), { far: 14 })
     this.emit('afflict', { name: what, seconds, from: o.from }); return true

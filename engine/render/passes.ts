@@ -1,5 +1,5 @@
 // The shaders between the scene and the picture, in WGSL. Each is one function: fn paint(uv, px) -> vec4f, with uv 0..1 from the top left and px the middle of the pixel.
-import { Matrix4, Vector2, Vector3, Vector4 } from 'three'
+import { Matrix3, Matrix4, Vector2, Vector3, Vector4 } from 'three'
 import { part, type Flags, type Uniforms } from '../gpu/wgsl'
 import { Shader, type ShaderOptions } from '../gpu/shader'
 
@@ -42,6 +42,10 @@ export const PASSES = {
   return textureLoad(fine, vec2i(v.clip.xy), 0);
 #endif
 }` }),
+  /** How the shadow map of a light begins that comes out of an opening: dark but for what lies behind that. to: from the light's screen to the opening, -1 to 1 from side to side and from foot to top. */
+  outlet: () => new Shader({ name: 'outlet', blending: 0, depthFunc: 1, uniforms: { to: u(new Matrix3()), round: u(0) }, code: /* wgsl */`#include screen
+//!material
+@fragment fn pixel(v: Vary) -> @builtin(frag_depth) f32 { let q = m.to * vec3f(v.uv.x * 2.0 - 1.0, 1.0 - v.uv.y * 2.0, 1); let p = abs(q.xy); return select(0.0, 1.0, q.z > 0.0 && select(max(p.x, p.y), length(p), m.round > 0.5) < q.z); }` }),
   /** Blurs along one direction without crossing the rim of things. */
   soften: () => effect('soften', /* wgsl */`
 fn paint(uv: vec2f, px: vec2f) -> vec4f {

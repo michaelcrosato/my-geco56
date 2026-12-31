@@ -16,7 +16,7 @@ import type { Eye } from '../../render/eyes'
 import { boxGeometry } from '../props'
 import type { MaterialLike } from '../../render/materials'
 import { finishSculpt, Maker } from '../../render/sculpt'
-import { SOLID } from './lattice'
+import { SOLID, VOID } from './lattice'
 import { DIRS, isOpen, mouthsOf, readMap, rowsOf, type LevelCell, type LevelRoom, type MapText, type Read } from './map'
 import { Shell, type Paint, type Skin } from './shell'
 import { Stills, type Still } from './mesh'
@@ -186,7 +186,7 @@ export class Level {
   /** Brightness of everything that belongs to the place: 1 is normal, 0 pitch dark. Fade it with g.tween(level, { power: 0.1 }, 2). */ power = 1
   /** How worn it is, 0 to 1. */ readonly wear: number; /** @internal */ signs?: { dispose(): void }
   /** @internal */ readonly read: Read; readonly shell: Shell; readonly stills: Stills; readonly glow: Glow; readonly skin: Skin
-  light!: Lighting; private solid: Entity[] = []; /** @internal */ lows: Low[] = []; private panes: SkyPane[] = []; /** @internal */ bulk: { shape: 'box' | 'drum'; x: number; y: number; z: number; w: number; h: number; d: number; yaw: number }[] = []; private block?: Entity; private freed: Low[] = []; private env?: Sheet; private steps = 0; private reflections = 0.3; private roof?: Entity; private used: Set<string> = new Set(); /** @internal Milliseconds it took to build. */ ms: Record<string, number> = {}
+  light!: Lighting; private solid: Entity[] = []; /** @internal */ lows: Low[] = []; private panes: SkyPane[] = []; /** @internal */ bulk: { shape: 'box' | 'drum'; x: number; y: number; z: number; w: number; h: number; d: number; yaw: number }[] = []; /** @internal All of its furniture that is solid. */ block?: Entity; private freed: Low[] = []; private env?: Sheet; private steps = 0; private reflections = 0.3; private roof?: Entity; private used: Set<string> = new Set(); /** @internal Milliseconds it took to build. */ ms: Record<string, number> = {}
 
   /** Under the open sky. */ readonly outdoors: boolean; /** It stands in a landscape. */ private readonly afield: boolean; /** @internal Its face to the land, and what that looks like. */ front?: Outside; private face?: Look; private faceSeed: number | string = 1; /** @internal Houses of a village that one can enter. */ homes: Home[] = []; /** @internal It has a face to a land. */ dressed = false; /** @internal The piece of land it stands on. */ on?: Ground; /** @internal Turned by so many to the left. */ readonly quarters: number; /** @internal Round windows in its outer walls, seen from their rooms: they are none of the map's. */ readonly rounds: { at: Vector3; nx: number; nz: number; room: number }[] = []; /** @internal Is it night outside its windows? */ readonly night: boolean
   /** @internal Its hatches and ladders. */ readonly climbs: Climb[] = []
@@ -285,10 +285,18 @@ export class Level {
   as(t: LevelThing): Object3D { const o = new Object3D(), root = this.rootOf(t.name).clone(true), high = t.name in FURNITURE ? this.furniture(t.name).size[1] : this.g.assets.meta('model', t.name)?.size?.[1]; o.add(root); o.scale.setScalar(high ? t.size[1] / high : 1); return o }
   /** @internal A copy of a thing as a model of its own. */
   lift(t: LevelThing): Object3D { const o = new Object3D(), m = t.stills[0]?.m; o.add(this.rootOf(t.name).clone(true)); o.name = t.name; if (m) { m.decompose(o.position, o.quaternion, o.scale) } else o.position.copy(t.pos); return o }
+  /** Does it stand in anybody's way? */
+  private bodily(t: LevelThing, on: boolean) { for (const i of [t.solid, ...t.solids]) { const c = i >= 0 ? this.block?.body?.colliders[i] : undefined; if (c) { c.setEnabled(on); this.g.physics.dirty = true; (this.g as any).nav?.dirty?.(t.pos, Math.hypot(t.size[0], t.size[2]) / 2 + 1) } } }
   /** @internal */
   drop(t: LevelThing) {
-    this.stills.hide(t.stills); if (t.lamp) { t.lamp.on = false; t.lamp.power = 0 } for (const i of [t.solid, ...t.solids]) { const c = i >= 0 ? this.block?.body?.colliders[i] : undefined; if (c) { c.setEnabled(false); this.g.physics.dirty = true; (this.g as any).nav?.dirty?.(t.pos, Math.hypot(t.size[0], t.size[2]) / 2 + 1) } }
+    this.stills.hide(t.stills); if (t.lamp) { t.lamp.on = false; t.lamp.power = 0 } this.bodily(t, false)
     if (t.low) this.freed.push(t.low); if (!t.base && t.solid >= 0) this.spaces[t.room.floor]?.box(t.pos.x, t.pos.z, t.size[0] / 2, t.size[2] / 2, t.yaw, -4); this.things.splice(this.things.indexOf(t), 1)
+  }
+  /** @internal Things make way, with their light and all that stands on them, until what this gives is called: then they are back. */
+  away(on: (t: LevelThing) => boolean): (() => void) | undefined {
+    const all = this.things.filter((t) => !t.base && on(t)).flatMap((t) => [t, ...t.holds]), lit = all.filter((t) => t.lamp?.on); if (!all.length) return
+    for (const t of all) { this.stills.hide(t.stills); this.bodily(t, false) } for (const t of lit) t.lamp!.on = false
+    return () => { for (const t of all) if (t.here) { this.stills.show(t.stills); this.bodily(t, true) } for (const t of lit) if (t.here) t.lamp!.on = true }
   }
   /** Is there room to stand at a place? */
   free(p: Place, r = 0.4) { const v = toVec(p), c = this.under(p); return !!c && !(this.spaces[c.floor]?.box(v.x, v.z, r, r, 0)! & 5) }
@@ -301,6 +309,8 @@ export class Level {
   /** @internal Is there dust in the air of a room, so that light can be seen in it? */ dusty(r?: LevelRoom) { return !this.young(r) && ((r ? this.wearOf(r) : this.wear) > 0.25 || this.style.mood.haze > 0.004) }
   /** Metres from floor to ceiling in a room. */
   tallOf(room: LevelRoom) { return this.shell.tall(room.id) }
+  /** @internal Does a wall stand there, or rock? Doorways are open, and out of doors there is none. */
+  walled(p: Place): boolean { const v = toVec(p, _p), c = this.under(v); return !!c && c.kind !== 'void' && this.shell.lattices[c.floor].kind[this.part(v, c)] !== VOID && !this.inside(p) }
   /** @internal Height of the ceiling over a place, or Infinity under the sky. */
   ceiling(p: Vector3) { const c = this.under(p), r = c && this.roomOn(p, c); return r ? this.over(r, p) : Infinity }
   /** The closest place to stand, on the inside of the walls: for landing after a leap or a throw. */
@@ -675,6 +685,13 @@ export class Level {
   remove() { if (this.gone) return; this.gone = true; for (const f of this.ends) f(); for (const h of this.holds) h.end(); for (const t of this.things) t.end(); for (const m of this.fog) m.remove(0); for (const e of this.solid) e.remove(); for (const d of this.doors) d.remove(); for (const e of this.parked) e.remove(); for (const e of this.veiled) if (e.alive) e.model.visible = true; this.dispose() }
   /** @internal */ gone = false
   private glass?: Glass
+  /** @internal Metres that panels, rails and skirting stand out from a wall at a place on it, between two heights in the world; rock bulges. front: the way that wall looks. */
+  stands(p: Vector3, front: Vector3, low: number, high: number): number {
+    const c = [0.3, 0.5, 0.8].map((k) => this.under(p.clone().addScaledVector(front, k * this.cell))).find((c) => c?.room), id = c?.room?.id; if (!c || id === undefined) return 0; const k = this.skin, paint = this.shell.paint(id), H = paint?.tall ?? k.tall, y = this.origin.y + c.floor * this.shell.rise, a = low - y, b = high - y; let out = 0, from = 0
+    for (const q of paint?.wall ?? k.wall) { const to = q.to ?? H; if (from < b && to > a) out = Math.max(out, q.out ?? 0); from = to }
+    for (const m of paint?.moldings ?? k.moldings) { const l = m.pts.map(([d, h]) => [d, h < 0 || Object.is(h, -0) ? H + h : h]); l.forEach(([d, h], i) => { const [, g] = l[i + 1] ?? [d, h]; if (Math.min(h, g) < b && Math.max(h, g) > a) out = Math.max(out, d, l[i + 1]?.[0] ?? 0) }) }
+    const R = this.rock[c.floor]; if (R) for (const h of [a, (a + b) / 2, b]) out = Math.max(out, R.out(p.x, y + h, p.z, front.x, front.z)); return out
+  }
   /** @internal */ dispose() { this.leave(); this.glass?.dispose(); this.front?.dispose(); if (lit === this) { const { gpu } = this.g.render; lit = undefined; LV.cut.value.x = 0; gpu.common?.dispose(); gpu.common = undefined } this.stills.dispose(); this.signs?.dispose(); this.glow.dispose(); this.light?.dispose(); if (this.env) { if (PICTURES.envMap.value === this.env) PICTURES.envMap.value = null; this.env.dispose() } }
 }
 const _v = new Vector3(), _p = new Vector3(), _c = new Color(), _shade = new Color()

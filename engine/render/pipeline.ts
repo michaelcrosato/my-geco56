@@ -1,5 +1,5 @@
 // From the scene to the picture, in one recording: shadows → everything solid, lit with what the last picture found out about things near each other → that found out anew → water, glass and effects → glow, light shafts, focus → grade.
-import { Color, DataTexture, Matrix4, RedFormat, RepeatWrapping, Scene, UnsignedByteType, Vector2, Vector3, Vector4, type BufferGeometry, type Camera, type Light, type Mesh, Object3D, type OrthographicCamera, type PerspectiveCamera, type Plane, type RenderTarget, type Texture } from 'three'
+import { Color, DataTexture, type Matrix3, Matrix4, RedFormat, RepeatWrapping, Scene, UnsignedByteType, Vector2, Vector3, Vector4, type BufferGeometry, type Camera, type Light, type Mesh, Object3D, type OrthographicCamera, type PerspectiveCamera, type Plane, type RenderTarget, type Texture } from 'three'
 import { guard, report, warn } from '../core/errors'
 import { mark } from '../core/loading'
 import { glowing } from '../gpu/card'
@@ -13,6 +13,7 @@ import type { Layout } from '../gpu/shapes'
 import { Air } from './air'
 import { Bounce } from './bounce'
 import { Glow } from './glow'
+import type { Outlet } from './images'
 import { shaded } from './late'
 import { Lights, type Shine } from './lights'
 import { PASSES } from './passes'
@@ -171,7 +172,7 @@ export class Pipeline {
     const pass = gpu.pass(on, { label: x.name, clear: o.clear ? [0, 0, 0, 1] : null, depth: o.depth ? 'clear' : 'none', last: o.last }), rect = o.rect ?? on.rect; if (rect) pass.setViewport(...rect, 0, 1); if (o.only) pass.setScissorRect(...o.only); pass.setPipeline(p.made!); pass.setBindGroup(0, this.group, [this.at0]); pass.setBindGroup(1, gpu.dress(x).group); pass.draw(3); pass.end(); if (fresh) gpu.split()
   }
   /** Translates shaders in the background that will paint pictures like this one, and ends when they are there: then paint() holds nobody up. */
-  async ahead(list: Shader[], on: Canvas) { const { gpu } = this, was = gpu.patient; let all: Pipe[] = []; gpu.patient = false; try { all = list.map((x) => this.pipeOf(x, on)) } finally { gpu.patient = was } await Promise.all(all.map((p) => p.asked)) }
+  async ahead(list: Shader[], on: Canvas) { const { gpu } = this, was = [gpu.patient, gpu.foreseen]; let all: Pipe[] = []; gpu.patient = false; gpu.foreseen = true; try { all = list.map((x) => this.pipeOf(x, on)) } finally { [gpu.patient, gpu.foreseen] = was } await Promise.all(all.map((p) => p.asked)) }
   /** Runs a shader over a whole target, as part of the recording that is open. For pictures made outside a frame. */
   pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] } = {}) { this.gpu.spare(); this.group = this.gpu.group0({}, true); this.at0 = this.gpu.eye(this.casting); this.run(x, on, o) }
   /** The eye of the round that ran last: all shaders of a round share it, for there is only room for so many eyes in a recording. */ private readonly bout = { round: 0, of: 0, frame: 0, at: 0 }
@@ -199,23 +200,34 @@ export class Pipeline {
   together(paint: () => void) { this.gpu.record(() => { this.joined = true; try { paint() } finally { this.joined = false } }) }
   /** The same as a recording of its own: a picture that is painted once. side: of a cube; slice: of a block. */
   paint(x: Shader, to: Sheet, o: { side?: number; mip?: number; slice?: number; only?: [number, number, number, number]; clear?: boolean } = {}) { const mip = o.mip ?? 0, layers = to.tex.dimension === '3d' ? 1 : to.tex.depthOrArrayLayers, run = () => this.pass(x, { ...face(to, mip * layers + (o.side ?? 0)), w: Math.max(1, to.w >> mip), h: Math.max(1, to.h >> mip), slice: o.slice }, o); if (this.joined) run(); else this.gpu.record(run) }
+  /** Whose shadows the maps of cone lights hold, as they stood then, and in the so many-th picture of the game. */ private readonly casts: { c?: ConeShadow; at: Vector3; dir: Vector3; map: Matrix4; nth: number; /** Drawn for one of the views beside, in which nobody is left out. */ aside?: boolean }[] = []; private nth = 0
   /** The maps of the sun and of cone lights. */
   private shadows(scene: Object3D, cam: Camera, /** A picture beside the game's own: of somebody else each time. */ alone: boolean, /** What one of the others sees, whose maps are their own. */ aside = false) {
     const { gpu, quality: Q, drawer, casting: C, eyes: E } = this, format = SUN, own: { sun?: Sun; sunMap?: Sheet } = aside ? this.aside : this, { sun } = own; E.sunParts.value.set(0, -1, 0, 0)
-    const draw = (map: Sheet, layer: number, screen: Matrix4, sight: Sight) => {
-      const on: Canvas = { w: map.w, h: map.h, colors: [], fine: [], depth: map.faces[layer], formats: [], depthFormat: map.made, samples: 1 }; C.viewProj.value.copy(screen); C.eye.value.copy(sight.at); root(C, sight.at); C.look.value.copy(sight.dir); C.casting.value = 1; sight.loose = Q.rough[1] * sight.wide / map.w; const S = GLOBALS.gSoft.value; sight.soft = gpu.turns.SOFT && sight.falls ? S.y * SOFTER : 0; sight.softest = S.z * Math.min(1, S.w) * SOFTER; const list = this.seen('shadow', sight, on)
-      const pass = gpu.encoder.beginRenderPass({ label: 'shadow', colorAttachments: [], depthStencilAttachment: { view: map.faces[layer], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }, timestampWrites: gpu.count.passes++ || alone /* how long it takes says nothing about the game */ ? undefined : gpu.clock(false) }); drawer.draw(pass, list, sight, gpu.group0({}, false, 'shadow'), gpu.eye(C)); pass.end()
+    const draw = (map: Sheet, layer: number, screen: Matrix4, sight: Sight, out?: Outlet) => {
+      const on: Canvas = { w: map.w, h: map.h, colors: [], fine: [], depth: map.faces[layer], formats: [], depthFormat: map.made, samples: 1 }; C.viewProj.value.copy(screen); C.eye.value.copy(sight.at); root(C, sight.at); C.look.value.copy(sight.dir); C.casting.value = 1; sight.loose = Q.rough[1] * sight.wide / map.w; const S = GLOBALS.gSoft.value; sight.soft = gpu.turns.SOFT && sight.falls ? S.y * SOFTER : 0; sight.softest = S.z * Math.min(1, S.w) * SOFTER; const list = this.seen('shadow', sight, on); if (out) this.outlet(on, layer, screen, out)
+      const pass = gpu.encoder.beginRenderPass({ label: 'shadow', colorAttachments: [], depthStencilAttachment: { view: map.faces[layer], depthClearValue: 1, depthLoadOp: out ? 'load' : 'clear', depthStoreOp: 'store' }, timestampWrites: gpu.count.passes++ || alone /* how long it takes says nothing about the game */ ? undefined : gpu.clock(false) }); drawer.draw(pass, list, sight, gpu.group0({}, false, 'shadow'), gpu.eye(C)); pass.end()
     }
     if (sun && sun.castShadow && sun.intensity > 0 && Q.shadow > 0) {
       const size = sun.size, layers = Math.max(2, sun.count); let lazy = this.lazy && !this.dark && !alone && !aside, map = own.sunMap; if (!aside) this.dark = this.rehearsing; if (!map || map.w !== size || map.made !== format || map.tex.depthOrArrayLayers !== layers) { map?.dispose(); map = own.sunMap = gpu.pictures.sheet('sun shadow', size, size, format, { layers, compare: true }); lazy = false }
       for (const p of sun.place(cam, lazy)) draw(map, sun.parts.indexOf(p), p.screen, p.sight); const n = sun.taken; for (let i = 0; i < n; i++) { const p = sun.parts[i]; from(E, p.map, E.sunMat.value[i]); E.sunCas.value[i].set(0, p.end, p.fade, 0) } const last = sun.parts[n - 1]; E.sunParts.value.set(n, last.end, last.fade, 0)
     }
     const lent = this.lights.cones, free = CONES - lent.length; if (this.cones.length + lent.length) {
-      const size = Q.shadow > 1536 ? 2048 : 1024; if (!this.coneMap || this.coneMap.w !== size) { this.coneMap?.dispose(); this.coneMap = gpu.pictures.sheet('cone shadows', size, size, 'depth32float', { layers: CONES, compare: true }) }
-      const cast = (c: ConeShadow, i: number) => { if (!aside || shinesOn(c, this.sight)) draw(this.coneMap!, i, c.screen, c.sight); from(E, c.map, E.lampMat.value[i]) }
+      const size = Q.shadow > 1536 ? 2048 : 1024; if (!this.coneMap || this.coneMap.w !== size) { this.coneMap?.dispose(); this.coneMap = gpu.pictures.sheet('cone shadows', size, size, 'depth32float', { layers: CONES, compare: true }); this.casts.length = 0 }
+      // Beside the game's own picture that of the last one does, unless the lamp has moved far since: a torch would be drawn once more for every monitor and every mirror. Only light out of a mirror falls on whoever holds the torch as well, who is not in his own picture.
+      const cast = (c: ConeShadow, i: number) => {
+        const q = this.casts[i] ??= { at: new Vector3(), dir: new Vector3(), map: new Matrix4(), nth: -9 }, { at, dir } = c.sight; if (aside && q.c === c && (c.out ? q.aside && q.nth === this.nth : this.nth - q.nth < 2) && q.at.distanceToSquared(at) < 0.02 && q.dir.dot(dir) > 0.998) { from(E, q.map, E.lampMat.value[i]); return }
+        if (!aside && !c.out || shinesOn(c, this.sight)) { draw(this.coneMap!, i, c.screen, c.sight, c.out); q.c = c; q.nth = this.nth; q.aside = aside; q.at.copy(at); q.dir.copy(dir); q.map.copy(c.map) } from(E, c.map, E.lampMat.value[i])
+      }
       this.cones.slice(0, free).forEach(cast); lent.forEach((c, i) => cast(c, CONES - 1 - i)); for (const s of this.shines) if (s.shade! >= free) s.shade = -1
     }
   }
+  /** Begins the map of a light that comes out of an opening. */
+  private outlet(on: Canvas, i: number, screen: Matrix4, { at, right, up, half: [w, h], round }: Outlet) {
+    const x = this.fx('outlet', i), e = screen.elements, U = x.uniforms, way = (r: number, v: Vector3, k: number) => (e[r] * v.x + e[r + 4] * v.y + e[r + 8] * v.z) * k, rows = [0, 1, 3].flatMap((r) => [way(r, right, w), way(r, up, h), way(r, at, 1) + e[r + 12]]) as Parameters<Matrix3['set']>, { group } = this
+    ;(U.to.value as Matrix3).set(...rows).invert(); U.round.value = round ? 1 : 0; this.group = this.gpu.group0({}, true); this.run(x, on, { depth: true }); this.group = group
+  }
+  /** @internal Is the shader there that this needs? If not it is asked for. */ get outlets() { return !!this.pipeOf(this.fx('outlet'), CONE, true).made }
   /** @internal Far shadows may be a few pictures old: only one view is drawn, and time runs. */ lazy = false; /** The maps were only rehearsed: not everything that throws a shadow is in them. */ private dark = false
   /** @internal Which pictures of the scene the shaders that run next may read. */ with(s: Shared) { this.group = this.gpu.group0(s) }
   /** @internal How strongly things that touch darken each other, as a power of the light that is left; never 0. */ get contact() { return Math.max(1e-3, this.post.ao * 1.5) }
@@ -243,9 +255,10 @@ export class Pipeline {
   }
   /**
    * What one of the others sees who look at the scene: a mirror, a monitor, a portal (panes.ts). The same things in the same light as for those who play, solid and seen through, but without what only a whole picture has: glow, light
-   * that goes from thing to thing, focus and the colours of the look, for all that is added to the picture in which it is shown. So to holds light, not colours. cut: nothing on the far side of that is seen.
+   * that goes from thing to thing, focus and the colours of the look, for all that is added to the picture in which it is shown. So to holds light, not colours. cut: nothing on the far side of that is seen. airy: light in the air as well, for one
+   * whose room somebody will compare with their own, or step into.
    */
-  glimpse(scene: Scene, cam: PerspectiveCamera, to: Sheet, cut?: Plane) {
+  glimpse(scene: Scene, cam: PerspectiveCamera, to: Sheet, cut?: Plane, airy = false) {
     this.scene = scene; const { gpu, drawer, eyes: E, sight, quality: Q } = this, { w, h } = to, T = this.shop(to), sky = scene.background as Color | null, back = sky?.isColor ? _c.copy(sky) : _c.set(0, 0, 0)
     if (this.sun) { const s = this.aside.sun ??= new Sun(), { position, color, intensity, castShadow, far, focus, size } = this.sun; s.position.copy(position); s.color.copy(color); Object.assign(s, { intensity, castShadow, far: Math.min(far, 80), focus, count: 2, size: Math.min(1024, size) }) }
     gpu.begin(); settle(scene); this.late.updateMatrixWorld(); cam.updateMatrixWorld(); drawer.gather(scene, false, cam); drawer.gather(this.late, true, cam, false); lookThrough(E, cam, w, h, cut)
@@ -253,7 +266,8 @@ export class Pipeline {
     sight.from(E.viewProj.value); sight.mask = cam.layers.mask; sight.eye = cam; sight.at.copy(E.eye.value); sight.dir.copy(E.look.value); sight.measure(cam.projectionMatrix, h, Q.rough[0])
     this.lights.take(drawer.lights as Light[]); this.shadows(scene, cam, false, true); this.lights.sort(this.lights.own.length ? [...this.shines, ...this.lights.own] : this.shines, cam, w, h, Math.min(Q.lights, gpu.mostLamps), E, gpu.turns.CONES)
     gpu.lamps(this.lights.list.subarray(0, Math.max(1, this.lights.n) * 24) as Float32Array<ArrayBuffer>, (E.lamps.value.y ? this.lights.grid : NONE) as Uint32Array<ArrayBuffer>)
-    const maps: Shared = { sunMap: this.aside.sunMap?.card.view, lampMap: this.coneMap?.card.view }, at = this.at0 = this.sendEye(), solid = this.seen('solid', sight, T.solid), pass = gpu.pass(T.solid, { label: 'glimpse', clear: [back.r, back.g, back.b, 1] }); drawer.draw(pass, solid, sight, gpu.group0(maps, false, 'solid'), at); pass.end()
+    const maps: Shared = { sunMap: this.aside.sunMap?.card.view, lampMap: this.coneMap?.card.view }, lit = airy && this.air.lay(E, cam, w, h, w * h / (gpu.card.canvas.width * gpu.card.canvas.height)); if (lit) { const was = this.air.last(cam, E.viewProj.value, this.now); if (was) { from(E, was, E.before.value); E.fresh.value = 0 } }
+    const at = this.at0 = this.sendEye(); if (lit) { this.with(maps); maps.airGrid = this.air.fill(cam, cut) } const solid = this.seen('solid', sight, T.solid), pass = gpu.pass(T.solid, { label: 'glimpse', clear: [back.r, back.g, back.b, 1] }); drawer.draw(pass, solid, sight, gpu.group0(maps, false, 'solid'), at); pass.end()
     if (T.fineDepth) { const x = this.fx('depth', 2); x.uniforms.fine.value = T.fineDepth; this.with(maps); this.run(x, T.onDepth, { depth: true }) }
     const on: Canvas = { ...face(T.color), depth: T.depthFace, depthFormat: T.depth.made }, late = this.seen('late', sight, on); if (late.length) {
       this.with({ ...maps, sceneDepth: T.depth.card.view }); if (this.needsCopy > 0) { const x = this.fx('copy', 3); x.uniforms.tMap.value = T.color; this.run(x, face(T.copy)) } this.close(late, T)
@@ -267,7 +281,7 @@ export class Pipeline {
     this.drawer.near(late, this.sight).forEach((list, i) => { if (!list.length) return; const to = T.needNear(i), u = i ? SHAPES : GLASS; this.nearest(list, to); if (u.value !== to) { u.value = to; for (const r of late) if ((r.m as Shader).uniforms?.glassDepth === u) r.dress.again() } })
   }
   private show(scene: Scene, view: View, dt: number, sunVisible: number, out: Canvas | null, first: boolean) {
-    this.scene = scene; if (first && !out) this.air.drift(dt); if (!out) this.turnAll(scene, view.camera); const { gpu, post: P, quality: Q, drawer, eyes: E } = this, cam = view.camera, px = P.pixel > 0 ? P.pixel : 1, pr = gpu.card.canvas.width / Math.max(1, this.across), W = Math.max(2, Math.round(view.w * pr)), H = Math.max(2, Math.round(view.h * pr)), w = Math.max(2, Math.round(W / px)), h = Math.max(2, Math.round(H / px)), T = this.targets(w, h), persp = !!(cam as PerspectiveCamera).isPerspectiveCamera
+    this.scene = scene; if (first && !out) { this.nth++; this.air.drift(dt) } if (!out) this.turnAll(scene, view.camera); const { gpu, post: P, quality: Q, drawer, eyes: E } = this, cam = view.camera, px = P.pixel > 0 ? P.pixel : 1, pr = gpu.card.canvas.width / Math.max(1, this.across), W = Math.max(2, Math.round(view.w * pr)), H = Math.max(2, Math.round(view.h * pr)), w = Math.max(2, Math.round(W / px)), h = Math.max(2, Math.round(H / px)), T = this.targets(w, h), persp = !!(cam as PerspectiveCamera).isPerspectiveCamera
     if (first && !out) this.risen = !gpu.turns.SHINE ? 0 : gpu.patient ? 1 : Math.min(1, this.risen + dt * 2)
     gpu.begin(); settle(scene); this.late.updateMatrixWorld(); cam.updateMatrixWorld(); if (this.unseen && gpu.patient && !out) this.foretell(T, scene, cam); if (!out) this.unseen = false; drawer.gather(scene, false, cam); drawer.gather(this.late, true, cam, false); lookThrough(E, cam, w, h); const past = this.recall(cam, E, w, h, !!out); this.sight.from(E.viewProj.value); this.sight.mask = cam.layers.mask; this.sight.eye = cam; this.sight.at.copy(E.eye.value); this.sight.dir.copy(E.look.value); this.sight.measure(cam.projectionMatrix, h, Q.rough[0]); const { scale } = past; if (persp && past.deepened >= 0 && past.deepened === past.row - 1) gpu.chooser.hide({ deep: past.deep, from: this.was.elements, proj: scale, w, h, gone: past.gone, sight: this.sight }); scale[0] = cam.projectionMatrix.elements[0]; scale[1] = cam.projectionMatrix.elements[5]
     this.lights.take(drawer.lights as Light[]); if (!out) this.aimed = this.lights.own.some((s) => !!s.dir || s.shade! >= 0); this.shadows(scene, cam, !!out)
@@ -495,6 +509,7 @@ const SOFTER = 0.2
 /** How deep lies what the sun meets first: 65,536 steps over some hundred metres are some millimetres each. */
 const SUN: GPUTextureFormat = 'depth16unorm'
 const stencilled = (gpu: Gpu): GPUTextureFormat => gpu.device.features.has('depth32float-stencil8') ? 'depth32float-stencil8' : 'depth24plus-stencil8'
+/** What the shadow of a lamp is drawn on. */ const CONE: Canvas = { w: 1, h: 1, colors: [], fine: [], formats: [], depthFormat: 'depth32float', samples: 1 }
 const NONE = new Uint32Array(4), flag = (x: Shader, k: string, v: number) => { if (x.flags[k] !== v) { x.flags[k] = v; x.needsUpdate = true } }
 /** A sheet as something to draw on. */
 export const face = (s: Sheet, i = 0): Canvas => ({ w: s.w, h: s.h, colors: [s.faces[i]], fine: [], formats: [s.made], samples: s.samples })

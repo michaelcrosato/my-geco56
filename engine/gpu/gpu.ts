@@ -2,6 +2,7 @@
 // all passes of a picture go into one recording that is handed over at once.
 import { Matrix4, Object3D, Texture, type BufferGeometry, type Material } from 'three'
 import { fail, report } from '../core/errors'
+import { Book } from './book'
 import { cardGone, type Card } from './card'
 import { Common } from './common'
 import { Chooser } from './copies'
@@ -38,9 +39,10 @@ export class Gpu {
    * AIR: light can be seen on its way through the air, and banks of fog (render/air.ts).
    * LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. LV_YEARS: not all of its rooms are of the same age.
    * NEAR: things that stand close to each other darken and light each other (render/bounce.ts). SHINE: what is wet or polished mirrors what stands around it (mirrored() in parts.ts). SEASON: leaves and grass wear the colours of a season (world/season.ts).
+   * VEIL: ash, frost or the like lies on some of the land (world/veil.ts). PRINTS: feet and wheels leave dents in soft ground (world/prints.ts).
    */
-  readonly turns = { SOFT: false, SUN: true, COVER: false, TIDE: false, CONES: false, ROOF: false, LV_CUT: false, LV_SUN: false, LV_AGE: false, NEAR: false, AIR: false, SHINE: false, LV_YEARS: false, SEASON: false }
-  /** The same as a key. */ get turned() { const t = this.turns, r = this.common ? 1 : 0; return +t.SOFT | +t.SUN << 1 | +t.COVER << 2 | +t.CONES << 3 | +t.ROOF << 4 | (+t.LV_CUT & r) << 5 | (+t.LV_SUN & r) << 6 | (+t.LV_AGE & r) << 7 | +t.TIDE << 8 | +t.NEAR << 9 | +t.AIR << 10 | +t.SHINE << 11 | (+t.LV_YEARS & r) << 12 | +t.SEASON << 13 }
+  readonly turns = { SOFT: false, SUN: true, COVER: false, TIDE: false, CONES: false, ROOF: false, LV_CUT: false, LV_SUN: false, LV_AGE: false, NEAR: false, AIR: false, SHINE: false, LV_YEARS: false, SEASON: false, GATES: false, VEIL: false, PRINTS: false }
+  /** The same as a key. */ get turned() { const t = this.turns, r = this.common ? 1 : 0; return +t.SOFT | +t.SUN << 1 | +t.COVER << 2 | +t.CONES << 3 | +t.ROOF << 4 | (+t.LV_CUT & r) << 5 | (+t.LV_SUN & r) << 6 | (+t.LV_AGE & r) << 7 | +t.TIDE << 8 | +t.NEAR << 9 | +t.AIR << 10 | +t.SHINE << 11 | (+t.LV_YEARS & r) << 12 | +t.SEASON << 13 | +t.GATES << 14 | +t.VEIL << 15 | +t.PRINTS << 16 }
   /** Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late. */ clockNow = 0; readonly late = new Map<string, number>(); /** @internal what is asked for now is meant for later */ foreseen = false
   /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
   private recording!: GPUCommandEncoder; private bench?: GPUComputePassEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<string, GPUPipelineLayout>()
@@ -48,6 +50,9 @@ export class Gpu {
   /** @internal what is known of all things, and the same on the card */ things = new Float32Array(OBJ * 256); thingsOn!: GPUBuffer; private free: number[] = []; private freeRuns = new Map<number, number[]>(); private top = 0; /** Of every 64 things: has one of them changed? */ private stale = new Uint8Array(0)
   /** @internal rows of the matrices of all bones */ bones = new Float32Array(4 * 1024); private bonesOn!: GPUBuffer; private boneTop = 0; private boneFree = new Map<number, number[]>(); private boneDirty: [number, number] = [Infinity, 0]
   /** @internal numbers of the copies that this picture shows of its batches: every draw call takes a stretch of them */ copies = new Uint32Array(4096); copiesOn!: GPUBuffer; private copied = 0
+  /** What shaders may look up of places on the land, once somebody has written into it: see book.ts. */ get book() { return this.leaves ??= new Book(this) } private leaves?: Book; private unwritten?: GPUBuffer /* in its place until then */
+  /** @internal What of it there is in this scene: a region somewhere, dents of feet. */ readonly wants = { veil: false, prints: false }
+  /** @internal A buffer that all things read is another one. */ bound() { this.groups0.clear() }
   lampList!: GPUBuffer; lampGrid!: GPUBuffer; /** @internal Has the card find out by itself which copies of a shape are drawn. */ readonly chooser: Chooser
   /** What the whole scene tells everything lit in it: a level that lights whoever stands inside. */ common?: Common
   /**
@@ -67,9 +72,9 @@ export class Gpu {
     const entries: GPUBindGroupLayoutEntry[] = [
       { binding: 0, visibility: V | F | C, buffer: { hasDynamicOffset: true, minBindingSize: this.eyeBlock.size * 4 } }, { binding: 1, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 3, visibility: V | F | C, buffer: { type: gl ? 'uniform' : 'read-only-storage' } }, ...(gl ? [] : [{ binding: 4, visibility: V | F | C, buffer: { type: 'read-only-storage' as const } }]),
       tex(5, '2d-array', 'depth'), { binding: 6, visibility: V | F | C, sampler: { type: 'comparison' } }, tex(7, '2d-array', 'depth'), tex(8, 'cube'), { binding: 10, visibility: V | F | C, sampler: {} }, { binding: 11, visibility: V | F | C, sampler: {} }, { binding: 17, visibility: V | F | C, sampler: { type: 'non-filtering' } }, tex(12, '2d'), tex(13, '2d'), tex(14, '2d'), tex(15, '2d'), tex(16, '2d', 'depth'),
-    ], air = gl ? [] : [tex(18, '3d')], solid = d.createBindGroupLayout({ label: 'globals of solid things', entries: [...entries.filter((e) => e.binding !== 16), ...air] })
-    this.layout0 = d.createBindGroupLayout({ label: 'globals', entries }); this.thingLayouts = { solid, shadow: solid, skin: solid, late: d.createBindGroupLayout({ label: 'globals of late things', entries: [...entries, ...air] }) }
-    this.thingsOn = this.bonesOn = this.copiesOn = this.lampList = this.lampGrid = undefined as any; this.grow(this.things.length / OBJ); this.growBones(this.bones.length / 4); this.growCopies(this.copies.length); this.lamps(new Float32Array(24), new Uint32Array(16)); if (again) this.chooser.start(); if (this.common) { const { scene, uniforms, flags } = this.common; this.common = new Common(this, scene, uniforms, flags) }
+    ], air = gl ? [] : [tex(18, '3d')], book: GPUBindGroupLayoutEntry = { binding: 9, visibility: V | F, buffer: { type: 'read-only-storage' } }, solid = d.createBindGroupLayout({ label: 'globals of solid things', entries: [...entries.filter((e) => e.binding !== 16), book, ...air] })
+    this.layout0 = d.createBindGroupLayout({ label: 'globals', entries }); this.thingLayouts = { solid, shadow: solid, skin: solid, late: d.createBindGroupLayout({ label: 'globals of late things', entries: [...entries, book, ...air] }) }
+    this.thingsOn = this.bonesOn = this.copiesOn = this.lampList = this.lampGrid = undefined as any; this.grow(this.things.length / OBJ); this.growBones(this.bones.length / 4); this.growCopies(this.copies.length); this.lamps(new Float32Array(24), new Uint32Array(16)); this.unwritten = undefined; if (again) { this.chooser.start(); this.leaves?.anew() } if (this.common) { const { scene, uniforms, flags } = this.common; this.common = new Common(this, scene, uniforms, flags) }
     if (d.features.has('timestamp-query')) try { this.queries = { set: d.createQuerySet({ type: 'timestamp', count: 2 }), out: d.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: d.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), busy: false } } catch { /* it cannot say */ }
   }
   next() { return stamp() }
@@ -173,7 +178,7 @@ export class Gpu {
     if (!way || way === 'late') views[16] = s.sceneDepth ?? this.blank('texture_depth_2d').view; if (way && this.card.kind === 'webgpu') views[18] = s.airGrid ?? this.blank('texture_3d<f32>').view
     const key = this.id(layout) + ' ' + Object.values(views).map((v) => this.id(v)).join()
     let g = this.groups0.get(key); if (g) return g; if (this.groups0.size > 48) this.groups0.clear()
-    const gl = this.card.kind === 'webgl2', smp = (wrap: number) => this.pictures.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: 1006, minFilter: 1008 }), buffers: GPUBindGroupEntry[] = [this.thingsOn, this.bonesOn, this.lampList, ...(gl ? [] : [this.lampGrid])].map((buffer, i) => ({ binding: 1 + i, resource: { buffer } }))
+    if (way) this.unwritten ??= this.device.createBuffer({ label: 'no book', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); const gl = this.card.kind === 'webgl2', smp = (wrap: number) => this.pictures.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: 1006, minFilter: 1008 }), buffers: GPUBindGroupEntry[] = [this.thingsOn, this.bonesOn, this.lampList, ...(gl ? [] : [this.lampGrid])].map((buffer, i) => ({ binding: 1 + i, resource: { buffer } })); if (way) buffers.push({ binding: 9, resource: { buffer: this.leaves?.buffer ?? this.unwritten! } })
     g = this.device.createBindGroup({ label: 'globals', layout, entries: [{ binding: 0, resource: { buffer: this.eyes, size: this.eyeBlock.size * 4 } }, ...buffers, { binding: 6, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1006, minFilter: 1006, compareFunction: 515 }) }, { binding: 10, resource: smp(1001) }, { binding: 11, resource: smp(1000) }, { binding: 17, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1003, minFilter: 1003 }) }, ...Object.entries(views).map(([k, resource]) => ({ binding: +k, resource }))] })
     this.groups0.set(key, g); return g
   }

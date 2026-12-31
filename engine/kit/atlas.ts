@@ -12,6 +12,7 @@ import { num, say, shown, sourceOf, t, texts } from '../ui/lines'
 import type { Layer } from '../ui/nav'
 import { esc } from '../ui/ui'
 import { drawMap, type WorldMap } from '../world/map'
+import { drawVeils } from '../world/veil/above'
 import { hasPlan, inPlan } from './plan'
 
 export interface MapPlaceOptions {
@@ -28,7 +29,7 @@ export interface MapPlaceOptions {
 }
 /** Something with a name on the map. */
 export class MapPlace {
-  readonly at = new Vector3(); /** @internal of the land, not of the game: nobody is told */ quiet = false
+  readonly at = new Vector3(); /** @internal of the land, not of the game: nobody is told */ quiet = false; /** @internal found by walking into a zone (zone.ts), not by coming near */ entered = false
   constructor(/** @internal */ readonly g: Game, /** Its name, as the game wrote it. */ readonly name: string, readonly o: MapPlaceOptions) {}
   /** Has somebody been there? */ get found(): boolean { return !!this.o.known || foundOf(this.g).includes(this.name) }
   /** Takes it off the map. */ remove() { const l = kitOf(this.g).places, i = l.indexOf(this); if (i >= 0) l.splice(i, 1) }
@@ -53,7 +54,7 @@ declare module '../game' {
   }
 }
 /** What sights of a landscape are called on the map. */
-const SIGHTS: Record<string, string> = texts({ /* a sight, its name on a map, max 18 */ giant_tree: 'Old tree', giant_autumn: 'Old tree', giant_cherry: 'Old cherry tree', baobab_lone: 'Lone baobab', stone_circle: 'Stone circle', ruin: 'Ruins', temple: 'Temple', arch: 'Stone arch', waterfall: 'Waterfall', cairn: 'Cairn', spires: 'Spires', kopje: 'Great rock', cabin_rocks: 'Crags', tree_circle: 'Ring of trees', shroom_ring: 'Ring of mushrooms', crystal_heart: 'Crystals', ice_crystals: 'Ice crystals', oasis: 'Oasis', graves: 'Graves', torii: 'Gate', camp: 'Camp', hut: 'Hut', farm: 'Farm', hay: 'Hay', cabin: 'Cabin', pier: 'Pier' })
+const SIGHTS: Record<string, string> = texts({ /* a sight, its name on a map, max 18 */ giant_tree: 'Old tree', giant_autumn: 'Old tree', giant_cherry: 'Old cherry tree', baobab_lone: 'Lone baobab', stone_circle: 'Stone circle', ruin: 'Ruins', temple: 'Temple', arch: 'Stone arch', waterfall: 'Waterfall', cairn: 'Cairn', spires: 'Spires', kopje: 'Great rock', cabin_rocks: 'Crags', tree_circle: 'Ring of trees', shroom_ring: 'Ring of mushrooms', crystal_heart: 'Crystals', ice_crystals: 'Ice crystals', oasis: 'Oasis', graves: 'Graves', torii: 'Gate', camp: 'Camp', hut: 'Hut', farm: 'Farm', hay: 'Hay', cabin: 'Cabin', pier: 'Pier', tower: 'Old tower', obelisk: 'Standing stone', shipwreck: 'Shipwreck', bones: 'Great bones', windmill: 'Windmill' })
 
 interface Kit { places: MapPlace[]; sights: number; open: Map<Player, Atlas> }
 const kits = new WeakMap<Game, Kit>(), kitOf = (g: Game): Kit => { let k = kits.get(g); if (!k) kits.set(g, k = { places: [], sights: 0, open: new Map() }); return k }
@@ -87,7 +88,7 @@ type Mark = { x: number; z: number; name: string; note?: string; color: string; 
 class Atlas {
   private el = document.createElement('div'); private c = document.createElement('canvas'); private x = this.c.getContext('2d')!; private layer!: Layer; private go?: () => void; private under?: HTMLElement
   /** What lies in the middle, pixels of the page for a metre, and where both are going. */ private cx = 0; private cz = 0; private k = 1; private to = { x: 0, z: 0, k: 1 }; private least = 0.01; private most = 20
-  private fingers = new Map<number, { x: number; y: number; x0: number; y0: number; t: number }>(); private spread = 0; private fling = { x: 0, z: 0 }; private over?: Mark; private marks: Mark[] = []; private turn = 0; private W = 1; private H = 1; /** The middle of what the list leaves free, in pixels of the page. */ private mx = 0; private my = 0; private wait = 0; private listed = ''; private stale = true; private font = 'sans-serif'
+  private fingers = new Map<number, { x: number; y: number; x0: number; y0: number; t: number }>(); private spread = 0; /** Seconds for which Q or E is down. */ private holds = 0; private fling = { x: 0, z: 0 }; private over?: Mark; private marks: Mark[] = []; private turn = 0; private W = 1; private H = 1; /** The middle of what the list leaves free, in pixels of the page. */ private mx = 0; private my = 0; private wait = 0; private listed = ''; private stale = { move: true, zoom: true }; private font = 'sans-serif'
   constructor(readonly g: Game, readonly p: Player, private map: WorldMap, private last?: { k: number }) {
     const { ui } = g, S = ui.shell, { el, c } = this, part = g.render.rigs.length > 1; styles('geco-atlas', CSS); el.className = 'ui-screen ui-atlas'; el.dataset.layer = ''; el.append(c, S.button('', 'close', () => this.close(), 'ui-x')); const x = el.querySelector<HTMLElement>('.ui-x')!; x.dataset.f = 'back'; x.setAttribute('aria-label', S.word('back')); x.classList.remove('ui-btn')
     el.insertAdjacentHTML('beforeend', `<header><h2>${esc(S.word('map'))}</h2><p></p></header><aside><div class="geco-finds"></div><div class="geco-legend"></div></aside><nav></nav>`); const tools = el.querySelector('nav')!, tool = (sign: string, name: string, fn: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = sign; b.setAttribute('aria-label', name); b.addEventListener('click', (e) => { e.stopPropagation(); fn() }); tools.append(b) }
@@ -104,12 +105,12 @@ class Atlas {
   // ---- moving it ----
   private hear() {
     const { c } = this, at = (e: PointerEvent | WheelEvent): [number, number] => { const r = c.getBoundingClientRect(); return [e.clientX - r.left - this.mx, e.clientY - r.top - this.my] }
-    c.addEventListener('pointerdown', (e) => { if (e.button > 0) { if (e.button === 2) this.close(); return } const [x, y] = at(e); try { c.setPointerCapture(e.pointerId) } catch { /* a script's finger */ } this.fingers.set(e.pointerId, { x, y, x0: x, y0: y, t: performance.now() }); this.spread = 0; this.fling.x = this.fling.z = 0; this.to.k = this.k; this.to.x = this.cx; this.to.z = this.cz })
+    c.addEventListener('pointerdown', (e) => { if (e.button > 0) { if (e.button === 2) this.close(); return } const [x, y] = at(e); try { c.setPointerCapture(e.pointerId) } catch { /* a script's finger */ } this.fingers.set(e.pointerId, { x, y, x0: x, y0: y, t: this.g.inputs.devices.when() }); this.spread = 0; this.fling.x = this.fling.z = 0; this.to.k = this.k; this.to.x = this.cx; this.to.z = this.cz })
     c.addEventListener('pointermove', (e) => {
       const [x, y] = at(e), f = this.fingers.get(e.pointerId); if (!f) { this.over = this.near(x, y, 20); c.style.cursor = this.over ? 'pointer' : ''; return } const dx = x - f.x, dy = y - f.y; f.x = x; f.y = y; const l = [...this.fingers.values()]
       if (l.length > 1) { const [a, b] = l, wide = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; if (this.spread) this.scale(wide / this.spread, mx, my, true); this.spread = wide; this.shift(dx / 2, dy / 2) } else if (this.el.classList.contains('ui-drag') || Math.hypot(x - f.x0, y - f.y0) > 6) { this.el.classList.add('ui-drag'); this.shift(dx, dy) }
     })
-    const up = (e: PointerEvent) => { const f = this.fingers.get(e.pointerId); if (!f) return; this.fingers.delete(e.pointerId); this.spread = 0; const drag = this.el.classList.contains('ui-drag'); if (!this.fingers.size) this.el.classList.remove('ui-drag'); if (e.type === 'pointerup' && !drag && Math.hypot(f.x - f.x0, f.y - f.y0) < 8 && performance.now() - f.t < 700) this.choose(f.x, f.y, e.pointerType === 'mouse' ? 18 : 28) }
+    const up = (e: PointerEvent) => { const f = this.fingers.get(e.pointerId); if (!f) return; this.fingers.delete(e.pointerId); this.spread = 0; const drag = this.el.classList.contains('ui-drag'); if (!this.fingers.size) this.el.classList.remove('ui-drag'); if (e.type === 'pointerup' && !drag && Math.hypot(f.x - f.x0, f.y - f.y0) < 8 && this.g.inputs.devices.when() - f.t < 700) this.choose(f.x, f.y, e.pointerType === 'mouse' ? 18 : 28) }
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('contextmenu', (e) => e.preventDefault()); c.addEventListener('click', (e) => e.stopPropagation())
     this.el.addEventListener('wheel', (e) => { if ((e.target as Element).closest('aside')) return; e.preventDefault(); const [x, y] = at(e); this.scale(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 16 : 1), -240, 240) * 0.0024), x, y) }, { passive: false })
   }
@@ -140,10 +141,10 @@ class Atlas {
   // ---- what one sees ----
   frame(dt: number) {
     const { g, p, to } = this, d = g.inputs.devices, seat = d.seat(p), { on } = d.keys, held = (...l: string[]) => l.some((c) => on.down(c)) ? 1 : 0; let x = 0, z = 0, zoom = 0; dt = Math.min(dt, 0.1)
-    if (seat.keys || !this.layer.player) { const l = seat.keys !== 'right' && this.layer.player !== undefined || !this.layer.player, r = seat.keys !== 'left' || !this.layer.player; x += (l ? held('KeyD') - held('KeyA') : 0) + (r ? held('ArrowRight') - held('ArrowLeft') : 0); z += (l ? held('KeyS') - held('KeyW') : 0) + (r ? held('ArrowDown') - held('ArrowUp') : 0); zoom += held('Equal', 'NumpadAdd') - held('Minus', 'NumpadSubtract') }
+    if (seat.keys || !this.layer.player) { const l = seat.keys !== 'right' && this.layer.player !== undefined || !this.layer.player, r = seat.keys !== 'left' || !this.layer.player; x += (l ? held('KeyD') - held('KeyA') : 0) + (r ? held('ArrowRight') - held('ArrowLeft') : 0); z += (l ? held('KeyS') - held('KeyW') : 0) + (r ? held('ArrowDown') - held('ArrowUp') : 0); zoom += held('Equal', 'NumpadAdd') - held('Minus', 'NumpadSubtract'); const e = l ? held('KeyE') - held('KeyQ') : 0; this.holds = e ? this.holds + dt : 0; if (this.holds > 0.3) zoom += e /* a tap is one step, press() has made it */ }
     for (const q of seat.pads) { x += q.left.x + q.v[PAD.right] - q.v[PAD.left]; z += -q.left.y + q.v[PAD.down] - q.v[PAD.up]; zoom += q.v[PAD.rt] - q.v[PAD.lt] + q.right.y }
-    // What was held in the game when the map was opened counts once it has been let go.
-    if (Math.hypot(x, z) < 0.12 && Math.abs(zoom) < 0.12) this.stale = false; else if (!this.stale) this.pan(x, z, zoom, dt)
+    // What was held in the game when the map was opened counts once it has been let go: the throttle of a plane does not zoom, and the stick beside it moves the map.
+    if (Math.hypot(x, z) < 0.12) this.stale.move = false; if (Math.abs(zoom) < 0.12) this.stale.zoom = false; const { move, zoom: still } = this.stale; this.pan(move ? 0 : x, move ? 0 : z, still ? 0 : zoom, dt)
     const by = g.ui.nav.hand; if (this.el.dataset.by !== by) this.el.dataset.by = by
     if (!this.fingers.size) { const f = this.fling; if (Math.hypot(f.x, f.z) * this.k > 8) { to.x += f.x * dt; to.z += f.z * dt; const s = Math.exp(-5 * dt); f.x *= s; f.z *= s; this.keep() } const s = 1 - Math.exp(-13 * dt), k = this.k; this.k *= (to.k / this.k) ** s; const u = Math.abs(to.k / k - 1) < 1e-4 ? s : (1 / k - 1 / this.k) / (1 / k - 1 / to.k); this.cx += (to.x - this.cx) * u; this.cz += (to.z - this.cz) * u }
     this.map = g.worldMap ?? this.map; this.gather(); this.draw(this.size()); if ((this.wait -= dt) <= 0) { this.wait = 0.25; this.list() }
@@ -157,7 +158,7 @@ class Atlas {
   }
   private draw(dpr: number) {
     const { x, W, H, k, cx, cz, map: m, g, p } = this, u = g.ui.u * (+(this.el.dataset.k ?? 1) || 1), { mx, my } = this, X = (v: number) => (v - cx) * k + mx, Y = (v: number) => (v - cz) * k + my; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = m.rim ?? '#141a21'; x.fillRect(0, 0, this.c.width, this.c.height)
-    x.save(); x.translate(mx * dpr, my * dpr); x.beginPath(); x.rect((m.x - cx) * k * dpr, (m.z - cz) * k * dpr, m.w * k * dpr, m.h * k * dpr); x.clip(); x.imageSmoothingQuality = 'high'; drawMap(x, m, cx, cz, k * dpr, Math.hypot(Math.max(mx, W - mx), Math.max(my, H - my)) / k, true); x.restore(); x.setTransform(dpr, 0, 0, dpr, 0, 0)
+    x.save(); x.translate(mx * dpr, my * dpr); x.beginPath(); x.rect((m.x - cx) * k * dpr, (m.z - cz) * k * dpr, m.w * k * dpr, m.h * k * dpr); x.clip(); x.imageSmoothingQuality = 'high'; { const wide = Math.max(mx, W - mx) / k, high = Math.max(my, H - my) / k; drawMap(x, m, cx, cz, k * dpr, Math.max(wide, high), [wide, high]) } if (g._veils.length) drawVeils(x, g, cx, cz, k * dpr, p.entity?.place.y); x.restore(); x.setTransform(dpr, 0, 0, dpr, 0, 0)
     // Its edge, and lines at round distances.
     const step = nice(Math.max(140, W / 6) / k), a = X(m.x), b = Y(m.z), e = X(m.x + m.w), f = Y(m.z + m.h); x.beginPath(); for (let v = Math.ceil(m.x / step) * step; v < m.x + m.w; v += step) { x.moveTo(X(v), Math.max(0, b)); x.lineTo(X(v), Math.min(H, f)) } for (let v = Math.ceil(m.z / step) * step; v < m.z + m.h; v += step) { x.moveTo(Math.max(0, a), Y(v)); x.lineTo(Math.min(W, e), Y(v)) } x.strokeStyle = 'rgba(255,255,255,.09)'; x.lineWidth = 1; x.stroke(); if (!m.rim) { x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 2; x.strokeRect(a, b, e - a, f - b) }
     // The way that the guide shows on the ground, and one's own mark.
@@ -205,7 +206,7 @@ export const atlasPlugin: Plugin = {
       place: { value: (name: string, to: Place | Entity, o: MapPlaceOptions = {}) => {
         check(o, 'MapPlaceOptions', 'g.map.place'); if (typeof name !== 'string' || !name) fail('g.map.place() needs a name first.', "Example: g.map.place('Old lighthouse', [900, -340], { r: 60 }).")
         const K = kitOf(g), key = sourceOf(name); if (K.places.some((x) => x.name === key)) fail(`g.map.place('${key}'): there is a place of that name already.`, 'Names are how the game remembers what has been found: give each its own.'); if (o.r !== undefined && !(o.r > 0)) fail(`g.map.place('${key}'): r is ${o.r}.`, 'Give metres above 0: so near one has to come to find it.')
-        if (o.icon && !g.ui.has(o.icon)) warn(`g.map.place('${key}'): there is no icon called "${o.icon}".`, suggest(o.icon, []) || `Search with: ./geco find icon ${o.icon}`); const p = new MapPlace(g, key, o); p.at.copy(to instanceof Entity ? to.place : toVec(to, p.at, (x, z) => g.groundAt(x, z), 'g.map.place()')); K.places.push(p); return p
+        if (o.icon && !g.ui.has(o.icon)) warn(`g.map.place('${key}'): there is no icon called "${o.icon}".`, suggest(o.icon, g.tool.catalog?.icon ?? []) || `Search with: ./geco find icon ${o.icon.replace(/_/g, ' ')}`); const p = new MapPlace(g, key, o); p.at.copy(to instanceof Entity ? to.place : toVec(to, p.at, (x, z) => g.groundAt(x, z), 'g.map.place()')); const far = g.land?.rim.far; if (far && Math.max(Math.abs(p.at.x), Math.abs(p.at.z)) > far) warn(`g.map.place('${key}'): [${p.at.x.toFixed(0)}, ${p.at.z.toFixed(0)}] lies beyond the end of the land, where nobody gets to: it is ${g.land!.size} m wide, so its border is ${g.land!.size / 2} m from the middle.`, 'Put it nearer, or make the land larger: g.world({ size: 8000 }).'); K.places.push(p); return p
       } },
       places: { get: () => kitOf(g).places.filter((q) => !q.quiet) }, mark: { value: (to: Place | null, p?: Player) => g.guide.mark(to === null ? null : toVec(to, new Vector3(), (x, z) => g.groundAt(x, z), 'g.map.mark()'), who(p, 'g.map.mark()')) }, marked: { value: (p?: Player) => g.guide.marked(who(p, 'g.map.marked()')) },
     }) as MapCall
@@ -213,9 +214,10 @@ export const atlasPlugin: Plugin = {
   sceneStart(g) { kits.delete(g); (g as any)._atlasK = undefined },
   tick(g) {
     if (g.demo) return; const K = kitOf(g); if (g.inputs.index.has('map')) { for (const p of g.players) p.input._own = true; for (const p of g.players) if (p.local && !p.bot && p.input.pressed('map') && !p.input._asked.has('map') /* a map of the game's own */) g.map(p); for (const p of g.players) p.input._own = false }
-    if (g.clock.tick % 12 !== 5) return; sights(g, K); for (const q of K.places) if (!q.found) for (const p of g.players) { const e = p.entity; if (!e || p.bot) continue; const w = e.place, x = w.x - q.at.x, y = (w.y - q.at.y) * 0.5, z = w.z - q.at.z, r = q.o.r ?? 40; if (x * x + y * y + z * z < r * r) { find(g, K, q, p); break } }
+    if (g.clock.tick % 12 !== 5) return; sights(g, K); for (const q of K.places) if (!q.found && !q.entered) for (const p of g.players) { const e = p.entity; if (!e || p.bot) continue; const w = e.place, x = w.x - q.at.x, y = (w.y - q.at.y) * 0.5, z = w.z - q.at.z, r = q.o.r ?? 40; if (x * x + y * y + z * z < r * r) { find(g, K, q, p); break } }
   },
 }
+/** @internal Somebody has walked into it. */ export const foundAt = (g: Game, q: MapPlace, p: Player) => find(g, kitOf(g), q, p)
 function find(g: Game, K: Kit, q: MapPlace, p: Player) {
   ((g.state as any).$found ??= []).push(q.name); if (q.quiet) return; const all = K.places.filter((x) => !x.quiet), n = all.filter((x) => x.found).length
   void g.hud.banner(title(q), q.o.text ? shown(q.o.text) : all.length > 1 ? t`Discovered: ${n} of ${all.length}` /* a place on the map; below its name */ : t`Discovered` /* a place on the map; below its name */); g.music?.stinger?.('discovery'); g.emit('found', q, p)

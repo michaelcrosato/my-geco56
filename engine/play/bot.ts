@@ -35,6 +35,7 @@ export interface Explored {
   /** What hurt it last, when it lost. */ killedBy?: string
   /** Where it was and why it could not go on. */ stuckAt?: string
   /** By the name of the enemy. */ foes: Record<string, Foes>
+  /** Of a game with g.days: every day that it ended, what was added up on it, and the money it had left. */ days?: { name: string; did: Record<string, number>; money?: number }[]
 }
 /** Parts of the engine that have no public name, as far as the explorer looks at them. */
 type Inside = Game & { _usable?: Use[]; _levels?(): Rooms[]; _pickers?: unknown[] }
@@ -260,16 +261,17 @@ export class Bot {
     const odd = Object.keys(o).find((k) => k !== 'until' && k !== 'seconds'); if (odd) fail(`explore() has no option "${odd}": it takes until (a scene, an event, a tag or a test) and seconds.`, "Example: explore({ until: 'boss', seconds: 120 }).")
     if (!this.player.entity && this.builds) return this.command(o)
     const { until, seconds: most = 300 } = o, { g, player } = this, STEP = 0.2, start = g.sceneName, foes: Record<string, Foes> = {}, met = new Set<Entity>()
-    let spent = 0, was = Infinity, heard = false, lastHit: string | undefined, dead = 0, goal: Goal | null = null, seen = new Set<unknown>(), tries = new Map<unknown, number>(), dull = 0, idle = 0, round = 0, news = 0, skips = ''; this.asked.clear()
+    let spent = 0, was = Infinity, heard = false, lastHit: string | undefined, days: NonNullable<Explored['days']> = [], dead = 0, goal: Goal | null = null, seen = new Set<unknown>(), tries = new Map<unknown, number>(), dull = 0, idle = 0, round = 0, news = 0, skips = ''; this.asked.clear()
     const kind = (e: Entity): string => e.name || e.data?.kind || (e as { modelName?: string }).modelName || [...e.tags].find((x) => x !== 'enemy') || [...e.tags][0] || 'something', row = (e: Entity) => { const r = foes[kind(e)] ??= { met: 0, beaten: 0, seconds: 0, dealt: 0, taken: 0 }; if (!met.has(e)) { met.add(e); r.met++ } return r }
     const mine = (e?: Entity) => !!e && g.players.some((p) => p.entity === e), rival = (e: Entity) => e.alive && e.maxHp > 0 && !mine(e) && (e.is('enemy') || !!e.team && e.team !== (player.entity?.team ?? 'heroes') && !e.is('neutral'))
     // Listeners end with their scene: in the next one it begins to listen, and to look about, anew.
     const listen = () => {
       seen = new Set(); tries = new Map(); goal = null; round = 0; g.on('morning', () => { tries = new Map(); for (const u of this.in._usable ?? []) u.$used = 0 }) // a new day: the shop is open again
+      g.on('evening', (_: number, D: { tally: NonNullable<Explored['days']>[number] }) => { days.push(D.tally) })
       g.on('hurt', (e: Entity, i: { from?: Entity; kind?: string; amount: number }) => { if (mine(e)) { lastHit = i.from ? kind(i.from) : i.kind || 'the world'; if (i.from && !mine(i.from)) row(i.from).taken += i.amount } else if (rival(e) || met.has(e)) row(e).dealt += i.amount })
       g.on('death', (e: Entity) => { if (met.has(e)) { row(e).beaten++; news++ } }); if (typeof until === 'string') g.on(until, () => { heard = true })
     }
-    const out = (end: string, more: Partial<Explored> = {}): Explored => { if (player.entity) g.autopilot(player).stop(); g.race.now?.pilots.get(player)?.rest(); player.entity?.data.runner?.drive(false); this.foe = undefined; this.release(); for (const r of Object.values(foes)) for (const k in r) r[k as keyof Foes] = Math.round(r[k as keyof Foes] * 10) / 10; return { end, seconds: Math.round(spent), ...more, foes } }
+    const out = (end: string, more: Partial<Explored> = {}): Explored => { if (player.entity) g.autopilot(player).stop(); g.race.now?.pilots.get(player)?.rest(); player.entity?.data.runner?.drive(false); this.foe = undefined; this.release(); for (const r of Object.values(foes)) for (const k in r) r[k as keyof Foes] = Math.round(r[k as keyof Foes] * 10) / 10; return { end, seconds: Math.round(spent), ...more, foes, ...(days.length && { days }) } }
     for (;;) {
       if (g.time < was - 0.001) listen(); was = g.time; const h = player.entity as Entity & { hiding?: unknown; gun?: unknown; height?: number } | undefined
       if (g.over) return g.won ? out('won') : out('lost', { killedBy: lastHit })

@@ -34,7 +34,7 @@ const lying = new WeakMap<Game, Puddle[]>(), _v = new Vector3(), _q = new Quater
 /** How firmly feet hold at a place, on what is there: 1 on firm ground. */
 export function gripAt(g: Game, on: Entity | undefined, at: Vector3): number {
   const l = lying.get(g); if (l?.length) for (let i = l.length - 1; i >= 0; i--) if (l[i].has(at)) return l[i].grip
-  const own = on?.data.grip; return own === undefined ? 1 : typeof own === 'function' ? own(at.x, at.z) : own
+  const own = on?.data.grip; return own === undefined ? g._slips?.(at.x, at.z, at.y) ?? 1 : typeof own === 'function' ? own(at.x, at.z) : own
 }
 
 /** What lies at a place, if anything does: the one on top. */

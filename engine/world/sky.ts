@@ -148,6 +148,7 @@ export class Sky {
     if (o.weather) this.g.emit('weather', this.now.weather, seconds)
   }
   /** @internal Somebody else had the picture for a while: sets all that follows from this moment once more. */ again() { if (this.live) this.paint() }
+  /** @internal All that has been asked of it. */ get saying(): SkyOptions { return this.live ? this.o : this.land }
   /** @internal */ rooms: SkyOptions[] = []; private before: SkyOptions = {}
   /** @internal A place with a roof makes a room of the sky for as long as it stands. Gives back what ends it: then what was there before comes back, unless the game has asked for something else since. */
   room(air: Tint) {
@@ -346,7 +347,7 @@ declare module '../game' {
      * Sun, clouds, air, weather and the light they give. g.sky() alone is a lovely afternoon.
      * g.sky.set({ … }, seconds) changes it smoothly, g.sky.now tells the hour, darkness and weather, g.sky.strike(at) throws lightning.
      */
-    sky: ((o?: SkyOptions) => Sky) & Pick<Sky, 'set' | 'now' | 'strike'>
+    sky: ((o?: SkyOptions) => Sky) & Pick<Sky, 'set' | 'now' | 'strike'> & { /** @internal All that has been asked of it. */ _said(): SkyOptions }
   }
 }
 let sky: Sky | undefined, asked = false
@@ -356,7 +357,7 @@ export const skyPlugin: Plugin = {
     const s = sky = new Sky(g); s.ready(true); await s.decode()
     const f: any = (o: SkyOptions = {}) => { check(o, 'SkyOptions', 'g.sky'); asked = true; f.said = o; const all = { ...s.land, ...o }; if (!s.goesOn(all, true)) { s.often(); s.stop(); s.start(all) } return s }
     f.ofLand = (o: SkyOptions, vast = 0) => { s.vast = vast; const { ground, motes, moteAmount, moteColor } = o; s.land = { ground, motes, moteAmount, moteColor }; return f(o) }
-    f.set = (o: SkyOptions, seconds?: number) => { s.set(o, seconds); asked = true; f.said = { ...f.said, ...o } }; f.strike = (at?: Place) => s.strike(at); f.falls = (to: Vector3) => s.falls(to); f.again = () => s.again(); f.room = (air: Tint) => { asked = true; return s.room(air) }; Object.defineProperty(f, 'now', { get: () => s.now }); g.sky = f
+    f.set = (o: SkyOptions, seconds?: number) => { s.set(o, seconds); asked = true; f.said = { ...f.said, ...o } }; f.strike = (at?: Place) => s.strike(at); f.falls = (to: Vector3) => s.falls(to); f.again = () => s.again(); f._said = () => s.saying; f.room = (air: Tint) => { asked = true; return s.room(air) }; Object.defineProperty(f, 'now', { get: () => s.now }); g.sky = f
   },
   sceneStart(g) { asked = false; (g.sky as any).said = undefined; GLOBALS.gFog.value.set(0, 0.008, 0, 0); GLOBALS.gFogMix.value.z = 0; g.on('view', (_rig: unknown, eye: Eye) => sky?.next(eye)) },
   sceneReady(g) { if (!asked) g.sky() },

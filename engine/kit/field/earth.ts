@@ -51,7 +51,8 @@ fn earthAt(at: vec3f) -> Earth {
     let k = 0.025; let dx = earthAt(at + vec3f(k, 0, 0)).high - e.high; let dz = earthAt(at + vec3f(0, 0, k)).high - e.high; let N = normalize(vec3f(-dx / k, 1.0, -dz / k));
     let pool = smoothstep(0.8, 1.0, e.wet) * smoothstep(0.16, 0.03, e.back) * smoothstep(0.55, 0.35, fine.r); // just watered, it stands in the furrows
     let dents = (b.xy * 2.0 - 1.0) * (1.15 - 0.5 * wet) * (1.0 - pool); s.normal = normalize(N + vec3f(dents.x, 0, dents.y)); spot.flat = N;
-    var c = a.rgb * a.rgb * m.uEarth * mix(0.7, 1.12, e.back * turned + 0.5 * (1.0 - turned)); c = mix(mix(c, vec3f(lum(c)), 0.16) * 1.16, c * vec3f(0.36, 0.29, 0.26), wet); s.albedo = c * (1.0 - 0.35 * pool);
+    // Earth of its own colour takes light and dark from the painting, and nothing of its brown.
+    var c = a.rgb * a.rgb; c = mix(c, vec3f(lum(c)) * 4.2, m.uEarth.w) * m.uEarth.rgb * mix(0.7, 1.12, e.back * turned + 0.5 * (1.0 - turned)); c = mix(mix(c, vec3f(lum(c)), 0.16 * (1.0 - m.uEarth.w)) * 1.16, c * mix(vec3f(0.36, 0.29, 0.26), vec3f(0.3), m.uEarth.w), wet); s.albedo = c * (1.0 - 0.35 * pool);
     s.rough = mix(0.97, 0.74, wet); s.rough = mix(s.rough, 0.06, pool); s.ao = b.w * mix(1.0, mix(0.62, 1.0, smoothstep(0.0, 0.5, e.back)), turned);`,
 }
 const _m = new Matrix4(), _q = new Quaternion(), _s = new Vector3(1, 1, 1), _p = new Vector3(), UP = new Vector3(0, 1, 0)
@@ -77,10 +78,10 @@ export class Earth {
   constructor(readonly g: Game, readonly o: EarthSpec) {
     const { cols, rows, cell, at, yaw } = o, W = this.W = cols + 2, H = rows + 2, low = g.render.quality.name === 'low'; this.now = new Float32Array(W * H * 4); this.to = new Float32Array(W * H * 4)
     const t = this.tex = new DataTexture(new Uint8Array(W * H * 4), W, H, RGBAFormat); t.magFilter = t.minFilter = LinearFilter; t.needsUpdate = true
-    const { a, b } = soil(g, low)
+    const { a, b } = soil(g, low), own = o.color === undefined ? undefined : toColor(o.color, new Color())
     const c = Math.cos(yaw), s = Math.sin(yaw), x0 = -cols * cell / 2, z0 = -rows * cell / 2, m = new MeshStandardMaterial({ roughness: 1, metalness: 0 }); m.name = 'earth'
     hook(m, { ...EARTH, flags: { ...EARTH.flags, ...(o.bed ? { BED: 1 } : {}) }, uniforms: {
-      tPlot: { value: t }, tSoilA: { value: a }, tSoilB: { value: b }, tNoise: { value: worldNoise(g) }, uEarth: { value: o.color === undefined ? new Color(1, 1, 1) : toColor(o.color, new Color()).clone().multiplyScalar(3.2) },
+      tPlot: { value: t }, tSoilA: { value: a }, tSoilB: { value: b }, tNoise: { value: worldNoise(g) }, uEarth: { value: own ? new Vector4(own.r, own.g, own.b, 1) : new Vector4(1, 1, 1, 0) },
       uAt: { value: new Vector4(at.x + x0 * c + z0 * s, at.z - x0 * s + z0 * c, c, s) }, uPlot: { value: new Vector4(cell, cols, rows, o.across ? 1 : 0) },
     } })
     const mesh = this.mesh = new InstancedMesh(sheet(cell, low ? 7 : 14), m, (cols + 2) * (rows + 2)); Object.assign(mesh.userData, { noCollide: true, ground: true, noRoof: true }); mesh.name = 'earth'; mesh.count = 0; mesh.receiveShadow = true; g.scene.add(mesh)
