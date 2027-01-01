@@ -21,7 +21,7 @@ const VIEW: Record<string, [number, number]> = { low: [520, 180], medium: [900, 
 /** Up in the mountains other trees grow, and then none. */
 const ALPINE = ['pine', 'pine_tall', 'pine', 'pine_small'], HARDY = new Set(['meadow', 'forest', 'autumn', 'cherry', 'farmland'])
 /** One plant as it grew: no thing of the scene, only what somebody needs to know to draw it or to run against it. */
-interface Wild extends Taken { name: string; sp: Species; v: number; scale: number; w: number; yaw: number; tint: [number, number, number]; float?: boolean; /** How high it stands now. */ y: number }
+interface Wild extends Taken { name: string; sp: Species; v: number; scale: number; w: number; yaw: number; tint: [number, number, number]; float?: boolean; /** How high it stands in the picture: from afar on coarser land than it does for the rules (foot). */ y: number }
 interface Square { i: number; j: number; /** Trees, and all the rest once somebody wanted it. */ trees: Wild[]; small?: Wild[]; /** From which level of the land they have their height while they are drawn; -1: they are not. */ level: number; fine: boolean; used: number }
 
 export class Woods {
@@ -102,12 +102,12 @@ export class Woods {
   hold(x: number, y: number, z: number, vx: number, vz: number) {
     if (y > this.t.height(x, z) + HIGH) return; const { reach } = this.t, now = this.plants.g.clock.tick, a = (v: number) => Math.floor((v + reach) / CELL); for (let j = a(z - REACH + Math.min(0, vz * 0.25)); j <= a(z + REACH + Math.max(0, vz * 0.25)); j++) for (let i = a(x - REACH + Math.min(0, vx * 0.25)); i <= a(x + REACH + Math.max(0, vx * 0.25)); i++) {
       if (i < 0 || j < 0 || i >= this.n * 4 || j >= this.n * 4) continue; const k = cell(i, j), had = this.solids.get(k); if (had) { had.used = now; continue }
-      const s = this.square(i >> 2, j >> 2, true), X = i * CELL - reach, Z = j * CELL - reach, all = [...s.trees, ...s.small!].filter((w) => w.x >= X && w.x < X + CELL && w.z >= Z && w.z < Z + CELL && (w.sp.solid || w.sp.hull)); for (const w of all) w.body = this.plants.firm(w.sp, w.name, w.v, w.scale, w.w, this.pose(w, 0)); this.solids.set(k, { all, used: now })
+      const s = this.square(i >> 2, j >> 2, true), X = i * CELL - reach, Z = j * CELL - reach, all = [...s.trees, ...s.small!].filter((w) => w.x >= X && w.x < X + CELL && w.z >= Z && w.z < Z + CELL && (w.sp.solid || w.sp.hull)); for (const w of all) { w.foot = this.pose(w, 0); w.body = this.plants.firm(w.sp, w.name, w.v, w.scale, w.w, w.foot); w.stem = w.pole = undefined /* the land may be another by now */ } this.solids.set(k, { all, used: now })
     }
   }
   /** @internal The first tree here that is solid, has a trunk to climb, and suits. */
   near(x: number, z: number, ok: (w: Taken) => boolean): Taken | undefined {
-    const a = (v: number) => Math.floor((v + this.t.reach) / CELL); for (let j = a(z - 4); j <= a(z + 4); j++) for (let i = a(x - 4); i <= a(x + 4); i++) for (const w of this.solids.get(cell(i, j))?.all ?? []) if (w.sp.stem && Math.abs(w.x - x) < 4 && Math.abs(w.z - z) < 4) { w.stem ??= { of: w.sp.stem(w.v), yaw: w.yaw, wide: w.w, high: w.scale, y: w.y }; if (ok(w)) return w }
+    const a = (v: number) => Math.floor((v + this.t.reach) / CELL); for (let j = a(z - 4); j <= a(z + 4); j++) for (let i = a(x - 4); i <= a(x + 4); i++) for (const w of this.solids.get(cell(i, j))?.all ?? []) if (w.sp.stem && Math.abs(w.x - x) < 4 && Math.abs(w.z - z) < 4) { w.stem ??= { of: w.sp.stem(w.v), yaw: w.yaw, wide: w.w, high: w.scale, y: w.foot! }; if (ok(w)) return w }
   }
   /** @internal All that is solid within a rectangle, for whoever looks for a way through. */
   trunks(x0: number, z0: number, x1: number, z1: number, fn: (x: number, y: number, z: number, r: number, h: number) => void) {

@@ -16,6 +16,20 @@ test('a large land is the same on two machines, whoever goes where first: ground
   for (const turned of [false, true]) { const s = await play(LAND(), { blind: true }); seen.push(await s.page.evaluate(`(${look})(window.__geco.g, ${turned})`)); assert.deepEqual(await s.errors(), []); await s.close() }
   const [a, b] = seen; assert.ok(a.rivers > 1 && a.marks.length > 5 && a.trunks > 60, JSON.stringify([a.rivers, a.marks.length, a.trunks])); assert.deepEqual(a, b)
 })
+test('a tree is climbed where it stands: also on the machine of somebody who sees it from far away only, and where the land has been levelled since', async () => {
+  const WOOD = (size) => `const w = g.state.w = g.world({ biome: 'forest', size: ${size}, seed: 'climb', hills: 2, trees: 2, water: false, landmarks: false, paths: false, sky: false, ambience: false }); g.state.h = g.character('ranger_f', { pos: [60, 60], control: true, camera: false, skills: true })`, JUMPS = { blind: true, config: `controls: ['jump', 'sprint', 'crouch'], seed: 5` }
+  // Two machines: the eye of the one is near the tree from the first picture on; that of the other comes within sight of it when the trunk is solid already, and has it on coarser land.
+  const climb = async (far) => {
+    const s = await play(`${WOOD(2400)}; g.camera.look([60, 30, ${far}], [60, 5, 60])`, JUMPS); await s.run(0.3); await s.eval((g) => { g.camera.look([60, 30, 260], [60, 5, 60]) }); await s.run(0.3)
+    const r = await s.eval(async (g) => { const { w, h } = g.state, t = [...w.soil.woods.solids.values()].flatMap((c) => c.all).filter((t) => t.sp.stem && t.tree).sort((a, b) => h.dist([a.x, a.z]) - h.dist([b.x, b.z]))[0], at = []; for (let i = 0; i < 120; i++) { const d = h.dist([t.x, t.z]); g.player.input.set({ dir: { x: (t.x - h.pos.x) / d, z: (t.z - h.pos.z) / d }, hold: d < 1.6 && i % 30 < 15 ? ['jump'] : [] }); await __geco.tick(1); if (i % 20 === 19) at.push(h.pos.toArray()) } return { at, doing: h.doing, off: Math.abs(t.y - w.height(t.x, t.z)) } }); assert.deepEqual(await s.errors(true), []); await s.close(); return r
+  }, near = await climb(90), far = await climb(1500); assert.equal(near.doing, 'climb'); assert.ok(near.off === 0 && far.off > 0.005, `drawn ${near.off} and ${far.off} m off`); assert.deepEqual(far.at, near.at)
+  for (const size of [160, 2400]) {
+    const s = await play(WOOD(size), JUMPS); await s.run(0.3); const r = await s.eval(async (g) => {
+      const { w, h } = g.state, pole = (t) => w.plants.trunk(t.x, t.z, h, (_, p) => Math.abs(p.e.pos.x - t.x) < 0.01), trees = (w.soil.woods ? [...w.soil.woods.solids.values()].flatMap((c) => c.all) : w.plants.taken).filter((t) => t.tree && h.dist([t.x, t.z]) < 26 && pole(t)), was = trees.map((t) => pole(t).e.pos.y)
+      g.pave('square', { at: [60, 60], r: 9, height: w.height(60, 60) + 3 }); await __geco.run(0.1); const left = trees.map((t, i) => [t, was[i]]).filter(([t]) => !t.gone); return { rose: Math.max(...left.map(([t, y]) => w.height(t.x, t.z) - y)), off: Math.max(...left.map(([t]) => Math.abs(pole(t).e.pos.y - w.height(t.x, t.z)))), n: left.length }
+    }); assert.ok(r.n > 3 && r.rose > 1, `${size} m: ${JSON.stringify(r)}`); assert.ok(r.off < 0.02, `${size} m: climbed ${r.off} m beside where it stands`); assert.deepEqual(await s.errors(true), []); await s.close()
+  }
+})
 test('its pieces meet: neighbours have the same heights along their border, near and far, and a coarser one passes through the points of a finer one', async () => {
   const s = await play(LAND(), { blind: true })
   const r = await s.eval((g) => {
