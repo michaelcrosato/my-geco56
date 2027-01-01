@@ -59,6 +59,8 @@ export interface RayOptions {
   tag?: string
   /** Set false to look through the level itself. */
   solid?: boolean
+  /** Stops at the panes of windows too, as hands and whoever walks do. Default: goes through them, as looks and shots do. */
+  glass?: boolean
   /** Goes on through portals: point and normal are then where it ends, and via says which openings it went into. */
   through?: boolean
 }
@@ -76,7 +78,7 @@ export const GROUPS = {
   /** Only cameras meet it. */ eye: groups(L.eye, L.eye), eyeQuery: groups(0xffff, L.world | L.body | L.land | L.eye | L.glass),
   /** For queries: everything solid that holds a character up. */
   solidQuery: groups(0xffff, L.world | L.body | L.land | L.glass), /** What has an inside: everything solid but landscapes. */ thickQuery: groups(0xffff, L.world | L.body | L.glass),
-  /** What a walker cannot pass: also the unseen walls around a landscape. The land itself it asks directly (Physics.land). */ walkQuery: groups(0xffff, L.world | L.body | L.fence), anyQuery: groups(0xffff, L.world | L.body | L.character | L.ghost | L.land),
+  /** What a walker cannot pass: also the unseen walls around a landscape. The land itself it asks directly (Physics.land). */ walkQuery: groups(0xffff, L.world | L.body | L.fence), anyQuery: groups(0xffff, L.world | L.body | L.character | L.ghost | L.land), /** The same for hands: panes stop them. */ handQuery: groups(0xffff, L.world | L.body | L.character | L.ghost | L.land | L.glass),
 }
 
 const NO_TURN = { x: 0, y: 0, z: 0, w: 1 }, DOWN = { x: 0, y: -1, z: 0 }, _n = new Vector3(), _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _inv = new Matrix4(), _s = new Vector3(), _w = new Vector3(), NONE: readonly Gate[] = []
@@ -371,7 +373,7 @@ export class Physics {
     this.flush(); const p = toVec(from), len = Math.hypot(dir.x, dir.y, dir.z)
     if (!(len > 1e-9)) fail('g.ray() needs a direction with some length.', 'Pass a vector such as hero.forward, or b.pos.clone().sub(a.pos).')
     const d = { x: dir.x / len, y: dir.y / len, z: dir.z / len }; if (o.through && this.gates?.all.length) return this.beyond(p, _w.set(d.x, d.y, d.z).clone(), o)
-    const h = this.world.castRayAndGetNormal(new RAPIER.Ray(p, d), o.max ?? 200, true, undefined, GROUPS.anyQuery, undefined, undefined, this.filter(o) as any), land = this.land?.wide && o.solid !== false ? this.land.cast!(p, d, h?.timeOfImpact ?? o.max ?? 200, _n) : -1
+    const h = this.world.castRayAndGetNormal(new RAPIER.Ray(p, d), o.max ?? 200, true, undefined, o.glass ? GROUPS.handQuery : GROUPS.anyQuery, undefined, undefined, this.filter(o) as any), land = this.land?.wide && o.solid !== false ? this.land.cast!(p, d, h?.timeOfImpact ?? o.max ?? 200, _n) : -1
     if (land >= 0) return { dist: land, point: new Vector3(p.x + d.x * land, p.y + d.y * land, p.z + d.z * land), normal: _n.clone(), way: d }; if (!h) return
     return { dist: h.timeOfImpact, point: new Vector3(p.x + d.x * h.timeOfImpact, p.y + d.y * h.timeOfImpact, p.z + d.z * h.timeOfImpact), normal: new Vector3(h.normal.x, h.normal.y, h.normal.z), entity: this.owners.get(h.collider.handle), way: d }
   }
@@ -383,7 +385,7 @@ export class Physics {
   /** Like ray, but as thick as a ball. */
   sweep(from: Place, dir: { x: number; y: number; z: number }, radius: number, o: RayOptions = {}): RayHit | undefined {
     this.flush(); const p = toVec(from), len = Math.hypot(dir.x, dir.y, dir.z) || 1, d = { x: dir.x / len, y: dir.y / len, z: dir.z / len }
-    const h = this.world.castShape(p, { x: 0, y: 0, z: 0, w: 1 }, d, new RAPIER.Ball(radius), 0, o.max ?? 200, true, undefined, GROUPS.anyQuery, undefined, undefined, this.filter(o) as any), land = this.land?.wide && o.solid !== false ? this.land.cast!(_v.copy(p).setY(p.y - radius), d, h?.time_of_impact ?? o.max ?? 200, _n) : -1
+    const h = this.world.castShape(p, { x: 0, y: 0, z: 0, w: 1 }, d, new RAPIER.Ball(radius), 0, o.max ?? 200, true, undefined, o.glass ? GROUPS.handQuery : GROUPS.anyQuery, undefined, undefined, this.filter(o) as any), land = this.land?.wide && o.solid !== false ? this.land.cast!(_v.copy(p).setY(p.y - radius), d, h?.time_of_impact ?? o.max ?? 200, _n) : -1
     if (land >= 0) return { dist: land, point: new Vector3(p.x + d.x * land, p.y - radius + d.y * land, p.z + d.z * land), normal: _n.clone() }; if (!h) return
     const t = h.time_of_impact
     return { dist: t, point: new Vector3().copy(h.witness1 as any), normal: new Vector3().copy(h.normal1 as any), entity: this.owners.get(h.collider.handle) }
@@ -471,7 +473,7 @@ declare module '../game' {
     ray(from: Place, dir: { x: number; y: number; z: number } | [number, number, number], o?: RayOptions): RayHit | undefined
     /** True when nothing solid stands between two places, and no thick fog of g.mist. */
     canSee(a: Place, b: Place): boolean
-    /** Height of the ground at x, z: where something would stand. In a building, the lowest floor. */
+    /** Height of the ground at x, z: where something would stand. Floors and bridges count, and the roof of what has no rooms; in a building it is the lowest floor. The land alone: world.height(x, z). */
     groundAt(x: number, z: number): number
   }
 }

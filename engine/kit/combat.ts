@@ -469,7 +469,7 @@ export const combatPlugin: Plugin = {
       const load = w.skills?.by?.carries as { readonly limbs: readonly unknown[] } | undefined
       for (const u of usable) {
         if (u.e.actor && ((u.e as unknown as Nimble).skills?.by as Maker | undefined)?.taken && WHOLE.has(howOf(u, w))) continue // somebody has hold of him already: he, or the other player
-        if (u.done || !u.e.alive || seated && !u.o.riding) continue; const off = w.dist(u.e) - (u.e.data.radius ?? 0); if (off > 12 && off > (u.o.r ?? 2.2)) continue /* most are far away, and nobody asks them whether they would */; if (load && !(p.data.$want === u.e || w.forward.dot(w.dirTo(u.e)) > 0.7 && (load.limbs.length < 2 || u.o.how === false || EITHER.has(howOf(u, w))) && gapTo(w, u.e) < 1.7) || u.o.when && !u.o.when(w)) continue; const d = gapTo(w, u.e), low = standing(w).y - standing(u.e).y; if (d > (u.o.r ?? 2.2) || !(u.e.actor && Math.abs(low) > 1 && Math.abs(low) < 6 && howOf(u, w) === (low > 0 ? 'hand_up' : 'take_hand') /* these go over the edge */) && (Math.abs(low) > 2.4 || walled(g, w, u.e))) continue
+        if (u.done || !u.e.alive || seated && !u.o.riding) continue; const off = w.dist(u.e) - (u.e.data.radius ?? 0); if (off > 12 && off > (u.o.r ?? 2.2)) continue /* most are far away, and nobody asks them whether they would */; if (load && !(p.data.$want === u.e || w.forward.dot(w.dirTo(u.e)) > 0.7 && (load.limbs.length < 2 || u.o.how === false || EITHER.has(howOf(u, w))) && gapTo(w, u.e) < 1.7) || u.o.when && !u.o.when(w)) continue; const d = gapTo(w, u.e), low = standing(w).y - standing(u.e).y; if (d > (u.o.r ?? 2.2) || !(u.e.actor && Math.abs(low) > 1 && Math.abs(low) < 6 && howOf(u, w) === (low > 0 ? 'hand_up' : 'take_hand') /* these go over the edge */) && (Math.abs(low) > 2.4 || walled(g, w, u))) continue
         const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u }
       }
       // A crate that his hands are at is nearer to him than whatever stands beside it.
@@ -538,10 +538,13 @@ function gem(g: Game, kind: PickupShape, color?: Tint): Object3D {
 
 /** How far the ring of a long action has come. What was reached stays, however often one is driven off, and a blow only stops it for a moment. */
 interface RingNote { got: number; at: number; /** Let go since it was last done. */ fresh: boolean }
-/** Is it on the other side of a wall? Blocked before the eyes and overhead too, where furniture does not reach and an open door lets one see. */
-export function walled(g: Game, w: any, e: Entity) {
-  if (e.is('door') || !(g as any)._levels?.().length) return false; const at = standing(e), x = at.x - w.pos.x, z = at.z - w.pos.z, d = Math.hypot(x, z); if (d < 0.3) return false
-  for (const y of [w.eye ?? 1.6, 2.2]) { _wall.set(x, y > 2 ? 0 : at.y - w.pos.y + 0.1 - y, z); const far = _wall.length(), hit = g.physics.ray(_to.copy(w.pos).setY(w.pos.y + y), _wall, { max: far, ignore: [w, e] }); if (!hit || hit.dist > far - 0.14) return false } return true
+/** Is there no way for a hand to what is offered, because of a wall or a closed window? Three are tried: from his eyes down to its foot; overhead, where furniture does not reach and an open door lets one see; and to whoever stands there from chest to chest, as over the counter of a stall, through a hatch and, for all that two do without their whole bodies, between the bars of a door. What lies behind such a door stays out of reach: that is what it is for. */
+export function walled(g: Game, w: any, u: Usable) {
+  const { e } = u; if (e.is('door') || !(g as any)._levels?.().length) return false; const at = standing(e), x = at.x - w.pos.x, up = at.y - w.pos.y, z = at.z - w.pos.z, eye = w.eye ?? 1.6, { height } = e as { height?: number }; if (Math.hypot(x, z) < 0.3) return false
+  const free = (from: number, to: number, bars = false) => {
+    const but = [w, e]; for (;;) { _wall.set(x, to - from, z); const far = _wall.length(), hit = g.physics.ray(_to.copy(w.pos).setY(w.pos.y + from), _wall, { max: far, ignore: but, glass: true }); if (!hit || hit.dist > far - 0.14) return true; if (!bars || (hit.entity as { look?: unknown } | undefined)?.look !== 'bars') return false; but.push(hit.entity!) }
+  }
+  return !(free(eye, eye > 2 ? eye : up + 0.1) || free(2.2, 2.2) || !!height && free(eye * 0.8, up + height * 0.75, !WHOLE.has(howOf(u, w))))
 }
 const _wall = new Vector3()
 /** Something is missing: the hand tries it, and whoever it belongs to is told what. */

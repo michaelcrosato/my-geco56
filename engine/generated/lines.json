@@ -2407,7 +2407,7 @@
 "whistle.on01": {"line":"Whistle","max":16,"note":"what a fighter can do, below a small picture","of":[".battle",".campaign",".encounter"]},
 "white_run.tqpt": {"line":"White Run","note":"name of a race over snow","of":[".race"]},
 "who_gave_you_a.iov7": {"line":"Who gave you a licence?","max":26,"note":"what people in the street call after a reckless driver, short and funny","of":[".traffic",".city","licencecity"]},
-"who_is_playing.6h2d": {"line":"Who is playing?","note":"heading over the seats","of":[":players",":challenges"]},
+"who_is_playing.6h2d": {"line":"Who is playing?","note":"heading over the seats, and on a phone a button that leads there","of":[":players",":challenges"]},
 "who_stands_on_a.cibh": {"line":"Who stands on a yellow square at the end of the turn counts.","of":[".battle",".campaign"]},
 "who_will_win_choose.eha3": {"line":"Who will win? Choose with [move]","of":[".match"]},
 "whoever_is_thrown_in.6oev": {"line":"Whoever is thrown in is gone.","note":"ground on a battlefield, or what it means","of":[".battle",".campaign",".encounter"]},

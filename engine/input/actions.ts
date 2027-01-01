@@ -239,7 +239,9 @@ export function resolveActions(o: Record<string, any>, uses: { move: boolean; po
     for (const a of out) if (!free.includes(a)) { a[field] = wishes.get(a)!.wanted as any; for (const k of a[field]) if (!owner.has(k)) owner.set(k, a) }
     const deal = (l: Action[], owner: Owners) => { share(l, likes, owner); share(l.filter((a) => !owned(a, owner).length), (a) => open(a, spare), owner); for (const a of l) for (const k of open(a, wishes.get(a)!.wanted)) if (!owner.has(k)) owner.set(k, a); for (const a of l) a[field] = owned(a, owner, likes(a)) as any }
     // Where people get into something and out again, nobody walks and drives at once: feet keep their usual buttons, whatever the same ones do at the wheel.
-    const legs = out.some((a) => a.name === 'interact') && out.some((a) => a.name === 'gas' || a.name === 'up') ? free.filter((a) => FEET.includes(a.name)) : []; deal(free.filter((a) => !legs.includes(a)), owner); if (legs.length) deal(legs, new Map([...owner].filter(([, a]) => !WHEELS.includes(a.name))))
+    // What is used out of a bag or set down is used on foot, though a kart has a button by the name of item as well; and what climbs and descends rolls aside too.
+    const flies = out.some((a) => a.name === 'up'), legs = out.some((a) => a.name === 'interact') && (flies || out.some((a) => a.name === 'gas')) ? free.filter((a) => FEET.includes(a.name) && !(flies && a.name === 'roll')) : [], kept = out.some((a) => a.name === 'inventory' || a.name === 'rotate'), wheel = ({ name }: Action) => WHEELS.includes(name) && !(kept && name === 'item'); deal(free.filter((a) => !legs.includes(a)), owner)
+    if (legs.length) { const theirs: Owners = new Map(); for (const a of out) if (!legs.includes(a) && !wheel(a)) for (const k of a[field]) if (!theirs.has(k)) theirs.set(k, a); deal(legs, theirs) }
   }
   // In pointer games the bottom button and the left mouse button point and click, and the wheel zooms.
   assign('pads', pads, SPARE_PADS, uses.pointer ? ['a'] : [], ['crouch', 'interact', 'sprint']); assign('keys', keys, SPARE_KEYS, uses.pointer ? ['mouse0', 'wheelup', 'wheeldown'] : uses.taps ? ['mouse0'] : [], ['walk'])

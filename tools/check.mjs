@@ -3,16 +3,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { buildGame, findGame, UsageError } from './build.mjs'
 import { loadCatalog } from './catalog.mjs'
-import { namedIn, told, unknownOf } from './strangers.mjs'
+import { namedIn, surfaces, told, unknownOf } from './strangers.mjs'
 import { DEVICES } from './browser.mjs'
 import { lines, openPlay, printProblems, stopped } from './session.mjs'
+import { readConfig } from './config.mjs'
 import { place } from './names.mjs'
 import { change, faint, forget, light, sheets, stand } from './sheet.mjs'
 import { voiceSummary } from './voice.mjs'
 import { tryAll, verdict } from './dares.mjs'
 import { PLAY_SCREENS, TITLE_SCREENS } from './screens.mjs'
 import { again, codeFiles, hint, json, lanes, LEVELS, LOOKS, need, opening, pool, prepare, rel, say, sheetOf, shotsOf, tuned, twice, typed, viewed } from './run.mjs'
-import { bareCode, drawing, fills, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, strange, unkept } from './critic.mjs'
+import { bareCode, doubles, drawing, fills, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, strange, unkept } from './critic.mjs'
 
 export const testFiles = (game) => { const dir = path.join(game.dir, 'tests'); return !game.html && fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(ts|js|mjs)$/.test(f)).sort().map((f) => path.join(dir, f)) : [] }
 /** A test that gives itself health, things or a place near the end says nothing about how fast the game can be won. */
@@ -119,7 +120,7 @@ export async function unseenPlay(b, flags = {}, { scene = 'play', params = {}, h
 export async function check(args, flags) {
   const game = findGame(args[0]), t0 = Date.now(), notes = [], file = sheetOf(game, flags, 'check'), files = testFiles(game), params = flags.params ? json(flags.params, '--params', '{"level":3}') : {}; forget(file)
   // Types take two seconds, a run minutes, and a wrong call mostly stops it: nobody waits for that.
-  const types = game.html ? [] : await typed(game, flags.anyway ? 12 : 25); if (types.length && !flags.anyway) { process.exitCode = 1; console.log(`NOT READY: the game was not run, because wrong types mostly stop it sooner or later. Correct them and check again; with --anyway it runs as it is.`); return }
+  const types = game.html ? [] : await typed(game, flags.anyway ? 12 : 25); if (types.length && !flags.anyway) { process.exitCode = 1; const names = await surfaces((await readConfig(game.entry).catch(() => ({ files: [game.entry] }))).files, loadCatalog()); if (names.length) console.log(`Unknown names, ${names.length}:\n${names.join('\n')}`); console.log(`NOT READY: the game was not run, because wrong types mostly stop it sooner or later. Correct them and check again; with --anyway it runs as it is.`); return }
   const testing = files.length ? buildGame(game, { tests: files }).catch((e) => e) : undefined, [b] = await Promise.all([buildGame(game), hint()])
   if (types.unknown) notes.push('The types were not checked: see the warning at the top.'); for (const w of b.warnings) notes.push(w)
   let hands = ownHands(b); const found = [], shots = [], all = [], audits = [], note = (what, fix) => { if (!(b.finished || hands) || !/never calls g\.win|There is no music/.test(what) && !(b.config?.controls === false && /uses its own listeners/.test(what))) notes.push(fix ? `${what}\n  Fix: ${fix}` : what) }, scene = String(flags.scene ?? 'play')
@@ -173,7 +174,7 @@ export async function check(args, flags) {
   if (desk.ms > 7) note(`One step of the game takes ${desk.ms.toFixed(1)} ms; it must stay well under 16.`, 'Look for loops over all entities inside loops over all entities; use g.near and g.nearest.')
   const code = codeFiles(b).map((f) => [f, fs.readFileSync(f, 'utf8')]), bare = bareCode(codeFiles(b))
   if (desk.sounds === 0) note('No sound was played.', "Add g.sfx('…') to the things that happen, and g.music('…'). Search: ./geco find sound jump"); if ((desk.music === '' || desk.music === null && desk.sounds !== null) && !code.some(([, t]) => /\.rhythm\s*\(|\.music\.note\s*\(/.test(t))) note('There is no music.', "Add music: { play: '…' } to game({ … }). Search: ./geco find music calm")
-  for (const n of [...lateThings(found, bare), ...sounds(found, bare), ...goals(found), ...drawing(found, b), ...bare.length ? idleThings(found, bare, b.config) : [], ...unkept(found), ...grows(idle.rounds, b)]) note(...n)
+  for (const n of [...lateThings(found, bare), ...sounds(found, bare), ...goals(found), ...drawing(found, b), ...doubles(found), ...bare.length ? idleThings(found, bare, b.config) : [], ...unkept(found), ...grows(idle.rounds, b)]) note(...n)
   for (const [re, what, fix] of FOREIGN) for (const [f, text] of code) { const bare = text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/(^|\s)\/\/.*$/gm, (c) => ' '.repeat(c.length)), m = re.exec(bare); if (m) { note(`${rel(f)}:${bare.slice(0, m.index).split('\n').length} uses ${what}.`, fix); break } }
   { // a cast of what the engine is given: whoever has the habit switches off the check that finds mistakes
     const l = code.flatMap(([f, t]) => t.split('\n').flatMap((x, i) => CAST.test(x) ? [`${rel(f)}:${i + 1}`] : [])); if (l.length) note(`${l.length} line${l.length > 1 ? 's cast' : ' casts'} what the engine is given with "as any" or "as never" (${l.slice(0, 3).join(', ')}${l.length > 3 ? ' …' : ''}): there nobody finds a misspelt option before the game runs.`, "Take the casts away and see what is left: { kind: foe.kind, pos: foe.at } from a table of levels needs none.")

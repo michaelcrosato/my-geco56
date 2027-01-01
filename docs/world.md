@@ -1,7 +1,7 @@
 # Landscapes, plants and water
-> `const world = g.world({ biome: 'forest' })` is a finished landscape in one line, with sky, landmarks and birdsong; `g.scatter`, `g.grass` and `g.water` add plants and water anywhere.
+> `const world = g.world({ biome: 'forest' })` is a finished landscape with sky, landmarks and birdsong; `g.scatter`, `g.grass` and `g.water` add plants and water anywhere.
 
-200 × 200 m, level and open around `[0, 0]`; nobody walks out of it. Up to `size: 8000`: page `open-world`.
+200 × 200 m, level and open around `[0, 0]`; nobody gets out. Up to `size: 8000`: page `open-world`.
 
 ## Biomes
 - green: `meadow` (flowers, lake, peaks), `forest` (old trees, river, waterfall), `pinewood` (steep, misty), `autumn`, `jungle`, `cherry` (blossom, torii), `farmland` (wheat, barn)
@@ -21,20 +21,20 @@ w.place('cabin', [14, 26], { rot: -1.4 })   // to enter; also 'camp', 'pier' (at
 Scanned, for `real_` people and things: `forest pinewood autumn snow tundra swamp farmland beach desert canyon graveyard`. Name them in quotes. For `g.scatter`: `real_oak_1` to `_3`, also `beech birch pine fir fir_snow tree_dead hazel`. Night: `hero.torch()`.
 
 ## Placing things
-`[x, z]` means "on the ground". Ask for places instead of guessing:
+`[x, z]` means "on the ground". Ask for places, never guess:
 ```ts
 const [camp, ...caches] = world.spots(6, { from: 25, apart: 30, room: 3 })   // walkable, dry, free
 const jetty = world.spots(1, { shore: true })[0]
 world.random({ near: hero, r: 12 })
 world.landmarks         // [{ name: 'waterfall', x, z, r }]
-world.flatten([30, 20], 9)   // level, bare; returns the height
+world.flatten([30, 20], 9)   // level, bare; its height
 world.path([[0, 0], [15, 12], [30, 20]], { width: 3 })
 world.clear([10, 5], 4)      // no plants here
 world.lawn([0, 0], 14)       // mown: g.world({ lawn: 0.12 })
 ```
 Known sites and roads belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them. `ground: 'square'` paves one: page `places`.
 
-Questions: `g.groundAt(x, z)`, `world.normal`, `world.slope` (rise per metre; people walk up to about 1), `world.surface(x, z)` → `'grass' 'path' 'rock' 'sand' 'water' …`, `world.inside(x, z)`.
+Questions: `g.groundAt(x, z)` (roofs, bridges too), `world.height(x, z)` (land alone), `world.normal`, `world.slope` (people walk up to 1), `world.surface(x, z)` → `'grass' 'path' 'rock' 'sand' 'water' …`, `world.inside(x, z)`.
 
 Leaves between camera and player open, and for an `'iso'`, `'top'` or `'side'` camera the wood opens by itself; for a camera of your own call `world.open(yaw, pitch)`.
 

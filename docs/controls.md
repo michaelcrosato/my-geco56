@@ -10,7 +10,7 @@ game({ title: 'Duel', controls: { attack: true, jump: true, dash: true }, play(g
 ```
 `g.character(…, { control: true })` and vehicles read this for you.
 
-**Names that need only `true`:** attack heavy punch kick shove slam melee · fire aim shoot throw grenade flare cast reload · jump roll dash slide sprint crouch rise dive up down · block hide heal lock light battery · interact grab drop place item special next prev swap skill1 … skill4 · gas brake drift boost honk lookback · build sell upgrade rotate undo speed skip · map inventory view taunt hint · confirm cancel ready restart pass. Synonyms (dodge, use, run …) work too. Each brings its buttons and label. Clashes sort themselves out.
+**Names that need only `true`:** attack heavy punch kick shove slam melee · fire aim shoot throw grenade flare cast reload · jump roll dash slide sprint crouch rise dive up down · block hide heal lock light battery · interact grab drop place item special next prev swap skill1 … skill4 · gas brake drift boost honk lookback · build sell upgrade rotate undo speed skip · map inventory view taunt hint · confirm cancel ready restart pass. Synonyms (dodge, use, run …) work too. Each brings its buttons and label. Clashes sort themselves out; two that you give one key yourself are named by `check` if both are listened to at once. Where one of them uses something near (`interact`), it comes first.
 
 **`controls: ['hero']`** is all that a character does by itself, on every device: `jump` (A · Space · a button) `roll`, dive (B · Q, right mouse · a button) `crouch`, slide (LT · C · a tap, or a held thumb) `interact` (X · E · a button while there is something) `sprint` (RT as far as it is pulled · Shift · the stick over its rim) `walk`, tiptoe (half a stick · Z). `['hero', 'attack', 'aim', 'fire']`: these keep their places. `{ hero: true, roll: 'rb', crouch: false }` changes one and leaves one out. `'bag'` brings the buttons of `g.bag`, `'placing'` those of `g.placing` (page `bags`).
 
@@ -67,7 +67,7 @@ game({ title: 'Couch', controls: ['jump'], players: { min: 1, max: 4, bots: true
   g.camera.follow(g.all('ball'), 'group')
 } })
 ```
-The lobby hands out controllers, halves of the keyboard (J joins) and of a touch screen (tap a free seat). From a menu of your own: `await g.ui.seats()`. With `split: true` everyone has their own view, `p.camera`. `g.input` is only the first player's.
+The lobby hands out controllers, halves of the keyboard (J joins) and of a touch screen (tap a free seat). On a phone Play begins at once where one may play alone and nothing is to be chosen; a button of the title leads to the seats. From a menu of your own: `await g.ui.seats()`. With `split: true` everyone has their own view, `p.camera`. `g.input` is only the first player's.
 
 ## Touch buttons
 

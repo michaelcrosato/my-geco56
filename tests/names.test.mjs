@@ -9,7 +9,8 @@ import { chooseAssets } from '../tools/build.mjs'
 import { addByOptions, callsIn } from '../tools/calls.mjs'
 import { readConfig } from '../tools/config.mjs'
 import { namesIn } from '../tools/names.mjs'
-import { namedIn } from '../tools/strangers.mjs'
+import { namedIn, surfaces, told, unknownOf } from '../tools/strangers.mjs'
+import { bare } from '../tools/bare.mjs'
 
 const cat = loadCatalog(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'geco-names-'))
 const packed = (code) => { const f = path.join(dir, 'main.ts'); fs.writeFileSync(f, code); return [...chooseAssets(namesIn([f], (w) => cat.kinds.some((k) => cat.has(k, w))), cat).chosen.keys()] }
@@ -56,6 +57,12 @@ test('bodies of a game bring the moves of people however they are given to game(
 test('who is looked for among strangers: no name that is put together, and no body that the game makes itself, however late', () => {
   const f = path.join(dir, 'who.ts'); fs.writeFileSync(f, "for (const i of [1, 2]) { g.body('m' + i); g.character('m' + i); g.body(`guest${i}`); g.character('guest2') }\ng.on('x', () => { g.body('ann', { fat: 1 }); g.character('ann') }); g.character('nobody'); g.prop('tentt'); g.sfx('ann')")
   assert.deepEqual(namedIn([f]).map((x) => `${x.call} ${x.name}`).sort(), ['character nobody', 'prop tentt', 'sfx ann'])
+})
+test('surfaces and colours that nobody knows are found in the code, all at once, with what comes near; a table of the game\'s own says what it likes', async () => {
+  const code = "g.box({ pos: [0, Math.abs(1), 0], mat: 'brik_red' }); g.ball({ mat: 'tomatoe' }); g.cone({ mat: { base: 'olive' } }); g.plane({ mat: 'olive' }); g.box({ mat: '#c33' }); g.box({ mat: 'planks_oak' }); const T = [{ mat: 'nothing' }], i = 1; if (!T) g.box({ mat: 'planks_' + i })", f = path.join(dir, 'mats.ts'); fs.writeFileSync(f, code)
+  assert.deepEqual((await surfaces([f], loadCatalog())).map((x) => /'(\w+)'/.exec(x)[1]), ['brik_red', 'tomatoe', 'olive'], 'also before it runs')
+  const s = await bare(code.replace("mat: 'brik_red'", "mat: 'gold'").replace('tomatoe', 'tomato').replace("base: 'olive'", "base: 'planks_oak'")), l = unknownOf(namedIn([f])); await s.close(); assert.deepEqual(l.map((x) => x.name), ['brik_red', 'tomatoe', 'olive']); const lines = told(l, loadCatalog())
+  assert.match(lines[0], /g\.box\(\{ mat: 'brik_red' \}\) .*mats\.ts:1  close: .*brick_red/); assert.match(lines[1], /g\.ball\(\{ mat: 'tomatoe' \}\) .*close: tomato/); assert.match(lines[2], /g\.cone\(\{ mat: \{ base: 'olive' \} \}\)/)
 })
 test('moves named as controls are packed, in a list and in a table', () => { for (const c of [`['roll']`, `{ tapToWalk: true, bite: { label: 'Bite', key: 'Q' }, roll: true }`]) assert.ok(packed(`game({ controls: ${c} }); g.character('toy_knight')`).some((k) => /^clip:.*roll/i.test(k)), c); assert.ok(!packed(`game({ controls: { roll: false } }); g.character('toy_knight')`).some((k) => /^clip:.*roll/i.test(k))) })
 test('a toy brings what one plays it with, all of them where the kind stands in no word; and hands come with first person', () => {

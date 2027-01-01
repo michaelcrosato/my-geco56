@@ -383,6 +383,18 @@ test('mistakes in the controls say how to fix them', async () => {
   for (const l of [t(Object.fromEntries(Object.keys((await load('input/actions.ts')).KNOWN).slice(0, 32).map((n) => [n, true])))]) { assert.ok(Array.isArray(l), l); assert.ok(l.every((a) => a.keys.length), 'every action has a key') }
 })
 
+test('the ready-made controls keep one button for one thing, whatever stands beside them: only what feet do and what wheels do may share one', async () => {
+  const { resolveActions, FEET, WHEELS } = await load('input/actions.ts'), { vehicleControls, flightControls, cityControls } = await load('input/sets.ts'), { warn } = console, bad = new Map(), words = ['hero', 'bag', 'placing', 'attack', 'heavy', 'block', 'lock', 'map']; console.warn = () => {} /* a controller has only so many buttons */
+  const sets = { ...Object.fromEntries(['kart', 'car', 'board', 'tank', 'heli', 'plane', 'ship'].map((k) => [k, (m) => vehicleControls(k, m)])), city: cityControls, fighter: (m) => flightControls('ship', m), 'war plane': (m) => flightControls('plane', m), foot: (m) => m }
+  for (const [name, make] of Object.entries(sets)) for (let n = 0; n < 1 << words.length; n++) {
+    const more = Object.fromEntries(words.filter((_, i) => n >> i & 1).map((w) => [w, true])), all = resolveActions(make(more), { move: true, pointer: false }), flies = all.some((a) => a.name === 'up'), feet = (a) => FEET.includes(a.name) && !(flies && a.name === 'roll'), wheel = (a) => WHEELS.includes(a.name) && !(a.name === 'item' && (more.bag || more.placing))
+    all.forEach((a, i) => { for (const b of all.slice(i + 1)) if ([...a.pads, ...a.keys].some((k) => b.pads.includes(k) || b.keys.includes(k)) && !(feet(a) && wheel(b) || feet(b) && wheel(a))) bad.set(`${name}: ${a.name} and ${b.name}`, Object.keys(more).join(' ')) })
+  } console.warn = warn; assert.deepEqual([...bad], [])
+})
+test('where a game has use and attack on one button, what is near decides: a chest before him is opened and not struck, away from it the same click strikes', async () => {
+  const s = await play(`g.plane({ size: 60, mat: 'olive' }); const S = g.state; S.did = []; const h = S.h = g.character('knight_m', { control: true, hp: 50, fight: true }); g.use(g.box({ pos: [0, 0.4, 1.3], size: 0.8 }), { label: 'Open', run: () => S.did.push('open') }); h.on('strike', () => S.did.push('strike'))`, { config: `controls: { hero: true, attack: { key: ['mouse0', 'J'] }, interact: 'mouse0' }` }), did = () => s.eval((g) => g.state.did.splice(0)), click = async () => { await s.page.mouse.down(); await steps(s, 3); await s.page.mouse.up(); await steps(s, 60); return did() }
+  await s.page.mouse.move(300, 200); await steps(s, 20); assert.deepEqual(await click(), ['open']); await s.page.keyboard.press('KeyJ'); await steps(s, 60); assert.deepEqual(await did(), ['strike'], 'the other key of it is only for that'); await s.eval((g) => { g.state.h.pos.set(6, 0, 6) }); await steps(s, 20); assert.deepEqual(await click(), ['strike']); await fine(s)
+})
 test('the examples of the guide run as written, and the example games play', async () => {
   const blocks = [...fs.readFileSync(path.join(ROOT, 'docs/controls.md'), 'utf8').matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1]).filter((b) => b.startsWith('game(')); assert.equal(blocks.length, 3)
   for (const b of blocks) { const s = await play(`import { game } from 'geco'\n${b}`); await s.run(1.5); assert.ok(await s.eval((g) => g.entities.length) > 1); await fine(s) }

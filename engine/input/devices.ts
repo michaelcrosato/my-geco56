@@ -190,6 +190,7 @@ export class Devices {
   ownerOf(pad: Pad) { return this.people().find((p) => this.seat(p).pads.includes(pad)) }
   /** Is no action on this controller button? */
   freePad(b: PadButton) { return !this.inputs.actions.some((a) => a.pads.includes(b)) }
+  /** Is there nothing here to play with but fingers? */ get single() { return this.first === 'touch' && !this.pads.connected.length }
   /** Can people here play with their fingers? */ get touchable() { return this.first === 'touch' || navigator.maxTouchPoints > 0 }
   controller(id: string): Controller {
     const n = +id.slice(4), name = id === 'keys' ? t`Keyboard` /* what somebody plays with */ : id === 'keys:left' ? t`Keyboard, W A S D` : id === 'keys:right' ? t`Keyboard, arrow keys` : id === 'touch' ? t`Touch` /* what somebody plays with: the screen */ : id === 'touch:2' ? t`Touch, second half` : t`Controller ${n + 1}` /* what somebody plays with */

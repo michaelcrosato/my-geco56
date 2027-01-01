@@ -147,7 +147,7 @@ test('decks that touch are one raft: it carries whoever steps on it, rides the w
 })
 
 test('whoever lies in a bed lies on its mattress with his head on the pillow, from whichever side he comes', async () => {
-  const s = await yard(`S.home = g.placing({ kinds: { bed: true } }); S.home.put('bed', [6, -3])`), { home, who: [e] } = s.g.state, [bed] = home.things, head = []; for (const x of [-1.5, 1.5]) {
+  const s = await yard(`S.home = g.placing({ kinds: { bed: true } }); S.home.put('bed', [6, -3])`), { home, who: [e] } = s.g.state, [bed] = home.things, head = []; assert.deepEqual([s.g.all('bed').length, s.g.count('planter')], [1, 1], 'a bed is what one lies in, not what carrots grow in'); for (const x of [-1.5, 1.5]) {
     e.pos.set(6 + x, 0.05, -3); e._snap(); await s.run(0.2); void e.do('lie', bed.e); await s.run(2.5); const { body, seat } = e.skills.by.b; s.frame(); assert.equal(`${body.name} ${body.beat}`, 'lying rest'); assert.ok(seat.floor > 0.45 && seat.floor < 0.6, `the mattress is ${seat.floor} m high`); assert.ok(seat.pillow > 0.6, `the pillow lies ${seat.pillow} m from his middle`); head.push(seat.yaw + seat.turn); assert.ok(bed.cover.visible, 'and a blanket over him'); for (const n of ['handL', 'handR']) { const at = e.pos.clone(); e.anim.bones[e.rig.bones[n]].getWorldPosition(at); assert.ok(Math.abs(at.x - 6) < 0.56 && Math.abs(at.z + 3) < 0.9, `${n} is in the bed, not in the air beside it: ${at.toArray()}`) }
     push(s, 0, { dir: { x: Math.sign(x), z: 0 } }); await s.run(1.2); push(s, 0, {}); s.frame(); assert.ok(!bed.cover.visible, 'up again')
   } assert.ok(Math.abs(Math.sin((head[0] - head[1]) / 2)) < 0.05, `the same way round: ${head}`); assert.deepEqual(s.errors(), []); await s.close()

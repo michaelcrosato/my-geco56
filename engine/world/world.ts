@@ -286,7 +286,7 @@ class World extends Scenery {
   }
 
   // ---- questions ----
-  /** Height of the ground. */
+  /** Height of the land itself, whatever stands on it. With floors, bridges and roofs: g.groundAt(x, z). */
   height = (x: number, z: number) => this.terrain.height(x, z)
   /** The way the ground faces. */
   normal(x: number, z: number, out = new Vector3()) { this.terrain.gradient(x, z, _g); return out.set(-_g.x, 1, -_g.z).normalize() }
@@ -391,12 +391,22 @@ class World extends Scenery {
    * Changes the heights of the land within a box, but not under floors that stand there, nor under squares and decks that lie there: earth would come up through them. mine: what it is done for, by metres from its edge. Between two that lie at
    * different heights the ground goes over from one to the other.
    */
-  private mould(box: Box, change: () => void, mine?: (x: number, z: number) => number) {
+  private mould(box: Box, change: () => void, mine?: (x: number, z: number) => number) { this.along(box, () => this.shape(box, change, mine)) }
+  private shape(box: Box, change: () => void, mine?: (x: number, z: number) => number) {
     const { soil } = this, edge = Math.max(1.2, soil.step * 1.5), far = 4, near = [...this.floors.map((f) => ({ x: f.x, z: f.z, w: f.w / 2, d: f.d / 2, off: (x: number, z: number) => from(f, x, z) })), ...this.laid.map((l) => { const r = l.half ? Math.sqrt(l.half[0] ** 2 + l.half[1] ** 2) : l.r; return { x: l.x, z: l.z, w: r, d: r, off: (x: number, z: number) => Math.max(0, beyond(l, x, z)) } })]
       .map((q) => ({ off: (x: number, z: number) => Math.max(0, q.off(x, z) - edge), box: [q.x - q.w - edge - far, q.z - q.d - edge - far, q.x + q.w + edge + far, q.z + q.d + edge + far] as Box })).filter(({ box: b }) => b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1]); if (!near.length) { change(); return }
     // The land may be in pieces, some of which are made later: each remembers how high it was before, and gives what lies on it that back.
     const all: Box = [0, 1, 2, 3].map((i) => (i < 2 ? Math.min : Math.max)(...near.map(({ box: b }) => b[i]))) as Box, was = new WeakMap<Grid, Grid['h']>(); soil.stamp(all, (t) => { was.set(t, t.h.slice()) }, []); change()
     soil.stamp(all, (t) => { const old = was.get(t)!; was.delete(t); for (const { off, box: b } of near) t.each(...b, (k, x, z) => { const a = off(x, z), c = mine ? Math.max(0, mine(x, z) - edge) : far; if (!a && !c) t.h[k] = Math.min(t.h[k], old[k]); else if (a < far && c) t.h[k] += (old[k] - t.h[k]) * (1 - smooth(0, Math.min(far, a + c), a)) }) })
+  }
+  /** Whoever stands within a box while the land changes there goes up and down with the ground, as with a land that is made later: people, creatures, vehicles, what is loose, and what was given its place as [x, z]; and so do the places where they come back to life. Not who stands on something else, or is high in the air. */
+  private along(box: Box, change: () => void) {
+    if (live !== this) { change(); return } // it is only being made: g.world lifts them when it is done
+    const { g } = this, off = (x: number, z: number) => x < box[0] || z < box[1] || x > box[2] || z > box[3], grown = new Set(this.plants.taken.map((t) => t.entity)) /* they are settled by themselves */, on = g.entities.filter((e) => {
+      const { x, y, z } = e.pos, free = (e as { grounded?: boolean }).grounded !== undefined || e.body?.kind === 'dynamic'; if (e.parent || !free && !e._rests || off(x, z) || grown.has(e)) return false
+      const under = g.physics.ground(x, z, y + 0.6, e); return under ? !under.entity && (!free || y - under.y < 1.5) : e._rests
+    }).map((e): [Entity, number] => [e, this.height(e.pos.x, e.pos.z)]), homes = [g.state.$checkpoint, ...g.entities.map((e) => e.data.$home)].filter((c) => c && !off(c[0], c[2]) && Math.abs(c[1] - this.height(c[0], c[2])) < 0.5).map((c): [number[], number] => [c, this.height(c[0], c[2])])
+    change(); for (const [e, was] of on) { const by = this.height(e.pos.x, e.pos.z) - was; if (by) e._raise(by) } for (const [c, was] of homes) c[1] += this.height(c[0], c[2]) - was
   }
   /** Takes away the wild trees that would hide paths, level sites and the start from a camera that looks down along yaw at the given pitch (radians). An 'iso' or 'top' camera does this by itself when the scene starts; call it for a camera you move yourself. */
   open(yaw: number, pitch = 0.7) {
@@ -449,7 +459,7 @@ class World extends Scenery {
     const level = o.level ?? Math.round(Math.min(rim[8] - 0.25, rim[0] + 0.3) * 64) / 64; if (level > rim[31] + 0.5) return new Water(g, o, terrain) // stands above the land: somebody's fountain
     if (level > rim[0] + 1.3) warn(`g.water(): the pool at ${at} stands ${(level - rim[0]).toFixed(1)} m above the land on its low side, so a dam holds it.`, `Leave out level (it would be ${Math.round((Math.min(rim[8] - 0.25, rim[0] + 0.3)) * 10) / 10}), or level the place first: flat: [{ at: ${at}, r: ${Math.ceil(r + 4)} }].`)
     const mark = this.landmarks.find((l) => s.edge(l.x, l.z) < l.r * 0.6); if (mark) warn(`g.water(): the pool at ${at} floods the landmark '${mark.name}'.`, 'Pick another place with world.spots(1, { room: 12 }), or leave the landmark out: landmarks: [...].')
-    const deep = o.kind === 'ice' ? 0.03 : o.depth ?? clamp(r * 0.28, 0.6, 2.2), out = s.far + 16; this.soil.stamp([p.x - out, p.z - out, p.x + out, p.z + out], (t) => digPool(t, s, level, deep))
+    const deep = o.kind === 'ice' ? 0.03 : o.depth ?? clamp(r * 0.28, 0.6, 2.2), out = s.far + 16, bed: Box = [p.x - out, p.z - out, p.x + out, p.z + out]; this.along(bed, () => this.soil.stamp(bed, (t) => digPool(t, s, level, deep)))
     plants.cut((t) => s.edge(t.x, t.z) < t.r * 0.5 + (t.tree ? 0.7 : 0)); plants.settle(p.x, p.z, s.far + 16); this.touch(true)
     if (o.plants !== false) dress(plants, this.height, s, level, this.grows(o), !!this.def.lilies && (o.kind ?? 'lake') === 'lake', new Rng(`pond/${this.seed}/${at}`))
     return new Water(g, { ...o, level }, terrain, { shore: s })
@@ -464,7 +474,7 @@ class World extends Scenery {
       const top = still(line[0]), end = still(line[line.length - 1]); if (top !== null) y[0] = Math.min(y[0], top); for (let i = 1; i < y.length; i++) y[i] = Math.min(y[i], y[i - 1]); if (end !== null) for (let i = 0; i < y.length; i++) y[i] = Math.max(y[i], end + 0.015)
       line = line.map((q, i) => ({ x: q.x, z: q.z, y: Math.round(y[i] * 256) / 256 }))
     }
-    const deep = o.kind === 'ice' ? 0.03 : o.depth ?? clamp(w * 0.15, 0.3, 1.2), ends: [boolean, boolean] = [still(line[0]) !== null, still(line[line.length - 1]) !== null], out = w / 2 + 16, xs = line.map((q) => q.x), zs = line.map((q) => q.z); this.soil.stamp([Math.min(...xs) - out, Math.min(...zs) - out, Math.max(...xs) + out, Math.max(...zs) + out], (t) => digBed(t, line, w, deep, free, ends))
+    const deep = o.kind === 'ice' ? 0.03 : o.depth ?? clamp(w * 0.15, 0.3, 1.2), ends: [boolean, boolean] = [still(line[0]) !== null, still(line[line.length - 1]) !== null], out = w / 2 + 16, xs = line.map((q) => q.x), zs = line.map((q) => q.z), bed: Box = [Math.min(...xs) - out, Math.min(...zs) - out, Math.max(...xs) + out, Math.max(...zs) + out]; this.along(bed, () => this.soil.stamp(bed, (t) => digBed(t, line, w, deep, free, ends)))
     const near = (t: Taken) => { const r = w / 2 + t.r * 0.5 + (t.tree ? 0.7 : 0.1); return line.some((q) => (q.x - t.x) ** 2 + (q.z - t.z) ** 2 < r * r && this.height(q.x, q.z) < q.y) }
     plants.cut(near); for (let i = 0; i < line.length; i += 6) plants.settle(line[i].x, line[i].z, w / 2 + 16); this.touch(true)
     if (o.plants !== false) dressBed(plants, this.height, line, w, this.grows(o), new Rng(`brook/${this.seed}/${Math.round(line[0].x)}/${Math.round(line[0].z)}`))
@@ -605,7 +615,7 @@ export const worldPlugin: Plugin = {
   install(g) {
     g.assets.grown = SPECIES
     floats(); g.world = (o = {}) => { check(o, 'WorldOptions', 'g.world'); if (live) fail('g.world() was called twice in one scene.', 'Make one world per scene; use g.go() to change to another.'); if (g.boards.length) fail('g.world() came after g.board().', 'A board is a landscape of its own: use one or the other.')
-      const before = loose ? 'g.scatter()' : fields.length ? 'g.grass()' : waters.length ? 'g.water()' : ''; if (before) warn(`g.world() came after ${before}, so the land does not know of that: it stands on the ground that was there before.`, `Call g.world() first, then ${before}.`); const early = g.entities.filter((e) => e._rests && !e.parent); live = new World(g, o); if (o.prints !== undefined) g.prints.on = o.prints; g.prints.stamps.ahead(); for (const f of o.flat ?? []) if (f.ground) g.pave(f.ground, { at: f.at, r: f.r, height: f.height }); for (const e of early) e._raise(live.height(e.pos.x, e.pos.z)); lost(g, live); return live }
+      const before = loose ? 'g.scatter()' : fields.length ? 'g.grass()' : waters.length ? 'g.water()' : ''; if (before) warn(`g.world() came after ${before}, so the land does not know of that: it stands on the ground that was there before.`, `Call g.world() first, then ${before}.`); const early = g.entities.filter((e) => e._rests && !e.parent); live = new World(g, o); for (const e of early) e._raise(live.height(e.pos.x, e.pos.z)); if (o.prints !== undefined) g.prints.on = o.prints; g.prints.stamps.ahead(); for (const f of o.flat ?? []) if (f.ground) g.pave(f.ground, { at: f.at, r: f.r, height: f.height }); lost(g, live); return live }
     const water = ((o: WaterOptions = {}) => { check(o, 'WaterOptions', 'g.water'); const w = live ? live.pour(o) : new Water(g, o); waters.push(w); const apart = meet(w, waters); if (apart && g.tool.catalog) warn(`g.water(): between the pools at [${mid(w)}] and [${mid(apart.other)}] a gap of ${apart.gap.toFixed(1)} m stays dry: one looks down through it.`, 'Two waters with a gate between them touch right under it: let the area of one end where that of the other begins.'); if (g.tool.catalog && o.area) g.after(0.4, () => inspect(w, o)); return w }) as WaterCall
     water.all = waters; water.height = (x, z, t) => { let y = -Infinity; if (g._iced?.(x, z) !== undefined) return y; for (const w of waters) if (w.alive && w.kind !== 'ice') { const h = w.height(x, z, t); if (h > y) y = h } return y }
     /** What lies under a place, if anything does. */ const bed = (x: number, z: number) => g.physics.floor(x, z) ?? g.terrainHeight?.(x, z)
