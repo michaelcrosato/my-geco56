@@ -108,7 +108,7 @@ export class Character extends Entity {
   private resting = 'idle'
   /** How it stands about: 'guard', 'sit_idle'. */ get rest(): string { return this.resting }
   set rest(move: string) { if (move === this.resting) return; this.resting = move; if (!this.can(move)) warn(...this.lacks(move, `rest = '${move}'`)) }
-  /** The name of its model, as g.character was given it. */ modelName: string
+  modelName: string
   /** @internal The model itself: the name may belong to another one by now, for g.body makes a second baker of other words. */ readonly _source: ModelData
   /** @internal Hidden while nothing of it can be seen: then nobody goes through its bones. */ pivot = Object.assign(new Object3D(), { rests: true }); model: Object3D
   /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games: hero.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach: number; readonly _strap?: number; /** @internal How long its legs are, in its heights. */ readonly _legLength: number; /** @internal Metres that he sticks out ahead of him further than people usually do, and how long his arms are in his heights, if not as long as theirs. */ readonly _stout: number = 0; readonly _arm?: number; /** @internal Where he ends. */ readonly _girth: Girth;
