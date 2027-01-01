@@ -10,6 +10,7 @@ import { check, closest, fail, guard, pickNamed, warn } from '../core/errors'
 import { clamp, damp, lerp, smooth, toVec, wrapAngle, yawOf, type Place } from '../core/math'
 import { Body, GROUPS } from '../physics/physics'
 import { Player } from '../input/input'
+import { seatOf, type Seat } from './person'
 import { t } from '../ui/lines'
 import type { CameraMode, CameraOptions, CameraRig } from '../render/camera'
 import { Sculpture } from '../render/sculpt'
@@ -191,10 +192,6 @@ const turnView = (p: Player, x: number, y: number) => { if (!p.local || p.bot ||
 const MEETS = ((256 << 16) | (0xffff & ~4)) >>> 0, SLIPS = ((256 << 16) | (0xffff & ~4 & ~256)) >>> 0
 /** Seconds a roll takes. */
 const ROLL = 0.62
-/** What can be sat in: a vehicle, or what moves by rules of the game's own (kit/actor). */
-type Seat = Entity & { rider?: Entity; player?: Player; leave(): Entity | undefined; control(p: false): unknown }
-/** What somebody sits in, if they do. */
-export const seatOf = (e: Entity): Seat | undefined => { const s = e.parent as Seat | undefined; return s?.rider === e ? s : undefined }
 /** Whoever dies in it falls out beside it, and whoever is no longer in the world leaves it empty. Either way nobody steers it any more. */
 export function letGo(s: Seat) { if (s.g.entities.includes(s.rider!)) s.leave(); else { s.rider = undefined; if (s.player) s.control(false) } }
 /** Something to drive, ride, sail or fly. */

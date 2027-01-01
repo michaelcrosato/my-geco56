@@ -5,7 +5,7 @@ import { Entity, type Hurt } from '../core/entity'
 import { check, fail, guard, pickNamed, warn } from '../core/errors'
 import type { Effect } from '../fx/effects'
 import type { RecipeOptions } from '../audio/dsp'
-import type { Player } from '../input/input'
+import { playerOf } from './person'
 
 export type StatusName = 'burn' | 'poison' | 'slow' | 'freeze' | 'stun' | 'dizzy' | 'drunk' | 'sleep' | 'fear'
 export interface AfflictOptions {
@@ -185,7 +185,5 @@ export function installStatus(g: Game) {
 const NONE: readonly Power[] = []
 /** Whoever has a power just now, for the dials (kit/ability/display). */
 export const bearers = new Set<Entity>()
-/** Who plays somebody: a character knows it by itself, a box that was made the player's body does not. */
-export const playerOf = (e: Entity): Player | undefined => (e as any).player ?? e.g.players.find((p) => p.entity === e)
 /** Gives somebody what a hit leaves behind. */
 export const leave = (e: Entity, l: Leaves | undefined, from?: any) => { if (!l || !e.alive) return; typeof l === 'string' ? e.afflict(l, { from }) : e.afflict(l[0], { from, ...l[1] }) }

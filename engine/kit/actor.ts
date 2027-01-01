@@ -15,7 +15,8 @@ import { GLOBALS } from '../gpu/globals'
 import type { Engine, EngineKind } from '../audio/engines'
 import type { TrackNear } from '../world/track'
 import { figure, lives, type Figure } from './figure'
-import { letGo, seatOf, soilAt, type Vehicle } from './vehicle'
+import { seatOf } from './person'
+import { letGo, soilAt, type Vehicle } from './vehicle'
 
 /** What a frame function sees: the actor itself, or its ghost with what was written down. */
 export interface Shown {

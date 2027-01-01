@@ -11,7 +11,7 @@ import { Aiming, aimOf, TAP, type AimOptions } from './ability/aim'
 import { against, think, wish } from './ability/bot'
 import { Display, WORDS } from './ability/display'
 import { engage } from './choose'
-import { playerOf } from './status'
+import { playerOf } from './person'
 export type { AimOptions } from './ability/aim'
 
 export interface PlayerAbilityOptions {

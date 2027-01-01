@@ -17,6 +17,7 @@ import { bagOf, learn, noShelf, type BagNote } from './bag/of'
 import { Frame } from './frame'
 import { noHours } from './days/hours'
 import { keepsOf, noKeeps } from './keep'
+import { playerOf } from './person'
 import { Ghost } from './placing/ghost'
 import { coverModel, READY_NAMES, readyModel, readyOf, type ReadyThing } from './placing/ready'
 import { Rafts } from './placing/raft'
@@ -156,7 +157,7 @@ export class Placing {
   private under(p: Vector3): PlacedThing | undefined { return this.things.find((x) => { const k = this.kinds.get(x.kind)!; return k.top && Math.abs(x.pos.y + k.mid.y + k.size.y / 2 - p.y) < 0.1 && covers(k, x, p.x, p.z, 0.02) }) }
 
   // ---- the hands of whoever does it ----
-  private player(who?: Entity): Player { return (who && this.g.players.find((p) => p.entity === who)) ?? this.g.players[0] }
+  private player(who?: Entity): Player { return (who && playerOf(who)) ?? this.g.players[0] }
   private hand(p: Player): Hand { let h = this.hands.get(p); if (!h) this.hands.set(p, h = { turn: 0, arranges: false, goes: false }); return h }
   /** Do things come out of a bag, and go back into it? */
   private get fromBag() { return this.o.bag !== false && !!bagOf(this.g) }
