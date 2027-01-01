@@ -4,6 +4,8 @@
 import strict from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 
+// As Node has them: part.mjs puts those below in their place, for tests that import node:assert/strict.
+const plain = { ...strict }
 const object = (v) => v !== null && (typeof v === 'object' || typeof v === 'function')
 function report(value) {
   const seen = new WeakSet()
@@ -36,10 +38,10 @@ function report(value) {
 
 function comparison(operator, same, want) {
   return function compare(actual, expected, message) {
-    if (arguments.length < 2 || (!object(actual) && !object(expected))) return strict[operator](...arguments)
+    if (arguments.length < 2 || (!object(actual) && !object(expected))) return plain[operator](...arguments)
     if (same(actual, expected) === want) return
     if (message instanceof Error) throw message
-    throw new strict.AssertionError({ actual: report(actual), expected: report(expected), operator, message, stackStartFn: compare })
+    throw new plain.AssertionError({ actual: report(actual), expected: report(expected), operator, message, stackStartFn: compare })
   }
 }
 
@@ -51,3 +53,5 @@ const assert = Object.assign(strict.bind(null), strict, {
 })
 assert.strict = assert
 export default assert
+/** From here on whoever imports node:assert/strict has these as well. */
+export const everywhere = () => { for (const k of ['equal', 'strictEqual', 'notEqual', 'notStrictEqual', 'deepEqual', 'deepStrictEqual', 'notDeepEqual', 'notDeepStrictEqual']) strict[k] = assert[k] }

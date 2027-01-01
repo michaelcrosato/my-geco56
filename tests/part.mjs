@@ -1,12 +1,9 @@
 // Long groups of tests run in several parts side by side: PART=2/3 leaves out every test that belongs to the others.
-import assert from 'node:assert/strict'
 import run from 'node:test'
 import { guard } from '../tools/guard.mjs'
+import { everywhere } from './assert.mjs'
 export { after, afterEach, before, beforeEach, describe } from 'node:test'
-guard()
-/** Where two things are not the same, Node writes out all of both, a thousand levels deep: of somebody in a game that is the whole engine, and gigabytes of text. So what belongs to the engine is told by its name. */
-const ours = (x) => !!x && typeof x === 'object' && ('_ob' in x || 'isObject3D' in x || 'entities' in x && 'clock' in x), named = (x) => Array.isArray(x) ? `[${x.map(named).join(', ')}]` : ours(x) ? `<${x.label ?? x.title ?? (x.name || x.type) ?? 'a game'}>` : x && typeof x === 'object' ? '{…}' : JSON.stringify(x) ?? String(x), some = (x) => ours(x) || Array.isArray(x) && x.some(ours)
-for (const k of ['equal', 'strictEqual', 'deepEqual', 'deepStrictEqual']) { const plain = assert[k], alike = (a, b) => Object.is(a, b) || /^deep/.test(k) && Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => alike(x, b[i])); assert[k] = (a, b, say) => { if (!some(a) && !some(b)) return plain(a, b, say); if (!alike(a, b)) assert.fail(`${typeof say === 'string' ? `${say}: ` : ''}it is ${named(a)}, and should be ${named(b)}`) } }
+guard(); everywhere()
 const [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number); let n = 0
 /**
  * GitHub's Mac is a machine within a machine. With shaders that macOS has kept from an earlier start its driver takes the graphics card away again and again, until a canvas stays empty: with them
