@@ -57,5 +57,5 @@ const photo = g.view({ on: frame, look: 'clean', every: Infinity }); photo.camer
 Of three players the free quarter shows all: `g.render.fourth = 'all' | 'map' | 'score' | 'title'`, or a camera: `new CameraRig(g)`.
 
 ## What it costs
-A picture costs as many draw calls as the room in it, 40 to 120. At most two are painted for each picture of the game (one on phones), more doors and mirrors while the card has time: ten monitors take turns. Hidden ones cost nothing.
+A picture costs as many draw calls as the room in it, 40 to 120. At most two are painted for each picture of the game (one on phones), more doors and mirrors while the card has time: all in view take turns, large and near ones more often, and none is older than a second. Hidden ones cost nothing.
 - `fine: 0.5` halves the pixels, `every: 0.3` is enough for most cameras. Weak devices show them coarser: nothing in them may have to be read.
