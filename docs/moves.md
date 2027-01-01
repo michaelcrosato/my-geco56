@@ -26,7 +26,7 @@ Both do their half, hands on each other, of any size. He waits for whoever comes
 
 To carry another player by the button: `g.carry(friend, { hold: 'back' | 'arms' | 'shoulder', throw: 6 })`. Who has whom: `hero.carries`, `friend.carriedBy`. `car.board(hero)` drags out whoever sits at the wheel. Aboard, his `pos` is 0, 0, 0: ask `hero.place`.
 
-`g.buddies(hero, friend)` does all of this for two: the button says what the other one needs, and helps. Whom nobody plays comes along (`near`), gives a leg up where that gets you over, helps you up, throws back, dances with you. `run(what, who, friend)` hears of each deed once. Two players too. An own `g.use(friend, …)` on another `action` stands beside it; on the same one his need comes first, then yours, then a greeting.
+`g.buddies(hero, friend)` does all of this for two: the button says what the other one needs, and helps. Whom nobody plays comes along (`near`), gives a leg up where that gets you over, helps you up, throws back, dances with you. `run(what, who, friend)` hears of each deed once. Two players too. An own `g.use(friend, …)` on another `action` stands beside it; on the same one his need comes first, then yours, then a greeting (`prefer: 2`: yours first).
 
 ## Feelings
 `dance` `sing` `cheer` `clap` `laugh` `rage` `weep` `tremble` `bow` `salute` `pray` `wave` `nod` `shake` `shrug` `point` `beckon`. Half a push of the stick walks on with a dance or a song, a full one ends it (`skills: { all: true, dance: { walks: 1 } }`: never). They keep to the beat of `g.music`, so all are in step (a crowd: `g.dance(list)`). How somebody carries himself for longer: `hero.feel('sad', 0)`.

@@ -111,17 +111,17 @@ const leapsOff = (b: Body) => Math.max(0.92 * b.full, b.e.jumpHeight, climbsAlon
 const takesAt = (b: Body) => b.e.skills.ledge ? HELP.lip[1] * b.h : HELP.toes[0] + HELP.toes[1] * b.h
 /** How high the edge of a wall may be over the ground that he just gets over alone; or out of the hands of m, if that one can lift him. */
 export const climbsTo = (b: Body, m?: Body) => (m && m !== b && !tooMuch(m, b) ? heaves(m, b) + leapsOff(b) : climbsAlone(b)) + takesAt(b) - 0.08 /* he is not always there at the very top of it */
-/** How high the wall at whose foot they are ends, over the feet of m, if b can stand on it: Infinity if that is more than so many metres, nothing if it does not end like a wall. */
+/** How high the wall at whose foot they are ends, or the eaves over it, over the feet of m, if b has room to stand there: Infinity if that is more than so many metres, nothing if it does not end like a wall. */
 function brimOf(m: Body, b: Body, F: Foot, most: number): number | undefined {
-  const { around: a, pos: p } = m, d = 0.4 * m.full + 0.1, x = F.x - F.ox * d, z = F.z - F.oz * d, h = a.cast(x, p.y + most, z, 0, -1, 0, most); if (!h) return; if (h.timeOfImpact < 1e-3) return Infinity
-  const top = most - h.timeOfImpact; return h.normal.y < 0.7 || top < 0.5 * b.full || a.cast(F.x, p.y + top + 0.12, F.z, -F.ox, 0, -F.oz, d) || a.cast(x, p.y + top + 0.05, z, 0, 1, 0, 0.75 * b.full) ? undefined : top
+  const { around: a } = b, d = 0.4 * m.full - b.r, k = b.r + 0.2, p = _a.set(F.x - F.ox * d, m.pos.y, F.z - F.oz * d), top = a.top({ x: F.ox, y: 0, z: F.oz }, most, 0.75, p); if (top !== undefined) return top - m.pos.y > 0.5 * b.full ? top - m.pos.y : undefined
+  const inside = a.cast(p.x - F.ox * k, m.pos.y + most, p.z - F.oz * k, 0, -1, 0, 0.1); return inside && inside.timeOfImpact < 1e-3 ? Infinity : undefined
 }
 /** Seconds that he flies who gets so high, up to the top of it, or until he has come down again to so many metres over where he began. */
 function airs(b: Body, rise: number, back = Infinity) { let v = b.m.rise(rise), y = 0, n = 0; do { v -= b.m.pull(v, v > -1.7) * STEP; y += v * STEP; n++ } while ((v > 0 || y > back) && n < 300); return n * STEP }
 /** Up to where he steps onto that edge, over the head of m, and no higher than that takes; to an edge that is higher than his feet get as high as they can. In the open, and at a wall that is too high for them, he is only thrown up. */
 function tossOf(m: Body, b: Body, F?: Foot): Toss {
   const low = stepOf(m, b), chest = chestOf(m, b), roof = m.around.cast(m.pos.x, m.pos.y + 0.9 * m.full, m.pos.z, 0, 1, 0, 9), room = roof ? 0.9 * m.full + roof.timeOfImpact - b.full - 0.05 : Infinity, most = Math.max(low + 0.1, Math.min(room, heaves(m, b)))
-  const top = F && brimOf(m, b, F, climbsTo(b, m) + 0.1), up = !F || top === Infinity ? chest + 0.92 * b.full : top === undefined ? Infinity : Math.max(top + 0.24 * b.full, m.h + 0.1 * b.full)
+  const top = F && brimOf(m, b, F, climbsTo(b, m) + 0.1), up = !F || top === Infinity ? chest + 0.92 * b.full : top === undefined ? most + Math.max(0.92 * b.full, b.e.jumpHeight) : Math.max(top + 0.24 * b.full, m.h + 0.1 * b.full)
   const least = 0.5 * b.full, lift = clamp(up - least, Math.min(chest, most), most), rise = clamp(up - lift, least, leapsOff(b)), high = clamp((lift - chest) / m.arm), before = lerp(cupped(m), 0.12 * m.grown, high)
   // Hands and toes take an edge at the top of the flight; whose feet get higher comes down behind it, with room for both.
   const v = b.m.rise(rise), far = before + 0.4 * m.full, over = top !== undefined && lift + rise > top + 0.05, slow = clamp(2 * (lift - low) / v / UP, 1, 1.7)
