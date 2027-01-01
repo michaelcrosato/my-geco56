@@ -84,7 +84,7 @@ export class Crowd {
   }
 }
 
-const _v = new Vector3(), _d = new Vector3(), _spot = new Spot(), near: Mark[] = [], ANGLES = [0, 0.3, -0.3, 0.65, -0.65, 1.05, -1.05, 1.6, -1.6, 2.4, -2.4]
+const _v = new Vector3(), _d = new Vector3(), _spot = new Spot(), _join = new Spot(), near: Mark[] = [], ANGLES = [0, 0.3, -0.3, 0.65, -0.65, 1.05, -1.05, 1.6, -1.6, 2.4, -2.4]
 
 /** The part of an entity that carries out orders. e.goTo and the others make it when first used. */
 export class Legs {
@@ -246,20 +246,30 @@ export class Legs {
       else if (!this.ask && (moved > 0.4 || !this.route)) { this.goal.copy(p); this.redo = 1e9; this.request(to) }
     }
     if (this.direct) { this.left = d; this.toward(p.x, p.z, speed, target || this.order?.kind === 'patrol' ? 0 : stop); return 'on' }
-    if (!this.route) { if (!this.ask && !target) return 'none'; this.left = d; if (d > 60) this.toward(p.x, p.z, speed, 0) /* over so far it takes a while to find the way: he sets out meanwhile */; else { this.want.x *= 0.9; this.want.z *= 0.9 } return 'on' }
+    if (!this.route) { if (!this.ask && !target) return 'none'; this.left = d; if (d > 60 && !this.ask?.held) this.toward(p.x, p.z, speed, 0) /* over so far it takes a while to find the way: it sets out meanwhile, until something is in front */; else { this.want.x *= 0.9; this.want.z *= 0.9 } return 'on' }
     this.fresh(to, target)
     const end = this.follow(speed, stop, !target)
-    if (end) { if (target) { this.halt(); this.short = true; return 'there' } if (this.route.partial) { this.short = true; return d < Math.max(stop, this.r + 1) ? 'there' : 'none' } return 'there' }
+    // Where the search for a very long way broke off it asks again, as long as each piece has brought it nearer.
+    if (end) { if (target) { this.halt(); this.short = true; return 'there' } if (this.route.cut && d < Math.hypot(p.x - this.route.pts[0].x, p.z - this.route.pts[0].z) - 9) { this.route = null; this.redo = 0; return 'on' } if (this.route.partial) { this.short = true; return d < Math.max(stop, this.r + 1) ? 'there' : 'none' } return 'there' }
     return 'on'
   }
   private request(to: Place) {
-    const e = this.e, can = this.hopping > 0 ? this.can : WALK; const q: Ask = this.ask = { L: this.L, can, from: _d.set(e.pos.x, e.pos.y - this.foot + 0.05, e.pos.z).clone(), to, done: (r) => {
-      this.ask = null; const far = (r?.pts ?? []).reduce((s, p, i, l) => i ? s + p.distanceTo(l[i - 1]) : 0, 0), straight = r ? r.pts[0].distanceTo(this.goal) : 0
-      // No way on foot, or a very long one: see whether jumping and dropping helps.
-      if ((!r || r.partial || far > straight * 3 + 10) && this.hopping <= 0 && (this.can.jump > 0 || this.can.drop > 0)) { this.hopping = 240; this.request(to); if (r) { this.route = r; this.k = 1 } return }
-      if (r) { this.route = r; this.k = 1; this.short = false } else { this.route = null; this.redo = 0 }
+    const e = this.e, can = this.hopping > 0 ? this.can : WALK, since = this.g.clock.tick; const q: Ask = this.ask = { L: this.L, can, from: _d.set(e.pos.x, e.pos.y - this.foot + 0.05, e.pos.z).clone(), to, done: (r) => {
+      this.ask = null; if (this.g.clock.tick - since > 27) { this.knocked = 0; this.was.copy(e.pos) } /* whoever has stood here for long is not stuck: that counts from where it sets out */ const far = (r?.pts ?? []).reduce((s, p, i, l) => i ? s + p.distanceTo(l[i - 1]) : 0, 0), straight = r ? r.pts[0].distanceTo(this.goal) : 0
+      // No way on foot, or a very long one: see whether jumping and dropping helps. Once: many wait in line, and the answer to that may take a minute.
+      if ((!r || r.partial || far > straight * 3 + 10) && can === WALK && (this.can.jump > 0 || this.can.drop > 0)) { this.hopping = 240; this.request(to); if (r) this.takes(r); return }
+      if (r) { this.takes(r); this.short = false } else { this.route = null; this.redo = 0 }
     } }; this.nav.ask(q)
   }
+  /** Takes up a way from where it begins. Whoever has not waited there joins it where it comes nearest, or goes back to its beginning if something is between. */
+  private takes(r: Route) {
+    const P = r.pts, H = r.hops, { x, y, z } = this.e.pos, here = new Vector3(x, y - this.foot, z); this.route = r; this.k = 1; if (!this.here || Math.hypot(x - P[0].x, z - P[0].z) < 1.5) return
+    let near = Infinity, at = 0, X = 0, Z = 0; for (let i = 1; i < P.length; i++) if (!H[i - 1]) { const a = P[i - 1], dx = P[i].x - a.x, dz = P[i].z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)), d = Math.hypot(a.x + dx * t - x, a.z + dz * t - z); if (d < near) { near = d; at = i; X = a.x + dx * t; Z = a.z + dz * t } }
+    // It has to be the same ground: under a bridge one is near to a way that leads over it.
+    if (at && this.nav.line(this.L, this.here, X, Z, this.can, _join) && (this.nav.line(this.L, _join, P[at].x, P[at].z, this.can, _spot, AHEAD) ? Math.abs(_spot.y - P[at].y) < 1 || this.nav.later : this.nav.later)) { P.splice(0, at, here, new Vector3(X, _join.y, Z)); H.splice(0, at, null, null) } else { P.unshift(here); H.unshift(null) }
+  }
+  /** Does a straight walk lead to a corner from here? */
+  private views(c: Vector3) { return !!this.here && this.nav.line(this.L, this.here, c.x, c.z, this.can, _spot, AHEAD) && !this.nav.later && Math.abs(_spot.y - c.y) < 1 }
   /** Many who chase the same thing share one search. */
   private shared(p: Vector3, d: number) {
     const s = this.nav.spot(this.L, p.x, p.y, p.z, 2.5, _spot), can = this.hopping > 0 ? this.can : WALK; if (!s) { this.redo = 20; return }
@@ -287,7 +297,7 @@ export class Legs {
       const last = this.k === P.length - 1, leap = !last && !!r.hops[this.k], past = (c.x - a.x) * -dx + (c.z - a.z) * -dz > 0 && d < 1.2, reach = last ? Math.max(0.12, Math.min(stop, 0.3)) : leap ? 0.3 : Math.max(0.28, this.r * 0.7)
       if ((d < reach || (past && !leap)) && Math.abs(c.y - foot) < Math.max(1.2, this.h)) { this.k++; continue }
       // Cut the corner as soon as the next one is in plain view.
-      if (!last && !leap && (this.g.clock.tick + this.e.id) % 6 === 0 && this.here && this.nav.line(this.L, this.here, P[this.k + 1].x, P[this.k + 1].z, this.can, _spot, AHEAD) && Math.abs(_spot.y - P[this.k + 1].y) < 1) { this.k++; continue }
+      if (!last && !leap && (this.g.clock.tick + this.e.id) % 6 === 0 && this.views(P[this.k + 1])) { this.k++; continue }
       this.left = d; this.toward(c.x, c.z, speed, last && slow ? stop : 0); return false
     }
   }
@@ -425,6 +435,8 @@ export class Legs {
     const p = this.e.pos, moved = Math.hypot(p.x - this.was.x, p.z - this.was.z); this.was.copy(p)
     const slow = moved < s * this.knocked * 0.22; this.knocked = 0
     if (!slow) { this.stuck = Math.max(0, this.stuck - 1); if (!this.stuck) this.tried = 0; return }
+    // Without a way yet: what stands there is on the map, and the answer leads round it.
+    if (this.ask && !this.route) { this.ask.held = true; return }
     this.stuck++; const n = ++this.tried, sx = this.want.x / s, sz = this.want.z / s, x = this.e as any
     // Others stand where it wants to go: near enough is good enough.
     if (this.order?.kind === 'goTo' && this.left < 2.6 && (!this.route || this.k >= this.route.pts.length - 1) && this.crowd.near(p.x + sx, p.y, p.z + sz, 1.3, this.e, undefined, near).some((m) => !m.walks) && n >= 2) return this.finish(true)

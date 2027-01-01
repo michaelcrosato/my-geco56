@@ -193,6 +193,21 @@ test('an order comes to its end, even where every way is shut by something that 
     S.e = g.character('villager_f_1', { pos: [0, -12] }); g.after(0.5, () => void S.e.goTo([0, 12]).then((ok) => { S.end = [ok, g.time] }))`, { blind: true })
   await s.run(90); const end = await s.eval((g) => g.state.end); assert.ok(end && end[0] === false && end[1] > 20, JSON.stringify(end)); await clean(s)
 })
+test('when many wait in line an answer takes long: whoever has set out meanwhile stands still before a wall, goes on from there, and nobody asks more than twice', async () => {
+  const s = await play(`g.plane({ size: [600, 0, 600], mat: 'olive' }); const S = g.state; S.ends = {}; g.box({ pos: [0, 1.5, -60], size: [60, 3, 1] }); g.box({ pos: [200, 3, 270], size: [8, 6, 8] }); const send = (k: string, e: any, to: [number, number, number]) => void e.goTo(to).then((ok: boolean) => { S.ends[k] = ok })
+    S.round = g.character('villager_f_1', { pos: [0, -90] }); S.up = g.character('villager_f_1', { pos: [200, -100] }); g.after(0.5, () => { send('round', S.round, [0, 0, 60]); send('up', S.up, [200, 6, 270]) })`, { blind: true })
+  const r = await s.eval(async (g) => {
+    // Every answer comes twelve seconds after the last question.
+    const P = Object.getPrototypeOf(g.nav), { work, ask } = P, asked = {}, S = g.state; let last = 0; P.ask = function (q) { last = g.clock.tick; asked[q.to.x] = (asked[q.to.x] ?? 0) + 1; return ask.call(this, q) }; P.work = function () { if (g.clock.tick > last + 720) work.call(this) }
+    await __geco.run(10); const stands = S.round.pos.z, x = S.round.pos.x; await __geco.run(2); const moved = Math.hypot(S.round.pos.x - x, S.round.pos.z - stands); await __geco.run(80); Object.assign(P, { work, ask }); return { stands, moved, asked, ends: S.ends }
+  })
+  assert.ok(r.stands > -75 && r.stands < -60 && r.moved < 0.2, JSON.stringify(r)); assert.ok(r.asked[0] <= 2 && r.asked[200] <= 2, JSON.stringify(r)); assert.deepEqual(r.ends, { round: true, up: false }); await clean(s)
+})
+test('a search that goes on for too long gives the first piece of the way, and from its end the next one is looked for', async () => {
+  const s = await play(`g.plane({ size: [400, 0, 400], mat: 'olive' }); for (let i = 0; i < 9; i++) g.box({ pos: [i % 2 ? 12 : -12, 1.5, i * 16 - 64], size: [60, 3, 1] }); const S = g.state; S.e = g.character('villager_f_1', { pos: [0, -76] }); g.after(0.5, () => void S.e.goTo([0, 76]).then((ok) => { S.end = ok }))`, { blind: true })
+  const r = await s.eval(async (g) => { const f = g.nav.asker, { go } = f; let cut = 0; f.go = function (n) { const r = go.call(this, n); if (r === 'busy' && this.visited > 40 && this.visited < 9000) { this.visited = 9000; cut++ } return r }; await __geco.run(110); return { cut, end: g.state.end, z: g.state.e.pos.z } })
+  assert.ok(r.cut > 1 && r.end === true && r.z > 75, JSON.stringify(r)); await clean(s)
+})
 test('the map of ways is the same whenever it is made, whatever the waves do just then', async () => {
   const s = await play(`g.world({ biome: 'swamp', size: 400, seed: 'far', sky: false, ambience: false }); g.state.L = g.nav.layer(0.35, 1.8, 0.4, 0.87, true)`, { blind: true }); await s.run(0.5)
   const r = await s.eval(async (g) => { const { L } = g.state, all = []; for (let i = -22; i < 22; i++) for (let j = -22; j < 22; j++) all.push(g.nav.patch(L, i, j)); await __geco.run(7.3); L.patches.clear(); const wet = all.filter((p) => p.area.includes(1)).length; return { wet, other: all.filter((p) => { const q = g.nav.patch(L, p.cx, p.cz); return p === q || p.area.length !== q.area.length || p.area.some((a, i) => a !== q.area[i]) }).length } })

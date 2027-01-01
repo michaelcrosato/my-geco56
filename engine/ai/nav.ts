@@ -92,7 +92,7 @@ export const AHEAD = 16
 /** A place on the map. */
 export class Spot { p!: Patch; f = 0; i = 0; j = 0; x = 0; y = 0; z = 0; get rect() { return this.p.rects[this.p.rect[this.f]] } set(o: Spot) { this.p = o.p; this.f = o.f; this.i = o.i; this.j = o.j; this.x = o.x; this.y = o.y; this.z = o.z; return this } }
 /** A way: its corners, and how to get from a corner to the next when that is not walking. */
-export interface Route { pts: Vector3[]; hops: (Hop | null)[]; partial: boolean; at: number }
+export interface Route { pts: Vector3[]; hops: (Hop | null)[]; partial: boolean; at: number; /** It only gets near, because the search had gone on for too long: from its end the way may be found. */ cut?: boolean }
 
 class Heap {
   private f: number[] = []; private n: number[] = []; private v: Rect[] = []; private seq = 0
@@ -592,12 +592,12 @@ export class Nav {
     return (y * (1 - k) + ya * k) * (1 - m) + (yb * (1 - k) + yc * k) * m
   }
   /** Highest cost of the ground crossed by the last line(). */ private dear = 1
-  /** @internal Did the last line() stop only because it had made as many patches as it may? */ later = false
+  /** @internal Has the last line() not come to its end, though nothing was in the way: it had made as many patches as it may, or that is too far to see? */ later = false
   /** Walks in a straight line from a spot. True when it gets there; out is where it stopped. With most it also stops when it has made so many patches of the map for it. */
   line(L: Layer, from: Spot, x: number, z: number, can: Can = WALK, out: Spot = _s, most = Infinity): boolean {
     const s = L.s, x0 = from.x, z0 = from.z, dx = x - x0, dz = z - z0, w = _w.set(from), gx = Math.floor(x / s), gz = Math.floor(z / s); let ax = w.p.cx * N + w.i, az = w.p.cz * N + w.j
-    const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, tx = dx ? s / Math.abs(dx) : Infinity, tz = dz ? s / Math.abs(dz) : Infinity; let mx = dx ? ((ax + (dx > 0 ? 1 : 0)) * s - x0) / dx : Infinity, mz = dz ? ((az + (dz > 0 ? 1 : 0)) * s - z0) / dz : Infinity, t = 0, ok = true, moved = false; this.dear = this.areas[w.p.area[w.f]].cost; const end = this.made + most; this.later = false
-    for (let n = 0; n < 2000 && (ax !== gx || az !== gz); n++) {
+    const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, tx = dx ? s / Math.abs(dx) : Infinity, tz = dz ? s / Math.abs(dz) : Infinity; let mx = dx ? ((ax + (dx > 0 ? 1 : 0)) * s - x0) / dx : Infinity, mz = dz ? ((az + (dz > 0 ? 1 : 0)) * s - z0) / dz : Infinity, t = 0, ok = true, moved = false; this.dear = this.areas[w.p.area[w.f]].cost; const end = this.made + most; let n = 0; this.later = false
+    for (; n < 2000 && (ax !== gx || az !== gz); n++) {
       const inX = mx < mz; const at = inX ? mx : mz; if (at > 1 + 1e-6) break; if (this.made >= end) { this.later = true; ok = false; break }
       t = at; if (!this.stepTo(L, w, inX ? (sx > 0 ? 0 : 2) : sz > 0 ? 1 : 3)) { ok = false; break }
       const a = this.areas[w.p.area[w.f]]; if (a.block || (a.deep && !can.swim) || (a.door && a.door.locked())) { ok = false; break } if (a.cost > this.dear) this.dear = a.cost
@@ -605,7 +605,7 @@ export class Nav {
       out.set(w); moved = true
     }
     if (!ok) { if (!moved) out.set(from); const k = Math.max(0, t - 0.02 / (Math.hypot(dx, dz) || 1)); out.x = x0 + dx * k; out.z = z0 + dz * k; out.y = out.p.y[out.f]; return false }
-    out.set(w); out.x = x; out.z = z; out.y = w.p.y[w.f]; return true
+    this.later = n === 2000; out.set(w); out.x = x; out.z = z; out.y = w.p.y[w.f]; return true
   }
   /** Where to go to be at a place: the place itself, or the free ground around a thing that stands there. */
   goalsAt(L: Layer, to: Place, from: Spot | null = null): Map<Rect, Vector3> | null {
@@ -638,7 +638,7 @@ export class Nav {
   /** Most ways are a straight line. */
   private easy(L: Layer, can: Can, a: Spot, goals: Map<Rect, Vector3>, most?: number): Route | null {
     if (goals.size > 1) return null
-    for (const b of goals.values()) if (!this.shorter(a, b) && this.line(L, a, b.x, b.z, can, _s, most) && Math.abs(_s.y - b.y) < 0.7 && this.dear <= 1) return { pts: [new Vector3(a.x, a.y, a.z), b.clone()], hops: [null], partial: false, at: this.version }
+    for (const b of goals.values()) if (!this.shorter(a, b) && this.line(L, a, b.x, b.z, can, _s, most) && !this.later && Math.abs(_s.y - b.y) < 0.7 && this.dear <= 1) return { pts: [new Vector3(a.x, a.y, a.z), b.clone()], hops: [null], partial: false, at: this.version }
     return null
   }
   /** Looks around the goals first: when the ground there ends without meeting the walker, no way leads to them. */
@@ -723,12 +723,12 @@ export class Nav {
       if (res === 'busy' && f.visited < (q.shut ? 500 : 9000)) return
       this.asking = null
       let stale = f.deaths !== q.L.deaths && (q.again = (q.again ?? 0) + 1) < 4
-      if (!stale) { const way = this.trace(f, q.L, q.can, q.a!, res === 'found' ? q.goals!.get(f.best!)! : null); if (way) { q.done(way); continue } stale = (q.again = (q.again ?? 0) + 1) < 4; if (!stale) { q.done(null); continue } }
+      if (!stale) { const way = this.trace(f, q.L, q.can, q.a!, res === 'found' ? q.goals!.get(f.best!)! : null); if (way) { way.cut = res === 'busy' && !q.shut; q.done(way); continue } stale = (q.again = (q.again ?? 0) + 1) < 4; if (!stale) { q.done(null); continue } }
       q.goals = undefined; this.queue.unshift(q)
     }
   }
 }
-export interface Ask { L: Layer; can: Can; from: Vector3; to: Place; done: (r: Route | null) => void; goals?: Map<Rect, Vector3>; a?: Spot; again?: number; shut?: boolean }
+export interface Ask { L: Layer; can: Can; from: Vector3; to: Place; done: (r: Route | null) => void; goals?: Map<Rect, Vector3>; a?: Spot; again?: number; shut?: boolean; /** Whoever set out before there is an answer has run against something, and waits for it there. */ held?: boolean }
 interface Step { from: Rect; to: Rect; edge: Edge | null; hop: Hop | null; side: number }
 const keyOf = (cx: number, cz: number) => (cx + 32768) * 65536 + cz + 32768
 const NONE_NEAR: Finder['doors'] = [], _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _from = new Vector3(), _goal = new Vector3(), _s = new Spot(), _t = new Spot(), _u = new Spot(), _v = new Spot(), _w = new Spot(), _row = new Uint16Array(N), _col = new Uint16Array(N), _add = new Uint16Array(N)
