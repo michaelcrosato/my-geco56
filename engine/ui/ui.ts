@@ -307,8 +307,9 @@ export class Ui {
    * and if all of them do nowhere, as for one who plays alone.
    */
   private halt(all: Hud, b: HTMLElement) {
-    const { room } = this; if (b.style.transform) b.style.transform = ''; const home = this.boxOf(b), s = wide(home), read = this.nav.layers.flatMap((l) => l.player ? [this.boxOf(l.el)] : []), shut = [...read, ...this.thumbs()].some((r) => meet(r, home)); let to: { x: number; y: number } | undefined, least = Infinity
-    for (const h of shut ? all.each() : []) { const { l, t, r } = h.safe, p = room.find(h.safe, s, s, { x: r - s, y: t, gap: 8 * this.u }, [...room.near(h.area, RANK.part, 'pause'), ...read]), far = p && l < r - s ? Math.hypot(p.x - home.l, p.y - home.t) : Infinity; if (far < least) { least = far; to = p } }
+    const { room } = this; if (b.style.transform) b.style.transform = ''; const home = this.boxOf(b), s = wide(home); if (s < 1) { room.hold('pause', 0); return }
+    const read = this.nav.layers.flatMap((l) => l.player || l.el.matches('.ui-screen') ? [this.boxOf(l.el)] : []), shut = [...read, ...this.thumbs()].some((r) => meet(r, home)); let to: { x: number; y: number } | undefined, least = Infinity
+    for (const { safe, area } of shut ? all.each() : []) { const p = safe.r - safe.l > s && room.find(safe, s, s, { x: t.rtl ? safe.l : safe.r - s, y: safe.t, gap: 8 * this.u }, [...room.near(area, RANK.part, 'pause'), ...read]), far = p ? Math.hypot(p.x - home.l, p.y - home.t) : Infinity; if (p && far < least) { least = far; to = p } }
     if (to) b.style.transform = `translate(${(to.x - home.l).toFixed(0)}px,${(to.y - home.t).toFixed(0)}px)`; b.classList.toggle('ui-behind', shut && !to); room.hold('pause', RANK.part, to ? [home, this.boxOf(b)] : [home], true) // its corner stays its own, or all would move there and back
   }
   /** A screen made of rows, for every device: sliders, choices, switches, buttons, keys, words. Await it for the id of the row that was chosen, or null when they went back: const id = await g.ui.sheet({ title: 'Garage', rows: [{ label: 'Grip', slide: [5, 1, 9], set: (v) => { car.grip = v } }, { id: 'drive', label: 'Drive' }] }). */
