@@ -52,7 +52,7 @@ const HOLDS = new Set(['wall', 'hang', 'pull', 'climb', 'rope', 'rail', 'zip', '
 /** Where it looks for room: so many radians higher, one beside the other, and the place among them of where it would like to be; and so many round, at a few heights. The steepest it ever looks down. */
 const RISE = [-0.36, -0.24, -0.12, 0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.05, 1.2], N = RISE.length, HOME = 3, ROUND = [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1, 2.7, -2.7], AT = [0, 0.3, 0.7], STEEP = 1.38
 /** Where it looks for somebody who is hidden, in radians round him and up: first over the top and under what hangs there, then round to both sides; and from which shares of its distance. */
-const OVER = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.05, -0.12, -0.24, -0.36], FROM = [...OVER.map((u) => [0, u] as const), ...[0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, Math.PI].flatMap((a) => [0, 0.3, 0.6, 0.9].map((u) => [a, u] as const))], FAR = [1, 0.62, 0.42]
+const OVER = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.05, -0.12, -0.24, -0.36], FROM = [...OVER.map((u) => [0, u] as const), ...[0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, Math.PI].flatMap((a) => [0, 0.3, 0.6, 0.9, -0.5 /* for a swimmer under a raft */].map((u) => [a, u] as const))], FAR = [1, 0.62, 0.42]
 /** Places on him, by shares of his height and of half his width, and what each counts: about as much as one sees of him there. */
 const BODY = [[0.93, 0, 1.5], [0.76, 1, 1], [0.76, -1, 1], [0.6, 0, 1.5], [0.44, 0.9, 1], [0.44, -0.9, 1], [0.25, 0.4, 0.75], [0.25, -0.4, 0.75], [0.08, 0, 0.5]] as const
 /** A look at him: radians round from where it was, how far down, and from how many metres. */
@@ -97,7 +97,7 @@ class Glide {
 export function overLand(g: Game, eye: Vector3, at: Vector3, by = 0.35) { const high = g.terrainHeight; if (!high) return; const y = high(eye.x, eye.z) + by; if (eye.y < y && at.y > high(at.x, at.z) - 1) eye.y = y }
 export class Behind {
   // What he does.
-  private on: Where = 'ground'; /** He is at a wall with hands and feet; or has just leapt off one, and in a moment he may be at the one across. */ private clings = false; private shuttles = false; private y = 0; private tall = 1; private end: { t: number; y: number } | null = null
+  private on: Where = 'ground'; /** He is at a wall with hands and feet; or has just leapt off one, and in a moment he may be at the one across. */ private clings = false; private shuttles = false; private y = 0; private tall = 1; private size = 1.8; private end: { t: number; y: number } | null = null
   // How high it looks: the feet it goes by, the ground he left, metres a second he goes up on foot, and its own place over his feet.
   private readonly feet = new Ease(); private level = 0; private climb = 0; private was = 0; private wet = false; private readonly head = new Ease(); private ducked = 0
   /** What he swings from, how much that counts, 0..1, and how high his feet are where he hangs straight down from it. */ private readonly pivot = new Vector3(); private swings = false; private calms = 0; private lowest = 0
@@ -112,7 +112,7 @@ export class Behind {
   // The search round about, a few looks on each picture: which come next, the best so far; what the best without turning is worth, and for how long that has been little.
   private j = 0; private other = -9; private otherWay = 0; private worth = 1; private poor = 0
   /** Metres that grass and flowers reach over the ground where the eye is. */ private grass = 0
-  private who?: Entity; private thin = 0.18; private dist = 5; /** Seconds that it has been close upon him, and how steeply it may look down for that. */ private squeezed = 0; /** What a radian beyond the usual costs it. */ private dear = 0; private readonly seat = new Vector3(); /** The middle of his chest. */ private readonly chest = new Vector3(); private readonly soon = new Vector3(); private readonly later = new Vector3(); /** His chest then. */ private readonly mid = new Vector3(); private readonly next = new Vector3(); /** He goes somewhere; metres that the eye can go from there, at its usual height, and half way there and there at the height it will have. */ private moves = false; private ahead = 0; private half = 0; private whole = 0; /** All that they can be. */ private wide = 0; private odd = false
+  private who?: Entity; private thin = 0.18; private dist = 5; /** Metres that it looks lower at a swimmer with something over him. */ private sunk = 0; /** Seconds that it has been close upon him, and how steeply it may look down for that. */ private squeezed = 0; /** What a radian beyond the usual costs it. */ private dear = 0; private readonly seat = new Vector3(); /** The middle of his chest. */ private readonly chest = new Vector3(); private readonly soon = new Vector3(); private readonly later = new Vector3(); /** His chest then. */ private readonly mid = new Vector3(); private readonly next = new Vector3(); /** He goes somewhere; metres that the eye can go from there, at its usual height, and half way there and there at the height it will have. */ private moves = false; private ahead = 0; private half = 0; private whole = 0; /** All that they can be. */ private wide = 0; private odd = false
   /** What is left of a leap of the eye, and of what it looks at, and where both were on the last picture, seen from his chest. */ private readonly eyes = new Glide(); private readonly looks = new Glide()
   // Two who fight: which shoulder it looks over, eased from -1 (left) to 1, how long the other one has been better, radians beside the line between them, and what lies between.
   /** 1 while its hero fights at close quarters. */ brawl = 0; private hand = 1; private handTo = 1; private narrow = 0; private open = 0; private readonly apart = new Vector3()
@@ -215,7 +215,7 @@ export class Behind {
       if (fov < 75) fov += 20 * clamp((Math.min(2.3, rig.distance * 0.6) - d) / 1.2)
     }
     // Too close to a wall behind it: look past the character instead of into its head.
-    if (T.model) { const p = cam.position, r = T.radius ?? 0.4, high = clamp(p.y, this.y + r, this.y + (T.height ?? 1.8) * this.tall - 0.1); T.model.visible = (p.x - at.x) ** 2 + (p.y - high) ** 2 + (p.z - at.z) ** 2 > (r + 0.3) ** 2 }
+    if (T.model) T.model.visible = this.offBody(cam.position, at, T) > (T.radius ?? 0.4) + 0.3
     this.lifts(cam.position, S, dt)
     cam.lookAt(_k.copy(S).add(this.apart))
     // Close above him it looks down at him, not past him.
@@ -263,7 +263,7 @@ export class Behind {
   /** Where he is, and what comes next. People say so in their cue, others are asked what stands in them. */
   private read(T: Walks) {
     const q = T.cues?.now, M = T.mover, S = T.skills?.state ?? ''; this.y = T.drawnAt.y + (q && !T.parent ? T.pivot.position.y : 0)
-    this.on = T.parent || !M ? 'rides' : T.swimming ? 'water' : HOLDS.has(S) || q?.on === 'hold' ? 'hold' : M.grounded ? q?.on === 'down' ? 'down' : 'ground' : 'air'
+    this.size = T.height ?? 1.8; this.on = T.parent || !M ? 'rides' : T.swimming ? 'water' : HOLDS.has(S) || q?.on === 'hold' ? 'hold' : M.grounded ? q?.on === 'down' ? 'down' : 'ground' : 'air'
     const w = this.on === 'water' ? q?.water : undefined, m = T.motion, name = m?.name, deep = w && w.depth > 0.75 * (T.height ?? 1.8) /* else his head is out */ ? w.bed + w.depth - this.y : 0; this.dives = deep > (this.dives || T.vel.y < -0.5 ? 0.5 : 0.9) && name !== 'plunge_in' && name !== 'dive_in'
     // A header under which he glides through for half a second is seen from above; whoever goes on down it follows at once.
     this.under = deep > 0.5 && (this.under || deep > 1.5 || this.dives && deep > 1.05 && T.vel.y < 0.5)
@@ -362,7 +362,7 @@ export class Behind {
       rig.pitch = damp(rig.pitch, clamp(0.3 - (p.y - rig.aim.y) * 0.05, 0.05, 0.7), 3, dt); return
     }
     if (this.returns(dt, o.pitch ?? this.usual)) return
-    if (this.post) { this.sets(this.post, steady ? dt : 0); return }
+    if (this.post) { this.sets(this.post, steady || on === 'down' || on === 'hold' && Math.abs(this.post.round) < 0.1 /* over him, or nearer */ ? dt : 0); return }
     const [ground, look] = OPERATOR.after, may = o.turn === false ? 0 : clamp((this.free - ground) / 0.3); let want = 0
     // The further he runs to the side, the more: straight away from it and straight towards it there is nothing to turn.
     const course = angleTo(rig.yaw, Math.atan2(v.x, v.z)), round = this.facing ? this.comesRound(course, this.chest) : 0; if (round && may || this.goal === this.goal || this.swing === this.swing) rig.keeps() /* a stick that is held goes on meaning the same way */; if (speed > 1.5) want = (Math.sin(course) + round) * this.own(T) * Math.min(1.2, speed / run) * clamp(rig.idle - look) * (this.calm ? 1 : 1 + clamp((2.8 - this.dist * this.share) / 1.4) /* squeezed at a wall there is most room right behind him */)
@@ -436,7 +436,9 @@ export class Behind {
   private room(dt: number, T: Walks, way: number, base: number, dist: number): number {
     const { rig, seat: S, over } = this, { fresh, o } = rig, P = rig.g.physics, v = T.vel, p = T.drawnAt; this.who = T; this.thin = Math.min(0.18, (T.radius ?? 0.4) * 0.8); this.dist = dist
     // What it looks at may lag behind him or lie beside him: it must not be on the other side of a wall, nor so close to one that the eye cannot leave it.
-    const own = this.chest.set(p.x, this.y + Math.min(this.head.x, Math.max(0.2, (T.height ?? 1.8) * this.tall - 0.2)), p.z); this.about(own, v, way, base, p.y + 0.62 * (T.height ?? 1.8)); if (this.free_(own, _k.set(0, 1, 0), this.thin, 0.02) < 0.02) this.thin = 0.07 /* in a crack */
+    const own = this.chest.set(p.x, this.y + Math.min(this.head.x, Math.max(0.2, (T.height ?? 1.8) * this.tall - 0.2)), p.z), wet = this.on === 'water'; this.about(own, v, way, base, p.y + 0.62 * (T.height ?? 1.8)); if (this.free_(own, UP, this.thin, 0.02) < 0.02) this.thin = 0.07 /* in a crack */
+    // Under a raft or beside a dock it looks at a swimmer lower down: from there the eye finds a way out below them.
+    if (wet || this.sunk > 0.01) { const low = wet && this.free_(own, UP, 0.1, 0.6) < 0.6 ? 0.45 : 0; this.sunk = fresh ? low : damp(this.sunk, low, 5, dt); own.y -= this.sunk; S.y -= this.sunk }
     const x0 = S.x - own.x, y0 = S.y - own.y, z0 = S.z - own.z, gap = Math.hypot(x0, z0); S.copy(own); if (gap > 1e-4) { const k = this.reach(own, _k.set(x0 / gap, 0, z0 / gap), gap) / gap; this.kept = fresh || k < this.kept ? k : damp(this.kept, k, 5, dt); S.addScaledVector(_k.set(x0, 0, z0), this.kept) }
     S.y += Math.sign(y0) * this.reach(S, _k.set(0, Math.sign(y0), 0), Math.abs(y0))
     this.short(S, way, _s); if (fresh) this.past.copy(_s); else this.past.lerp(_s, 1 - Math.exp(-(_s.lengthSq() > this.past.lengthSq() ? 12 : 5) * dt)); this.shift(S, this.past)
@@ -528,10 +530,13 @@ export class Behind {
   /** Seconds he has stood or strolled, and has not; seconds of that in which too little of him showed, and until it looks again; how often it has searched all round, and how often one look after another has said that he would be seen from the usual place. */ private rests = 0; private away = 0; private blind = 0; private due = 0; private tired = 0; private outside = 0; /** Something has shut between the two. */ private shut = false
   /** Where it stands until he goes on, if it has been given a place. */ private post?: Post; /** How far down it looks in this picture, and how much more than the player says once all has come to rest. */ private steep = 0; private leans = 0
   /** The search, a few looks on each picture: which comes next, below 0 if there is none; and the best so far: what it is worth, how much of him shows, where that is, and by how many metres it has to come nearer on its way there. */ private seek = -1; private readonly best = { worth: 0, shows: 0, round: 0, pitch: 0, metres: 0, dip: 0 }; /** What it would look at from there. */ private readonly stand = new Vector3()
-  /** How much of him shows from a place, 0 to 1. In the water his place is where his neck is, and he hangs from there. */
+  /** How tall he is as he stands or hangs there, and where his feet are. In the water his place is where his neck is, and he hangs from that. */ private get long() { return this.size * (this.on === 'water' ? 0.9 : this.tall) } private get foot() { return this.y - (this.on === 'water' ? 0.78 * this.size : 0) }
+  /** Metres from a place to the middle of his body. */
+  private offBody(p: Vector3, at: Vector3, T: Walks) { const { foot } = this; return Math.hypot(p.x - at.x, p.y - clamp(p.y, foot + (T.radius ?? 0.4), foot + this.long - 0.1), p.z - at.z) }
+  /** How much of him shows from a place, 0 to 1. */
   private shows(eye: Vector3, at: Vector3, T: Walks): number {
-    const P = this.rig.g.physics, H = T.height ?? 1.8, wet = this.on === 'water', tall = H * (wet ? 0.9 : this.tall), foot = this.y - (wet ? 0.78 * H : 0), x = at.x - eye.x, z = at.z - eye.z, l = Math.hypot(x, z), w = (T.radius ?? 0.4) * 0.6 / (l || 1); if (l < 0.7 && Math.abs(eye.y - foot - tall / 2) < tall / 2 + 0.6 /* into his face */) return 0; let all = 0, n = 0
-    for (const [up, side, k] of BODY) { all += k; if (!P.veiled(eye, _b.set(at.x - z * w * side, foot + up * tall, at.z + x * w * side), this.who)) n += k } return n / all
+    const P = this.rig.g.physics, { long, foot } = this, r = T.radius ?? 0.4, x = at.x - eye.x, z = at.z - eye.z, w = r * 0.6 / (Math.hypot(x, z) || 1); if (this.offBody(eye, at, T) < r + 0.35 /* into his face */) return 0; let all = 0, n = 0
+    for (const [up, side, k] of BODY) { all += k; if (!P.veiled(eye, _b.set(at.x - z * w * side, foot + up * long, at.z + x * w * side), this.who)) n += k } return n / all
   }
   /** Looks from a place, so far round, so far down and from so many metres if there is room, and keeps it if it is worth more than the best so far: the less it has to go up, near and round for it the better, and least of all it likes to turn, for whoever holds a mouse even less. plus: what else speaks for it. */
   private tries(at: Vector3, T: Walks, way: number, base: number, round: number, pitch: number, far: number, plus = 0, from = this.seat, free = this.clear(from, way + round, pitch)) {
@@ -547,7 +552,7 @@ export class Behind {
   private seeks(n: number, at: Vector3, T: Walks, way: number, base: number, may = true): boolean {
     const { rig, best, stand } = this, turns = may && rig.o.turn !== false && !rig.led && this.on !== 'rides' && this.on !== 'hold'
     for (; n > 0 && this.seek < FROM.length; n--, this.seek++) {
-      const [round, u] = FROM[this.seek], pitch = base + u; if (round && (!turns || this.seek === OVER.length && best.shows > 0.75 && best.worth > 0.6)) return true; if (!round) stand.copy(this.seat); else if (!u) this.shift(stand.copy(this.chest), this.short(this.chest, way + round, _s)); if (pitch < -0.45 || pitch > STEEP) continue
+      const [round, u] = FROM[this.seek], pitch = base + u; if (round && (!turns || this.seek === OVER.length && best.shows > 0.75 && best.worth > 0.6)) return true; if (!round) stand.copy(this.seat); else if (!u) this.shift(stand.copy(this.chest), this.short(this.chest, way + round, _s)); if (pitch < -0.45 || pitch > STEEP || round && u < 0 && this.on !== 'water') continue
       const free = this.clear(stand, way + round, pitch); let last = Infinity; for (const k of FAR) { const far = Math.min(free, k * this.dist); if (far < last - 0.4) { last = far; this.tries(at, T, way, base, round, pitch, far, 0, stand, free) } }
     } return this.seek >= FROM.length
   }
@@ -573,7 +578,7 @@ export class Behind {
     if (rig.fresh || !T.alive || !T.visible || T.hiding) { this.rests = this.away = this.blind = this.tired = 0; this.seek = -1; this.post = undefined; return }
     if (goes || busy) { this.away += dt; this.rests = this.blind = this.tired = 0; this.seek = -1; if (post && this.away > (goes ? 0.05 : 0.6)) { this.spin = post.speed.round; over.v = post.speed.pitch; this.pull = post.speed.metres; this.post = undefined; this.calm = 1 /* back to where it was, if nothing stands in that way */ } return } this.away = 0; this.rests += dt
     if (this.seek >= 0) { if (this.seeks(5, at, T, way, base)) { this.seek = -1; this.blind = -1.5 * this.tired++ /* there is not always a better one: it looks for it less and less often */; if (best.worth > 0) this.settles(this.shows(rig.three.position, at, T) < least) } return }
-    if (this.rests < 0.12 || (this.due -= dt) > 0 || post && post.t < 1 || rig.idle < 0.5) return; const shows = this.shows(rig.three.position, at, T), hid = shows < least, rest = clamp(rig.pitch + this.leans, -1.4, 1.3); best.worth = -9; this.due = shows > 0.9 && this.rests > 1 && (still || !post) ? 0.3 : 0.1
+    if (this.rests < 0.12 || (this.due -= dt) > 0 || post && post.t < 1 || rig.idle < 0.5) return; const shows = this.shows(rig.three.position, at, T), hid = shows < least || !!post && this.share * this.dist < Math.min(1.4, 0.5 * post.metres) /* squeezed there: it sees his hair */, rest = clamp(rig.pitch + this.leans, -1.4, 1.3); best.worth = -9; this.due = shows > 0.9 && this.rests > 1 && (still || !post) ? 0.3 : 0.1
     if (!post && still && !holds) {
       // It is there, or on its way there: nothing to be done.
       if (!hid && !this.shut && !this.up && this.goal !== this.goal && this.clear(this.seat, way, rest) > 0.9 * this.dist && (Math.abs(base + over.x - rest) < 0.03 || this.shows(this.place(way, rest), at, T) > 0.6)) return
