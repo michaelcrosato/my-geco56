@@ -1,5 +1,5 @@
 // From the scene to the picture, in one recording: shadows → everything solid, lit with what the last picture found out about things near each other → that found out anew → water, glass and effects → glow, light shafts, focus → grade.
-import { Color, DataTexture, type Matrix3, Matrix4, RedFormat, RepeatWrapping, Scene, UnsignedByteType, Vector2, Vector3, Vector4, type BufferGeometry, type Camera, type Light, type Mesh, Object3D, type OrthographicCamera, type PerspectiveCamera, type Plane, type RenderTarget, type Texture } from 'three'
+import { Color, DataTexture, type Material, type Matrix3, Matrix4, RedFormat, RepeatWrapping, Scene, UnsignedByteType, Vector2, Vector3, Vector4, type BufferGeometry, type Camera, type Light, type Mesh, Object3D, type OrthographicCamera, type PerspectiveCamera, type Plane, type RenderTarget, type Texture } from 'three'
 import { guard, report, warn } from '../core/errors'
 import { mark } from '../core/loading'
 import { glowing } from '../gpu/card'
@@ -384,7 +384,7 @@ export class Pipeline {
       let t = T.needLast(0); if (soft) F.uC.value.w = 0; this.run(final, face(t)); own.forEach((x, i) => { if (x.uniforms.tMap) x.uniforms.tMap.value = t; if (!soft && i === own.length - 1) return this.run(x, to, o); this.run(x, face(t = T.needLast((i + 1) % 2))) })
       if (soft) { const x = this.fx('smooth'); x.uniforms.tMap.value = t; x.uniforms.step.value.set(1 / w, 1 / h); x.uniforms.time.value = F.time.value; x.uniforms.grainy.value = P.grain; x.uniforms.peak.value = peak; this.run(x, to, o) }
     }
-    if (!out && !this.turning && gpu.changed()) this.renew(T, scene, cam); gpu.submit()
+    const other = !out && !this.turning ? gpu.changed() : undefined; if (other) this.renew(T, scene, cam, other); gpu.submit()
   }
   /** The part of the picture, in pixels, in which those stand who have to stay in sight; and tells the shader who they are. Nobody hides themselves from their own eye. */
   private inSight(w: number, h: number): [number, number, number, number] | undefined {
@@ -415,12 +415,15 @@ export class Pipeline {
 
   /** Mirrors that come behind the first picture rise in half a second. */ private risen = 0
   /** Tools do not make shaders ready, they wait for each. So that they do not call late what a player's loading screen would have made ready, it is only written down here. */
-  private foretell(T: Targets, scene: Object3D, cam: Camera) { const { gpu } = this; gpu.dry = true; try { this.askAll(T, scene, cam) } finally { gpu.dry = false } }
-  /** A material was changed while the game runs. Whoever is in sight has its new shader by now; this asks for those of all who rest. */
-  private renew(T: Targets, scene: Object3D, cam: Camera) { const { gpu } = this; if (gpu.patient) return this.foretell(T, scene, cam); gpu.foreseen = true; try { this.askAll(T, scene, cam) } finally { gpu.foreseen = false } }
+  private foretell(T: Targets, scene: Object3D, cam: Camera, of?: Set<Material>) { const { gpu } = this; gpu.dry = true; try { this.askAll(T, scene, cam, of) } finally { gpu.dry = false } }
+  /** These materials were changed while the game runs. Whoever wears them in sight has the new shader by now; this asks for those of all who rest, and for nobody else's: to ask for everything takes a slow phone ten milliseconds. */
+  private renew(T: Targets, scene: Object3D, cam: Camera, of: Set<Material>) { const { gpu } = this; if (gpu.patient) return this.foretell(T, scene, cam, of); gpu.foreseen = true; try { this.askAll(T, scene, cam, of) } finally { gpu.foreseen = false } }
   /** @internal What this scene was told to foresee. What all its shaders need is only known when it is there, and may change while it is played (see turn()): so these things are asked for with all others. */ readonly coming = new Set<Object3D>()
-  /** Asks for the shaders of all there is, as things are drawn now; for the one that bent air and glass need first; and for those that paint light in the air: the eye may turn to the sun, or the sun rise, at any moment. And something that is seen through may come. */
-  private askAll(T: Targets, scene: Object3D, cam: Camera) { this.air.ready(); this.pipeOf(this.second(T), T.onDepth, true); this.pipeOf(this.fx('copy'), face(T.color)); if (this.post.clear > 0) for (const x of ['blank', 'clear'] as const) this.pipeOf(this.fx(x), face(T.color)); if (T.rays.length && this.post.rays > 0) { for (const x of ['rayMask', 'rayBlur'] as const) this.pipeOf(this.fx(x), face(T.rays[0])); for (const x of ['beams', 'soften'] as const) this.pipeOf(this.fx(x), face(T.beams[0])) } this.drawer.gather(scene, false, cam, true, true); this.drawer.gather(this.late, true, cam, false, true); for (const o of this.coming) this.drawer.gather(o, false, cam, false, true); this.drawer.ready(this.drawer.on(T.solid), this.drawer.on({ ...face(T.color), depthFormat: T.depth.made }), this.drawer.on(T.onDepth), [SUN, ...(this.cones.length || this.aimed ? ['depth32float' as const] : [])]) }
+  /** Asks for the shaders of all there is (or only of what wears these materials), as things are drawn now; for the one that bent air and glass need first; and for those that paint light in the air: the eye may turn to the sun, or the sun rise, at any moment. And something that is seen through may come. */
+  private askAll(T: Targets, scene: Object3D, cam: Camera, of?: Set<Material>) {
+    if (!of) { this.air.ready(); this.pipeOf(this.second(T), T.onDepth, true); this.pipeOf(this.fx('copy'), face(T.color)); if (this.post.clear > 0) for (const x of ['blank', 'clear'] as const) this.pipeOf(this.fx(x), face(T.color)); if (T.rays.length && this.post.rays > 0) { for (const x of ['rayMask', 'rayBlur'] as const) this.pipeOf(this.fx(x), face(T.rays[0])); for (const x of ['beams', 'soften'] as const) this.pipeOf(this.fx(x), face(T.beams[0])) } }
+    this.drawer.gather(scene, false, cam, true, true); this.drawer.gather(this.late, true, cam, false, true); for (const o of this.coming) this.drawer.gather(o, false, cam, false, true); this.drawer.ready(this.drawer.on(T.solid), this.drawer.on({ ...face(T.color), depthFormat: T.depth.made }), this.drawer.on(T.onDepth), [SUN, ...(this.cones.length || this.aimed ? ['depth32float' as const] : [])], of)
+  }
   /** @internal Is there a three.js light of the game's own that shines one way or throws a shadow? */ aimed = false
   private goal: Partial<Gpu['turns']> = {}; /** A turn that waits for its shaders. there: they have come. calm: nobody would miss them for a while. */ private turning?: { next: Partial<Gpu['turns']>; msaa: number; calm: boolean; there: boolean; rounds: number }
   /** Samples per pixel that the scene is drawn with. All shaders hang on that too: whoever picks another quality goes on with those there are until the others have come. */ private get samples() { return this.unseen ? this.quality.msaa : this.many }

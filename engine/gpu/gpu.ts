@@ -206,8 +206,8 @@ export class Gpu {
   /** The same for things in a scene: a material that cannot be drawn is reported once, and whoever wears it stays unseen. The game goes on. */
   wear(m: Material): Dress | undefined { if (this.bad.has(m)) return; try { return this.dress(m) } catch (e) { this.bad.add(m); report(e) } }
   /** @internal */ forget(d: Dress) { this.dresses.delete(d.m) }
-  /** @internal Has a material got another shader since this was last asked, as when a game puts a hook into all that grows? One that changes all the time does not count for ever. */
-  changed(): boolean { let some = false; for (const [m, d] of this.dresses) if (d.known !== m.version) { d.known = m.version; if (d.changes++ < 3) some = true } return some }
+  /** @internal The materials that have got another shader since this was last asked, as when a game puts a hook into all that grows, or somebody is wet for the first time; nothing if there are none. One that changes all the time does not count for ever. */
+  changed(): Set<Material> | undefined { let some: Set<Material> | undefined; for (const [m, d] of this.dresses) if (d.known !== m.version) { d.known = m.version; if (d.changes++ < 3) (some ??= new Set()).add(m) } return some }
 
   // ---- shaders ----
   /** Takes a finished WGSL text, once however often it is asked for. The browser reads it when somebody asks for its module: that takes milliseconds on the thread that hands pictures to the card. common: the shader reads what the scene has in common. */
