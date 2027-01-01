@@ -8,7 +8,7 @@ import type { RecipeOptions } from '../audio/dsp'
 import { t } from '../ui/lines'
 import type { PlayerAbility } from './ability'
 import { Bottles } from './flask/bottle'
-import { playerOf } from './status'
+import { playerOf } from './person'
 
 export interface FlaskOptions {
   /** Sips it holds. Default 3. */

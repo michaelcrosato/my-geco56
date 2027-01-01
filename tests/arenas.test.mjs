@@ -1,6 +1,7 @@
 // Arenas: floors of pieces that warn, fall and come back, dangers that announce themselves and that computer players understand, grip from ice to glue, and rounds that end for good reasons.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { bare } from '../tools/bare.mjs'
 import { play } from './harness.mjs'
 
 const BALL = `physics: 'ball', mass: 60, scale: 1.7, camera: false`, CONFIG = `controls: ['dash', 'jump'], players: { max: 4, bots: true }`
@@ -103,6 +104,13 @@ test('before "Go!" nothing falls and nobody jumps, afterwards nobody vanishes, a
 test('an arena is the same whether it is drawn or not', async () => {
   const end = async (drawn) => { const s = await play(ROUNDS(3), { config: CONFIG, tool: { seed: 11 } }); if (drawn) await s.run(24); else await s.eval(async () => { await window.__geco.tick(24 * 60) }); const r = await s.eval((g) => [g.players.map((p) => p.entity && [p.entity.pos.x, p.entity.pos.y, p.entity.pos.z]), g.state.rec, g.rng.next()]); assert.deepEqual(await s.errors(), []); await s.close(); return r }
   assert.deepEqual(await end(true), await end(false))
+})
+test('a floor that moves and has just been made larger is as wide and lies where the rules have it, whatever was drawn of it', async () => {
+  const end = async (often) => {
+    const s = await bare(`const raft = g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()), { pos: [0, 2, 0], body: 'kinematic' }); g.update(() => { raft.vel.x = Math.sin(g.time * 9) * 6 }); g.state.$r = raft; g.state.seen = []; g.state.$m = g.match({ to: 9, countdown: 0, replay: false, arena: raft, round: (n: number, m: any) => { raft.scale.set(12 + n, 1, 10); m.place([[raft.pos.x - 3, 2.6, 0], [raft.pos.x + 3, 2.6, 0]], (p: any, at: any) => g.creature('pig', { pos: at, physics: 'ball', control: p, camera: false })); g.after(0.5, () => g.players[n % 2].entity!.pos.set(0, -30, 0)) } } as any)`, { config: `players: { min: 2, max: 2, bots: true }` })
+    const { $m: m, $r: raft } = s.g.state, seen = []; let n = 0; for (let i = 1; i <= 1500 && n < 3; i++) { await s.tick(1); if (m.n > n && m.arena.known) { n = m.n; seen.push([m.arena.r, m.arena.at.x - raft.pos.x]) } if (often && i % often === 0) s.g._frame(often / 60, 0.3) } assert.deepEqual(s.errors(), []); await s.close(); return seen
+  }
+  const none = await end(0); assert.deepEqual(none.map((x) => Math.round(x[0] * 100) / 100), [6.5, 7, 7.5], JSON.stringify(none)); assert.deepEqual(await end(1), none); assert.deepEqual(await end(3), none)
 })
 test('a raft in the water: [x, z] rests on it, whoever swims beside it is out, and rings float', async () => {
   const s = await play(`g.water({ level: 0, dig: false }); g.box({ pos: [0, -7, 0], size: [80, 1, 80] }); g.floor({ r: 6, at: [0, 1.4, 0] }); g.state.m = g.match({ to: 3, countdown: 0, replay: false, gentle: false, out: false, round(n, m) { m.place([[-3, -3], [3, 3], [3, -3]], (p, at) => g.creature('pig', { pos: at, physics: 'ball', control: p, camera: false })); g.state.y = g.players.map((p) => p.entity!.pos.y) } })

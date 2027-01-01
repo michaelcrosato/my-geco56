@@ -6,7 +6,7 @@ import { Entity, type Hurt } from '../core/entity'
 import { check, fail, guard } from '../core/errors'
 import { toColor, type Tint } from '../core/math'
 import { say, texts } from '../ui/lines'
-import { playerOf } from './status'
+import { playerOf } from './person'
 import { BREAKS, RINGS, WAKES } from './ward/sounds'
 import { Shells } from './ward/shell'
 

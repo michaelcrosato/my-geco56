@@ -42,7 +42,7 @@ const STOUT = /strong|brute|giant|ogre|\bfat\b/
 /** What the library says of somebody's build: taller than others he is heavier, a smith more so than a farmer; and how much of his own weight his arms are worth. */
 function build(m: Body): [kilograms: number, strength: number] {
   const c = m.e as unknown as Character; if (!bones(m)) { const kg = 70 * (c.weight || 1); return [kg, kg] }
-  const meta = c.g.assets.meta('model', c.modelName) as { sex?: string; tags?: string } | undefined, stout = STOUT.test(meta?.tags ?? ''), slight = meta?.sex === 'f', kg = (slight ? 21 : 24) * (stout ? 1.3 : 1) * m.full ** 2; return [kg, kg * (slight ? 0.85 : 1) * (stout ? 1.2 : 1)]
+  const meta = c._source.meta as { sex?: string; tags?: string }, stout = STOUT.test(meta.tags ?? ''), slight = meta.sex === 'f', kg = (slight ? 21 : 24) * (stout ? 1.3 : 1) * m.full ** 2; return [kg, kg * (slight ? 0.85 : 1) * (stout ? 1.2 : 1)]
 }
 /** How heavy one is for the other: 1 is somebody like himself, half of that a child, two a smith on the back of a farmer. */
 export const heft = (b: Body, m: Body) => build(m)[0] / build(b)[1]

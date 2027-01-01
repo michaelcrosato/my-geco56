@@ -3,6 +3,7 @@ import { AnimationMixer, type Bone, Box3, Matrix4, Mesh, Object3D, Quaternion, V
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import type { Game, Plugin } from '../game'
 import { Entity, standing, type EntityOptions, type Hurt } from '../core/entity'
+import type { ModelData } from '../core/assets'
 import { check, closest, fail, suggest, warn } from '../core/errors'
 import { clamp, fxRng, toSpeed, wrapAngle, type Place, type Tint } from '../core/math'
 import type { CameraMode, CameraOptions } from '../render/camera'
@@ -89,7 +90,7 @@ const OWN: [string, RegExp][] = [['idle', /idle|stand|breath/i], ['walk', /walk/
 const PARTS: Record<string, string> = { right: 'handR', left: 'handL', top: 'head', face: 'head', belly: 'spine', back: 'chest', seat: 'hips', shoulderL: 'armL', shoulderR: 'armR', shinL: 'calfL', shinR: 'calfR' }, LIMBS = ['forearmL', 'forearmR', 'toeL', 'toeR']
 const _v = new Vector3(), _w = new Vector3(), _s = new Sphere()
 
-const reaches = new Map<string, number>(), girths = new Map<string, Girth>(), slim = (r: Rig) => r.id === 'universal' // from the wrist to the middle of the hand
+const reaches = new WeakMap<ModelData, number>(), girths = new WeakMap<ModelData, Girth>(), slim = (r: Rig) => r.id === 'universal' // from the wrist to the middle of the hand
 
 /** Somebody with a skeleton: walks, runs, jumps, fights, talks. */
 export class Character extends Entity {
@@ -109,6 +110,7 @@ export class Character extends Entity {
   /** How it stands about: 'guard', 'sit_idle'. */ get rest(): string { return this.resting }
   set rest(move: string) { if (move === this.resting) return; this.resting = move; if (!this.can(move)) warn(...this.lacks(move, `rest = '${move}'`)) }
   modelName: string
+  /** @internal The model itself: the name may belong to another one by now, for g.body makes a second baker of other words. */ readonly _source: ModelData
   /** @internal Hidden while nothing of it can be seen: then nobody goes through its bones. */ pivot = Object.assign(new Object3D(), { rests: true }); model: Object3D
   /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games: hero.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach: number; readonly _strap?: number; /** @internal How long its legs are, in its heights. */ readonly _legLength: number; /** @internal Metres that he sticks out ahead of him further than people usually do, and how long his arms are in his heights, if not as long as theirs. */ readonly _stout: number = 0; readonly _arm?: number; /** @internal Where he ends. */ readonly _girth: Girth;
   private _habits?: Record<Habit, boolean>
@@ -120,7 +122,7 @@ export class Character extends Entity {
 
   constructor(g: Game, model: string, o: CharacterOptions) {
     super(g, standing(o), new Object3D())
-    this.opts = o; const md = g.assets.model(model, 'g.character'); this.modelName = md.name; if (md.whole) this.dense = 1.4
+    this.opts = o; const md = this._source = g.assets.model(model, 'g.character'); this.modelName = md.name.replace(/~\d+$/, ''); if (md.whole) this.dense = 1.4
     this.model = cloneSkinned(md.root); this.pivot.add(this.model); this._ob.add(this.pivot)
     const own = md.meta.tall ?? md.meta.size?.[1] ?? new Box3().setFromObject(this.model).getSize(new Vector3()).y, fam = md.meta.rig, k = o.tall ? o.tall / own : (fam && (g.assets.manifest[`data:rig/${fam}`] as any)?.fit) || 1 // toys are made for a world of their own, a third larger than life
     this.model.scale.multiplyScalar(this.fit = k); this.height = own * k; this.eye = (md.meta.eye ?? own * 0.92) * k; this.radius = o.radius ?? clamp(this.height * 0.19, 0.2, 0.9); if (this._rests) { this.pos = [this.pos.x, this.pos.z]; this._snap() } // now that he is so tall one knows whether he can stand there
@@ -163,7 +165,7 @@ export class Character extends Entity {
   private levels: Object3D[] = []; private lv = 0; /** What casts the shadow at each level of detail. */ private shades: (Object3D | null)[] = []
   /** Sorts the meshes by level of detail, leaves out what is not worn, joins what can be drawn together and paints it. */
   private dress(from: Object3D) {
-    if (this.opts.colors) this.g.assets.model(this.modelName).whole?.(); const meta = this.g.assets.meta('model', this.modelName)!, all = skinnedIn(from), rigid: Mesh[] = []; from.traverse((x) => { const m = x as Mesh; if (m.isMesh && !(m as any).isSkinnedMesh) rigid.push(m) }); for (const l of [...this.levels, ...this.shades]) l?.removeFromParent(); this.levels = []; this.shades = []
+    const { meta } = this._source; if (this.opts.colors) this._source.whole?.(); const all = skinnedIn(from), rigid: Mesh[] = []; from.traverse((x) => { const m = x as Mesh; if (m.isMesh && !(m as any).isSkinnedMesh) rigid.push(m) }); for (const l of [...this.levels, ...this.shades]) l?.removeFromParent(); this.levels = []; this.shades = []
     if (meta.rig === 'toy') Cape.fit(this.model, all)
     else if (renewed(this.g, 'look')) Mantle.fit(this.model, all, !this.off.has('cape'))
     const nameOf = (m: Object3D) => /_lod\d$/.test(m.parent?.name ?? '') || (m.parent as any)?.isGroup && m.parent !== from ? m.parent!.name : m.name, of = all.map((m) => { const n = nameOf(m), i = /_lod(\d)$/.exec(n); return { m, n: n.replace(/_lod\d$/, ''), i: i ? +i[1] : 0 } }), groups = [...from.children].filter((c) => (c as any).isGroup && !c.children.some((x) => (x as Bone).isBone))
@@ -178,25 +180,25 @@ export class Character extends Entity {
     this._ob.updateMatrixWorld(true); const [x, y, z] = l.map((b) => b.getWorldPosition(new Vector3())); return Math.round((x.distanceTo(y) + y.distanceTo(z)) / this.height * 1000) / 1000
   }
   private hands() {
-    let y = reaches.get(this.modelName); if (y !== undefined) return y; const c = this.clip('ledge_hang'), real = c && (c.name.startsWith('made:') || /ledge_hang/.test(c.name)); y = slim(this.rig) ? 1.17 : 0.98
+    let y = reaches.get(this._source); if (y !== undefined) return y; const c = this.clip('ledge_hang'), real = c && (c.name.startsWith('made:') || /ledge_hang/.test(c.name)); y = slim(this.rig) ? 1.17 : 0.98
     if (real && this.rig.bones.handL >= 0) { this.anim.base = [{ clip: c, w: 1 }]; this.anim.pose(); this._ob.updateMatrixWorld(true); const up = (this.anim.bones[this.rig.bones.handL].getWorldPosition(_v).y - this._ob.getWorldPosition(_w).y) / this.height; if (up > 0.3 && up < 2) y = up + (slim(this.rig) ? 0.078 : 0.01); this.anim.base = [] }
-    y = Math.round(y * 1000) / 1000; reaches.set(this.modelName, y); return y
+    y = Math.round(y * 1000) / 1000; reaches.set(this._source, y); return y
   }
   /** Where he ends as he stands at rest, by the places at which such a model wears things. Measured once for each. */
   private girth(): Girth {
-    let w = girths.get(this.modelName); if (w) return w; const { root, meta } = this.g.assets.model(this.modelName), { names, bones: B } = this.rig, own = this.height / this.fit; root.updateMatrixWorld(true); const undo = new Matrix4().copy(root.matrixWorld).invert()
+    let w = girths.get(this._source); if (w) return w; const { root, meta } = this._source, { names, bones: B } = this.rig, own = this.height / this.fit; root.updateMatrixWorld(true); const undo = new Matrix4().copy(root.matrixWorld).invert()
     const seen = (bone: string | undefined, pos: readonly number[] = [0, 0, 0]) => { const b = bone && root.getObjectByName(bone); return b ? new Vector3(pos[0], pos[1], pos[2]).applyMatrix4(b.matrixWorld).applyMatrix4(undo).divideScalar(own) : undefined }, worn = (slot: HoldPlace) => { const s = meta.sockets?.[slot] ?? this.spot(slot); return s?.pos && seen(s.bone, s.pos) }, fine = (x: number) => Math.round(x * 1000) / 1000
     const chest = worn('chest'), back = worn('back'), face = worn('face'), hips = seen(names[B.hips]), neck = seen(names[B.head]) /* from which the head goes up */, [wide = 0, , deep = 0] = meta.size ?? []
     // Of toys and cartoons the head is the widest, or all of them is a ball.
     const head = Math.max(0.05, neck ? (face?.z ?? 0) - neck.z : 0.066, neck ? 0.8 * (this.eye / this.height - neck.y) : 0, /^to/.test(meta.style ?? '') ? Math.min(wide, deep, (wide + deep) / 2) / 2 / own : 0)
-    w = { chest: fine(chest?.z ?? 0.073), back: fine(-(back?.z ?? -0.073)), breast: fine(chest?.y ?? 0.75), hips: fine(hips?.y ?? 0.52), head: fine(head), crown: fine(Math.min((neck?.y ?? 0.87) + head, 1 - 0.9 * head)), pokes: fine(neck?.z ?? 0) }; girths.set(this.modelName, w); return w
+    w = { chest: fine(chest?.z ?? 0.073), back: fine(-(back?.z ?? -0.073)), breast: fine(chest?.y ?? 0.75), hips: fine(hips?.y ?? 0.52), head: fine(head), crown: fine(Math.min((neck?.y ?? 0.87) + head, 1 - 0.9 * head)), pokes: fine(neck?.z ?? 0) }; girths.set(this._source, w); return w
   }
   // ---- moves ----
   /** @internal */ _clip(move: string) { return this.clip(move) }
   /** must: it fails where there is none, also when can() has found that out before. Asked for many times a step, so looking for it stands by itself. */
   private clip(move: string, must = false): Baked | null { const b = this.clipOf.get(move); return b || b === null && !must ? b : this.seek(move, must) }
   private seek(move: string, must: boolean): Baked | null {
-    const a = this.g.assets, md = a.model(this.modelName), fam = md.meta.rig, info: any = fam ? a.manifest[`data:rig/${fam}`] : undefined, named = this.opts.moves?.[move] ?? md.meta.instead?.[move] ?? move
+    const a = this.g.assets, md = this._source, fam = md.meta.rig, info: any = fam ? a.manifest[`data:rig/${fam}`] : undefined, named = this.opts.moves?.[move] ?? md.meta.instead?.[move] ?? move
     const load = (n: string): Baked | null => {
       if (fam) { const k = `${fam}/${info?.moves?.[n] ?? n}`, c = a.clip(k); if (c) return this.rig.bake(c, a.meta('clip', k)); const own = madePose(this.rig, n); if (own) return own }
       const own = md.clips.find((c) => c.name === n) ?? md.clips.find((c) => c.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') === n) ?? md.clips.find((c) => { const o = OWN.find(([k]) => k === n); return o ? o[1].test(c.name) : false })
@@ -210,7 +212,7 @@ export class Character extends Entity {
   }
   /** Why it cannot do a move, and what to do about it. */
   private lacks(move: string, how: string): [string, string] {
-    const a = this.g.assets, md = a.model(this.modelName), fam = md.meta.rig, moves: Record<string, string> = (fam && (a.manifest[`data:rig/${fam}`] as any)?.moves) || {}, all = Object.keys(moves), have = [...new Set([...all.filter((m) => a.clip(`${fam}/${moves[m]}`)), ...md.clips.map((c) => c.name)])], lib: string[] = (this.g.tool.catalog?.clip ?? []).filter((c: string) => c.startsWith(fam + '/')).map((c: string) => c.slice(fam!.length + 1))
+    const a = this.g.assets, md = this._source, fam = md.meta.rig, moves: Record<string, string> = (fam && (a.manifest[`data:rig/${fam}`] as any)?.moves) || {}, all = Object.keys(moves), have = [...new Set([...all.filter((m) => a.clip(`${fam}/${moves[m]}`)), ...md.clips.map((c) => c.name)])], lib: string[] = (this.g.tool.catalog?.clip ?? []).filter((c: string) => c.startsWith(fam + '/')).map((c: string) => c.slice(fam!.length + 1))
     if (all.includes(move) || lib.includes(move)) return [`${this.label}.${how}: that move is in the library but not in this build, because your code puts its name together while running.`, `Add it to your game: game({ assets: ['${move}'], … }).`]
     if (how.startsWith('play') && this.can(move)) return [`${this.label}.${how}: that is no recording, but a move that is done.`, `Write ${this.label}.do('${move}'), with whom or what if it needs somebody or something. docs: moves.`]
     const near = closest(move, [...all, ...lib, ...have], 5); return [`${this.label}.${how}: "${this.modelName}" has no such move.`, `${near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(', ')}? ` : ''}It can: ${have.slice(0, 40).join(', ')}.`]
@@ -345,7 +347,7 @@ export class Character extends Entity {
   _grip(slot: HoldPlace, mesh: Object3D, how: string | undefined, name: string): Object3D | undefined {
     const old = this.held.get(slot); if (old) { old.removeFromParent(); this.held.delete(slot) }
     const item = new Object3D(); item.add(mesh); item.userData.carried = true
-    const meta = this.g.assets.meta('model', this.modelName)!, at = slot === 'right' && (how === 'gun' || how === 'long') || slot === 'left' && (how === 'bow' || how === 'shield') ? how : slot, so = meta.sockets?.[at] ?? meta.sockets?.[slot] ?? this.spot(slot), B = this.rig.bones, i = so?.bone !== undefined ? this.rig.index.get(so.bone) ?? -1 : slot === 'right' ? B.handR : slot === 'left' ? B.handL : slot === 'head' ? B.head : B.chest
+    const { meta } = this._source, at = slot === 'right' && (how === 'gun' || how === 'long') || slot === 'left' && (how === 'bow' || how === 'shield') ? how : slot, so = meta.sockets?.[at] ?? meta.sockets?.[slot] ?? this.spot(slot), B = this.rig.bones, i = so?.bone !== undefined ? this.rig.index.get(so.bone) ?? -1 : slot === 'right' ? B.handR : slot === 'left' ? B.handL : slot === 'head' ? B.head : B.chest
     if (i < 0) { warn(`${this.label} has no ${slot === 'back' ? 'back' : slot + ' hand'} to hold "${name}".`, 'Pick another character or leave it out.'); return }
     if (so?.pos) item.position.fromArray(so.pos); if (so?.rot) item.quaternion.fromArray(so.rot)
     const bone = this.anim.bones[i]; bone.updateWorldMatrix(true, false); const k = bone.getWorldScale(_v).x / this._ob.getWorldScale(_w).x || 1; item.scale.setScalar(so?.scale ?? (/^toy/.test(name) && /^toy/.test(meta.rig ?? '') ? this.fit / k : 1 / k)) // toy things were made for toy hands
@@ -358,7 +360,7 @@ export class Character extends Entity {
   }
   /** Where something is worn of which the model says nothing: beside a joint, upright as he stands at rest. */
   private spot(slot: HoldPlace): { bone: string; pos: number[]; rot: number[] } | undefined {
-    const w = WORN[slot]; if (!w) return; const { root, meta } = this.g.assets.model(this.modelName), B = this.rig.bones, i = w[0].startsWith('clavicle') ? this.rig.parent[B[w[0] === 'clavicleL' ? 'armL' : 'armR']] ?? -1 : B[w[0]] ?? -1, bone = root.getObjectByName(this.rig.names[i] ?? ''); if (!bone) return
+    const w = WORN[slot]; if (!w) return; const { root, meta } = this._source, B = this.rig.bones, i = w[0].startsWith('clavicle') ? this.rig.parent[B[w[0] === 'clavicleL' ? 'armL' : 'armR']] ?? -1 : B[w[0]] ?? -1, bone = root.getObjectByName(this.rig.names[i] ?? ''); if (!bone) return
     root.updateMatrixWorld(true); const m = new Matrix4().copy(root.matrixWorld).invert().multiply(bone.matrixWorld), at = new Vector3().setFromMatrixPosition(m), q = new Quaternion(), h = (meta.tall ?? this.height) as number, from = w[0].startsWith('clavicle') ? this.rig.names[B[w[0] === 'clavicleL' ? 'armL' : 'armR']] : undefined, other = from && root.getObjectByName(from); if (other) at.setFromMatrixPosition(new Matrix4().copy(root.matrixWorld).invert().multiply(other.matrixWorld))
     m.decompose(_w, q, _v); at.x += w[1] * h; at.y += w[2] * h; at.z += w[3] * h; return { bone: bone.name, pos: at.applyMatrix4(m.invert()).toArray(), rot: q.invert().toArray() }
   }
@@ -373,7 +375,7 @@ export class Character extends Entity {
   /** Shows or hides a part: 'cape', 'helmet'. */
   wear(part: string | number, on = true) {
     if (typeof part === 'number') return super.wear(part)
-    const names: string[] = [], src = this.g.assets.model(this.modelName).root; src.traverse((x) => { if ((x as Mesh).isMesh) names.push(x.parent !== src && (x.parent as any)?.isGroup ? x.parent!.name : x.name) })
+    const names: string[] = [], src = this._source.root; src.traverse((x) => { if ((x as Mesh).isMesh) names.push(x.parent !== src && (x.parent as any)?.isGroup ? x.parent!.name : x.name) })
     const hits = [...new Set(names.map((n) => n.replace(/_lod\d$/, '')))].filter((n) => n.toLowerCase().includes(part.toLowerCase())); if (!hits.length) { warn(`${this.label} has no part called "${part}".`, `Its parts: ${names.join(', ')}.`); return this }
     for (const n of hits) on ? this.off.delete(n) : this.off.add(n)
     // The shared animation rig can omit bones unique to this model, such as the pigtails.

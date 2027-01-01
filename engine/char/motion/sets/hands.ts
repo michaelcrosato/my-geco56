@@ -37,7 +37,7 @@ const heave = (b: Body, kind: string, power: number) => { const y = b.yaw; b.jol
 export const hands: MoveSet = {
   // ---- whatever g.use offers ----
   use: { of: 'go', like: 'stand', say: text`[use] beside a thing: he does it in the way that thing needs.`, starts: { use: ['ground', 'air', 'hold', 'water'] }, legs: 1, cut: LIGHT, when: (b: Body) => b.target && b.free > 0 || b.load || b.on === 'ground' && b.flows && b.e.skills.hands && before(b) ? undefined : 'there is nothing to use within reach',
-    begin: (b: Body) => { if (!b.target || !b.free) { if (!b.load) b.found = before(b); b.becomes(!b.load ? 'pull' : b.load.throwable ? 'toss' : 'set_down'); return } const w = new Work(b.target!, { run: runOf(b, b.target!) }); b.found = w; b.becomes(w.how) }, step: () => '', look: {} },
+    begin: (b: Body) => { if (!b.target || !b.free) { if (b.load) b.becomes(b.load.throwable ? 'toss' : 'set_down'); else if ((b.found = before(b))) b.becomes('pull') /* else there was only somebody for whom he had an order, and that has just ended */; return } const w = new Work(b.target!, { run: runOf(b, b.target!) }); b.found = w; b.becomes(w.how) }, step: () => '', look: {} },
   touch: on('touch', text`[use] on anything else: a hand on it.`, { on: 0.2 }),
   button: on('button', text`[use] at a button.`, { press: 0.1, back: 0.12 }, (b, w) => { if (b.at('press')) heave(b, 'press', 0.6); w.moves(b.beat === 'press' ? b.u : 1 - b.u) }, {}, ['back', 0.4]),
   lever: on('lever', text`[use] at a lever.`, { pull: 0.26, rest: 0.08 }, (b, w) => { if (b.at('pull')) heave(b, 'pull', 0.8); w.moves(b.beat === 'pull' ? smooth(0, 1, b.u) : 1) }),

@@ -151,12 +151,12 @@ export class Plants {
   settle(x: number, z: number, r: number) {
     this.woods?.settle(x, z, r)
     for (const t of this.taken) if ((t.item || t.entity) && !t.high && (t.x - x) ** 2 + (t.z - z) ** 2 < r * r) {
-      const h = this.terrain.height(t.x, t.z), e = t.entity; if (e) { if (Math.abs(h - t.foot!) > 0.01 && e.pos.x === t.x && e.pos.z === t.z) e.pos.y += h - t.foot!; t.foot = h } else this.lift(t, h - (t.sink ?? 0) - this.lies(t))
+      const h = this.terrain.height(t.x, t.z), e = t.entity; if (e) { if (Math.abs(h - t.foot!) > 0.01 && e.pos.x === t.x && e.pos.z === t.z) this.lift(t, h - t.foot!); t.foot = h } else this.lift(t, h - (t.sink ?? 0) - this.lies(t))
     }
   }
   /** @internal At which height it stands. */ lies(t: Taken) { return t.entity?.pos.y ?? this.crowd.where(t.item!, _p).y }
   /** @internal Moves it up or down. */
-  lift(t: Taken, by: number) { if (t.entity) { t.entity.pos.y += by; return } if (Math.abs(by) < 0.01) return; this.crowd.lift(t.item!, this.lies(t) + by); if (t.body) { const p = t.body.translation(); t.body.setTranslation({ x: p.x, y: p.y + by, z: p.z }); this.g.physics.dirty = true } }
+  lift(t: Taken, by: number) { const e = t.entity; if (!e && Math.abs(by) < 0.01) return; if (t.stem) { t.stem.y += by; t.pole = undefined /* whoever climbs it next does so where it stands now */ } if (e) { e.pos.y += by; return } this.crowd.lift(t.item!, this.lies(t) + by); if (t.body) { const p = t.body.translation(); t.body.setTranslation({ x: p.x, y: p.y + by, z: p.z }); this.g.physics.dirty = true } }
 
   private trodden(x: number, z: number, p: number) { const t = this.terrain as Terrain; return t.read(1, x, z) > 0.12 || (p > 1.5 && (t.read(1, x + p, z) > 0.2 || t.read(1, x - p, z) > 0.2 || t.read(1, x, z + p) > 0.2 || t.read(1, x, z - p) > 0.2)) }
   /** A few tall ones around the middle, so the first view has something to look past. */

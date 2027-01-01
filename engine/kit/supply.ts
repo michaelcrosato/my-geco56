@@ -12,6 +12,7 @@ import { casterOf, type PlayerAbility } from './ability'
 import type { PickupShape } from './combat'
 import type { TossOptions } from './deeds'
 import { keepsOf } from './keep'
+import { playerOf, selfOf } from './person'
 import { CARRIED, thrown, tin, type Carried } from './supplies'
 import { bandage } from './view'
 
@@ -75,16 +76,17 @@ export class Supply implements Carried {
     if (!known) fail(`${where}: the game has no action called "${this.action}", so no button uses it.`, `Add it: game({ controls: ${this.action in { flare: 1, battery: 1, heal: 1, throw: 1 } ? `['${this.action}', …]` : `{ ${this.action}: { label: '${o.label ?? name}', icon: '${o.icon ?? 'package'}' } }`} }), or name another one: { action: 'item' }.`)
     if (!(this.max >= 1)) fail(`${where}: max is ${this.max}.`, 'It is how many one can carry, 1 or more.'); if (o.count !== undefined && !(o.count >= 0 && o.count <= this.max)) fail(`${where}: count is ${o.count}.`, `It is how many each player has at first: 0 to max, which is ${this.max}.`)
     this.label = o.label ?? k?.label ?? known.label; this.icon = o.icon ?? k?.icon ?? known.icon; this.join()
-    keepsOf(g).put(`supply ${name}`, { get: () => [...this.kept], set: (v?: number[]) => { if (v) g.players.forEach((p, i) => { this.kept[i] = v[i] ?? this.kept[i]; if (p.entity && v[i] !== undefined) this.has(p.entity, v[i]) }) } }) // on another day of g.days, too
+    keepsOf(g).put(`supply ${name}`, { get: () => [...this.kept], set: (v?: number[]) => { if (v) g.players.forEach((p, i) => { const e = selfOf(p); this.kept[i] = v[i] ?? this.kept[i]; if (e && typeof v[i] === 'number') this.has(e, v[i]) }) } }) // on another day of g.days, too
   }
   private get kept(): number[] { const all: Record<string, number[]> = this.g.state.$supply ??= {}; return all[this.name] ??= [] }
-  private place(who: Entity) { return this.g.players.findIndex((p) => p.entity === who) }
-  private holder(who: Entity | undefined, what: string): Entity { const e = who ?? this.g.players[0]?.entity; if (!e || this.place(e) < 0) fail(`g.supply('${this.name}').${what}: ${e ? `${e.label} is no player` : 'there is no player yet'}.`, 'Only players carry supplies. Make the character first: g.character(\'explorer\', { control: true }).'); return e }
+  private place(who: Entity) { return this.g.players.indexOf(playerOf(who)!) }
+  /** The person: whoever is at the wheel has in his pockets what he had on foot. */
+  private holder(who: Entity | undefined, what: string): Entity { const e = selfOf(who ? playerOf(who) : this.g.players[0]); if (!e) fail(`g.supply('${this.name}').${what}: ${who ? `${who.label} is no player` : 'there is no player yet'}.`, 'Only players carry supplies. Make the character first: g.character(\'explorer\', { control: true }).'); return e }
   /** How many somebody has: flares.of(hero). */
-  of(who: Entity): number { return this.by.get(who)?.stock ?? 0 }
+  of(who: Entity): number { return (this.by.get(who) ?? this.by.get(selfOf(playerOf(who))!))?.stock ?? 0 }
   /** How many the player at this device has, or the first one. Set it to give or take. */
-  get count(): number { const e = this.g.player?.entity ?? this.g.players[0]?.entity; return e ? this.of(e) : 0 }
-  set count(n: number) { const e = this.holder(this.g.players[0]?.entity, 'count'); this.put(e, n) }
+  get count(): number { const e = selfOf(this.g.player) ?? selfOf(this.g.players[0]); return e ? this.of(e) : 0 }
+  set count(n: number) { this.put(this.holder(undefined, 'count'), n) }
   /** Gives somebody some, the first player if nobody is named. Gives back how many there was room for. */
   give(n = 1, who?: Entity): number { const e = this.holder(who, 'give'), was = this.of(e); this.put(e, was + n); return this.of(e) - was }
   /** Uses one now, by code. False if there is none, or it cannot be used now. */
@@ -105,8 +107,8 @@ export class Supply implements Carried {
   /** @internal Whoever plays now has them at hand. */
   join() {
     const { g, o, kind } = this; for (const p of g.players) {
-      const e = p.entity; if (!e || this.by.has(e) || !e.alive) continue; const had = casterOf(p)?.list.get(this.action); if (had && OF.get(had) !== this) fail(`g.supply('${this.name}'): the button of "${this.action}" is taken by ${OF.get(had)?.name ?? 'an ability'}.`, `Give this one a button of its own: controls: { ${this.name}: { label: '${this.label}' } } and g.supply('${this.name}', { action: '${this.name}' }).`)
-      const run = () => { const at = e.pos.clone(), done = o.run ? guard(`g.supply('${this.name}') run`, () => o.run!(e, at)) : kind!.toss ? g.toss(e as any, { ...kind!.toss, ...o.toss }) : kind!.run!(g, e); if (done === false) a.stock++; else this.did(e); this.write(e) }
+      const e = selfOf(p); if (!e || this.by.has(e) || !e.alive) continue; const had = casterOf(p)?.list.get(this.action); if (had && OF.get(had) !== this) fail(`g.supply('${this.name}'): the button of "${this.action}" is taken by ${OF.get(had)?.name ?? 'an ability'}.`, `Give this one a button of its own: controls: { ${this.name}: { label: '${this.label}' } } and g.supply('${this.name}', { action: '${this.name}' }).`)
+      const run = () => { const at = e.place, done = o.run ? guard(`g.supply('${this.name}') run`, () => o.run!(e, at)) : kind!.toss ? g.toss(e as any, { ...kind!.toss, ...o.toss }) : kind!.run!(g, e); if (done === false) a.stock++; else this.did(e); this.write(e) }
       const a = g.abilities(e, { [this.action]: { stock: this.max, every: Infinity, icon: this.icon, label: this.label, spent: t`None left` /* somebody asks for a flare, a stone, a battery and has none */, when: () => o.when ? o.when(e) : kind?.when?.(g, e) ?? true, run, bot: o.bot === false ? false : (me: any, foes: Entity[]) => o.bot ? (o.bot as (m: any, f: Entity[]) => boolean)(me, foes) : !!kind && g.time - this.thought > 9 && kind.bot(g, me, foes) && (this.thought = g.time) > 0 } })[this.action]
       OF.set(a, this); a.on = false; this.by.set(e, a); this.put(e, this.kept[g.players.indexOf(p)] ?? o.count ?? 3)
     }

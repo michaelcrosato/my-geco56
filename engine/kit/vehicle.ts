@@ -10,6 +10,7 @@ import { check, closest, fail, guard, pickNamed, warn } from '../core/errors'
 import { clamp, damp, lerp, smooth, toVec, wrapAngle, yawOf, type Place } from '../core/math'
 import { Body, GROUPS } from '../physics/physics'
 import { Player } from '../input/input'
+import { seatOf, type Seat } from './person'
 import { t } from '../ui/lines'
 import type { CameraMode, CameraOptions, CameraRig } from '../render/camera'
 import { Sculpture } from '../render/sculpt'
@@ -191,10 +192,6 @@ const turnView = (p: Player, x: number, y: number) => { if (!p.local || p.bot ||
 const MEETS = ((256 << 16) | (0xffff & ~4)) >>> 0, SLIPS = ((256 << 16) | (0xffff & ~4 & ~256)) >>> 0
 /** Seconds a roll takes. */
 const ROLL = 0.62
-/** What can be sat in: a vehicle, or what moves by rules of the game's own (kit/actor). */
-type Seat = Entity & { rider?: Entity; player?: Player; leave(): Entity | undefined; control(p: false): unknown }
-/** What somebody sits in, if they do. */
-export const seatOf = (e: Entity): Seat | undefined => { const s = e.parent as Seat | undefined; return s?.rider === e ? s : undefined }
 /** Whoever dies in it falls out beside it, and whoever is no longer in the world leaves it empty. Either way nobody steers it any more. */
 export function letGo(s: Seat) { if (s.g.entities.includes(s.rider!)) s.leave(); else { s.rider = undefined; if (s.player) s.control(false) } }
 /** Something to drive, ride, sail or fly. */
@@ -288,7 +285,7 @@ export class Vehicle extends Entity {
     if (this.rig) this._free()
     this._ob.clear(); this._ob.add(model)
     const rig = this.rig = model.userData.rig ?? rigOf(model, this.kind), s = rig.size; this.look = model.userData.look ?? {}; this.keel = rig.keel ?? s.y * 0.12
-    this._chassis = rig.chassis; this.paint = this.g.materials.paint(this._ob); this.paint.there = 1
+    this._whole(); this._chassis = rig.chassis; this.paint = this.g.materials.paint(this._ob); this.paint.there = 1
     // Where the wheels meet the ground, and the slippery box that meets everything else.
     const hx = Math.max(0.24, s.x * 0.36), hz = s.z * 0.34, w = rig.wheels, zs = w.map((x) => x.z), front = zs.length ? Math.max(...zs) : hz, back = zs.length ? Math.min(...zs) : -hz, side = Math.max(0.24, ...w.map((x) => Math.abs(x.x)))
     this.corners = front - back > 0.3 ? [[side, front], [-side, front], [side, back], [-side, back]] : [[hx, hz], [-hx, hz], [hx, -hz], [-hx, -hz]]

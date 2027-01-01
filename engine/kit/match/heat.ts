@@ -11,7 +11,7 @@ import { figure, type Figure } from '../figure'
 import type { RaceOptions, RacerOptions } from '../race/race'
 
 /** What somebody looks like, to seat them in a boat or to put them on a podium. */
-export const likeness = (e: any): Figure | undefined => e?.look0 ? { ...e.look0 as CreatureLookOptions } : e?.modelName
+export const likeness = (e: any): Figure | undefined => e?.look0 ? { ...e.look0 as CreatureLookOptions } : e?._source?.name
 
 /** Makes the body of somebody for an arena, ready to shove: creatures as balls, people on their feet, and a model of the game's own as a hero that hops along. */
 export function fighter(g: Game, p: Player, who: Figure | undefined, at: any) {

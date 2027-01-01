@@ -19,6 +19,7 @@ import { tokenOf } from './bag/token'
 import { before, eyes } from './bag/eyes'
 import { BagScreen, type Side } from './bag/screen'
 import { keepsOf } from './keep'
+import { playerOf, selfOf } from './person'
 
 export type { BagItem, BagItemOptions, Holding, Stack } from './bag/of'
 export interface BagOptions {
@@ -78,7 +79,7 @@ export class Bag implements BagLike {
     for (const [id, k] of Object.entries(o.start ?? {})) { const left = this.add(id, k, true); if (left) warn(`g.bag({ start }): ${left} of ${k} "${id}" found no room.`, `It has ${n} slots. Give it more, slots: ${Math.min(120, n * 2)}, or fewer things.`) }
     if (o.at) { const e = o.at; if (!(e instanceof Entity)) fail('g.bag({ at }) needs a thing in the world.', "Example: g.bag({ at: g.prop('chest', { pos: [2, 4] }) })."); this.lid = e.object.getObjectByName('lid'); this.shut = this.lid?.rotation.clone(); g.use(e, { label: o.label ?? t`Chest`, ...(this.lid ? { how: 'chest' } : {}), run: (who) => { if (this.lid) g.after(0.4, () => this.open(who)) /* once the hands have it up */; else this.open(who) } }) }
     else if (bar && !g.demo) for (const a of ['inventory', 'next', 'prev']) if (!g.inputs.index.has(a)) { fail(`g.bag() needs the "${a}" action, which this game does not have.`, "Add them all with one word: game({ controls: ['hero', 'bag'], … }). For a store that nobody opens: g.bag({ bar: 0 }).") }
-    if (typeof o.keep === 'string') { const was = g.save[o.keep]; if (was && !g.demo) this.load(JSON.parse(JSON.stringify(was))) } else this.leave = keepsOf(g).put('bag', { get: () => this.save(), set: (v) => { if (v) this.load(v) } })
+    if (typeof o.keep === 'string') { const was = g.save[o.keep]; if (was && !g.demo) this.load(JSON.parse(JSON.stringify(was))); g.onEnd(() => this.writes()) /* who takes the last thing leaves at once */ } else this.leave = keepsOf(g).put('bag', { get: () => this.save(), set: (v) => { if (v) this.load(v) } })
     if (all.length === 1) { const { lying } = bagsOf(g); keepsOf(g).put('lying', { get: () => [...lying].filter((x) => x.e.alive).map(({ id, n, e }) => [id, n, ...e.pos.toArray().map((q) => Math.round(q * 100) / 100)]), set: (v?: [string, number, number, number, number][]) => { for (const x of [...lying]) x.e.remove(); for (const [id, n, x, y, z] of v ?? []) this.lay(id, n, [x, y, z], new Vector3(x, y, z), 0) } }) }
   }
 
@@ -104,10 +105,10 @@ export class Bag implements BagLike {
   /** Puts things in, as add does, and lays before somebody what finds no room, so that nothing is lost: bag.give(hero, { wood: 3 }). Gives how many lie there. at: another place for them. */
   give(who: Entity | undefined, what: Record<string, number>, at?: { x: number; y: number; z: number }): number {
     const left: Record<string, number> = {}; let n = 0; for (const [id, k] of Object.entries(what)) { const m = this.add(id, k); if (m) { left[id] = m; n += m } }
-    const p = at ?? who?.pos ?? this.people[0]?.entity?.pos; if (n && p) this.spill(p, left); return n
+    const p = at ?? (who ?? this.people[0]?.entity)?.place; if (n && p) this.spill(p, left); return n
   }
   /** Says that no more goes in, to those whose bag it is or to one of them, but not again and again. */
-  private full(who?: Entity) { const { g } = this; if (this.o.at || this.o.news === false || g.demo || g.time < this.told) return; this.told = g.time + 4; for (const p of this.people) if (p.local && (!who || p.entity === who)) { p.hud?.toast(t`The bag is full.`, { icon: 'bag', kind: 'warn' }); g.ui?.sound('ui_error') } }
+  private full(who?: Entity) { const { g } = this; if (this.o.at || this.o.news === false || g.demo || g.time < this.told) return; this.told = g.time + 4; for (const p of this.people) if (p.local && (!who || this.player(who) === p)) { p.hud?.toast(t`The bag is full.`, { icon: 'bag', kind: 'warn' }); g.ui?.sound('ui_error') } }
   private told = -1
   /** Takes things out, all or nothing: bag.take('wood', 2), bag.take({ wood: 2, rope: 1 }). False: there was not so much. */
   take(what: string | Record<string, number>, n = 1): boolean {
@@ -120,7 +121,7 @@ export class Bag implements BagLike {
   private get people(): Player[] { return this.o.for ? [this.o.for] : this.g.players.filter((p) => !p.bot || this.g.players.every((q) => q.bot)) }
 
   // ---- the bar and the hand ----
-  private player(who?: Entity) { return who && this.g.players.find((p) => p.entity === who) }
+  private player(who?: Entity) { return who && playerOf(who) }
   /** The slot that somebody has lit, from 0. */
   at(who?: Entity): number { return Math.min(Math.max(0, this.bar - 1), this.lit.get(this.player(who) ?? this.people[0]) ?? 0) }
   /** Lights a slot of the bar: what is in it is in the hand. */
@@ -138,7 +139,7 @@ export class Bag implements BagLike {
   // ---- doing something with it ----
   /** Uses the thing in a slot, as whoever holds it would. False: there is nothing to do with it. */
   use(i: number, who?: Entity): boolean {
-    const s = this.slots[i], x = s && this.item(s.id), e = who ?? this.people[0]?.entity; if (!x || !e || !(x.use || x.heals)) return false; const ok = x.use ? guard(`the use of ${x.id}`, () => x.use!(e)) !== false : e.maxHp > 0 && e.hp < e.maxHp; if (!ok) return false
+    const s = this.slots[i], x = s && this.item(s.id), e = who ?? selfOf(this.people[0]); if (!x || !e || !(x.use || x.heals)) return false; const ok = x.use ? guard(`the use of ${x.id}`, () => x.use!(e)) !== false : e.maxHp > 0 && e.hp < e.maxHp; if (!ok) return false
     if (x.heals) e.heal(x.heals); s.n--; if (!s.n) this.slots[i] = null; this.changed(s.id, -1, true); return true
   }
   /** Lets things fall at a place, that fly into the bag of whoever comes near: bag.spill(tree, { wood: 3 }). */
@@ -148,7 +149,7 @@ export class Bag implements BagLike {
   }
   /** So many metres from a place that way, but never behind a wall. */
   private beside(p: Vector3, a: number, far: number): [number, number, number] {
-    const { g } = this, wall = g.physics?.ray([p.x, p.y + 0.5, p.z], [Math.sin(a), 0, Math.cos(a)], { max: far + 0.25 }), r = wall && !wall.entity?.actor ? Math.max(0, wall.dist - 0.25) : far, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r, y = g.groundAt(x, z); return [x, Math.abs(y - p.y) > 1.5 ? p.y : y, z]
+    const { g } = this, looks = (ignore?: Entity) => g.physics?.ray([p.x, p.y + 0.5, p.z], [Math.sin(a), 0, Math.cos(a)], { max: far + 0.25, ignore }), on = looks(), wall = on?.entity && on.dist < 1e-3 ? looks(on.entity) /* it comes out of that: a car, a tree */ : on, r = wall && !wall.entity?.actor ? Math.max(0, wall.dist - 0.25) : far, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r, y = g.groundAt(x, z); return [x, Math.abs(y - p.y) > 1.5 ? p.y : y, z]
   }
   /** Where he sees what he lets fall: before him, but not hidden by his own back, nor on top of what lies there already. */
   private free(e: Entity): [number, number, number] {
@@ -157,7 +158,7 @@ export class Bag implements BagLike {
   /** Something that lies there and goes into the bag of whoever takes it, as much as finds room. by: he has just dropped it, so it does not jump back into his bag at the next step, but only when he comes back for it. */
   private lay(id: string, n: number, at: [number, number, number], from: Vector3, magnet = 3, by?: Entity) {
     const { g } = this, x = this.item(id), m = modelOf(g, x), { lying } = bagsOf(g), of = (who: Entity) => (bagOf(g, who) as Bag | undefined) ?? this
-    const e: Entity = g.pickup({ ...(m ? { model: m } : g.render && x.icon ? { model: tokenOf(g, x.icon) } : { shape: 'orb' as const }), pos: at, toss: from, magnet, sfx: 'pickup', when: (who) => { if (who === it.by) return false; const B = of(who); if (B.room(id)) return true; if (Math.hypot(who.pos.x - e.pos.x, who.pos.z - e.pos.z) < 1.2) B.full(who); return false }, get: (who) => { const left = of(who).add(id, n); if (left) g.after(0.4, () => this.lay(id, left, at, new Vector3(...at).setY(at[1] + 0.4), 0)) } })
+    const e: Entity = g.pickup({ ...(m ? { model: m } : g.render && x.icon ? { model: tokenOf(g, x.icon) } : { shape: 'orb' as const }), pos: at, toss: from, magnet, sfx: 'pickup', when: (who) => { if (who === it.by) return false; const B = of(who); if (B.room(id)) return true; if (who.dist(e) < 1.2) B.full(who); return false }, get: (who) => { const left = of(who).add(id, n); if (left) g.after(0.4, () => this.lay(id, left, at, new Vector3(...at).setY(at[1] + 0.4), 0)) } })
     const it = { id, n, e, at, by }; lying.add(it); e.on('remove', () => { lying.delete(it) })
   }
   /** Shows it: with a chest both, side by side. */
@@ -196,8 +197,8 @@ export class Bag implements BagLike {
       case 'light': this.light(w.i, p.entity); return
       case 'hold': { if (!s || !this.bar) return; const free = S.findIndex((x, j) => j < this.bar && !x), to = w.i < this.bar ? w.i : free >= 0 ? free : this.at(p.entity); if (to !== w.i) { S[w.i] = S[to]; S[to] = s; this.turn++ } this.light(to, p.entity); say('ui_ok'); return }
       case 'shut': if (this.lid && this.shut) { g.tween(this.lid.rotation, { x: this.shut.x, y: this.shut.y, z: this.shut.z }, 0.3, { ease: 'in' }); g.sfx?.('chest', { at: this.o.at, volume: 0.4, pitch: 0.8 }) } return
-      case 'use': if (this.use(w.i, p.entity)) say('ui_ok'); else say('ui_error'); return
-      case 'drop': { const e = p.entity, n = Math.min(w.n ?? Infinity, s?.n ?? 0); if (!s || !e || !n) return; s.n -= n; if (!s.n) S[w.i] = null; this.changed(s.id, -n, true); this.lay(s.id, n, this.free(e), e.pos.clone().setY(e.pos.y + 1), 0, e); say('ui_ok'); return }
+      case 'use': if (this.use(w.i, selfOf(p))) say('ui_ok'); else say('ui_error'); return
+      case 'drop': { const e = p.entity, n = Math.min(w.n ?? Infinity, s?.n ?? 0); if (!s || !e || !n) return; s.n -= n; if (!s.n) S[w.i] = null; this.changed(s.id, -n, true); this.lay(s.id, n, this.free(e), e.pos.clone().setY(e.pos.y + 1), 0, selfOf(p)); say('ui_ok'); return }
       case 'move': {
         const B = all[w.to], o = B?.slots[w.j]; if (!s || !B || B === this && w.i === w.j || w.j >= B.slots.length) return; const { stack } = this.item(s.id), n = Math.min(w.n ?? s.n, s.n)
         if (!o || o.id === s.id) { const k = Math.min(n, stack - (o?.n ?? 0)); if (k <= 0) return; if (o) o.n += k; else B.slots[w.j] = { id: s.id, n: k }; s.n -= k; if (!s.n) S[w.i] = null } else if (n === s.n) { S[w.i] = o; B.slots[w.j] = s } else return
@@ -215,14 +216,15 @@ export class Bag implements BagLike {
   /** @internal Takes it away, with what is in it. */ _ends() { this.gone = true; this.leave?.(); this.slots.fill(null); this.turn++ }
   /** @internal Somebody else keeps what is in it. */ _lent() { this.leave?.(); return this }
   /** @internal */ tick() {
-    const { g, o } = this; if (o.at || this.gone) return; for (const p of this.people) {
+    const { g, o } = this; if (g.clock.tick % 60 === 0) this.writes(); if (o.at || this.gone) return; for (const p of this.people) {
       const e = p.entity, i = p.input; if (!e?.alive) continue; if (!this.bar) { if (!g.filming && !g.over && g.inputs.index.has('inventory') && i.pressed('inventory') && bagOf(g, e) === this /* his, and no store beside it */) this.open(e); continue }
-      if (!g.filming && !g.over) { if (i.pressed('next')) this.light(this.at(e) + 1, e); if (i.pressed('prev')) this.light(this.at(e) - 1, e); if (i.pressed('inventory')) this.open(e); if (g.inputs.index.has('item') && i.pressed('item')) this.use(this.at(e), e) }
+      if (!g.filming && !g.over) { if (i.pressed('next')) this.light(this.at(e) + 1, e); if (i.pressed('prev')) this.light(this.at(e) - 1, e); if (i.pressed('inventory')) this.open(e); if (g.inputs.index.has('item') && i.pressed('item')) this.use(this.at(e), selfOf(p)) }
       if (p.local && !p.bot && !lent.has(p) && g.inputs.index.has('item')) this.offers(p, this.held(e))
       if (o.hands !== false && e instanceof Character && !e.gun && !g.over) this.carries(e)
     }
-    if (typeof o.keep === 'string' && this.turn !== this.kept && g.clock.tick % 60 === 0 && !g.demo && !g.challenge) { this.kept = this.turn; g.save[o.keep] = this.save() }
   }
+  /** What has changed goes into g.save, under the name that the game has given. */
+  private writes() { const { g, o: { keep }, turn } = this; if (typeof keep !== 'string' || turn === this.kept || this.gone || g.demo || g.challenge) return; this.kept = turn; g.save[keep] = this.save() }
   /** The button under a thumb says what it does with the thing in his hand; for a tool there is none. */
   private offers(p: Player, h?: Holding) {
     const x = h?.item, use = !!(x?.use || x?.heals), key = use ? x!.id : ''; if (this.offered.get(p) === key) return; this.offered.set(p, key); this.g.inputs.button('item', { show: use, label: x?.heals ? t`Eat` /* a button, max 14 */ : undefined, icon: undefined })
@@ -255,11 +257,11 @@ export const bagPlugin: Plugin = {
     addEventListener('keydown', (e) => { const d = /^Digit([1-9])$/.exec(e.code), B = known.get(g); if (!d || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !B?.all.length || g.paused || g.ui?.nav.top || (e.target as Element)?.closest?.('input,textarea') || g.inputs.actions.some((a) => a.keys.includes(e.code))) return; const p = g.player, b = bagOf(g, p?.entity) as Bag | undefined; if (b && +d[1] <= b.bar) g.net.send('$bag', { do: 'light', b: b.index, i: +d[1] - 1 }) })
   },
   sceneStart(g) {
-    known.set(g, { all: [], stalls: [], open: new Map(), lying: new Set() }); shelfOf(g).of = (who) => { const l = bagsOf(g).all.filter((b) => !b.o.at && !b.gone), p = who && g.players.find((q) => q.entity === who); return l.find((b) => b.o.for && b.o.for === p) ?? l.find((b) => !b.o.for) ?? (who ? undefined : l[0]) }
+    known.set(g, { all: [], stalls: [], open: new Map(), lying: new Set() }); shelfOf(g).of = (who) => { const l = bagsOf(g).all.filter((b) => !b.o.at && !b.gone), p = who && playerOf(who); return l.find((b) => b.o.for && b.o.for === p) ?? l.find((b) => !b.o.for) ?? (who ? undefined : l[0]) }
     g.on('controls', () => { for (const b of bagsOf(g).all) b.offered.clear() }); g.on('$bag', (p: Player, w: Wish) => { const b = bagsOf(g).all[w.b]; if (b && !b.gone && !g.over) b.does(p, w) })
   },
   sceneReady(g) { const B = bagsOf(g); B.ready = true; for (const id of shelfOf(g).guessed) if (!g.assets.has('model', id)) odd(g, id) },
-  tick(g) { const { all, lying } = bagsOf(g); for (const b of all) b.tick(); for (const x of lying) if (x.by && (!x.by.alive || Math.hypot(x.by.pos.x - x.at[0], x.by.pos.z - x.at[2]) > AWAY)) x.by = undefined },
+  tick(g) { const { all, lying } = bagsOf(g); for (const b of all) b.tick(); for (const x of lying) if (x.by && (!x.by.alive || x.by.dist(x.e) > AWAY)) x.by = undefined },
   frame(g, dt) { const B = known.get(g); if (!B?.all.length) return; B.bars?.frame(); for (const s of B.open.values()) s.frame(dt) },
   sceneEnd(g) { const B = known.get(g); for (const s of B?.open.values() ?? []) s.close(); known.delete(g) },
 }

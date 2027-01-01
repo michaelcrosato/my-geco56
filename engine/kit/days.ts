@@ -20,7 +20,9 @@ import { hoursOf, type HoursFn } from './days/hours'
 import type { FieldSeason } from './field/crops'
 import type { Weather } from './field/rules'
 import { keepsOf } from './keep'
+import { playerOf, putBack, seatOf, selfOf, standing } from './person'
 import { plain, pour } from './point'
+import { plays, weathers } from './zone'
 
 export interface DaysOptions {
   /** Minutes from waking up to the latest bedtime. Default 14. */ minutes?: number
@@ -147,7 +149,7 @@ export class Days {
   // ---- the night ----
   /** The day is over: lies down, tells what was done, and wakes everybody on the next morning. Whoever takes the way back there gets up again, and the day goes on. With several players it waits until all have gone to bed. */
   async sleep(who?: Entity): Promise<void> {
-    const { g } = this, people = g.players.filter((p) => p.entity?.alive && (!p.bot || g.players.every((q) => q.bot))), p = who && g.players.find((q) => q.entity === who); if (this.asleep || g.over || p?.bot && !people.includes(p) /* a computer player sends nobody to bed */) return
+    const { g } = this, people = g.players.filter((p) => p.entity?.alive && (!p.bot || g.players.every((q) => q.bot))), p = who && playerOf(who); if (this.asleep || g.over || p?.bot && !people.includes(p) /* a computer player sends nobody to bed */) return
     if (p && people.length > 1) { this.inBed.set(p, lies(p.entity!)); const left = people.filter((q) => !this.inBed.has(q) || this.inBed.get(q) && !lies(q.entity!) /* he has got up again */); if (left.length) { g.hud?.toast(t`${p.name} has gone to bed.`, { icon: 'moon' }); return } }
     const up = () => { for (const q of people) if (q.entity instanceof Character) q.entity.steers = true; this.asleep = false }; this.asleep = true; this.inBed.clear(); if (this.told !== this.day) { this.told = this.day; g.emit('evening', this.day, this) } for (const q of people) if (q.entity instanceof Character) q.entity.steers = false; await g.wait(who ? 1.4 : 0.3)
     if (this.o.report !== false && !await this.evening(!!who && this.hour < this.to)) { up(); for (const q of people) if (q.entity instanceof Character && lies(q.entity)) void q.entity.do('stand_up'); return } g.emit('fade', 'out', 0.7); await g.wait(0.8); this.night(); for (const q of people) this.wakes(q); await g.wait(0.35); g.emit('fade', 'in', 0.9); up(); void this.morning()
@@ -165,8 +167,8 @@ export class Days {
   }
   /** Beside his bed, on the side from which he went into it, or where he began the first day. */
   private wakes(p: Player) {
-    const { g } = this, e = p.entity, i = p.index, bed = this.bedOf(p), home = this.homes.get(p); if (!e) return
-    if (bed && e.dist(bed) < 1.9) { /* there he stands already */ } else if (bed) { const free = (s: number) => !g.physics.ray([bed.pos.x, bed.pos.y + 0.7, bed.pos.z], [Math.cos(bed.yaw) * s, 0, -Math.sin(bed.yaw) * s], { max: 1.5, ignore: [bed] }), first = i % 2 ? -1 : 1, side = free(first) ? first : -first, far = 1.15; e.pos.set(bed.pos.x + Math.cos(bed.yaw) * far * side, bed.pos.y, bed.pos.z - Math.sin(bed.yaw) * far * side) } else if (home) { e.pos.copy(home.at); e.yaw = home.yaw }
+    const { g } = this, e = selfOf(p), i = p.index, bed = this.bedOf(p), home = this.homes.get(p); if (!e) return; seatOf(e)?.leave() // a car does not come along to bed
+    if (e.dist(bed ?? home?.at ?? e) < 1.9) { /* there he stands already */ } else if (bed) { const free = (s: number) => !g.physics.ray([bed.pos.x, bed.pos.y + 0.7, bed.pos.z], [Math.cos(bed.yaw) * s, 0, -Math.sin(bed.yaw) * s], { max: 1.5, ignore: [bed] }), first = i % 2 ? -1 : 1, side = free(first) ? first : -first, far = 1.15; e.pos.set(bed.pos.x + Math.cos(bed.yaw) * far * side, bed.pos.y, bed.pos.z - Math.sin(bed.yaw) * far * side) } else if (home) { e.pos.copy(home.at); e.yaw = home.yaw }
     e.vel.set(0, 0, 0); (e as { _snap?(): void })._snap?.(); if (e.maxHp > 0) e.heal(e.maxHp); if (e instanceof Character) void e.do('stand_up'); p.camera?.cut?.()
   }
   private async morning() {
@@ -180,17 +182,17 @@ export class Days {
     const { g, o } = this, s = this.season; if (this.o.weather !== false) this.sky(seconds); if (this.wasSeason !== s) { if (o.land !== false && this.seasons.length > 1) seasoned(g, s, seconds); if (this.wasSeason) g.emit('season', s, this); this.wasSeason = s; if (this.playing) this.tune() }
   }
   private playing = false
-  private tune() { const { g } = this; g.music?.(TUNES[this.season], { fade: 3 }) }
+  private tune() { plays(this.g, TUNES[this.season], { fade: 3 }) }
   private sky(seconds: number) {
-    const { g, today: T } = this, now: WeatherName = FALLS.has(T.weather) ? this.falls(this.hour) ? T.weather : this.hour < T.from ? 'cloudy' : 'fair' : T.weather, white = this.o.land !== false && this.season === 'winter' && this.seasons.length > 1 ? 0.85 : undefined, key = `${now}${white}`; if (key === this.wasWeather || !g.sky) return; this.wasWeather = key; g.sky.set({ weather: now, snowed: white ?? 0, time: this.sunAt(this.hour) }, seconds)
+    const { g, today: T } = this, now: WeatherName = FALLS.has(T.weather) ? this.falls(this.hour) ? T.weather : this.hour < T.from ? 'cloudy' : 'fair' : T.weather, white = this.o.land !== false && this.season === 'winter' && this.seasons.length > 1 ? 0.85 : undefined, key = `${now}${white}`; if (key === this.wasWeather || !g.sky) return; this.wasWeather = key; weathers(g, { weather: now, snowed: white ?? 0, time: this.sunAt(this.hour) }, seconds)
   }
   /** @internal Everything as it was written down. */
   resumes(N: DaysNote) {
     const { g } = this, all = JSON.parse(JSON.stringify({ kits: N.kits, state: N.state, who: N.who })) as Pick<DaysNote, 'kits' | 'state' | 'who'> /* a copy: g.save goes on writing itself down */; this.homes.clear(); for (const p of g.players) if (p.entity) this.homes.set(p, { at: p.entity.pos.clone(), yaw: p.entity.yaw }); pour(g.state, all.state ?? {}); keepsOf(g).give(all.kits); if ((g.save.$dawn as DaysNote | undefined)?.name === N.name) this.dawn = this.day
-    g.players.filter((p) => !p.bot).forEach((p, i) => { const w = all.who[i], e = p.entity, c = p.camera; if (!w || !e) return; e.pos.fromArray(w.at); e.yaw = w.yaw; if (e.maxHp > 0) e.hp = Math.max(1, w.hp); (e as { _snap?(): void })._snap?.(); if (c && (c.mode === 'third' || c.mode === 'first')) c.yaw = w.yaw; c?.cut?.() }); if (N.fell) for (const p of g.players) if (!p.bot) this.wakes(p); g.emit('continued', N.name)
+    g.players.filter((p) => !p.bot).forEach((p, i) => { const w = all.who[i], e = selfOf(p), c = p.camera; if (!w || !e) return; const [x, y, z] = w.at; putBack(e, { x, y, z }, w.yaw); if (e.maxHp > 0 && w.hp > 0 /* earlier versions wrote down the health of the car he sat in */) e.hp = Math.max(1, w.hp); if (c && (c.mode === 'third' || c.mode === 'first')) c.yaw = w.yaw; c?.cut?.() }); if (N.fell) for (const p of g.players) if (!p.bot) this.wakes(p); g.emit('continued', N.name)
   }
-  /** @internal The scene stands: is there music already, and what does everybody call his home? */
-  ready() { const { g } = this; this.playing = this.o.music !== false && !g.music?.now && !g.demo; if (this.playing) this.tune(); const S = g.ui?.shell as unknown as Shell | undefined; if (S && this.own) { S.keeps = true; if (!g.challenge) S.dawn = { label: t`Back to this morning` /* a button of the pause menu, in place of Restart */, text: t`What was done today will be undone.`, run: () => { this.undone = true; g.save.$days = g.save.$dawn; S.go(g.sceneName, g.sceneParams as object) } } } if (!this.homes.size) for (const p of g.players) if (p.entity) this.homes.set(p, { at: p.entity.pos.clone(), yaw: p.entity.yaw }); if (!g.demo && this.waiting().length && !this.o.letterbox) g.after(1, () => void this.reads(g.players[0]?.entity)) }
+  /** @internal The scene stands: is there music already, and what does everybody call his home? Whoever leaves keeps all of it as it is then, while it is still there: what lies on the ground, the cellar that has rotted. */
+  ready() { const { g } = this; g.onEnd(() => this.saves()); this.playing = this.o.music !== false && !g.music?.now && !g.demo; if (this.playing) this.tune(); const S = g.ui?.shell as unknown as Shell | undefined; if (S && this.own) { S.keeps = true; if (!g.challenge) S.dawn = { label: t`Back to this morning` /* a button of the pause menu, in place of Restart */, text: t`What was done today will be undone.`, run: () => { this.undone = true; g.save.$days = g.save.$dawn; S.go(g.sceneName, g.sceneParams as object) } } } if (!this.homes.size) for (const p of g.players) if (p.entity) this.homes.set(p, { at: p.entity.pos.clone(), yaw: p.entity.yaw }); if (!g.demo && this.waiting().length && !this.o.letterbox) g.after(1, () => void this.reads(g.players[0]?.entity)) }
   /** @internal */ tick() {
     const { g } = this; if (g.over) { if (!this.ended) { this.ended = true; this.ends() } return } if (this.asleep || g.filming) return; if (!this.stands && !g.ui?.talk.reading /* no conversation costs anybody who plays alone his afternoon */) { const h = STEP * this.rate; this.hour += h; this.owed += h }
     if (g.clock.tick % 15 === 0 && this.owed) { hoursOf(g).pass(this.owed); this.owed = 0; this.sky(8) } if (this.o.weather !== false && g.clock.tick % 6 === 0) g.sky?.set({ time: this.sunAt(this.hour) }) // the sun, ten times a second
@@ -204,7 +206,7 @@ export class Days {
   /** Writes everything down now. It happens by itself every few seconds and each morning. */
   saves() {
     const { g } = this; this.saved = g.time; if (!this.own || g.challenge || g.over || this.undone) return; const S = g.ui?.shell, params = (plain(g.sceneParams ?? {}) ?? {}) as Record<string, unknown>
-    g.save.$days = { name: this.name, scene: g.sceneName, params, seed: g.seed, run: { mode: S?.run.mode?.id, level: S?.run.level?.id }, state: plain(g.state) ?? {}, who: g.players.filter((p) => !p.bot).map((p) => p.entity ? { at: p.entity.pos.toArray().map((x) => Math.round(x * 100) / 100), yaw: Math.round(p.entity.yaw * 100) / 100, hp: p.entity.hp } : null), kits: keepsOf(g).all() } satisfies DaysNote; if (this.dawn !== this.day) { this.dawn = this.day; g.save.$dawn = g.save.$days }
+    g.save.$days = { name: this.name, scene: g.sceneName, params, seed: g.seed, run: { mode: S?.run.mode?.id, level: S?.run.level?.id }, state: plain(g.state) ?? {}, who: g.players.filter((p) => !p.bot).map((p) => { const e = selfOf(p); return e ? { at: standing(e).toArray().map((x) => Math.round(x * 100) / 100), yaw: Math.round((seatOf(e) ?? e).yaw * 100) / 100, hp: e.hp } : null }), kits: keepsOf(g).all() } satisfies DaysNote; if (this.dawn !== this.day) { this.dawn = this.day; g.save.$dawn = g.save.$days }
   }
   /** Date, clock and weather in a corner. */
   private shows() {
@@ -234,5 +236,5 @@ export const daysPlugin: Plugin = {
   },
   tick(g) { known.get(g)?.tick() },
   frame(g, dt) { dresses(g, dt) },
-  sceneEnd(g) { const d = known.get(g); if (d && !g.over && !g.demo && !d.undone) d.saves(); undresses(g); known.delete(g) },
+  sceneEnd(g) { undresses(g); known.delete(g) },
 }

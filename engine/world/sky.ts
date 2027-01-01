@@ -81,6 +81,8 @@ type Clouds = CloudLook & { /** Where the wind had carried them when they were p
 const _v = new Vector3(), _w = new Vector3(), _c = new Color(), UP = new Vector3(0, 1, 0), GRASS: RGB = [0.115, 0.15, 0.06]
 /** What is there instead of the open sky. */
 const PLACES = ['space', 'indoor', 'hdri', 'picture'] as const
+/** @internal What stays of a sky when something else is asked of it: another weather brings its own clouds and wind, unless they are given again. */
+export const kept = (was: SkyOptions, o: SkyOptions): SkyOptions => { const old = { ...was }; if (o.weather && o.weather !== old.weather) { delete old.clouds; delete old.wind; delete old.amount } return old }
 /** What may change at once without a new sky: the sky that is there only looks and blows a little different. */
 const SOFT = new Set(['time', 'cycle', 'haze', 'tint', 'ground', 'wind', 'windYaw', 'sunYaw', 'stars', 'moon', 'shadows']), alike = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 /** A sky nobody has asked for yet. */
@@ -134,8 +136,7 @@ export class Sky {
   set(o: SkyOptions, seconds = 0) {
     check(o, 'SkyOptions', 'g.sky.set'); if (typeof seconds !== 'number' || !(seconds >= 0)) fail(`g.sky.set() was given ${seconds} as its time.`, "Pass seconds second: g.sky.set({ weather: 'rain' }, 8).")
     if (!this.live) this.start(this.land); this.throws(o); if (!seconds && this.goesOn(o, false)) return
-    // A new weather brings its own clouds and wind, unless they are given again.
-    const old = { ...this.o }, { now } = this, way = o.time === undefined ? this.way : undefined; delete old.time; if (o.weather && o.weather !== old.weather) { delete old.clouds; delete old.wind; delete old.amount }
+    const old = kept(this.o, o), { now } = this, way = o.time === undefined ? this.way : undefined; delete old.time
     const more = this.t === 1 || Object.keys(o).some((k) => k !== 'time' && k !== 'cycle') || PLACES.some((k) => old[k] !== undefined) // the hour alone leaves everything else its pace
     if (['time', 'weather', ...PLACES].some((k) => (o as any)[k] !== undefined)) for (const k of PLACES) if (o[k] === undefined) delete old[k]
     if (!seconds) { this.often(); this.start({ ...old, ...o, time: o.time ?? now.hour }); this.way = way; return }

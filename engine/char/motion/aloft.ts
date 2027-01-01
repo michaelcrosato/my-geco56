@@ -24,7 +24,7 @@ const LONG = 2, OUCH = 0.62
 /** Whose voice he has, as its sounds in the library begin, and how much higher than they were recorded. Nothing if he is silent, or his game has not brought it. */
 function throat(c: Character): readonly [string, number] | undefined {
   const o = typeof c.voice === 'object' ? c.voice : { voice: c.voice }; if (o.voice === false || o.efforts === false) return
-  const model = c.g.assets.meta('model', c.modelName) as { sex?: string; voice?: string } | undefined, his = o.voice ?? model?.voice, kind: string | undefined = his && (SPEAKERS[his]?.like ?? his), man = o.voice && kind ? /^(man|elder|giant|robot)$/.test(kind) : model?.sex === 'm', has = (who: string) => c.g.assets.has('sfx', who + '_hah_1')
+  const model = c._source.meta as { sex?: string; voice?: string }, his = o.voice ?? model.voice, kind: string | undefined = his && (SPEAKERS[his]?.like ?? his), man = o.voice && kind ? /^(man|elder|giant|robot)$/.test(kind) : model.sex === 'm', has = (who: string) => c.g.assets.has('sfx', who + '_hah_1')
   // A model brings the voice of its own sex. Somebody who is told to sound like the other one makes do with it, deeper or higher.
   const own = has(man ? 'male' : 'female'), who = man === own ? 'male' : 'female'; if (!own && !has(who)) return
   return [who, (o.pitch ?? 1) * clamp((GROWN / c.height) ** 0.6, 0.7, 1.7) * (kind === 'child' || kind === 'critter' ? 1.2 : 1) * (own ? 1 : man ? 0.72 : 1.4)]

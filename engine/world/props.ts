@@ -90,6 +90,7 @@ export class Prop extends Entity {
       const copy = this.real()
       if (!this.casts) copy.traverse((o) => { o.castShadow = false })
       for (const c of copy.children.slice()) this._ob.add(c)
+      this._whole()
     }
     return this._ob
   }

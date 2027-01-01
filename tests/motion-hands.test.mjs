@@ -83,6 +83,10 @@ test('whatever a prompt says, at a person and at a thing, what the game wants ha
   for (const label of ['Hug', 'High five', 'Shake hands', 'Carry him', 'Lead the way', 'Take her hand', 'Pet', 'Boost', 'Leg up', 'Tackle', 'Throw']) { const m = await lawn(`g.use(g.character('villager_f_2', { pos: [0, 1.7], rot: Math.PI }), { label: '${label}', run: () => { g.state.did ??= g.clock.tick } })`); await m.put(0, 0.55); const from = m.g.clock.tick; await m.go(1.25, { press: ['interact'] }); if (!(m.g.state.did - from <= 75)) late.push(`${label}, with somebody`); await m.close() }
   assert.deepEqual(late, [])
 })
+test('whoever wears a cape is searched, helped and talked to like anybody else', async () => {
+  const SAY = ['Search', 'Help', 'Examine', 'Talk', 'Wake'], l = await lawn(`g.state.did = {}; ${JSON.stringify(SAY)}.forEach((label, i) => g.use(g.character('adventurer_f', { pos: [i * 4, 1.7], rot: Math.PI }), { label, run: () => { g.state.did[label] = true } }))`)
+  for (const i of SAY.keys()) { await l.put(i * 4, 0.55); await l.go(1, { press: ['interact'] }) } assert.deepEqual(Object.keys(l.g.state.did), SAY); await l.close()
+})
 test('the button says what the next press does: Close at a door or a drawer that is open, and whatever a game says by a function', async () => {
   const L = await lawn(`const S: any = g.state; S.said = []; g.on('usable', (_: any, u: any) => { if (u) S.said.push(u.label) }); g.door({ at: [0, 8], auto: false }); M.drawer([20, 0, 1.1], { label: 'Open' }); M.lever([40, 0, 1.1], { label: () => S.on ? 'Lights off' : 'Lights on', run: () => { S.on = !S.on } })`), { said } = L.g.state
   for (const [x, z, shut, open] of [[0, 7, 'Open', 'Close'], [20, 0, 'Open', 'Close'], [40, 0, 'Lights on', 'Lights off']]) { said.length = 0; await L.put(x, z); for (let i = 0; i < 3; i++) await L.go(1.5, { press: ['interact'] }); assert.deepEqual(said, [shut, open, shut, open]) }
@@ -461,6 +465,11 @@ test('one piece of work after the other: he turns to the next thing while he is 
   await p.go(2); assert.equal(said.length, 3, 'every order was answered'); assert.deepEqual(g.state.rows.map((e) => e.data.n), [1, 1, 1], 'and each was struck once'); await p.close()
 })
 
+test('a press that finds nothing does nothing, also where he has just been told to do something with somebody and is still in the air', async () => {
+  const L = await lawn(`g.state.pal = g.character('adventurer_f', { pos: [0, 1.6], rot: Math.PI, skills: true } as any)`), { h, g } = L
+  for (let n = 1; n < 50; n += 3) { await L.put(0, 0); await L.go(n / 60, { press: ['jump'] }); void h.do('hug', g.state.pal).catch(() => {}); await L.go(0.5, { press: ['interact'] }); assert.ok(!L.moves.includes('pull'), `pulls at nothing ${n} steps after the leap`) }
+  await L.close()
+})
 test('nothing begins unasked, and all of it is the same twice', async () => {
   const run = async () => {
     const L = await lawn(`for (let i = 0; i < 10; i++) { const a = i * 0.63, at = [Math.sin(a) * 6, 0, Math.cos(a) * 6]; M[['lever', 'button', 'valve', 'drawer'][i % 4]](at) } for (const [x, z] of [[3, 2], [-3, -2], [2, -4]]) g.box({ pos: [x, 0.5, z], size: 1, mass: 60, body: 'dynamic' }); for (const [x, z] of [[-3, 3], [0, 4]]) g.carry(g.box({ pos: [x, 0.3, z], size: 0.5, mass: 8, body: 'dynamic' })); const c = g.prop('chair', { pos: [-4, 0], body: 'static' }); g.use(c, { label: 'Sit', run: () => {} }); g.door({ at: [0, -5] })`), { g, h, moves } = L

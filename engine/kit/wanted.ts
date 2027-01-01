@@ -16,7 +16,8 @@ import { Chauffeur } from './traffic/chauffeur'
 import { doorOf } from './garage/board'
 import { purse } from './mission'
 import { restore } from './point'
-import { seatOf, Vehicle } from './vehicle'
+import { seatOf, selfOf } from './person'
+import { Vehicle } from './vehicle'
 
 /** What the police mind: a car taken, somebody run over, another car rammed, one of theirs rammed, a shot, somebody killed, a red light, driving much too fast. */
 export type Crime = 'theft' | 'struck' | 'crash' | 'police' | 'shot' | 'death' | 'red' | 'speed'
@@ -133,7 +134,7 @@ export class Wanted {
   }
   /** Out of the car, hands up; the picture goes dark, and he stands before the station, or where his round began. */
   private takes(s: Suspect, dt: number) {
-    const { g } = this, p = s.player, was = s.taken!, now = s.taken = was + dt, at = (x: number) => was < x && now >= x, who = p.entity as Character | undefined, alone = p.local && !p.bot && g.render.rigs.length === 1; if (!who?.alive || g.over) { s.taken = undefined; return }
+    const { g } = this, p = s.player, was = s.taken!, now = s.taken = was + dt, at = (x: number) => was < x && now >= x, who = selfOf(p) as Character | undefined, alone = p.local && !p.bot && g.render.rigs.length === 1; if (!who?.alive || g.over) { s.taken = undefined; return }
     who.rooted = Math.max(who.rooted ?? 0, 0.1); if (at(UP) || at(UP + 1.4)) who.play?.('help', { speed: 0.6, fade: 0.2 }); if (at(DARK - 0.4) && alone) g.emit('fade', 'out', 0.35)
     if (at(DARK)) {
       seatOf(who)?.leave(); who.stop?.(); restore(g, who, { hp: who.hp, guns: [], hand: -1 }, s.home, s.turn, true); for (const u of this.units) if (u.of === s && u.officer) { u.officer.remove(); u.officer = undefined }
