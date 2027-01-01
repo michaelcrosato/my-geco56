@@ -1,7 +1,8 @@
-// Rooms of several machines on a clock of their own, for people who work on engine/net: node tools/handover.mjs [first seed] [how many] [machines] [--tell]
+// Rooms of several machines on a clock of their own, for people who work on engine/net: node tools/handover.mjs [first seed] [how many] [machines] [--moves] [--tell]
 // The real room, lines and session of the engine; a network that loses and delays; machines that stand still for seconds at the worst moments, as phones and hidden tabs do; and instead of a game a sum of
 // everything that the rules of one get to see. A minute of play takes half a second, and the same seed gives the same room, so what a slow machine shows once in a month is found here in a minute and can be
-// looked at. Now and then it grows calm: then everybody has to be back with the others, in the same round, with the same sum after every step. --tell: what happened in a room that went wrong, or all about one.
+// looked at. Now and then it grows calm: then everybody has to be back with the others, in the same round, with the same sum after every step. --moves: some close the page in the middle of it, and others come in.
+// --tell: what happened in a room that went wrong, or all about one.
 import fs from 'node:fs'
 import path from 'node:path'
 import { ROOT } from './build.mjs'
@@ -21,17 +22,18 @@ let made; const program = () => made ??= esbuild({
   plugins: [{ name: 'light', setup(b) { b.onResolve({ filter: /(input\/input|core\/errors|core\/time|ui\/lines)$/ }, (a) => ({ path: Object.keys(LIGHT).find((k) => a.path.endsWith(k)), namespace: 'light' })); b.onLoad({ filter: /.*/, namespace: 'light' }, (a) => ({ contents: LIGHT[a.path], loader: 'js' })) } }],
 }).then((r) => new Function(...PAGE, `${r.outputFiles[0].text}; return NET`))
 const mix = (h, v) => { h = Math.imul(h ^ v, 0x85ebca6b); h = h << 13 | h >>> 19; return h + 0x27d4eb2f | 0 }, sum = (s) => { let h = 7; for (const c of String(s)) h = mix(h, c.charCodeAt(0)); return h }
+const NAMES = ['Ann', 'Bob', 'Cy', 'Dee', 'Eve', 'Fay', 'Gus', 'Hal']
 /** Everything that hangs on promises has run, as between two events of a page. */ const settled = () => new Promise((r) => setImmediate(r))
 
 /** Plays one room: rounds of play with machines that stand still, each ended by a calm. Gives what was wrong, in a line, or undefined; and how often the lead changed, how many steps there were and how many were compared. */
-export async function room(seed, size = 3, { rounds = 3 } = {}) {
+export async function room(seed, size = 3, { rounds = 3, moves = false } = {}) {
   let r = seed * 2654435761 | 0; const dice = () => { r = r + 0x6d2b79f5 | 0; let t = Math.imul(r ^ r >>> 15, 1 | r); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }, make = await program()
   let now = 1000, count = 0, calm = true; const all = [], told = [], boards = new Map(), named = (id) => all.find((m) => m.room.me.id === id)?.name ?? '?'
   const say = (m, ...a) => { const s = m.session, at = s?.scene?.at ?? 0; told.push(`${(now / 1000).toFixed(2).padStart(7)} ${m.name} ${m.room?.leads ? 'leads' : 'with ' + named(m.room?.host)}, term ${m.room?.term}, step ${(s?.step ?? 0) - at + 1} of ${(s?.log?.last ?? 0) - at + 1}: ${a.join(' ')}`) }
 
-  for (let i = 0; i < size; i++) {
+  const arrives = (i) => {
     // ---- a machine: its clock, and what it has still to do. Whoever stands still does it all later, in the same order ----
-    const m = { name: ['Ann', 'Bob', 'Cy', 'Dee', 'Eve', 'Fay', 'Gus', 'Hal'][i], until: 0, todo: [] }, clock = () => Math.max(now, m.until), rate = [60, 30, 47, 60, 24, 60][i % 6]; all.push(m)
+    const m = { name: NAMES[i % 8] + (i < 8 ? '' : ` ${1 + (i >> 3)}`), until: now, todo: [] }, clock = () => Math.max(now, m.until), rate = [60, 30, 47, 60, 24, 60][i % 6]; all.push(m)
     const later = (ms, fn, waits = true) => { const e = { t: clock() + Math.max(0, ms || 0), nr: count++, fn, waits, off: false }, q = m.todo; let k = q.length; q.push(e); while (k > 0 && (q[k - 1].t < e.t || q[k - 1].t === e.t && q[k - 1].nr < e.nr)) q[k] = q[--k]; q[k] = e; return e }
     const every = (ms, fn) => { const h = { off: false }, go = () => { if (h.off) return; h.e = later(ms, go); fn() }; h.e = later(ms, go); return h }, stop = (h) => { if (h) { h.off = true; if (h.e) h.e.off = true } }, block = (ms) => { m.until = clock() + ms }; m.later = later; m.block = block
     class Board { constructor(name) { this.all = boards.get(name) ?? boards.set(name, new Set()).get(name); this.all.add(this); this.later = later } postMessage(d) { const data = d.slice(), t = clock(); for (const b of this.all) if (b !== this) b.later(t - now + 1 + dice() * 2, () => b.onmessage?.({ data }), false) } close() { this.all.delete(this) } }
@@ -59,33 +61,37 @@ export async function room(seed, size = 3, { rounds = 3 } = {}) {
     every(400, () => { if (!calm && dice() < 0.045) stands(dice() < 0.5 ? 300 + dice() * 2500 : 2000 + dice() * 9000) })
 
     // ---- who is there, as engine/net/net.ts puts it together ----
-    const R = m.room = new NET.Room('handover', { id: NET.newId(), name: m.name, seats: 1, data: [] }, { where: ['tabs'], ice: [], sim: { ping: 80, jitter: 20, loss: 2 }, max: size, version: '1' }, {
-      change() {}, hello: () => session.greeting(), lost: () => session.lost, data: (from, d) => session.data(from, d), closed: () => false, joined: (x, h) => { say(m, `${x.name} came in`); session.joined(x, h) }, left: (x) => { say(m, `${x.name} is gone`); session.left(x) },
+    const R = m.room = new NET.Room('handover', { id: NET.newId(), name: m.name, seats: 1, data: [] }, { where: ['tabs'], ice: [], sim: { ping: 80, jitter: 20, loss: 2 }, max: size + 1, version: '1' }, {
+      change() {}, hello: () => session.greeting(), lost: () => session.lost || !!R.facts.playing && !session.on, data: (from, d) => session.data(from, d), closed: () => false, joined: (x, h) => { say(m, `${x.name} came in`); session.joined(x, h) }, left: (x) => { say(m, `${x.name} is gone`); session.left(x) },
       led: (old) => { say(m, `no longer with ${named(old)}`); session.led(old) }, over: (why) => { m.over = why || 'left'; say(m, 'out:', m.over); session.stop() },
-    }), session = m.session = new NET.Session({ g, room: R, rules: { max: size, bots: true, leave: 'bot', shared: new Map(), keep: true, outfit() {} }, own, go, event: (kind) => { if (kind === 'start' || kind === 'stop') { g.pace = kind === 'start' ? () => session.advance() : undefined; R.facts = { ...R.facts, playing: kind === 'start' }; if (R.leads) R.share() } if (kind !== 'wait') say(m, kind) } })
-    later(5, picture)
-  }
+    }), session = m.session = new NET.Session({ g, room: R, rules: { max: size + 1, bots: true, leave: 'bot', shared: new Map(), keep: true, outfit() {} }, own, go, event: (kind) => { if (kind === 'start' || kind === 'stop') { g.pace = kind === 'start' ? () => session.advance() : undefined; R.facts = { ...R.facts, playing: kind === 'start' }; if (R.leads) R.share() } if (kind !== 'wait') say(m, kind) } })
+    later(5, picture); return m
+  }; for (let i = 0; i < size; i++) arrives(i)
 
   // ---- time ----
   /** Lets so many milliseconds go by, or fewer if what is waited for has come. */
   const pass = async (ms, until) => {
     for (const end = now + ms; ;) {
-      let who, t = Infinity; for (const m of all) { while (m.todo.length && m.todo.at(-1).off) m.todo.pop(); const e = m.todo.at(-1); if (e && Math.max(e.t, m.until) < t) { who = m; t = Math.max(e.t, m.until) } } if (t > end) { now = end; return !until }
+      let who, t = Infinity; for (const m of all) if (!m.gone) { while (m.todo.length && m.todo.at(-1).off) m.todo.pop(); const e = m.todo.at(-1); if (e && Math.max(e.t, m.until) < t) { who = m; t = Math.max(e.t, m.until) } } if (t > end) { now = end; return !until }
       now = Math.max(now, t); const e = who.todo.pop(); try { e.fn() } catch (x) { who.failed ??= x.stack; say(who, 'error:', x.stack) } if (e.waits) await settled(); if (until?.()) return true
     }
   }
-  const host = () => { const l = all.filter((m) => m.room.leads && !m.over); return l.length === 1 ? l[0] : undefined }
+  const there = () => all.filter((m) => !m.gone && !(m.over && (m.late || /full/.test(m.over))) /* whoever comes while the host sleeps, or finds no place, or no longer, is told so */), host = () => { const l = there().filter((m) => m.room.leads && !m.over); return l.length === 1 ? l[0] : undefined }
   /** Everybody is there, follows the one host, and has nothing to catch up on. */
-  const together = () => { const H = host(); return !!H && !H.session.gather && all.every((m) => { const s = m.session; return s.on && !s.stale && !s.starting && !s.entering && !s.catching && m.room.status === 'open' && m.room.term === H.room.term && m.until <= now && (m === H || !H.room.member(m.room.me.id)?.away && H.session.guests.has(m.room.me.id) && s.reign === H.session.reign && H.session.log.last - s.step < 40) }) }
-  const views = () => all.map((m) => `${m.name} ${m.over ? 'is out: ' + m.over : `${m.room.leads ? 'leads' : `with ${named(m.room.host)}`} (${m.room.status}, term ${m.room.term}${m.session.stale ? ', waits for everything' : ''})`}`).join('; ')
+  const together = () => { const H = host(); return !!H && !H.session.gather && there().every((m) => { const s = m.session; return s.on && !s.stale && !s.starting && !s.entering && !s.catching && m.room.status === 'open' && m.room.term === H.room.term && m.until <= now && (m === H || !H.room.member(m.room.me.id)?.away && H.session.guests.has(m.room.me.id) && s.reign === H.session.reign && H.session.log.last - s.step < 40) }) }
+  const views = () => there().map((m) => `${m.name} ${m.over ? 'is out: ' + m.over : `${m.room.leads ? 'leads' : `with ${named(m.room.host)}`} (${m.room.status}, term ${m.room.term}${m.session.stale ? ', waits for everything' : ''})`}`).join('; ')
+  /** How each sees the room, for whoever wants to find out what went wrong. */
+  const inside = () => { for (const m of there()) { const R = m.room, ago = (t) => t ? ((now - t) / 1000).toFixed(1) : '-'; say(m, `${m.session.on ? '' : 'plays nothing, '}${m.session.catching ? 'catches up, ' : ''}${m.session.starting ? 'is about to begin, ' : ''}looks for a host since ${ago(R.seeking)}, has lost one since ${ago(R.lostAt)}; there: ${R.members.map((x) => named(x.id) + (x.away ? ' (away)' : '')).join(', ')}; knocked: ${[...R.adrift ?? []].map(([id, t]) => `${named(id)} ${ago(t)}`).join(', ')}; agreed: ${[...R.agreed].map(named).join(', ')}; lines: ${[...R.lines].map(([id, l]) => `${named(id)} ${l.kind} heard ${ago(l.heard)} busy ${l.busy}`).join(', ')}`) } }
   let compared = 0; const result = (wrong) => ({ seed, wrong: wrong ?? (all.find((m) => m.failed) && `${all.find((m) => m.failed).name}: ${all.find((m) => m.failed).failed}`), told, terms: Math.max(...all.map((m) => m.room.term)), steps: Math.max(...all.map((m) => m.session.step)), compared })
 
   const [A, ...others] = all; void A.room.create('BCDF'); await pass(1200); for (const m of others) void m.room.join('BCDF'); if (!await pass(15000, () => A.room.here.length === size && others.every((m) => m.room.status === 'open'))) return result(`not everybody came in: ${views()}`)
   A.session.start('play', {}); await pass(8000, () => all.every((m) => m.session.scene && m.session.step - m.session.scene.at > 60))
   for (let n = 1; n <= rounds; n++) {
-    calm = false; const H = host(); if (H) { say(H, 'asks for another round'); H.session.order({ o: 'go', name: 'play', params: {}, how: 0.1 }) } await pass(6000 + dice() * 20000); calm = true
-    for (let k = 0; ; k++) { if (!await pass(90000, together) || k > 20) return result(`round ${n}: not together again after a minute and a half of calm: ${views()}`); await pass(1500); if (together()) break }
-    const L = host(); for (const m of all) if (m !== L) {
+    calm = false; const H = host(); if (H) { say(H, 'asks for another round'); H.session.order({ o: 'go', name: 'play', params: {}, how: 0.1 }) } 
+    await pass(3000 + dice() * 10000); if (moves && there().length > 2 && dice() < 0.5) { const l = there(), m = l[Math.floor(dice() * l.length)]; if (dice() < 0.5) { say(m, 'leaves'); m.room.leave(); await pass(900) } else say(m, 'closes the page without a word'); m.gone = true; m.todo.length = 0 }
+    await pass(1000 + dice() * 6000); if (moves && there().length < size + 1 && dice() < 0.5) { const m = arrives(all.length); m.late = true; say(m, 'opens the page'); void m.room.join('BCDF') } await pass(2000 + dice() * 6000); calm = true
+    for (let k = 0; ; k++) { if (!await pass(90000, together) || k > 20) { inside(); return result(`round ${n}: not together again after a minute and a half of calm: ${views()}`) } await pass(1500); if (together()) break }
+    const L = host(); for (const m of there()) if (m !== L) {
       if (m.scene !== L.scene) return result(`round ${n}: ${m.name} plays another round than ${L.name}`)
       for (const [k, v] of L.steps) if (m.steps.has(k)) { compared++; if (m.steps.get(k) !== v) return result(`round ${n}: ${m.name} and ${L.name} differ from step ${k - L.scene + 1} on, although both believe that they are together`) }
     }
@@ -94,7 +100,7 @@ export async function room(seed, size = 3, { rounds = 3 } = {}) {
 }
 
 if (import.meta.filename === process.argv[1]) {
-  const [from = '1', many = '20', size = '3'] = process.argv.slice(2).filter((a) => !a.startsWith('--')), tell = process.argv.includes('--tell'), t = Date.now(); let wrong = 0, terms = 0, steps = 0
-  for (let seed = +from; seed < +from + +many; seed++) { const r = await room(seed, +size); terms += r.terms; steps += r.steps; if (r.wrong) { wrong++; console.log(`seed ${seed}: ${r.wrong}`) } if (tell && (r.wrong || +many === 1)) console.log(r.told.join('\n')) }
+  const [from = '1', many = '20', size = '3'] = process.argv.slice(2).filter((a) => !a.startsWith('--')), tell = process.argv.includes('--tell'), moves = process.argv.includes('--moves'), t = Date.now(); let wrong = 0, terms = 0, steps = 0
+  for (let seed = +from; seed < +from + +many; seed++) { const r = await room(seed, +size, { moves }); terms += r.terms; steps += r.steps; if (r.wrong) { wrong++; console.log(`seed ${seed}: ${r.wrong}`) } if (tell && (r.wrong || +many === 1)) console.log(r.told.join('\n')) }
   console.log(`${many} rooms of ${size}: ${wrong} went wrong; the lead changed ${terms} times in ${steps} steps (${((Date.now() - t) / 1000).toFixed(0)} s)`); process.exit(wrong ? 1 : 0)
 }

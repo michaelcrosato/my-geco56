@@ -351,7 +351,7 @@ export class Session {
   }
   /** By a clock of its own, where so many packets a second are asked for whatever the screen does. */
   beat() { const t = performance.now(); if (!this.on || !this.scene || this.starting) return; if (this.leads) this.flush(t); else this.sendInput(false) }
-  private tellReigns(to: string) { this.room.send(to, new Writer().u8(NOTE).json({ o: 'reigns', term: this.room.term, reigns: this.log.reigns, last: this.log.last }).done(), true) }
+  private tellReigns(to: string) { this.room.send(to, new Writer().u8(NOTE).json({ o: 'reigns', term: this.room.term, reigns: this.log.reigns, first: this.log.first, last: this.log.last }).done(), true) }
   private sendSteps(id: string, x: Guest, max: number, sure: boolean): number {
     const w = new Writer(sure ? 32768 : 512).u8(STEPS).num(this.room.term).num(this.reign).num(x.feed.seq).num(x.feed.used).u8(Math.round(this.rate * 100)), to = this.log.write(w, Math.max(x.have, x.bulk) + 1, max)
     this.room.send(id, w.done(), sure); return to
@@ -381,7 +381,7 @@ export class Session {
       const o = r.json()
       if (o.o === 'over') { if (this.on && !this.leads && from === this.room.host) { this.stop(); this.h.go('title', {}, 0.3) } }
       else if (o.o === 'differ') { this.differed++; this.differ ??= { step: o.step, peer: from }; this.h.event('differ'); this.mend() }
-      else if (o.o === 'reigns') { if (this.leads) this.given = { from, reigns: o.reigns, last: o.last }; else if (from === this.room.host && o.term === this.room.term && this.on && !this.stale) this.measure(o.reigns, o.last) }
+      else if (o.o === 'reigns') { if (this.leads) this.given = { from, reigns: o.reigns, last: o.last }; else if (from === this.room.host && o.term === this.room.term && this.on && !this.stale) this.measure(o.reigns, o.first, o.last) }
       else if (o.o === 'whose') { const x = this.guests.get(from); if (x) { x.told = false; x.bulk = 0 } }
       else if (o.o === 'anew') { const m = this.room.member(from); if (this.leads && this.on && m) this.joined(m, { on: true }) }
       else if (o.o === 'want') { if (!this.leads) this.tellReigns(from); const w = new Writer(32768).u8(STEPS).num(this.room.term).num(this.leads ? this.reign : 0).num(0).num(0).u8(100); this.log.write(w, o.from, this.room.cast ? this.room.most : 1e7); this.room.send(from, w.done(), true) }
@@ -401,10 +401,11 @@ export class Session {
   private wonder() { const t = performance.now(); if (t - this.wonderedAt < 500) return; this.wonderedAt = t; this.room.send(this.room.host, new Writer().u8(NOTE).json({ o: 'whose' }).done(), true) }
   /**
    * Guest: whose steps the host has. The numbers of steps say nothing: while the lead went from hand to hand, two machines may each have made a step 300 of their own. What this one has beyond the last
-   * step that is the same never happened. If it has played some of that it plays the scene again, from its own log; and if even the scene began otherwise, it needs everything anew.
+   * step that is the same never happened. If it has played some of that it plays the scene again, from its own log; and if even the scene began otherwise, or the host's log begins only after that, for it has
+   * come in there itself, it needs everything anew.
    */
-  private measure(reigns: [number, number][], last: number) {
-    const s = this.starting ?? this.entering ?? this.scene, same = this.log.same(reigns, last); if (same < s.at - 1) { this.forget(); this.room.send(this.room.host, new Writer().u8(NOTE).json({ o: 'anew' }).done(), true); return }
+  private measure(reigns: [number, number][], first: number, last: number) {
+    const s = this.starting ?? this.entering ?? this.scene, same = this.log.same(reigns, last); if (same < Math.max(s.at, first) - 1) { this.forget(); this.room.send(this.room.host, new Writer().u8(NOTE).json({ o: 'anew' }).done(), true); return }
     this.reign = reigns[reigns.length - 1][1]; this.log.cut(same + 1); this.log.reigns = reigns; if (this.step > same && !this.starting) this.starting = { ...this.scene }
   }
   /** Nothing that this machine has played counts for the others: it stands until it has been told everything. */

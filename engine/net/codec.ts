@@ -84,9 +84,9 @@ export class Log {
   drop(step: number) { const i = step - this.first, at = this.ends[i - 1]; this.b.copyWithin(0, at, this.n); this.n -= at; this.ends = this.ends.slice(i).map((e) => e - at); this.first = step; this.reigns = this.reigns.filter((_, k, l) => (l[k + 1]?.[0] ?? Infinity) > step) }
   /** Forgets this step and all after it. A log that does not reach so far stays as it is: to make a list longer would fill it with steps that nobody has heard. */
   cut(step: number) { this.ends.length = Math.max(0, Math.min(this.ends.length, step - this.first)); this.n = this.ends[this.ends.length - 1] ?? 0 }
-  /** Writes steps from one number on, as many as fit; gives the last one written. */
+  /** Writes steps from one number on, as many as fit; gives the last one written. Of those before its first it knows nothing. */
   write(w: Writer, from: number, max: number): number {
-    let to = from - 1, size = 0; while (to < this.last) { const k = this.get(to + 1).length + 1; if (size && size + k > max) break; size += k; to++ }
+    from = Math.max(from, this.first); let to = from - 1, size = 0; while (to < this.last) { const k = this.get(to + 1).length + 1; if (size && size + k > max) break; size += k; to++ }
     w.num(from).num(to - from + 1); for (let s = from; s <= to; s++) w.block(this.get(s)); return to
   }
   /** Takes steps from a packet; those it has already are skipped, and a gap leaves the rest for the next packet. */

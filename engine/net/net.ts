@@ -163,7 +163,7 @@ export class Net {
     if (!this.enabled) fail('This game is not set up for online play.', 'Add it: game({ players: { max: 4, online: true } }).')
     this.leave(); this.why = ''; const picks = (this.g.config as any).menu?.picks; if (picks && !this.brings[0]) this.brings[0] = Object.fromEntries(Object.entries(this.own.$picks ?? {}).filter(([k]) => k in picks))
     const room: Room = this.room = new Room(sourceOf(this.g.config.title), { id, name: this.name, seats: this.seats, data: this.brings }, this.setup, {
-      change: () => this.tell('change'), hello: () => session.greeting(), lost: () => session.lost, data: (from, d) => session.data(from, d),
+      change: () => this.tell('change'), hello: () => session.greeting(), lost: () => session.lost || !!room.facts.playing && !session.on, data: (from, d) => session.data(from, d),
       closed: (m) => session.on && !this.late && !session.seats.some((s) => s.peer === m.id) /* whoever has a place in it may come back */,
       joined: (m, hello) => { session.joined(m, hello); this.tell('in', this.person(m)) },
       left: (m) => { const who = this.person(m); session.left(m); this.tell('out', who) },
