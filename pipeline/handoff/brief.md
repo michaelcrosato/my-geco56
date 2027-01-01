@@ -28,7 +28,7 @@ CLAUDE.md, GUIDE.md, [../notes/CONTRACT.md](../notes/CONTRACT.md) (all of it: ho
 - A game that does not use your thing must not get slower or different.
 - Every text a player can read goes through t (docs words). New methods of g are entered in engine/needs/physics.json. A kit brings its own computer player or teaches g.bot: what the computer cannot play cannot be tested, filmed or offered as a challenge.
 - Docs: one page per theme or a part of one, under 900 words, with an example that runs. GUIDE.md stays under 11,000 characters and is full: a new line needs an old one to go. Words an agent may search for go into ASKED in tests/docs-command.test.mjs. Say nothing anywhere about how big a finished game should be.
-- Tests: a few that say something for the future, cheap, in the style of their neighbours. Never skip a test to get green; change a limit only with the reason beside it.
+- Tests: a few that say something for the future, cheap, in the style of their neighbours. Never skip a test to get green; change a limit only with the reason beside it. Scripts of your own compare things of the engine with `===` or by name: a failing `assert.equal(hero, friend)` writes out the whole engine, gigabytes of it (tests/part.mjs sees to that for tests).
 - Before every commit look at `git status`: no scratch files, nothing under games/. Commit in sensible steps with plain messages, and `[skip ci]` in those that are only steps on the way.
 - Never push, never open a pull request, never touch the trunk.
 
