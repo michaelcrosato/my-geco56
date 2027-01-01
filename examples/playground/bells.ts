@@ -23,7 +23,7 @@ function rings(g: Game, e: Prop, [x, y, z]: V3, r: number, ring: (who: Character
 }
 /** On a post to the left of the way that somebody comes; face: that way. */
 export function bell(y: Yard, [x, up, z]: V3, face = 0) {
-  const { g } = y, at = y.to(x, up, z), wood = (left: number, h: number, size: V3, tip = 0) => y.block('oak', [x + Math.cos(face) * left, h, z - Math.sin(face) * left], size, { turn: face + Math.PI / 2, tip, air: true }); wood(1.5, (up + 0.6) / 2, [0.16, up + 0.6, 0.16]); wood(0.75, up + 0.5, [0.12, 0.12, 1.7]); wood(1.21, up + 0.23, [0.09, 0.09, 0.72], 0.78)
+  const { g } = y, at = y.to(x, up, z), wood = (left: number, h: number, size: V3, tip = 0, shade = false) => y.block('oak', [x + Math.cos(face) * left, h, z - Math.sin(face) * left], size, { turn: face + Math.PI / 2, tip, air: !shade, shade }); wood(1.5, (up + 0.6) / 2, [0.16, up + 0.6, 0.16], 0, true /* nobody runs into it, but it hides whoever stands behind it */); wood(0.75, up + 0.5, [0.12, 0.12, 1.7]); wood(1.21, up + 0.23, [0.09, 0.09, 0.72], 0.78)
   rings(g, mold(g).put({ pos: y.to(x, up + 0.44, z), rot: face + y.turn, shadow: false }), at, 0.55, () => { g.sfx('bell_ding', { at }) })
 }
 /** A rope that hangs out of a bell, so many metres down. It rings whenever somebody on it swings through its lowest point. */

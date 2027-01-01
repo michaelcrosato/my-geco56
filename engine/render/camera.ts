@@ -134,6 +134,7 @@ export class CameraRig {
   focus = 10
   /** Entity the view keeps in frame together with the target, as in lock-on. */
   locked?: Entity
+  /** @internal A part of the level turns it just now. */ led = false
   /** Radians the view leans to one side. */
   roll = 0
   /** @internal places that a view of a group keeps in the picture as well */ also: Vector3[] = []
@@ -324,7 +325,7 @@ export class CameraRig {
   private readonly asked = { far: 1, tilt: 0, /** How much of the pitch is theirs, 0 to 1. */ firm: 0, swing: 0, fov: 0 }
   /** @internal Parts of the level may ask for another view while its target is there, at p: that moves what it aims at, and says how much further off, higher, further round and how wide it shall be. */
   asks(at: Vector3, p: Vector3, fov: number, dt: number) {
-    const A = this.asked; A.far = 1; A.tilt = A.firm = A.swing = 0; A.fov = fov; let led = false
+    const A = this.asked; A.far = 1; A.tilt = A.firm = A.swing = 0; A.fov = fov; this.led = false
     const first = this.g.render.rigs[0].hints, { heed } = this; for (const l of this.hints === first ? [first] : [first, this.hints]) for (const x of l) if (!heed.has(x)) heed.set(x, { k: 0, there: false }) // a place asks everybody who comes to it
     for (const [x, m] of heed) {
       // From behind somebody it holds until the eye has left the place as well: else that sinks into the wall over which it has just looked. It has left it once and for all, for without that view it may be inside again.
@@ -333,9 +334,9 @@ export class CameraRig {
       if (q.look !== undefined) { toVec(q.look, _k, (a, b) => this.g.groundAt(a, b)); if ((q.look as any).pos) _k.y += ((q.look as any).height ?? 1) * 0.5; at.lerp(_k, (q.share ?? 0.4) * k) } if (q.height) at.y += q.height * k; if (q.distance) A.far += (q.distance / Math.max(0.1, this.distance) - A.far) * k /* where two places overlap the later one counts */; if (q.pitch !== undefined) { A.tilt += (q.pitch - this.pitch - A.tilt) * k; A.firm = Math.max(A.firm, k) } if (q.fov) A.fov += (q.fov - A.fov) * k
       if (q.yaw === undefined) continue; const to = typeof q.yaw === 'number' ? q.yaw : q.yaw.reduce((a, b) => Math.abs(angleTo(this.yaw, b)) < Math.abs(angleTo(this.yaw, a)) ? b : a)
       // From behind somebody his own way of looking comes round, for the stick goes by that. Whoever runs through with the stick held has the old one back afterwards.
-      if (this.mode !== 'third' || q.look !== undefined) A.swing += (angleTo(this.yaw, to) - A.swing) * k; else if (inside) { led = true; if (this.fresh) this.yaw = to; else if (this.idle > 0.8) { this.leads(to, 3.4 * k, dt); if (comes && this.kept) this.kept.back = true } }
+      if (this.mode !== 'third' || q.look !== undefined) A.swing += (angleTo(this.yaw, to) - A.swing) * k; else if (inside) { this.led = true; if (this.fresh) this.yaw = to; else if (this.idle > 0.8) { this.leads(to, 3.4 * k, dt); if (comes && this.kept) this.kept.back = true } }
     }
-    if (!led && this.kept?.back) { this.leads(this.kept.yaw, 3.4, dt); if (Math.abs(angleTo(this.yaw, this.kept.yaw)) < 0.01) this.kept.back = false } return A
+    if (!this.led && this.kept?.back) { this.leads(this.kept.yaw, 3.4, dt); if (Math.abs(angleTo(this.yaw, this.kept.yaw)) < 0.01) this.kept.back = false } return A
   }
   /** @internal */
   update(dt: number) {

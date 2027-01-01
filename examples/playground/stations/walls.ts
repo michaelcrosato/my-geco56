@@ -4,7 +4,7 @@ import { clamp } from 'geco'
 import { bellRope } from '../bells'
 import { ruin } from '../castle'
 import type { Body } from '../keys'
-import type { Mat, V3 } from '../mason'
+import { slim, type Mat, type V3 } from '../mason'
 import { SIZE } from '../sizes'
 import { station, type Station, type Yard } from '../yard'
 
@@ -61,9 +61,9 @@ export const walls: Station[] = [
   station({ id: 'bars', at: [3.2, 18], face: LEFT, from: [-5.2, 0], with: 'rope', say: 'Jump up to the bars, and go to their end.', moves: ['bars'], show: 'run 0.42, jump 0.3, until bars, run 2.2, crouch, until land, run 0.2, stop 0.5', build: pergola }),
   station({ id: 'highbar', at: [9.1, 18], face: LEFT, from: [-4.6, 0], with: 'rope', say: 'Swing round the bar, then fly on to the rail.', moves: ['high_bar'], bell: [4.6, 4.3, 0], show: 'run 0.6, jump 0.3, until high_bar, run 1.92, jump 0.3, until land, run 0.2, stop 0.5', 
     build(y) {
-      // The pole of a clothes line, on which the washing hangs.
+      // The pole of a clothes line, on which the washing hangs. It thins out before an eye, as signs do.
       y.bar({ at: [0, 2.75, 0], rot: LEFT }); y.block('oak', [0, 1.3, -4.3], [0.12, 2.6, 0.12]).block('chalk', [0, 2.42, -2.55], [0.02, 0.02, 3.5], { air: true, round: 0 })
-      for (const [mat, z, w, long] of [['chalk', -1.5, 0.9, 1.3], ['cloth', -2.5, 0.7, 0.9], ['leaf', -3.45, 0.85, 1.15]] as const) y.prism(mat, [[-w / 2, 0], [w / 2, 0], [w / 2, -long], [w / 6, -long - 0.06], [-w / 5, -long + 0.05], [-w / 2, -long - 0.03]], 0.02, [0, 2.42, z], LEFT, { air: true })
+      for (const [mat, z, w, long] of [['chalk', -1.5, 0.9, 1.3], ['cloth', -2.5, 0.7, 0.9], ['leaf', -3.45, 0.85, 1.15]] as const) y.over({ least: 0.15, ...slim(y.to(0, 0, z), 0.75) }, () => y.prism(mat, [[-w / 2, 0], [w / 2, 0], [w / 2, -long], [w / 6, -long - 0.06], [-w / 5, -long + 0.05], [-w / 2, -long - 0.03]], 0.02, [0, 2.42, z], LEFT, { air: true }))
     } }),
   station({ id: 'rail', at: [17.4, 22], face: LEFT, from: [-6.9, -4], with: 'rope', say: 'Leap off its end, and you are on the roof.', moves: ['rail'], show: 'run 0.62, jump 0.3, until rail, run 0.8, jump 0.3, until land, run 0.3, stop 0.5', build(y) { y.rail([[-4.2, 0.8, -4], [1.4, 0.95, -4], [2.8, 1.35, -2.6], [2, 2.2, 1.4], [-0.4, 3.1, 5.7]], { color: '#2f86dd' }) } }),
 
@@ -87,8 +87,8 @@ export const walls: Station[] = [
 
 /** Bars for hands under a roof of roses. */
 function pergola(y: Yard) {
-  y.bars([-2.8, 2.6, 0], [2.8, 2.6, 0], { w: 1.06, posts: false }); for (const x of [-2.6, 0, 2.6]) { for (const s of [-1, 1]) y.block('trim', [x, 1.6, s * 0.95], [0.2, 3.2, 0.2], { round: 0.03 }); y.block('oak', [x, 3.24, 0], [0.16, 0.18, 2.7], { air: true }) }
-  for (const s of [-1, 1]) y.block('oak', [0, 3.08, s * 0.95], [6.2, 0.16, 0.14], { air: true }); for (const s of [-0.5, 0, 0.5]) y.block('oak', [0, 3.36, s * 1.6], [6.4, 0.08, 0.08], { air: true })
+  y.bars([-2.8, 2.6, 0], [2.8, 2.6, 0], { w: 1.06, posts: false }); for (const x of [-2.6, 0, 2.6]) { for (const s of [-1, 1]) y.block('trim', [x, 1.6, s * 0.95], [0.2, 3.2, 0.2], { round: 0.03 }); y.block('oak', [x, 3.24, 0], [0.16, 0.18, 2.7], { shade: true }) }
+  for (const s of [-1, 1]) y.block('oak', [0, 3.08, s * 0.95], [6.2, 0.16, 0.14], { shade: true }); for (const s of [-0.5, 0, 0.5]) y.block('oak', [0, 3.36, s * 1.6], [6.4, 0.08, 0.08], { air: true })
   for (const [x, z, k] of [[-2.6, -0.95, 0.7], [-2.5, 0.9, 0.55], [-1.2, 0.1, 0.62], [0.2, -0.9, 0.6], [0.1, 0.95, 0.66], [1.5, 0.2, 0.55], [2.6, -0.9, 0.6], [2.7, 0.95, 0.7]]) y.plant('bush_flower', [x, 3.1, z], k, false)
   y.hint({ at: [0, 1.5, 0], size: [7.4, 3.4, 2.4], pitch: 0, distance: 4.4 }) // from under them, else they hide him
 }
