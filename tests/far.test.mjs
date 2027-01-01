@@ -57,6 +57,10 @@ test('a herd all over the land rests from the first step on: nothing is made sol
   assert.ok(r.start.awake === 0 && r.start.fine < 160, `each asks for the ground under its own feet, and for no more: ${JSON.stringify(r)}`); assert.ok(r.first < 80 && r.then.patches === 0 && r.late.awake === 0 && r.late.patches === 0 && r.late.solid <= r.first, JSON.stringify(r)); assert.equal(r.steps, 0, `legs of sleepers moved ${r.steps} times`)
   assert.ok(r.rested && r.ok === true && r.far < 1 && r.again, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('what is told of one place, as of ice on a lake, wipes the map of ways there and nowhere else, on a large land too', async () => {
+  const s = await play(`${LAND('trees: 0, details: 0')}; g.character('ranger_f', { pos: [0, 0], control: true })`, { blind: true }); await s.run(0.3)
+  const r = await s.eval(async (g) => { const { nav } = g, L = nav.layer(0.35, 1.8, 0.4, 0.87, true), side = 32 * L.s; for (let i = 60; i < 70; i++) for (let j = 60; j < 70; j++) nav.patch(L, i, j); nav.dirty([60 * side + 4, 0, 60 * side + 4], 3); await __geco.tick(1); return L.patches.size }); assert.ok(r >= 96 && r < 100, `${r} of 100 pieces are left`); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('four kilometres out a picture is the same as at the origin, shadows and small things as well', async () => {
   const shots = []; for (const X of [0, 4096]) {
     const s = await play(`g.sky({ time: 'morning', weather: 'clear', motes: [], wind: 0, clouds: 0 } as any); g.plane({ size: [30, 0, 30], pos: [${X}, 0, ${X}], mat: '#9a8a70' }); g.box({ size: 0.4, pos: [${X}, 0.2, ${X}], mat: '#7a4a2c' }); g.prop('barrel', { pos: [${X} + 0.9, 0, ${X}] }); g.camera.look([${X} + 0.2, 1.1, ${X} - 1.6], [${X}, 0.5, ${X}], 50)`, { sees: true, page: { width: 480, height: 270 } }); await s.run(0.6)

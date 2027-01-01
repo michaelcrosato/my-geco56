@@ -243,7 +243,7 @@ export class Nav {
     for (const [k, rec] of this.recs) if (typeof k === 'number' && !rec.c!.isValid()) this.drop(k)
     this.g.physics.dirty = true; this.g.physics.flush()
     w.collidersWithAabbIntersectingAabb({ x: p.x, y: p.y, z: p.z }, { x: r, y: 1000, z: r }, (c) => { if (!this.g.physics.owners.has(c.handle) && !this.recs.has(c.handle)) this.loose(c); return true })
-    this.groundFn = undefined; this.wipe(p.x - r, p.z - r, p.x + r, p.z + r)
+    this.wipe(p.x - r, p.z - r, p.x + r, p.z + r)
   }
   /** Makes a round (or rectangular) piece of ground dearer, cheaper or forbidden. Returns a handle with remove(). */
   zone(at: Place, r: number, o: NavZoneOptions = {}): { remove(): void } {
