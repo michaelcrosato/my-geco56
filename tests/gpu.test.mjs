@@ -153,9 +153,11 @@ test('what leaves its batch goes on with the shader of the batch, so that it is 
 })
 test('a material that is changed in play has its new shader ready for whoever rests in it; who is in sight goes on as before until it is there', async () => {
   const s = await play(`g.sky({ time: 'noon' }); g.camera.look([0, 2, -6], [0, 1, 0], 50); g.state.all = ['one', 'two', 'awake'].map((name, i) => { const m = Object.assign(new THREE.MeshStandardMaterial({ color: '#cc4433' }), { name }), b = Object.assign(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m), { visible: i > 1, rests: true }); b.position.set(i * 1.5 - 1.5, 1, 0); g.scene.add(b); return b })
-    g.state.change = (i: number) => hook(g.state.all[i].material, { name: 'dim', surface: 's.albedo *= 0.' + (5 + i) + ';' })`, { imports: 'hook' }), late = () => s.eval((g) => g.render.info.late)
+    g.state.change = (i: number) => hook(g.state.all[i].material, { name: 'dim', surface: 's.albedo *= 0.' + (5 + i) + ';' })`, { imports: 'hook' }), late = () => s.eval((g) => g.render.info.late), calls = () => s.eval((g) => g.render.info.calls)
   await s.run(1.5); for (const [i, patient] of [true, false].entries()) { // as tools draw, and as players see it
-    await s.eval((g, [i, patient]) => { g.render.gpu.patient = patient; g.state.change(i) }, [i, patient]); await s.run(0.1); await s.eval((g, i) => { g.state.all[i].visible = true }, i); await s.run(0.1); assert.deepEqual(await late(), [])
+    await s.eval((g, [i, patient]) => { g.render.gpu.patient = patient; g.state.change(i) }, [i, patient]); await s.run(0.1)
+    // A player's shaders come behind the game's back: once they are there, whoever steps into sight is drawn in the same picture.
+    await s.eval(async (g) => { for (let n = 0; n < 500 && g.render.gpu.pending(true).length; n++) await new Promise((r) => setTimeout(r, 10)) }); const was = await calls(); await s.eval((g, i) => { g.state.all[i].visible = true }, i); await s.run(0.02); assert.deepEqual([await calls(), await late()], [was + 1, []])
   }
   const [was, now] = await s.eval(async (g) => { const d = g.render.gpu.device, real = d.createRenderPipelineAsync.bind(d), was = g.render.info.calls; d.createRenderPipelineAsync = async (x) => { await new Promise((r) => setTimeout(r, 400)); return real(x) }; g.state.change(2); await __geco.run(0.05); return [was, g.render.info.calls] })
   assert.ok(was > 3 && now === was, `${was} draw calls, ${now} while the card is busy with the new shader`); assert.match((await late()).join(), /^awake(, one sample)?$/, 'and yet it is told'); assert.deepEqual(await s.errors(true), []); await s.close()
