@@ -103,8 +103,8 @@ export class Runner implements Rules, Maker {
     if ((c as any)._route && c.alive) { m.grounded = true; m.air = 0; this.clocks(); return }
     m.strength = b.work?.past ? 0 : 90; if (c._ice && m.grounded) { c.vel.set(0, 0, 0); if (c.rooted > 0) c.rooted -= STEP; return }
     if (this.kicked) this.kicks(this.kicked)
-    // Whoever was put somewhere else holds on to nothing there, and may take hold of what is; and a move that takes him from one place to another, over a fence say, is over. However deep he fell before, he does not land from it.
-    if (Math.abs(c.pos.x - this.at.x) + Math.abs(c.pos.y - this.at.y) + Math.abs(c.pos.z - this.at.z) > Math.max(2, c.height)) { if (b.on === 'hold' && !b.rider /* he is where his bearer is */ || b.flows && !b.carried && S.state !== 'glide') this.to(undefined, true); b.lead = undefined; if (!this.gone) b.toy?.leaves(this.at); if (b.work) { b.work.called = true; this.puts() } if (b.flows) { b.again = 0; b.fell = Math.min(0, c.vel.y) } } this.gone = false
+    // Whoever was put somewhere else holds on to nothing there, and may take hold of what is; and a move that takes him from one place to another, over a fence say, is over. However deep he fell before, he does not land from it. Who is carried stays on whoever carries him, wherever that one is put or goes through an opening.
+    if (!b.rider && Math.abs(c.pos.x - this.at.x) + Math.abs(c.pos.y - this.at.y) + Math.abs(c.pos.z - this.at.z) > Math.max(2, c.height)) { if (b.on === 'hold' || b.flows && !b.carried && S.state !== 'glide') this.to(undefined, true); b.lead = undefined; if (!this.gone) b.toy?.leaves(this.at); if (b.work) { b.work.called = true; this.puts() } if (b.flows) { b.again = 0; b.fell = Math.min(0, c.vel.y) } } this.gone = false
     this.sort(); const { yaw } = c; b.moved = false; b.locked = c.rooted > 0 || b.flows && !!this.ways.held?.(b); this.wishes(); this.blows(); this.orders(); if (b.sent) this.flown(b.sent); const sent = this.order?.waits; if (sent?.up !== undefined) this.finish(sent.up, undefined, sent.no)
     // A rope comes before everything else: it hears its buttons, and does what it does while it has not got hold of him.
     const { tow } = S; if (tow && c.alive && !S.floats) { if (b.steered && tow.read(c.player!)) b.pad.eat('crouch'); if (!ROPED.has(S.state)) tow.step(STEP) }
@@ -182,7 +182,7 @@ export class Runner implements Rules, Maker {
   }
   private finish(ok: boolean, by?: Entry, no?: string) {
     const o = this.order; this.order = this.b.target = undefined; if (!o) return; if (!ok && o.on) this.refused = { move: o.move, no: no ? no : by && !RESTS.has(by.name) && by !== o.x ? `it began, and '${by.name}' came in between` : o.x.m.beats && 'come' in o.x.m.beats ? 'he set out for it and did not get there' : 'it began, and he did not get to the end of it' }
-    this.c.g.clock.woke = true; o.done(ok)
+    if (this.c.g._alone) return /* this step is only foreseen: he is answered when the world comes to it */; this.c.g.clock.woke = true; o.done(ok)
   }
   /** Whoever looks through his own eyes sees a hand do it. */
   private gesture(name: string) { const { b, c } = this; if (b.steered && c.player!.input.view === 'first' && GESTURES.has(name)) (c as unknown as { reach?(at: Entity | Vector3, how?: string): void }).reach?.(b.pair?.other(b).e ?? b.target ?? c, seenOf(name)) }
