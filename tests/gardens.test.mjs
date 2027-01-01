@@ -1,7 +1,7 @@
 // Gardens, days, bags and what one sets down oneself: what grows and what dries, saved in the middle of it, two at one field, alike on every machine,
 // a bag that has nothing to do with gardens, furniture that says why it may not stand there. Nearly all of it in the engine without a page.
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import { bare } from '../tools/bare.mjs'
 import { esbuild } from '../tools/bundle.mjs'
 import { table, written } from '../tools/crops.mjs'
@@ -82,6 +82,11 @@ test('what he holds says what he means: a spade digs and does not sow, a can wat
   lights(); e.pos.set(0, 0.1, 1.2); e.yaw = 0; e._snap(); await s.run(0.3); push(s, 0, { hold: ['interact'] }); await s.run(0.8); assert.equal(bag.held(e).id, 'spade', 'its slot is lit while he digs'); push(s, 0, {}); await s.run(3); assert.equal(bag.at(e), 7, 'and then his own again'); assert.deepEqual(s.errors(), []); await s.close()
 })
 
+test('however many squares code works in one step, the field is drawn once for the next picture', async () => {
+  const s = await bare(`g.world({ biome: 'meadow', size: 200, seed: 'far', landmarks: false }); g.state.bed = g.field({ at: [0, 23], size: [40, 40] }); g.character('ranger_f', { control: true, pos: [0, 0], camera: 'third' })`, { config: `controls: ['hero']` }), { bed } = s.g.state; await s.run(0.5)
+  const { earth } = bed, set = earth.set.bind(earth); let n = 0; earth.set = (...a) => { n++; set(...a) }; for (const q of bed.squares) { bed.do('dig', q); bed.do('sow', q, { crop: 'carrot' }); bed.do('water', q) } assert.equal(n, 0, 'nothing of it is drawn in the step itself')
+  s.frame(); assert.equal(n, 1600); s.frame(); assert.equal(n, 1600, 'and not again'); assert.ok(bed.squares.every((q) => q.dug && q.crop === 'carrot' && q.wet > 0)); assert.deepEqual(s.errors(), []); await s.close()
+})
 test('a row runs the way he looks, and then back for what he has left behind', async () => {
   const s = await yard(`S.f.remove(); S.f = g.field({ at: [0, 6], size: [3, 6], giants: false }); S.done = []; g.on('dug', (q: any) => S.done.push(q.c + ',' + q.r))`), { f, done, who: [e] } = s.g.state, z = (r) => f.place(f.at(1, r)).z
   e.pos.set(0, 0.1, z(3) + 0.8); e.yaw = Math.PI; e._snap(); await s.run(0.3); push(s, 0, { hold: ['interact'] }); await s.run(7); push(s, 0, {}); assert.equal(done.slice(0, 6).join(' '), '1,3 1,2 1,1 1,0 1,4 1,5'); assert.match(done[6], /^[02],5$/, 'and over into the row beside it from its near end'); assert.deepEqual(s.errors(), []); await s.close()
@@ -147,7 +152,7 @@ test('decks that touch are one raft: it carries whoever steps on it, rides the w
 })
 
 test('whoever lies in a bed lies on its mattress with his head on the pillow, from whichever side he comes', async () => {
-  const s = await yard(`S.home = g.placing({ kinds: { bed: true } }); S.home.put('bed', [6, -3])`), { home, who: [e] } = s.g.state, [bed] = home.things, head = []; for (const x of [-1.5, 1.5]) {
+  const s = await yard(`S.home = g.placing({ kinds: { bed: true } }); S.home.put('bed', [6, -3])`), { home, who: [e] } = s.g.state, [bed] = home.things, head = []; assert.deepEqual([s.g.all('bed').length, s.g.count('planter')], [1, 1], 'a bed is what one lies in, not what carrots grow in'); for (const x of [-1.5, 1.5]) {
     e.pos.set(6 + x, 0.05, -3); e._snap(); await s.run(0.2); void e.do('lie', bed.e); await s.run(2.5); const { body, seat } = e.skills.by.b; s.frame(); assert.equal(`${body.name} ${body.beat}`, 'lying rest'); assert.ok(seat.floor > 0.45 && seat.floor < 0.6, `the mattress is ${seat.floor} m high`); assert.ok(seat.pillow > 0.6, `the pillow lies ${seat.pillow} m from his middle`); head.push(seat.yaw + seat.turn); assert.ok(bed.cover.visible, 'and a blanket over him'); for (const n of ['handL', 'handR']) { const at = e.pos.clone(); e.anim.bones[e.rig.bones[n]].getWorldPosition(at); assert.ok(Math.abs(at.x - 6) < 0.56 && Math.abs(at.z + 3) < 0.9, `${n} is in the bed, not in the air beside it: ${at.toArray()}`) }
     push(s, 0, { dir: { x: Math.sign(x), z: 0 } }); await s.run(1.2); push(s, 0, {}); s.frame(); assert.ok(!bed.cover.visible, 'up again')
   } assert.ok(Math.abs(Math.sin((head[0] - head[1]) / 2)) < 0.05, `the same way round: ${head}`); assert.deepEqual(s.errors(), []); await s.close()

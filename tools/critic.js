@@ -2,7 +2,7 @@
 // reached, sounds that nobody hears, things that appear a moment late, goals without a way to them, what is offered and does nothing. critic.mjs makes sentences of it.
 (() => {
   const G = () => window.__geco.g, r1 = (n) => +n.toFixed(1), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), called = (e) => e.name || e.modelName || [...e.tags][0] || e.label
-  const found = { sounds: new Map(), late: new Map(), asked: new Set(), options: new Set(), words: new Map(), goals: new Map(), ears: new Set(), strange: new Map(), drawn: new Map() }
+  const found = { sounds: new Map(), late: new Map(), asked: new Set(), options: new Set(), words: new Map(), goals: new Map(), ears: new Set(), strange: new Map(), drawn: new Map(), twice: new Map() }
 
   // ---- sounds ----
   /** How loud a recording is at its loudest, and how many seconds of silence come before it. swells: it grows, as a howl does, and nobody misses its beginning. */
@@ -69,6 +69,24 @@
   }
   const paint = () => { for (const C of [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D]) for (const k of C ? ['fillText', 'strokeText'] : []) { const f = C.prototype[k]; C.prototype[k] = function (s, ...a) { if (String(s).length > 2) painted.add(String(s)); return f.call(this, s, ...a) } } }
 
+  // ---- one press, two deeds ----
+  /**
+   * Actions that have a key or a button in common, and somebody listens to both, step after step: then one press does two things. On foot and at the wheel nobody does, but on the step on which he gets
+   * out; and what is offered comes before whatever else its button does (Inputs.first). Whoever only looks whether something was done (Input._does), as hints do, is no listener.
+   */
+  const twice = (g, I) => {
+    const heard = new Map(), does = I._does, SPARE = { keys: 'KeyV KeyB KeyG KeyT KeyH KeyX KeyZ KeyR KeyF KeyN KeyU'.split(' '), pads: 'rb lb up right down left r3 l3 y b x'.split(' ') }; let looks = false, list, pairs = []
+    I._does = function (name) { looks = true; try { return does.call(this, name) } finally { looks = false } }
+    const common = () => { const free = Object.fromEntries(Object.entries(SPARE).map(([k, l]) => [k, l.find((x) => !list.some((a) => a[k].includes(x)))])); return list.flatMap((a, i) => list.slice(i + 1).map((b) => ({ a: a.name, b: b.name, keys: a.keys.filter((k) => b.keys.includes(k)), pads: a.pads.filter((k) => b.pads.includes(k)), free }))).filter((x) => x.keys.length || x.pads.length) }
+    return {
+      hears(input, name, where) { if (looks || !pairs.length || where === 'when' && /^(interact|attack)$/.test(name) /* a body keeps these for what it has in its hands; g.use and a fight listen for themselves */) return; let l = heard.get(input); if (!l) heard.set(input, l = { names: new Set(), runs: [] }); l.names.add(name) },
+      over() {
+        if (list !== g.inputs.actions) { list = g.inputs.actions; pairs = common(); heard.clear() }
+        for (const [{ player }, { names, runs }] of heard) { const use = player.data.$use, first = use && (use.o?.action ?? 'interact'); pairs.forEach((x, i) => { runs[i] = names.has(x.a) && names.has(x.b) && x.a !== first && x.b !== first ? (runs[i] ?? 0) + 1 : 0; if (runs[i] === 8) found.twice.set(`${x.a} ${x.b}`, x) }); names.clear() }
+      },
+    }
+  }
+
   /** Events that somebody listens to on g or on a thing. An object of the game's own may have an on() as well: that is none of ours. */
   const hears = (g) => { for (const o of [g, ...g.entities]) for (const k of (o.listeners ?? o.handlers)?.keys() ?? []) found.ears.add(k) }
 
@@ -81,9 +99,9 @@
 
   window.__gecoCritic = () => {
     const g = G(); if (g.$judged) return; g.$judged = true; listen(g); paint(); drawing(g); let n = 0; const tick = g._tick.bind(g)
-    g._tick = async () => { await tick(); if (++n % 12) return; lately(g); if (n % 60 === 0) { quest(g); hears(g); strangers() } }
+    g._tick = async () => { await tick(); both.over(); if (++n % 12) return; lately(g); if (n % 60 === 0) { quest(g); hears(g); strangers() } }
     // Who asks for an action, and for a choice of the menu? The engine's own parts count as well.
-    const I = Object.getPrototypeOf(g.player.input), bit = I.bit; I.bit = function (name, where) { if (where !== 'set') found.asked.add(name); return bit.call(this, name, where) }
+    const I = Object.getPrototypeOf(g.player.input), bit = I.bit, both = twice(g, I); I.bit = function (name, where) { if (where !== 'set') { found.asked.add(name); both.hears(this, name, where) } return bit.call(this, name, where) }
     const option = g.option; if (option) g.option = (id) => { found.options.add(id); return option(id) }
   }
   /** What stands in g.save and does not come back when the page is opened again: texts, numbers, lists and plain objects do. */
@@ -98,7 +116,7 @@
     const g = G(); if (!g.$judged) return null; lately(g); hears(g); strangers(); const S = g.ui?.shell?.o
     return {
       sounds: [...found.sounds].map(([name, { def, ...x }]) => ({ name, ...x, loops: !!def?.loops, takes: (def?.takes ?? []).map((t) => ({ key: t.key, ...measure(t) })).filter((t) => t.top !== undefined) })), late: [...found.late.values()], goals: [...found.goals].map(([text, x]) => ({ text, ...x })),
-      actions: g.inputs.actions.map((a) => a.name).filter((a) => !found.asked.has(a)), options: Object.keys(S?.options ?? {}).filter((k) => !found.options.has(k)), picks: Object.keys(S?.picks ?? {}), numbers: g.dev?.unread ?? [], ears: [...found.ears], words: [...found.words.values()], strange: [...found.strange.values()], lost: lost(g.save), drawn: [...found.drawn.values()],
+      actions: g.inputs.actions.map((a) => a.name).filter((a) => !found.asked.has(a)), options: Object.keys(S?.options ?? {}).filter((k) => !found.options.has(k)), picks: Object.keys(S?.picks ?? {}), numbers: g.dev?.unread ?? [], ears: [...found.ears], words: [...found.words.values()], strange: [...found.strange.values()], lost: lost(g.save), drawn: [...found.drawn.values()], twice: [...found.twice.values()],
     }
   }
 

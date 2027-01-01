@@ -603,14 +603,20 @@ export class Hud {
     if (!text || this.g.attract?.now) { this.remove('prompt'); return }
     // Under a thumb the button itself lights up and says what it does.
     const d = this.g.inputs.devices, p = this.player ?? this.g.player; if (action && d.kind(p) === 'touch' && d.touchOf(p)?.offer({ action, label: text })) { this.put('prompt', { el: div('ui-hide'), key, gone: () => d.touchOf(p)?.offer(null) } as any); return }
+    this.word('prompt', key, text, action, hold)
+  }
+  /** Shows a button and what it does. */
+  private word(id: string, key: string, text: string, action?: string, hold?: () => number) {
     const face = action ? this.ui.glyph(action, this.player ?? undefined) : '', el = div(`ui-it ui-prompt ${hold ? 'ui-holds' : ''}`, `${hold ? `<span class="ui-hw">${esc(this.ui.shell.word('holdit'))}</span><span class="ui-ring">${face}</span>` : face}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); let was = ''
-    this.put('prompt', { el, want: 'bottom', passes: true, key, update: hold ? () => { const k = clamp(hold()).toFixed(2); if (k !== was) el.style.setProperty('--k', was = k) } : undefined } as any)
+    this.put(id, { el, want: 'bottom', passes: true, key, update: hold ? () => { const k = clamp(hold()).toFixed(2); if (k !== was) el.style.setProperty('--k', was = k) } : undefined } as any)
   }
   /** @internal A second prompt beside the first, for what the thing in his hand does meanwhile: Set down, while the first one says Chest. A thumb has a button for each. */
-  also(text: string | null, action = ''): void {
-    const old = this.items.get('also') as any, key = `${text}|${action}`; if (text ? old?.key === key : !old) return; const p = this.player ?? this.g.player; if (!text || this.g.inputs.devices.kind(p) === 'touch') { this.remove('also'); return }
-    this.put('also', { el: div('ui-it ui-prompt', `${this.ui.glyph(action, this.player ?? undefined)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`), want: 'bottom', passes: true, key } as any)
+  also(text: string | null, action = '', hold?: () => number, id = 'also'): void {
+    const old = this.items.get(id) as any, key = `${text}|${action}|${!!hold}`; if (text ? old?.key === key : !old) return; const p = this.player ?? this.g.player; if (!text || this.g.inputs.devices.kind(p) === 'touch') { this.remove(id); return }
+    this.word(id, key, text, action, hold)
   }
+  /** @internal What buttons of the game's own do with what is near, one prompt for each. */
+  others(l: readonly { action: string; label: string; got?: () => number }[]) { for (const id of [...this.items.keys()]) if (id.startsWith('$use:') && !l.some((o) => id === `$use:${o.action}`)) this.remove(id); for (const o of l) this.also(o.label, o.action, o.got, `$use:${o.action}`) }
   /** The mark in the middle that shows where shots go. 'none' takes it away. */
   crosshair(kind: Crosshair = 'dot', o: HudCrosshairOptions = {}): void {
     const kinds: Crosshair[] = ['dot', 'cross', 'circle', 'brackets', 'none']; if (!kinds.includes(kind)) fail(`g.hud.crosshair('${kind}'): there is no such crosshair.`, suggest(kind, kinds)); check(o, 'HudCrosshairOptions', 'g.hud.crosshair')
@@ -841,7 +847,7 @@ export class Hud {
     const { ui, el } = this, { room } = ui, [x, y, w, h] = this.rect(), k = this.k = this.player ? clamp(Math.min(w / ui.u / 600, h / ui.u / 400), 0.66, 1) : 1, u = this.u, inner = `${9 * u}px`, area = this.area = { l: x, t: y, r: x + w, b: y + h }, gap = 8 * u, before = room.stood
     this.W = w; this.H = h; this.small = h < 430 * u; el.style.cssText = `--u:calc(var(--g-u)*${k.toFixed(3)}px);left:${x}px;top:${y}px;width:${w}px;height:${h}px;--l:${x <= 1 ? 'var(--g-left)' : inner};--t:${y <= 1 ? 'var(--g-top)' : inner};--r:${x + w >= ui.w - 1 ? 'var(--g-right)' : inner};--b:${y + h >= ui.h - 1 ? 'var(--g-bottom)' : inner}`
     el.classList.toggle('ui-seam', !this.player && this.g.render.rigs.length > 1); for (const i of this.items.values()) { if (i.want) this.lodge(i); i.el.classList.remove('ui-thin') }
-    for (const s of this.stacks.values()) s.style.transform = ''
+    for (const [a, s] of this.stacks) { s.style.transform = ''; s.classList.toggle('ui-high', a.startsWith('top')) } for (const i of this.items.values()) if (i.el.matches('.ui-slots')) { i.el.style.setProperty('--per', String(Math.max(1, i.el.querySelectorAll('.ui-slot').length))); i.el.style.setProperty('--of', `${w - 10}px`) }
     // Read everything first, then write.
     const css = getComputedStyle(el), edge = (s: 'Left' | 'Top' | 'Right' | 'Bottom') => parseFloat(css[`padding${s}`]) || 0, safe = this.safe = { l: area.l + edge('Left'), t: area.t + edge('Top'), r: area.r - edge('Right'), b: area.b - edge('Bottom') }
     const items = [...this.items.values()].filter((i) => !i.hidden), odd = items.filter((i) => i.odd), size = new Map<Spot, Box>(), stays = new Map<Spot, Box | undefined>(), from = ui.origin
@@ -852,16 +858,35 @@ export class Hud {
     // Where three do not fit side by side, as on a phone held upright, the middle one goes first and the corners make room.
     const passing = (a: Spot) => [...this.stacks.get(a)?.children ?? []].every((c) => odd.some((i) => i.el === c)) // what floats there does not push the corners about
     for (const row of ['top', 'bottom'] as const) if (span(row) && !passing(row) && span(row) + span(`${row}-left`) + span(`${row}-right`) > w && w < h) { order.splice(order.indexOf(row), 1); order.unshift(row) }
-    const good: Box[] = [], brief: Box[] = [], under = this.corner('top-left'); let above: Box | undefined
-    for (const a of order) {
-      let b = size.get(a), p: { x: number; y: number } | undefined; const mid = a === 'top' || a === 'bottom', look = () => p = b && room.find(area, wide(b), tall(b), { x: b.l, y: b.t, gap, side: mid ? 1 : a.startsWith('top') ? 0.8 : 1.15, down: mid ? 1.5 : a.startsWith('top') ? 1.2 : 1 }, shut)
+    const good: Box[] = [], brief: Box[] = [], under = this.corner('top-left'), midst = this.midst(), late: Spot[] = []; let above: Box | undefined
+    const put = (a: Spot, last = false) => {
+      let b = size.get(a), p: { x: number; y: number } | undefined; if (!b) return; const s = this.stacks.get(a)!, mid = a === 'top' || a === 'bottom', bar = mid ? s.querySelector<HTMLElement>(':scope>.ui-slots:not(.ui-hide)') : null, walls = [...shut, ...bar || a.startsWith('bottom') ? midst : []]
+      if (bar) {
+        const still = [...s.children].filter((e) => !items.some((i) => i.el === e && i.passes)) as HTMLElement[], r = this.bed(a, s, bar, still, walls, midst, last); if (!r && !last) { late.push(a); return } if (!r) bar.classList.add('ui-thin'); measure(a, s); b = size.get(a)
+        if (r && b) p = { x: (r.l + r.r - wide(b)) / 2, y: s.matches('.ui-high') ? r.t : r.b - tall(b) } // a button that comes and goes stands on that side of the bar where the middle is, and moves nothing
+      }
+      const find = (walls: readonly Box[]) => b && room.find(area, wide(b), tall(b), { x: b.l, y: b.t, gap, side: mid ? 1 : a.startsWith('top') ? 0.8 : 1.15, down: mid ? 1.5 : a.startsWith('top') ? 1.2 : 1 }, walls), look = () => p ??= find(walls) ?? find(shut)
       // Where there is no room for all of it, the least important things stay away.
-      if (a !== 'center') for (const i of look() || !b ? [] : items.filter((i) => i.at === a).sort((x, y) => this.weight(x) - this.weight(y)).slice(0, -1)) { i.el.classList.add('ui-thin'); measure(a, this.stacks.get(a)!); b = size.get(a); if (look()) break }
-      if (!b) continue; p ??= { x: b.l, y: b.t }; const s = stays.get(a), dx = p.x - b.l, dy = p.y - b.t, now = shift(b, dx, dy)
-      shut.push(now); if (a === under) above = now; if (s) good.push(shift(s, dx, dy)); if (s !== b) brief.push(now); if (dx || dy) this.stacks.get(a)!.style.transform = `translate(${dx.toFixed(0)}px,${dy.toFixed(0)}px)`
+      if (a !== 'center') for (const i of look() || !b ? [] : items.filter((i) => i.at === a).sort((x, y) => this.weight(x) - this.weight(y)).slice(0, -1)) { i.el.classList.add('ui-thin'); measure(a, s); b = size.get(a); if (look()) break }
+      if (!b) return; p ??= { x: b.l, y: b.t }; const fixed = stays.get(a), dx = p.x - b.l, dy = p.y - b.t, name = s.matches('.ui-high') && s.querySelector('.ui-slotname') ? Math.max(14, 17 * u) + 7 * u : 0 /* what he has taken into his hand is said below it */, at = (b: Box) => { const now = shift(b, dx, dy); now.b += name; return now }, now = at(b)
+      shut.push(now); if (a === under) above = now; if (fixed) good.push(at(fixed)); if (fixed !== b) brief.push(now); if (dx || dy) s.style.transform = `translate(${dx.toFixed(0)}px,${dy.toFixed(0)}px)`
     }
-    const goal = this.fitGoal(under, shut, above); if (goal) good.push(goal)
+    for (const a of order) put(a)
+    const goal = this.fitGoal(under, shut, above); if (goal) { good.push(goal); shut.push(goal) } for (const a of late) put(a, true)
     room.hold(this, RANK.part, good, true); room.hold(this.world, RANK.part, brief); if (!this.player && before !== room.stood) for (const d of ui.huds) if (d !== this) d.dirty = true
+  }
+  /** The middle of every part of the picture that lies under this display: there stands whoever plays, and there is what they look at. */
+  private midst(): Box[] { const all = this.player || this.g.render.rigs.length < 2 ? [this.rect()] : this.g.render.views.map(({ x, y, w, h }) => [x, y, w, h]); return all.map(([x, y, w, h]) => { const half = Math.min(w * 0.17, h * 0.15) - 8 * this.u /* the air that all keep from each other */, mid = x + w / 2; return { l: mid - half, t: y + h * 0.4 + 8 * this.u, r: mid + half, b: y + h * 0.76 - 8 * this.u } }) }
+  /**
+   * Makes the slots of a bar as large as there is room for them, and says where: at the edge where it was asked to stand, between the thumbs. Where a finger would not find them there any more it goes (last) to the other edge instead of up over whoever plays, and only then they
+   * get smaller still. Nothing: there is no room at all, and under a thumb they would take away what its buttons are for.
+   */
+  private bed(a: Spot, s: HTMLElement, bar: HTMLElement, still: readonly HTMLElement[], walls: readonly Box[], midst: readonly Box[], last: boolean): Box | undefined {
+    const { u, area, safe, ui: { room } } = this, n = bar.querySelectorAll('.ui-slot').length, air = parseFloat(getComputedStyle(bar).columnGap) || 0, full = 52 * u, hand = Math.min(full, 33), tiny = Math.min(full, 20), own = a === 'bottom', one = midst.length < 2, wides = (per: number, size: number) => per * (size + air) - air
+    for (const [least, low] of last ? [[full, !own], [hand, !own], [tiny, own], [tiny, !own]] as const : [[full, own], [hand, own]] as const) {
+      const size = (width: number): [number, number] => { let per = n, w = 0, h = -7 * u; while (per > 1 && wides(per, least) > width + 1) per = Math.ceil(per / 2); bar.style.setProperty('--per', String(per)); bar.style.setProperty('--of', `${width}px`); for (const e of still) if (e.offsetHeight) { w = Math.max(w, e.offsetWidth); h += e.offsetHeight + 7 * u } return [w, h] }; s.classList.toggle('ui-high', !low)
+      const r = room.row({ l: area.l + 5, r: area.r - 5, t: safe.t, b: safe.b }, { from: low ? safe.b : safe.t, up: low, till: one ? low ? midst[0].b : midst[0].t : low ? area.t : area.b, mid: (area.l + area.r) / 2, most: wides(n, least === tiny ? tiny : full), least: wides(least < full ? Math.ceil(n / 2) : n, least), gap: 8 * u }, walls, size); if (r) { size(r.width); return r }
+    }
   }
   /** The goal takes the width there is: beside what stands across from it, or below that where beside it only a word or two would stand on each line. */
   private fitGoal(corner: HudAnchor, shut: readonly Box[], above?: Box): Box | undefined {

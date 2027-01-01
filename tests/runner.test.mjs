@@ -1,6 +1,6 @@
 // Runs that go on for ever: always fair, alike on every machine, no heavier after ten kilometres than after one, and steered with one thumb.
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import fs from 'node:fs'
 import { bare } from '../tools/bare.mjs'
 import { runnerNeeds } from '../tools/runner-needs.mjs'

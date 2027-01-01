@@ -15,6 +15,7 @@ import { Switches } from './keyboard'
 import { num, shown, t } from '../ui/lines'
 
 const _at = new Vector3()
+/** What a button is for just now: a word for it, seconds that it wants to be held, and how far that has come. */ export interface Offer { action: string; label: string; hold?: number; got?: () => number }
 export interface Spot { x: number; y: number; r: number }
 export interface TouchRoom {
   w: number; h: number
@@ -172,7 +173,7 @@ export class Touch {
   /** How fingers steer that stroke over the picture, if they do: see Seat. */ private get strokes() { const p = this.who; return p && this.d.seat(p).strokes }
   /** Strokes that are still to be told, each for two steps with one between them: rules see a stick that is pushed and let go. */ private readonly beats: [x: number, y: number, steps: number][] = []
   /** A new scene starts with every button there and ready. */
-  reset() { this.early = true; this.wait = 0; this.release(); this.unfold(false); this.offered = undefined; this.counts.clear(); for (const b of this.buttons) { b.look = {}; this.draw(b) } }
+  reset() { this.early = true; this.wait = 0; this.release(); this.unfold(false); this.offered = undefined; this.others = []; this.counts.clear(); for (const b of this.buttons) { b.look = {}; this.draw(b) } }
   private draw(b: Button) { dress(this.d.g, b); if (b.look.show === false && b.on) this.let(b); if (b.fold) this.settle() }
   /** Writes the words of all buttons again, in the language of now. */
   reword() { for (const b of this.buttons) this.draw(b) }
@@ -196,14 +197,16 @@ export class Touch {
   }
   /** @internal the number the game put on a button */ looks(name: string) { const b = this.buttons.find((x) => x.a.name === name); if (b) this.counts.set(name, b.look.count); return this.counts.get(name) }
   private counts = new Map<string, unknown>()
-  private offered?: string; private got?: () => number
+  private offered?: string; private got?: () => number; /** What other buttons are for meanwhile. */ private others: readonly Offer[] = []
   /** Actions with nothing to do just now: their buttons are not there. */ private idle = new Set<string>(); private wait = 0; private early = true
-  /** Something can be used just now: its button lights up and says what for. False when there is no such button. */
-  offer(what: { action: string; label: string; hold?: number; got?: () => number } | null) {
-    this.got = what?.got
-    if (this.offered && this.offered !== what?.action) this.look(this.offered, { label: undefined, glow: false, hold: undefined })
-    if (what) this.look(what.action, { label: what.hold ? t`Hold: ${what.label}` /* on a round button: a finger stays on it */ : what.label, glow: true, hold: what.hold }); this.offered = what?.action; return !what || this.buttons.some((b) => b.a.name === what.action)
+  /** Something can be used just now: its button lights up and says what for, and so do the buttons of the others. False when there is no button for the first. */
+  offer(what: Offer | null, others = this.others) {
+    this.got = what?.got; const was = [this.offered, ...this.others.map((o) => o.action)], now = what ? [what, ...others] : others; this.offered = what?.action; this.others = others
+    for (const a of was) if (a && !now.some((o) => o.action === a)) this.look(a, { label: undefined, glow: false, hold: undefined })
+    for (const o of now) this.look(o.action, { label: o.hold ? t`Hold: ${o.label}` /* on a round button: a finger stays on it */ : o.label, glow: true, hold: o.hold }); return !what || this.buttons.some((b) => b.a.name === what.action)
   }
+  /** The ring round a button that is held. */
+  private fills(name: string | undefined, got: () => number) { const b = this.buttons.find((b) => b.a.name === name); if (!b) return; const k = got(), s = k.toFixed(2); if (b.el.dataset.k !== s) { b.el.dataset.k = s; b.el.style.setProperty('--k', s); b.el.classList.toggle('ui-part', k > 0.01) } }
   /** Finds the room there is and puts everything in it. */
   place(keep = false) {
     const c = getComputedStyle(this.safe), edge = (s: string) => parseFloat(s) || 0, { settings, usesPointer } = this.d.inputs, { width, height } = this.d.box, A = this.area
@@ -402,7 +405,7 @@ export class Touch {
     if ((this.wait -= 1) <= 0) { this.wait = 12; const c = p?.entity as any, was = [...this.idle].join(); this.idle = c ? idleOf(d.g, p!, c) : this.idle; if ([...this.idle].join() !== was) { this.build(!this.early); this.early = false } else if (c && d.g.time > 1) this.early = false }
     // The button for using things is there while there is something to use; its place stays free. At the wheel it is the way out.
     const hand = this.buttons.find((b) => b.a.name === 'interact'); if (hand && p) { const none = (p.camera?.mode === 'first' || !!hand.a.shy && !(p.entity as any)?.controls) && this.offered !== 'interact' && !p.input._asked.has('interact') && hand.look.show === undefined; if (none !== !!hand.none) { hand.none = none; hand.el.classList.toggle('ui-off', none); d.g.emit('controls') } }
-    const use = this.offered && this.buttons.find((b) => b.a.name === this.offered); if (use && this.got) { const k = this.got(), s = k.toFixed(2); if (use.el.dataset.k !== s) { use.el.dataset.k = s; use.el.style.setProperty('--k', s); use.el.classList.toggle('ui-part', k > 0.01) } }
+    if (this.got) this.fills(this.offered, this.got); for (const o of this.others) if (o.got) this.fills(o.action, o.got)
     // Where it was pulled to still counts on the step on which it is let go.
     { const s = d.seat(p!); if (s.pull && !s.go && ![...this.fingers.values()].some((f) => f.role === 'mark' || f.b && s.pulls.has(f.b.a.name)) && ![...s.pulls.keys()].some((n) => this.on.is(n))) s.pull = undefined }
     for (const f of this.fingers.values()) {
@@ -419,7 +422,7 @@ export class Touch {
 function idleOf(g: any, p: Player, c: any): Set<string> {
   const out = new Set<string>(); if (g.inputs.devices.seat(p).strokes) for (const a of ['jump', 'slide', 'crouch', 'roll', 'up', 'down', 'rise', 'dive']) out.add(a); if (g.inputs.usesPointer) return out; const asked = p.input._asked, has = g.inputs.index as Map<string, number>, no = (a: string, idle: boolean) => { if (idle && !asked.has(a)) out.add(a) }
   for (const a of rests.get(p) ?? []) out.add(a) // what a kit has no use for just now: turning furniture with nothing in the hand
-  const drives = !!c.controls && !!c.tune, lifts = /^(heli|ship)$/.test(c.kind), serves = (a: string) => a === 'roll' ? lifts || c.kind === 'plane' : a === 'jump' ? lifts ? !has.has('up') : c.kind !== 'plane' && !has.has('drift') : a === 'crouch' && lifts && !has.has('down') /* it stands in for what the wheel has no button for */, skill = (a: string) => !!g.inputs.devices.order.find((x: Action) => x.name === a)?.skill
+  const drives = !!c.controls && !!c.tune, lifts = /^(heli|ship)$/.test(c.kind), serves = (a: string) => a === 'roll' ? lifts || c.kind === 'plane' : a === 'jump' ? lifts ? !has.has('up') : c.tune.drift > 0 && !has.has('drift') : a === 'crouch' && lifts && !has.has('down') /* it stands in for what the wheel has no button for */, skill = (a: string) => !!g.inputs.devices.order.find((x: Action) => x.name === a)?.skill
   if (drives || c.actor) for (const a of drives ? FEET : WHEELS) if (has.has(a) && !skill(a)) no(a, !drives || !serves(a))
   if (p.camera?.mode !== 'first') return out; const gun = c.gun, shoots = gun && gun.o?.kind !== 'melee'
   no('fire', !gun); no('aim', !shoots); no('reload', !shoots); for (const a of ['next', 'prev']) no(a, !((c.guns?.length ?? 0) > 1)); no('inspect', !gun); no('light', !g.torches?.get(c))

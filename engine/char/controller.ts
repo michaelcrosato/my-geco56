@@ -48,7 +48,7 @@ export class Mover {
   constructor(readonly g: Game, readonly e: Entity, readonly s: MoverShape) { this.cosSlope = Math.cos(s.slope) }
 
   /** Cosine of the steepest slope that it stands on. Roof tiles say how steep they may be (data.steep) for whoever is played: he finds hold there. Everybody else slides off, for no way of theirs leads down again. */
-  private firm(on?: Entity) { const s = on?.data.steep as number | undefined; return s !== undefined && (this.e as { player?: unknown }).player ? Math.min(this.cosSlope, Math.cos(s)) : this.cosSlope }
+  /** @internal */ firm(on?: Entity) { const s = on?.data.steep as number | undefined; return s !== undefined && (this.e as { player?: unknown }).player ? Math.min(this.cosSlope, Math.cos(s)) : this.cosSlope }
 
   /** How strong gravity is for it. High jumpers fall harder, or their jumps would feel like the moon. */
   get heavy() { const j = (this.e as any).jumpHeight ?? 1.5; return 1.15 * clamp(j / (1.85 * Math.max(1, this.s.height / 1.8)), 1, 2.4) }

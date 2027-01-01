@@ -1,6 +1,6 @@
 // Under the ground: vaults that are closed, tracks one can walk on, rooms that are there at two times, and what one carries through them. Without a browser.
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { esbuild as build } from '../tools/bundle.mjs'

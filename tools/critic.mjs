@@ -73,6 +73,15 @@ export function drawing(found, b) {
 // ---- goals ----
 export const goals = (found) => [...new Map(found.flatMap((f) => f.goals).map((g) => [g.text, g])).values()].slice(0, 2).map((g) => [`The goal "${g.text}" names "${g.who}", which is ${g.far} m away and not on the screen, and nothing shows the way.`, `${g.of ? `g.hud.goal(text, { of: '${g.of}' })` : 'Give it a tag, and g.hud.goal(text, { of: tag })'} puts a sign over it and an arrow at the edge of the screen.`])
 
+// ---- one press, two deeds ----
+const KEYS = { mouse0: 'the left mouse button', mouse1: 'the middle mouse button', mouse2: 'the right mouse button', ShiftLeft: 'Shift', wheelup: 'the wheel up', wheeldown: 'the wheel down' }, PADS = { l3: 'a click of the left stick', r3: 'a click of the right stick', select: 'Select', up: 'up of the direction pad', down: 'down of the direction pad', left: 'left of the direction pad', right: 'right of the direction pad' }
+/** Two actions on one key or button to which somebody listens at the same moment. Those on foot and at the wheel may share one, and so may what is used and whatever else that button does. */
+export function doubles(found) {
+  const l = [...new Map(found.flatMap((f) => f.twice ?? []).map((x) => [`${x.a} ${x.b}`, x])).values()]; if (!l.length) return []
+  const on = (x) => [...x.keys.map((k) => KEYS[k] ?? k.replace(/^(Key|Digit|Arrow)/, '')), ...x.pads.map((p) => `${PADS[p] ?? p.toUpperCase()} on a controller`)].join(' and '), { a, b, free, keys, pads } = l[0], own = [keys.length && free.keys && `key: '${free.keys.replace('Key', '')}'`, pads.length && free.pads && `pad: '${free.pads}'`].filter(Boolean).join(', ')
+  return [[`One press does two things: ${list(l, 4, (x) => `"${x.a}" and "${x.b}" are both on ${on(x)}`)}.`, `${own ? `Give one of the two a place of its own in controls, ${b}: { ${own} } is free` : `Say ${b}: true in controls, and it gets whatever is free`}. If only one of them is meant at a time, ask for each only then: if (driving) … g.input.pressed('${a}') … else … g.input.pressed('${b}').`]]
+}
+
 // ---- what is there and does nothing ----
 /** Actions that parts of the engine read, but only where something of this kind is in the game. */
 const NEEDS = { attack: /\bfight\b|\barm\(|\bgun\b|strike|weapon/, heavy: /\bfight\b/, block: /\bfight\b/, lock: /\bfight\b/, fire: /\barm\(|\bgun\b|\barms\b|shoot/, aim: /\barm\(|\bgun\b|\barms\b/, reload: /\barm\(|\bgun\b/, light: /\btorch\b/, interact: /\buse\(|\bgun\b|device|\bdoor|paper|pickup|\benter\b|hide\(/ }

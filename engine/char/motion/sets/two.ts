@@ -5,18 +5,20 @@ import type { RecipeOptions } from '../../../audio/dsp'
 import { clamp, lerp, wrapAngle, yawOf } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
-import { bears, reachFor, Rider, tooMuch, wideHead, type Riding, type Seat } from '../../borne'
+import { bears, heft, reachFor, Rider, tooMuch, wideHead, type Riding, type Seat } from '../../borne'
 import type { Entity } from '../../../core/entity'
 import { holdOf } from '../../carry'
 import type { Body } from '../body'
 import type { V3 } from '../move'
 import { carry } from '../drive'
 import { boxOf, gripOn } from '../knobs'
-import type { HeroJob, HeroMove, LimbName, MoveSet } from '../move'
-import { able, bodyOf, bones, clasps, faces, Flesh, joins, kneels, leaves, level, Meet, offs, on, parts, room, sinks, stands, UPWARDS, type Bone, type Pair } from '../pairs'
+import { HELP } from '../law'
+import { moveNamed, type HeroJob, type HeroMove, type LimbName, type MoveSet } from '../move'
+import { able, bodyOf, bones, clasps, faces, Flesh, joins, kneels, leaves, level, Meet, offs, on, parts, room, sinks, stands, UPWARDS, type Bone, type Pair, type Toss } from '../pairs'
 import { runOf, Work } from '../work'
 import { stirs } from './ails'
 import { lowTop } from './ledge'
+import { upWall } from './wall'
 
 /** Whatever else he wants he does at once. */ const LIGHT = { world: 0, hit: 0, dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, attack: 0, stick: 0 } as const
 /** Seconds that he follows somebody who does not wait for him, and metres from his place at which he is there. */ const COMES = 2.4, THERE = 0.14
@@ -66,7 +68,7 @@ const both = (lead: string, mate: string) => (b: Body, m: Body, does: () => void
 /** Neither of them walks off by himself, and his stick lets go only when it is pushed anew. */
 const BOTH = { stick: false, world: false, hit: 0, dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, attack: 0 } as const
 /** Where his two hands wait for what flies to him. */ const catching = new WeakMap<Body, [Meet, Meet]>()
-/** Where whoever throws somebody up stands, with his back to a wall, and the way out of that. */ interface Foot { x: number; z: number; ox: number; oz: number }
+/** Where whoever throws somebody up stands, with his back to a wall, and the way out of that. */ type Foot = NonNullable<Toss['face']>
 /** The places at a wall to which two are on their way. */ const feet = new WeakMap<Body, Foot>()
 /** Where he stands with his back to the nearest wall, no farther off than that. tall: of whoever will stand there. */
 function footAt(b: Body, least: number, tall: number): Foot | undefined {
@@ -88,7 +90,43 @@ function atWall(b: Body, m: Body, F: Foot, up: boolean): boolean {
   if (there || !up || left > THERE && off < 0.6) return left > THERE || there; if (!b.lead) { b.vel.x = b.vel.z = 0; b.yaw += clamp(wrapAngle(own - b.yaw), -10 * STEP, 10 * STEP) } return false
 }
 /** Whoever throws somebody up has his back to the wall, if there is one within two steps, and throws him at that. mid: where he stands. */
-function walls(P: Pair) { const { mate: m, way } = P, F = footAt(m, 1.7, m.full); P.mid.copy(m.pos as Vector3); if (F) { way.set(-F.ox, 0, -F.oz); P.mid.x = F.x; P.mid.z = F.z } }
+function walls(P: Pair) {
+  const { lead: b, mate: m, way } = P, F = footAt(m, 1.7, m.full); P.mid.copy(m.pos as Vector3); if (F) { way.set(-F.ox, 0, -F.oz); P.mid.x = F.x; P.mid.z = F.z }
+  const T = P.toss = tossOf(m, b, F); b.sent = m.threw = undefined; b.body.stretch = m.body.stretch = T.slow
+}
+// ---- how high a friend gets him ----
+/** Metres over the ground at which m makes a step of his hands for b, and at which they are before his chest. */
+const stepOf = (m: Body, b: Body) => Math.min(0.34 * m.grown, 0.45 * b.grown), chestOf = (m: Body, b: Body) => stepOf(m, b) + 0.44 * m.grown
+/** And how far up he gets them with b in them: before his chest with somebody as heavy as himself, the higher the lighter b is, and with a child as far as his arms reach. */
+function heaves(m: Body, b: Body) { const chest = chestOf(m, b), far = m.shoulder + 0.92 * m.arm; return far > chest ? lerp(chest, far, clamp((1 - heft(m, b)) / 0.65)) : chest }
+/** Seconds in which he does that, if it is no higher than his chest. */ const UP = 0.3
+/** Metres that his feet get up by himself at the best: by one leap, by the last one of three, or by two steps up a wall; and by what jumps he has in the air. */
+function climbsAlone(b: Body) {
+  const { jumpHeight: J, jumps, skills: S } = b.e, has = (move: string) => { const m = moveNamed(move)!; return S.tells(move, m.of, b.flows) ? m : undefined }
+  return Math.max(J, J * (has('triple')?.rise ?? 1), has('two_steps') ? Math.min(J, b.h) + upWall(b) : 0) + J * (jumps - 1)
+}
+/** Metres that he flies up out of somebody's hands: almost as high as he is tall, and so high that it is more than he can do alone, also with a friend no taller than himself. */
+const leapsOff = (b: Body) => Math.max(0.92 * b.full, b.e.jumpHeight, climbsAlone(b) + 0.5 * b.full - 0.78 * b.grown)
+/** Metres over his feet at which an edge may be at the top of his flight: hands take it, or his toes find it. */
+const takesAt = (b: Body) => b.e.skills.ledge ? HELP.lip[1] * b.h : HELP.toes[0] + HELP.toes[1] * b.h
+/** How high the edge of a wall may be over the ground that he just gets over alone; or out of the hands of m, if that one can lift him. */
+export const climbsTo = (b: Body, m?: Body) => (m && m !== b && !tooMuch(m, b) ? heaves(m, b) + leapsOff(b) : climbsAlone(b)) + takesAt(b) - 0.08 /* he is not always there at the very top of it */
+/** How high the wall at whose foot they are ends, or the eaves over it, over the feet of m, if b has room to stand there: Infinity if that is more than so many metres, nothing if it does not end like a wall. */
+function brimOf(m: Body, b: Body, F: Foot, most: number): number | undefined {
+  const { around: a } = b, d = 0.4 * m.full - b.r, k = b.r + 0.2, p = _a.set(F.x - F.ox * d, m.pos.y, F.z - F.oz * d), top = a.top({ x: F.ox, y: 0, z: F.oz }, most, 0.75, p); if (top !== undefined) return top - m.pos.y > 0.5 * b.full ? top - m.pos.y : undefined
+  const inside = a.cast(p.x - F.ox * k, m.pos.y + most, p.z - F.oz * k, 0, -1, 0, 0.1); return inside && inside.timeOfImpact < 1e-3 ? Infinity : undefined
+}
+/** Seconds that he flies who gets so high, up to the top of it, or until he has come down again to so many metres over where he began. */
+function airs(b: Body, rise: number, back = Infinity) { let v = b.m.rise(rise), y = 0, n = 0; do { v -= b.m.pull(v, v > -1.7) * STEP; y += v * STEP; n++ } while ((v > 0 || y > back) && n < 300); return n * STEP }
+/** Up to where he steps onto that edge, over the head of m, and no higher than that takes; to an edge that is higher than his feet get as high as they can. In the open, and at a wall that is too high for them, he is only thrown up. */
+function tossOf(m: Body, b: Body, F?: Foot): Toss {
+  const low = stepOf(m, b), chest = chestOf(m, b), roof = m.around.cast(m.pos.x, m.pos.y + 0.9 * m.full, m.pos.z, 0, 1, 0, 9), room = roof ? 0.9 * m.full + roof.timeOfImpact - b.full - 0.05 : Infinity, most = Math.max(low + 0.1, Math.min(room, heaves(m, b)))
+  const top = F && brimOf(m, b, F, climbsTo(b, m) + 0.1), up = !F || top === Infinity ? chest + 0.92 * b.full : top === undefined ? most + Math.max(0.92 * b.full, b.e.jumpHeight) : Math.max(top + 0.24 * b.full, m.h + 0.1 * b.full)
+  const least = 0.5 * b.full, lift = clamp(up - least, Math.min(chest, most), most), rise = clamp(up - lift, least, leapsOff(b)), high = clamp((lift - chest) / m.arm), before = lerp(cupped(m), 0.12 * m.grown, high)
+  // Hands and toes take an edge at the top of the flight; whose feet get higher comes down behind it, with room for both.
+  const v = b.m.rise(rise), far = before + 0.4 * m.full, over = top !== undefined && lift + rise > top + 0.05, slow = clamp(2 * (lift - low) / v / UP, 1, 1.7)
+  return { low, lift, rise, before, top, face: F && { x: F.x - F.ox * 0.4 * m.full, z: F.z - F.oz * 0.4 * m.full, ox: F.ox, oz: F.oz }, speed: F ? clamp(over ? (far + b.r + 0.05) / airs(b, rise, top - lift) : (far - b.r) / airs(b, rise), 2, 5) : 2, slow, ends: clamp(v * UP * slow / (lift - low), 0.5, 3) }
+}
 /** Metres that the hands are before him of which he makes a step, and that whoever goes up over them has his middle from his: his face and his belly are not in that of the other one, who bends to him. */
 const cupped = (b: Body) => Math.max(0.17 * b.grown, b.fore + 0.08 * b.grown), stepsOff = (b: Body, m: Body) => Math.max(cupped(b) + 0.07 * m.full, b.skull + Math.max(m.fore, 0.8 * m.skull) + 0.16 * b.grown, b.fore + m.fore + 0.42 * (b.shoulder - b.waist))
 /** Whom he wakes. */ const waking = new WeakMap<Body, { m: Body; does: () => void }>()
@@ -270,18 +308,18 @@ export const two: MoveSet = {
         const x = m.pos.x - b.pos.x, z = m.pos.z - b.pos.z, d = Math.hypot(x, z); if (d < 0.36 * (b.full + m.full) && (x * s + z * c) > 0.7 * d && (m.pad.push > 0.3 || m.speed > 1) && -(m.vel.x * x + m.vel.z * z) > 0.4 * d * m.speed) { walls(joins(m, b, 'climbs', 'boosts')); return }
       }
     }, look: { stance: 'boosts', palm: 'loose', feet: 'hold' } },
-  climbs: half(text`A foot in the hands of a friend, and up.`, { on: 'hold', hands: 2, beats: { step: 0.36, up: 0.3 }, look: { stance: 'climbs_by', palm: 'flat', face: 'effort', effort: 'hup', feet: 'free', about: 0 } }, (b) => {
-    const P = b.pair!, { mate: m, meet, way: w } = P, u = b.beat === 'up' ? b.u * b.u : 0, k = b.beat === 'up' ? 1 : clamp((b.u - 0.45) / 0.55), y = m.pos.y + Math.min(0.34 * m.grown, 0.45 * b.grown) + 0.44 * m.grown * u, before = cupped(m); meet.out.copy(UPWARDS); meet.rod.set(w.z, 0, -w.x); meet.goes(m.pos.x - w.x * before, y, m.pos.z - w.z * before)
+  climbs: half(text`A foot in the hands of a friend, and up.`, { on: 'hold', hands: 2, beats: { step: 0.36, up: UP }, look: { stance: 'climbs_by', palm: 'flat', face: 'effort', effort: 'hup', feet: 'free', about: 0 } }, (b) => {
+    const P = b.pair!, { mate: m, meet, way: w } = P, T = P.toss!, last = b.t > b.now.seconds - 1.5 * STEP, v = last ? 1 : b.beat === 'up' ? b.u : 0, u = v * v * (3 - T.ends + (T.ends - 2) * v) /* and leaves them as fast as they are by then */, k = b.beat === 'up' ? 1 : clamp((b.u - 0.45) / 0.55), y = m.pos.y + lerp(T.low, T.lift, u), before = lerp(cupped(m), T.before, u); meet.out.copy(UPWARDS); meet.rod.set(w.z, 0, -w.x); meet.goes(m.pos.x - w.x * before, y, m.pos.z - w.z * before)
     if (b.at('step')) { b.from.copy(b.pos); b.hold('footR', on(meet, 'flat'), 0.22); for (const s of [1, -1] as const) b.hold(s > 0 ? 'handL' : 'handR', on(wideHead(m) ? new Flesh(m.e, 'head', { x: -0.6 * s, y: 0.4, z: 0.7 }) : new Flesh(m.e, s > 0 ? 'armR' : 'armL', { x: 0, y: 1, z: 0.2 }, 0.05), 'flat'), 0.2) }
-    if (b.at('up')) { P.does?.(); sound(b, GRASP, 0.8) } if (u > 0.5) b.drop('hands')
+    if (b.at('up')) { P.does?.(); sound(b, GRASP, 0.8) } if (y + b.shoulder - m.pos.y - m.shoulder > 0.75 * b.arm /* no farther than her arms go down to his shoulders */) b.drop('hands')
     // Over the foot that stands in those hands.
-    const e = k * k * (3 - 2 * k), off = lerp(stepsOff(m, b), before + 0.07 * b.full /* above his head there is room */, u), X = m.pos.x - w.x * off, Z = m.pos.z - w.z * off; _a.set(b.from.x + (X - b.from.x) * Math.min(1, b.t / 0.3), b.from.y + (y - 0.12 * b.full * (1 - u) - b.from.y) * e, b.from.z + (Z - b.from.z) * Math.min(1, b.t / 0.3)); b.stay(_a); b.face(w.x, w.z, 12)
-    if (b.t > 0.645) { b.along.copy(w); return 'boosted' }
+    const e = k * k * (3 - 2 * k), off = lerp(stepsOff(m, b), T.before + 0.07 * b.full /* above his head there is room */, u), X = m.pos.x - w.x * off, Z = m.pos.z - w.z * off; _a.set(b.from.x + (X - b.from.x) * Math.min(1, b.t / 0.3), b.from.y + (y - 0.12 * b.full * (1 - u) - b.from.y) * e, b.from.z + (Z - b.from.z) * Math.min(1, b.t / 0.3)); b.stay(_a); b.face(w.x, w.z, 12)
+    if (last) { b.along.copy(w).multiplyScalar(T.speed).setY(T.rise); b.sent = m.threw = { by: m.e, from: m.pos.y, top: T.top, face: T.face, t: 0 }; m.drop('hands'); return 'boosted' }
   }, (b) => pushes(b, b.pair!.way)),
   boosted: { of: 'go', like: 'jump', on: 'air', air: 1, say: text`Thrown up by a friend: push the stick to where you want to be.`, cut: { jump: 0.25 }, then: { land: 'go' },
-    begin: (b: Body) => { const j = b.e.jumpHeight, H = 0.92 * b.full; b.leap(H / j, 2, yawOf(b.along.x, b.along.z)); b.whole = true; sound(b, 'whoosh', 0.5) }, step: (b: Body) => {
+    begin: (b: Body) => { const { along: a } = b, speed = Math.hypot(a.x, a.z), up = a.y; a.setY(0).divideScalar(speed); b.soars(up, speed, yawOf(a.x, a.z)); b.whole = true; sound(b, 'whoosh', 0.5) }, step: (b: Body) => {
       // Without the stick too he flies over his friend's head, and takes hold of the edge that he has been thrown up to.
-      if (b.pad.push > 0.2) { b.fly(1); return } b.e.wish.copy(b.along); if (b.vel.y < 2 && b.e.skills.ledge) { if (b.around.lip()) return 'hang'; if (lowTop(b) !== undefined) return 'pull_up' } carry(b)
+      if (b.pad.push > 0.2) { b.fly(1); return } const { vel: v, along: a } = b; b.e.wish.copy(a); if (v.x * a.x + v.z * a.z < 1) { v.x = a.x; v.z = a.z } /* a wall that has stopped him he goes up along */ if (v.y < 2 && b.e.skills.ledge) { if (b.around.lip()) return 'hang'; if (lowTop(b) !== undefined) return 'pull_up' } if (moveNamed('toes')!.when!(b) === undefined) return 'toes'; carry(b)
     }, end: lands, look: { clip: 'jump', effort: 'yah', feet: 'free' } },
   boosts: half(text`Makes a step of his hands for a friend, and throws him up.`, { hands: 2, beats: { step: 0.36, up: 0.27, after: 0.45 }, open: 'after', look: { stance: 'boosts', palm: 'loose', face: 'effort', effort: 'hup', feet: 'hold' } }, (b) => {
     const { way: w, mid: at } = b.pair!; stands(b, at.x, at.z, yawOf(-w.x, -w.z)); if (b.at('step')) { const { meet } = b.pair!; meet.once(() => { for (const l of ['handL', 'handR'] as const) b.hold(l, { ...on(meet, 'clasp', true), at: { x: l === 'handL' ? -0.045 : 0.045, y: 0, z: 0 } }, 0.18) }) }
@@ -359,9 +397,9 @@ export const two: MoveSet = {
     const p = b.from, q = b.to; if (b.at('grab')) b.span = b.yaw; _a.set(p.x + (q.x - p.x) * k, p.y + (q.y - p.y) * k + 0.1 * b.full * Math.sin(Math.PI * k), p.z + (q.z - p.z) * k); b.stay(_a); b.yaw = b.span + wrapAngle(yawOf(w.x, w.z) - b.span) * k
   }),
 }
-/** Thrown up onto something he takes a step in from its edge. Whom nobody plays goes on that way only until he stands there, over the edge by his hands if he must. */
+/** Thrown up onto something he stops a step in from its edge. Whom nobody plays goes on that way only until he stands there, over the edge by his hands if he must. */
 function lands(b: Body) {
-  const { along: { x, z }, e } = b, { clock } = e.g, steps = () => { if (b.steered && b.pad.push > 0.2) return; const d = 0.3 * b.full, { pos: p } = b; b.lead = { x: p.x + x * d, z: p.z + z * d, yaw: yawOf(x, z), t: 0.7, sure: true, stops: true } }
+  const { along: { x, z }, e, sent } = b, { clock } = e.g, F = sent?.face, steps = () => { if (b.steered && b.pad.push > 0.2) return; const { pos: p } = b, d = 0.3 * b.full - (F ? Math.max(0, (F.x - p.x) * F.ox + (F.z - p.z) * F.oz) : 0); if (d > 0.05) b.lead = { x: p.x + x * d, z: p.z + z * d, yaw: yawOf(x, z), t: 0.7, sure: true, stops: true } }
   if (b.m.grounded) { steps(); return } if (b.steered) return
   const from = clock.tick, on = clock.every(STEP, () => { const up = b.body.name === 'hang' || b.on === 'air'; if (e.alive && up && clock.tick - from < 240) { e.wish.set(x, 0, z); return } on.cancel(); e.wish.set(0, 0, 0); if (b.m.grounded) steps() })
 }

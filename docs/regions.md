@@ -28,7 +28,7 @@ A whole game: `./geco new x --from thaw`.
 | `night` | dark but for lamps; `g.lit` knows |
 | your own | `g.veil({ cover: '#ffb7d0', tint: '#ffe0ea', glow: '#ff7ab8', leaves: 0.3, grass: 1.2 })`; these options change any look, also `saturation light dark grip freezes` |
 
-Boards and lands of eight kilometres take it too. People keep their colours but at night.
+Boards and lands of kilometres take it too. People keep their colours but at night.
 
 - **Where**: a place with `r`; `size: [w, d], rot`; a list of places with `width`; somebody, with whom it goes along; a room, `level.roomAt(hero)!`. `seconds` until its edge is there, `amount`, `edge` (a colour, or false). `await` or `.stop()` it. All of the land: `fill({ seconds: 20 })`, `clear({ seconds: 8 })`.
 - **The last word counts**: what is cleared stays clear though an older edge or a slow `fill` still runs.
@@ -39,7 +39,7 @@ Boards and lands of eight kilometres take it too. People keep their colours but 
 - `between: [3, 6]` keeps to one storey. What lies on the land keeps out of cellars, and snow from under roofs: make a veil for those, and tell it of the room first. `rot.remove(3)` ends it. Seven at once, each in many places.
 
 ## Prints
-Feet, paws, hooves, wheels, belts and sledges leave their own in snow, ash, sand, mud, dry and rotten ground, and in earth when it rains; wet soles on hard floors for 20 seconds. Snow that falls fills them within a minute, wind and rain more slowly.
+Feet, paws, hooves, wheels, belts and sledges leave theirs in snow, ash, sand, mud, dry and rotten ground, and in earth when it rains; wet soles on hard floors for 20 seconds. Snow that falls fills them within a minute, wind and rain more slowly.
 ```ts
 const wolf = g.creature('wolf', { pos: [30, 30], brain: { kind: 'melee', tracks: true } })   // has your trail as long as you leave one
 g.prints.lay([[0, 0], [10, 14], [30, 30]], { kind: 'paw', who: wolf })   // a trail that is there already: a clue
@@ -49,10 +49,10 @@ g.fx('sparkle', last.place); g.prints.of(wolf); g.prints.next(last)   // a vecto
 `g.guard` follows prints of its foes by sight, where there is light; beasts by their nose, with `tracks: true`. Where it ends they search. `e.on('notice', (n) => n.what === 'print')`. Thawed ground, rock, water, falling snow hide somebody.
 
 ## Switches
-`edge: false`: no light at an edge. `g.world({ prints: false })`, `g.prints.on = false`. `tracks: false`: a guard reads no prints. `withers: false`: a field neither burns nor freezes.
+`edge: false`: no light at an edge. `g.world({ prints: false })`, `g.prints.on = false`. `tracks: false`: a guard reads no prints. In a field fire kills all that grows, frost only tender plants (page `crops`), snow none; `withers: false`: nothing.
 
 ## Pitfalls
-- Make one veil for each look, once; then `spread` and `clear` when something happens, not on every step.
-- Fire that nobody stops takes the whole land: give it squares, paths, or players who can `clear`.
+- Make one veil for each look, once; then `spread` and `clear` when something happens, not every step.
+- Fire takes the whole land: give it squares, paths, or players who `clear`.
 - Who stands on ice that thaws falls in.
 - A checkpoint and `g.days` keep regions. Only what goes along with somebody is yours to lay again: `if (s.lit) winter.clear(basket, { r: 9 })`.

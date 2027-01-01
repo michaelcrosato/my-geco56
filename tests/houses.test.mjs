@@ -1,6 +1,6 @@
 // Levels as houses, seen from the land they stand on: closed over every plan, each with a face of its own, open to whoever walks in. Most of it needs no browser.
 import test, { after } from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import fs from 'node:fs'
 import { bare } from '../tools/bare.mjs'
 import { play } from './harness.mjs'

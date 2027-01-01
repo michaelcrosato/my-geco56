@@ -2,7 +2,7 @@
 // Hands and feet are on what they hold, on every body and also when it moves; nothing is ever grabbed that the stick did not ask for; every
 // hold has a way out; and what he had of speed he keeps. The shaft and the roof of the lap are in motion-yard.test.mjs.
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import { keys, lawn, seen, share } from './motion-kit.mjs'
 import { bare } from '../tools/bare.mjs'
 import { yard } from '../tools/strip.mjs'
@@ -334,6 +334,28 @@ test('a toy lowering over the ladder plants both hands without folding its wrist
   assert.ok(done && count >= 12 && both === count && bend < 1.65, JSON.stringify({ count, both, bend }))
   assert.deepEqual(s.errors(true), [])
   await s.close()
+})
+
+test('from the last rungs of a ladder he steps over to what he can reach, though it lies lower than its end: a roof, a floor a little further on or beside him; with a jump he leaps on over it', async () => {
+  for (const camera of ['third', 'top']) {
+    const s = await bare(`g.plane({ size: 200, mat: 'olive' }); g.state.h = g.character('adventurer_f', { control: true, skills: true, camera: '${camera}' })`, { config: `controls: ['hero']` }), { g } = s, h = g.state.h, i = g.player.input, box = (x, y, z, w, k, d) => g.box({ pos: [x, y + k / 2, z], size: [w, k, d], body: 'static' })
+    /** With the stick held at it he climbs, and lets go of everything as soon as he is over or can get no further. */
+    const up = async (high, make, keys) => {
+      const all = [make(), g.ladder({ at: [0, 0, 0], h: high, rot: Math.PI })].flat(); i.set({ dir: null, hold: [] }); h.vel.set(0, 0, 0); h.pos.set(0, 0, -1.6); h.yaw = 0; h._snap(); await s.tick(20); let n = 0, over = false
+      for (; n < 200 && !(over && h.grounded); n++) { i.set({ dir: { x: 0, z: 1 } }); keys?.(n); await s.tick(1); over ||= /pull_up|leap_off/.test(h.motion.name) } i.set({ dir: null }); await s.tick(20); const at = [...h.pos.toArray().map((x) => +x.toFixed(1)), h.motion.name]; for (const e of all) e.remove(); await s.tick(3); return at
+    }
+    const flat = (from) => () => box(0, 0, from + 2, 6, 3, 4), tiles = () => { const m = box(0, 0, 0, 6, 0.2, 5), a = 0.9; m.data.steep = 1; m.pos.set(0, 3 + Math.sin(a) * 2.5, 0.3 + Math.cos(a) * 2.5); m.quat.setFromAxisAngle(new m.pos.constructor(1, 0, 0), -a); return m }, on = (l, what) => { assert.equal(l[3], 'go', `${camera}, ${what}: ${l}`); return l }
+    for (const more of [0, 0.4, 0.8]) for (const [what, make] of [['a flat roof', flat(0.2)], ['one half a metre off', flat(0.7)]]) { const [x, y, z] = on(await up(3 + more, make), `${what}, ${more} m lower than its end`); assert.deepEqual([x, y], [0, 3], `${camera}, ${what}`); assert.ok(z > 0.2) }
+    for (const more of [0, 0.4, 1]) assert.ok(on(await up(3 + more, tiles), `tiles, ${more} m lower at the eaves`)[1] > 3.3); assert.deepEqual(on(await up(4, () => box(-1.9, 2.8, 0, 2.4, 0.2, 3)), 'a landing beside him').slice(0, 2), [-1, 3])
+    // Nothing is there: he stays, and is not moved through a wall or into the air.
+    for (const make of [() => [], () => box(0, 0, 1.2, 6, 9, 1), () => [box(0, 0, 2.2, 6, 3, 4), box(0, 0, 0.4, 6, 9, 0.2)], () => [box(0, 0, 2.2, 6, 3, 4), box(0, 4.2, 2.2, 6, 0.2, 4)]]) assert.equal((await up(3.8, make))[3], 'ladder', camera)
+    // Far below the end nobody steps, but a jump takes him there; and half way up he goes faster with it, as ever.
+    assert.equal((await up(6, flat(0.2)))[3], 'ladder'); assert.ok(on(await up(6, flat(0.2), (n) => { if (n === 170) i.set({ press: ['jump'] }) }), 'a jump from the last rungs')[2] > 0.2); if (camera === 'top') { await s.close(); continue }
+    let hop = ''; await up(6, () => [], (n) => { if (n === 50) i.set({ press: ['jump'] }); if (n > 50 && n < 60) hop += h.motion.name }); assert.equal(hop, 'ladder'.repeat(9))
+    // To a landing beside it he steps from the middle of the ladder, where the stick says so.
+    { const l = await up(6, () => box(-1.9, 2.8, 0, 2.4, 0.2, 3), () => { if (h.pos.y > 2.7) i.set({ dir: { x: -1, z: 0 } }) }); assert.deepEqual([l[1], l[3]], [3, 'go'], `${l}`) }
+    assert.deepEqual(s.errors(true), []); await s.close()
+  }
 })
 
 test('whoever hangs or climbs goes up with the stick up from wherever one looks at him, and aside to where left and right lie in the picture; with keys, a stick and a thumb', async () => {

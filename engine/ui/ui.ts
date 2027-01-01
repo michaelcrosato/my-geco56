@@ -6,14 +6,15 @@ import { Captions } from './captions'
 import type { Game, Plugin, SceneFn } from '../game'
 import { Entity } from '../core/entity'
 import { Player } from '../input/input'
+import type { Offer } from '../input/touch'
 import { check, fail, guard, pickNamed, warn } from '../core/errors'
 import { clamp } from '../core/math'
 import type { HowtoCardOptions } from './howto'
 import { hasIcon, iconSvg } from './icons'
 import { Hud } from './hud'
 import { MenuBox, type MenuOptions, type ShopOptions } from './menu'
-import { MenuNav } from './nav'
-import { RANK, Room, together, type Box } from './room'
+import { MenuNav, type Layer } from './nav'
+import { meet, RANK, Room, together, wide, type Box } from './room'
 import type { OpenSheet, SheetOptions } from './rows'
 import { screen, type OpenScreen, type ScreenOptions } from './screen'
 import type { SeatsOptions } from './seats'
@@ -277,10 +278,11 @@ export class Ui {
     // While a menu is open or a film runs all of it is hidden. What stands on the display does not move for that.
     if (!away) {
       // Between two buttons of a thumb is no place for anybody.
-      room.hold('hands', RANK.part, together((guard('touch controls', () => g.inputs.touchRects?.()) ?? []).map((t) => ({ l: t.x, t: t.y, r: t.x + t.w, b: t.y + t.h })), 26 * this.u), true)
-      const pause = this.huds[0]?.el.querySelector('.ui-pause'), own = [...g.root.querySelectorAll<HTMLElement>('[data-solid]:not([data-solid=false])')].filter((e) => !e.closest('.ui-at') && (e.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true } as any) ?? true)), brief = (e: HTMLElement) => e.dataset.solid === 'passing'
-      room.hold('pause', RANK.part, pause ? [this.boxOf(pause)] : [], true); room.hold('own', RANK.part, own.filter((e) => !brief(e)).map((e) => this.boxOf(e)), true); room.hold('guests', RANK.part, own.filter(brief).map((e) => this.boxOf(e)))
+      room.hold('hands', RANK.part, together(this.thumbs(), 26 * this.u), true)
+      const own = [...g.root.querySelectorAll<HTMLElement>('[data-solid]:not([data-solid=false])')].filter((e) => !e.closest('.ui-at') && (e.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true } as any) ?? true)), brief = (e: HTMLElement) => e.dataset.solid === 'passing'
+      room.hold('own', RANK.part, own.filter((e) => !brief(e)).map((e) => this.boxOf(e)), true); room.hold('guests', RANK.part, own.filter(brief).map((e) => this.boxOf(e)))
     }
+    this.clear()
     room.hold('beside', RANK.part, nav.top ? [...this.el.querySelectorAll('.ui-end.ui-beside:not(.ui-out) .ui-res,:is(.ui-at-left,.ui-at-right):not(.ui-out)>.ui-panel')].map((e) => this.boxOf(e)) : [])
     if (this.stood !== room.stood) { this.stood = room.stood; for (const h of this.huds) h.dirty = true }
   }
@@ -293,11 +295,23 @@ export class Ui {
   // ---- who gets the buttons ----
   /** True while a screen or a conversation takes the players' buttons. */
   get busy() { return this.g.demo || this.nav.layers.some((l) => !l.loose) }
-  /** @internal called when a layer opens or closes */ gate() { const b = this.busy, film = !!(this.g as any).filming, still = this.nav.layers.some((l) => l.full || l.el.matches('.ui-screen:not(.ui-part,.ui-live)')), part = (p: Player | null) => !!p && this.nav.layers.some((l) => l.player === p && l.el.matches('.ui-screen.ui-part:not(.ui-live)')); this.g.root.classList.toggle('ui-open', b); this.g.root.classList.toggle('ui-paused', !!this.shell.pausing); this.el.classList.toggle('geco-paused', !!this.shell.pausing); this.el.classList.toggle('ui-film', film); this.el.classList.toggle('ui-covered', this.shell.covers && !this.g.demo); for (const h of this.huds) h.el.classList.toggle('ui-away', this.g.demo || this.shell.covers || film || still || part(h.player)); this.room.turn++; this.glance = 0; this.clear() }
+  /** @internal called when a layer opens or closes */ gate() { const b = this.busy, film = !!(this.g as any).filming, whole = this.nav.layers.filter((l) => l.full || l.el.matches('.ui-screen:not(.ui-live)')), mine = (l: Layer) => l.el.matches('.ui-part'), still = whole.some((l) => !mine(l)), part = (p: Player | null) => !!p && whole.some((l) => mine(l) && l.player === p); this.g.root.classList.toggle('ui-open', b); this.g.root.classList.toggle('ui-paused', !!this.shell.pausing); this.el.classList.toggle('geco-paused', !!this.shell.pausing); this.el.classList.toggle('ui-film', film); this.el.classList.toggle('ui-covered', this.shell.covers && !this.g.demo); for (const h of this.huds) h.el.classList.toggle('ui-away', this.g.demo || this.shell.covers || film || still || part(h.player)); this.room.turn++; this.glance = 0; this.clear() }
   /** What all share steps back where it would lie on what one player reads in their part. */
   private clear() {
-    const read = this.nav.layers.flatMap((l) => l.el.matches('.ui-screen.ui-part') ? [...l.el.children].filter((e) => !e.matches('.ui-veil')).map((e) => e.getBoundingClientRect()) : [])
-    for (const s of this.huds[0]?.el.querySelectorAll(':scope>.ui-at>.ui-it') ?? []) { const a = s.getBoundingClientRect(); s.classList.toggle('ui-behind', read.some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)) }
+    const all = this.huds[0]; if (!all) return; const read = this.nav.layers.flatMap((l) => l.el.matches('.ui-screen.ui-part') ? [...l.el.children].filter((e) => !e.matches('.ui-veil')).map((e) => this.boxOf(e)) : [])
+    if (read.length || all.el.querySelector('.ui-behind')) for (const s of all.el.querySelectorAll(':scope>.ui-at>.ui-it')) { const a = this.boxOf(s); s.classList.toggle('ui-behind', read.some((b) => meet(a, b))) }
+    const b = all.el.querySelector<HTMLElement>('.ui-pause'); if (b) this.halt(all, b)
+  }
+  /** The buttons under the thumbs. */ private thumbs(): Box[] { return (guard('touch controls', () => this.g.inputs.touchRects?.()) ?? []).map((t) => ({ l: t.x, t: t.y, r: t.x + t.w, b: t.y + t.h })) }
+  /**
+   * Whoever plays on may want to pause while somebody else reads, but what closes that lies just where the button is; and where three or four share a phone the thumbs reach up to it. Then it stands at the nearest place that is free in a part where nobody reads,
+   * and if all of them do nowhere, as for one who plays alone.
+   */
+  private halt(all: Hud, b: HTMLElement) {
+    const { room } = this; if (b.style.transform) b.style.transform = ''; const home = this.boxOf(b), s = wide(home); if (s < 1) { room.hold('pause', 0); return }
+    const read = this.nav.layers.flatMap((l) => l.player || l.el.matches('.ui-screen') ? [this.boxOf(l.el)] : []), shut = [...read, ...this.thumbs()].some((r) => meet(r, home)); let to: { x: number; y: number } | undefined, least = Infinity
+    for (const { safe, area } of shut ? all.each() : []) { const p = safe.r - safe.l > s && room.find(safe, s, s, { x: t.rtl ? safe.l : safe.r - s, y: safe.t, gap: 8 * this.u }, [...room.near(area, RANK.part, 'pause'), ...read]), far = p ? Math.hypot(p.x - home.l, p.y - home.t) : Infinity; if (p && far < least) { least = far; to = p } }
+    if (to) b.style.transform = `translate(${(to.x - home.l).toFixed(0)}px,${(to.y - home.t).toFixed(0)}px)`; b.classList.toggle('ui-behind', shut && !to); room.hold('pause', RANK.part, to ? [home, this.boxOf(b)] : [home], true) // its corner stays its own, or all would move there and back
   }
   /** A screen made of rows, for every device: sliders, choices, switches, buttons, keys, words. Await it for the id of the row that was chosen, or null when they went back: const id = await g.ui.sheet({ title: 'Garage', rows: [{ label: 'Grip', slide: [5, 1, 9], set: (v) => { car.grip = v } }, { id: 'drive', label: 'Drive' }] }). */
   sheet(o: SheetOptions): OpenSheet { return this.shell.rows(o) }
@@ -380,7 +394,7 @@ export const uiPlugin: Plugin = {
     Object.defineProperty(Player.prototype, 'hud', { configurable: true, get(this: Player) { return this.g.ui.hudOf(this) } })
     ui.start()
   },
-  sceneStart(g) { g.ui.studio.forget(); g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number, card?: CardOptions) => g.ui.shell.wipe(way, seconds, card)); g.on('split', () => g.ui.divide()); g.on('controls', () => g.ui.look()); g.on('device', () => { g.ui.room.turn++ /* other buttons in the words, wider or narrower */ }); g.on('filming', () => g.ui.gate()); g.on('usable', (p: Player, u: { label: string; action: string; hold?: number; got?: () => number } | null) => { if (p.local && !p.bot && !g.ui.touch && !g.attract?.now) p.hud.prompt(u?.label ?? null, u?.action, u?.hold ? u.got ?? (() => p.input.held(u.action) / u.hold!) : undefined) }); g.on('death', (e: Entity) => { const p = g.players.find((x) => x.entity === e && !x.bot); if (p) g.ui.shell.old(g.players.some((x) => !x.bot && x.entity?.alive) ? p : undefined) }); g.on('resume', () => g.ui.shell.old()); g.on('hurt', (e: Entity, i: any) => { if (i?.amount > 0 && !i.soft) for (const p of g.players) if (p.entity === e && p.local && !p.bot) g.ui.shell.startle(p) }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
+  sceneStart(g) { g.ui.studio.forget(); g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number, card?: CardOptions) => g.ui.shell.wipe(way, seconds, card)); g.on('split', () => g.ui.divide()); g.on('controls', () => g.ui.look()); g.on('device', () => { g.ui.room.turn++ /* other buttons in the words, wider or narrower */ }); g.on('filming', () => g.ui.gate()); g.on('usable', (p: Player, u: Offer | null, others?: Offer[]) => { if (!p.local || p.bot || g.ui.touch || g.attract?.now) return; p.hud.prompt(u?.label ?? null, u?.action, u?.hold ? u.got ?? (() => p.input.held(u.action) / u.hold!) : undefined); if (others) p.hud.others(others) }); g.on('death', (e: Entity) => { const p = g.players.find((x) => x.entity === e && !x.bot); if (p) g.ui.shell.old(g.players.some((x) => !x.bot && x.entity?.alive) ? p : undefined) }); g.on('resume', () => g.ui.shell.old()); g.on('hurt', (e: Entity, i: any) => { if (i?.amount > 0 && !i.soft) for (const p of g.players) if (p.entity === e && p.local && !p.bot) g.ui.shell.startle(p) }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
   sceneReady(g) { g.ui.divide(); g.ui.shell.sceneReady() },
   tick(g, dt) { g.ui.shell.stepping = true; g.ui.nav.tick(); g.ui.talk.tick(dt); g.ui.boxes.tick(); if (!g.demo) for (const h of g.ui.huds) h.tick(dt) },
   frame(g, dt) { g.ui.quarter(dt); g.ui.frame(dt); (g.ui.captions ??= new Captions(g)).frame(dt) },

@@ -164,6 +164,8 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   const f = o.first; join(f.hand === 'mouse' ? { hand: 'mouse', id: 'keys' } : f.id.startsWith('keys') ? { hand: 'keyboard', id: 'keys' } : f); ticks = (dt) => { if (soon > 0 && (soon -= dt) <= 0) start() }
   return (dt) => ticks(dt)
 }
+/** One person plays, with what is in their hands, and nobody was asked. */
+export function alone(ui: Ui) { const { g } = ui; for (const p of [...g.players].reverse()) g.inputs.leave(p); seat(ui, [{ from: ui.nav.from, pick: {} }], [], {}) }
 /** Gives everyone their place, their device and what they chose. */
 function seat(ui: Ui, people: { from: From; pick: Record<string, number> }[], rivals: Record<string, number>[], picks: Record<string, Pick>) {
   const { g } = ui, names = (pick: Record<string, number>) => Object.fromEntries(Object.entries(picks).map(([k, c]) => [k, c.items[pick[k]].id])); ui.shell.seated = true; g.inputs.setPlayers(people.length + rivals.length); if (Object.keys(picks).length) g.save.$picks = names(people[0].pick); if (rivals.length) g.save.$rivals = rivals.map(names)

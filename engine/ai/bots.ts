@@ -76,7 +76,7 @@ export class Autopilot {
   /** Its legs, set up to press buttons. */
   get legs() {
     const e = this.e, l = this.ai.legs(e)
-    if (l.pilot !== this.player) { l.pilot = this.player; const H = this.has('jump') ? jumpOf(e) ?? 1.2 : 0, G = this.g.physics.gravity, [up, down] = heft(e), run = runOf(e) ?? l.speed, time = Math.sqrt(2 * H / (up * G)) + Math.sqrt(2 * H / (down * G)), more = (e.jumps ?? 1) > 1 ? 1.75 : 1; l.can = { jump: H ? run * time * 0.86 * more : 0, up: H * 0.88 * (more > 1 ? 1.6 : 1), drop: 7, swim: true } }
+    if (l.pilot !== this.player) { const H = this.has('jump') ? jumpOf(e) ?? 1.2 : 0, G = this.g.physics.gravity, [up, down] = heft(e), run = runOf(e) ?? l.speed, time = Math.sqrt(2 * H / (up * G)) + Math.sqrt(2 * H / (down * G)), more = (e.jumps ?? 1) > 1 ? 1.75 : 1; l.presses(this.player, { jump: H ? run * time * 0.86 * more : 0, up: H * 0.88 * (more > 1 ? 1.6 : 1), drop: 7, swim: true }) }
     return l
   }
   private has(a: string) { return this.g.inputs.index.has(a) }
@@ -89,7 +89,7 @@ export class Autopilot {
   /** Lets go of everything. */
   stop() { const t = this.task; this.task = null; if (t || this.player.entity?._legs?.pilot) this.release() }
   /** Gives the controls back to the person. */
-  free() { this.stop(); const e = this.player.entity; if (e?._legs) e._legs.pilot = undefined; this.player.input.free() }
+  free() { this.stop(); this.player.entity?._legs?.presses(); this.player.input.free() }
   /** The nearest of those with a tag (or in a list) that it can get to, or nothing. */
   reach(what: string | Entity[]): Entity | undefined {
     const e = this.e, l = (typeof what === 'string' ? this.g.all(what) : what).filter((x) => x.alive && x !== e).map((x) => [x, e.dist(x) + Math.abs(x.pos.y - e.pos.y) * 2] as const).sort((a, b) => a[1] - b[1])
@@ -146,17 +146,17 @@ export class Autopilot {
   /** Walks to a place or a thing, around obstacles, up stairs, jumping where it must. Fails with the reason when it cannot. */
   goTo(to: Place, o: AutopilotOptions = {}): Promise<void> {
     check(o, 'AutopilotOptions', 'autopilot.goTo'); const use = to instanceof Entity ? (this.g as any)._usable?.find((u: any) => u.e === to) : undefined, near = o.near ?? (use ? Math.min(1.5, (use.o.r ?? 2.2) * 0.7) /* near enough to use it: it may lie on a table */ : 0.7), name = to instanceof Entity ? to.label : `(${toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z)).toArray().map((n) => +n.toFixed(1)).join(', ')})`; let trip: Trip | null = null, tries = 0, wait = 0, best = Infinity
-    const creep = o.sneak ? new Creep(this, to, near) : null
+    const creep = o.sneak ? new Creep(this, to, near) : null, reaches = (d: number) => use && d < (use.o.r ?? 2.2) && !walled(this.g, this.e, use)
     return this.begin((dt) => {
       const e = this.e, t = this.task!; if (!e.alive) return t.done(false, 'the character died on the way')
       if (creep) { const r = creep.tick(dt); if (r) { t.done(r === 'there', 'there is no way to it'); if (r === 'there' && this.has('crouch')) this.hold(['crouch']); /* it stays low */ return } this.see(dt); return }
       if (this.dodge()) { this.dodged = true; return } if (o.fight) { const foe = this.nuisance(); if (foe) { this.fight(foe, dt); this.dodged = true; return } } if (this.dodged) { this.dodged = false; this.hold([]); this.player.input.set({ dir: { x: 0, z: 0 } }); trip = null }
       const drives = this.driving(e, to); if (drives) { if (drives === 'there' || e.dist(to, !!e.flies) <= Math.max(near, e.flies ? 14 : 2.5) + (to instanceof Entity ? (to as any).half?.length?.() ?? 0 : 0)) t.done(true); return }
-      const d = Math.hypot(toVec(to, _v, (x, z) => this.g.groundAt(x, z)).x - e.pos.x, _v.z - e.pos.z); if ((use ? Math.min(d, gapTo(e, to as Entity)) /* a car is used from its side */ : d) <= near && Math.abs(_v.y - e.pos.y) < 2.2 && !(use && walled(this.g, e, to as Entity))) return t.done(true)
+      const d = Math.hypot(toVec(to, _v, (x, z) => this.g.groundAt(x, z)).x - e.pos.x, _v.z - e.pos.z); if ((use ? Math.min(d, gapTo(e, to as Entity)) /* a car is used from its side */ : d) <= near && Math.abs(_v.y - e.pos.y) < 2.2 && !(use && walled(this.g, e, use))) return t.done(true)
       if (wait > 0) { wait -= dt; return }
       if (this.rope(to, dt, !trip || trip.done)) { trip = null; return }
       if (!trip || trip.done) {
-        if (trip) { if (trip.ok || (this.legs.short && d < near + 1.6)) { const up = _v.y - e.pos.y; return to instanceof Entity || Math.abs(up) < 3 ? t.done(true) : t.done(false, `it stands ${up > 0 ? 'under' : 'over'} it, ${Math.abs(up).toFixed(1)} m too ${up > 0 ? 'low' : 'high'}, and there is no way ${up > 0 ? 'up' : 'down'}`) } if (d < best - 1) { best = d; tries = 0 } if (tries === 0 && !this.ai.nav.reachable(e, to, { as: e, jump: this.legs.can.jump, drop: 7 }) && this.ai.nav.doors.some((q) => q.locked())) { const why = this.why(to); if (/locked/.test(why)) return t.done(false, why) } if (++tries > 4) return use && d < (use.o.r ?? 2.2) && !walled(this.g, e, to as Entity) ? t.done(true) /* it stands or lies where a hand reaches it */ : t.done(false, this.apart(to) ? this.why(to) : `there is no way on. It got as far as ${this.at()}, ${d.toFixed(1)} m short`); wait = 0.5 }
+        if (trip) { if (trip.ok || (this.legs.short && d < near + 1.6)) { const up = _v.y - e.pos.y; return to instanceof Entity || Math.abs(up) < 3 ? t.done(true) : t.done(false, `it stands ${up > 0 ? 'under' : 'over'} it, ${Math.abs(up).toFixed(1)} m too ${up > 0 ? 'low' : 'high'}, and there is no way ${up > 0 ? 'up' : 'down'}`) } if (d < best - 1) { best = d; tries = 0 } if (tries === 0 && !this.ai.nav.reachable(e, to, { as: e, jump: this.legs.can.jump, drop: 7 }) && this.ai.nav.doors.some((q) => q.locked())) { if (reaches(d)) return t.done(true) /* as somebody behind bars, to talk to */; const why = this.why(to); if (/locked/.test(why)) return t.done(false, why) } if (++tries > 4) return reaches(d) ? t.done(true) /* it stands or lies where a hand reaches it */ : t.done(false, this.apart(to) ? this.why(to) : `there is no way on. It got as far as ${this.at()}, ${d.toFixed(1)} m short`); wait = 0.5 }
         trip = this.legs.goTo(to, { near })
       }
       this.see(dt)

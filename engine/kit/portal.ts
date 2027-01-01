@@ -1,6 +1,7 @@
 // Portals: two openings, and whoever goes into one comes out of the other. The rules stand in physics/gates.ts, the pictures in render/panes.ts. Here is what a game calls, and all that makes one believe it: whoever stands in
 // an opening is seen on both sides, lamps shine through, sounds come through, walkers and the computer's own players know the way, and the camera of whoever goes through does not jump.
 import { BoxGeometry, BufferGeometry, Group, Material, Matrix4, Mesh, type Object3D, Quaternion, SkinnedMesh, TorusGeometry, Vector3 } from 'three'
+import { bearerOf } from '../char/carry'
 import type { Character } from '../char/character'
 import { Twins } from '../char/creature-draw'
 import { Entity } from '../core/entity'
@@ -198,11 +199,14 @@ class Straddle {
     const over = (x: Gate) => { x.place(p); x.turn(q); bent = true; image.premultiply(all.find((o) => o.gate === x)!.pane.way(_m)) }, shut = held.findIndex((x) => !x.open); if (shut >= 0) held.length = shut
     if (T instanceof Entity && rig.goesAlong) {
       const mid = ((T as { height?: number }).height ?? 1) * 0.55, h = _a.copy(T.drawnAt); h.y += mid; let i = 0, x = held[0]; const meets = (x: Gate) => { const d = _b.subVectors(p, h), l = d.length(); return l > 1e-4 && G.cross(h, d.divideScalar(l), l)?.gate === x }
-      if (x && x.before(h) < 0) { _c.copy(T.pos).y += mid; if (x.before(_c) < 0) held.length = 0; else { x.place(h); over(x); i = 1 } } // he is drawn up to a step late: then he still stands before the one into which he went
+      if (x && x.before(h) < 0) { _c.copy((T.carriedBy ?? T).pos).y += mid; if (x.before(_c) < 0) held.length = 0; else { x.place(h); over(x); i = 1 } } // he is drawn up to a step late, or hangs on the back of somebody who has just come out: then he still is before the one into which he went
       if (rig.mode === 'first') { // eyes are where he is, or a little ahead of him
         if (!i) held.length = 0; for (let n = 0; n < 4; n++) { const d = _b.subVectors(p, h), l = d.length(), k = l > 1e-4 ? G.cross(h, d.divideScalar(l), l) : undefined; if (!k?.gate.walk) break; const { gate } = k; h.addScaledVector(d, k.d + 1e-4); gate.place(h); over(gate); rig.apart = !rig.apart }
       } else {
-        if (!(x = held[i]) || !meets(x)) { const at = x && G.inside(x, h, p, _c); if (at) { const a = x.before(h); off.copy(at).sub(h).multiplyScalar((a - x.before(p)) / a).add(h).sub(p) } else { held.length = Math.min(held.length, i); off.multiplyScalar(Math.exp(-5 * dt)) } } else off.multiplyScalar(Math.exp(-8 * dt))
+        if (!(x = held[i]) || !meets(x)) {
+          // From beside it, as far out as it takes to see him through the hole. Whoever goes round the frame is soon so far beside it that this would be at the end of the world: then it comes through as well.
+          const at = x && G.inside(x, h, p, _c)?.sub(h), a = at ? x.before(h) : 0; if (at && at.multiplyScalar((a - x.before(p)) / a).length() < 1.5 * h.distanceTo(p)) off.copy(at).add(h).sub(p); else { held.length = Math.min(held.length, i); off.multiplyScalar(Math.exp(-5 * dt)) }
+        } else off.multiplyScalar(Math.exp(-8 * dt))
         if (off.lengthSq() > 1e-5) { const was = _b.subVectors(p, h).normalize().clone(); p.add(off); q.premultiply(_q.setFromUnitVectors(was, _b.subVectors(p, h).normalize())); bent = true }
         for (; (x = held[i]); i++) { if (!meets(x)) { held.length = i; break } const a = x.before(h); h.lerp(p, a / (a - x.before(p))); x.place(h); over(x) }
       } G.held.set(T, held)
@@ -245,8 +249,8 @@ export const portalPlugin: Plugin = {
   },
   postTick(g) {
     const l = portals.get(g), G = g.physics.gates; if (!l?.length || !G) return
-    for (const [e, x, turned] of G.pass()) {
-      const p = l.find((q) => q.gate === x)!, me = (e as { player?: Player }).player?.input, tilts = (x.flat || x.other.flat) && !!(e as { mover?: unknown }).mover; let turn = turned; if (me) { me._turned(turn, tilts ? x : undefined); if (tilts && me.view === 'first') { turn += me.yaw - e.yaw; e.yaw = me.yaw; e._q0.copy(e.quat) } } (e as { _through?(x: Gate, turn: number): void })._through?.(x, turn); g.torches?.get(e as Character)?.through(x); pulled.get(g)!.delete(e); for (const rig of g.render?.rigs ?? []) if (rig.target === e && !rig.inShot) { rig.through(x, turn); shows.get(g)!.passed(rig, x) } e.emit('portal', p); const s = p.o.sfx ?? 'whoosh'; if (s && e.vel.lengthSq() > 0.2) guard('g.portal sfx', () => g.sfx?.(s, { at: p.other, volume: 0.35, pitch: 0.8 }))
+    for (const [e, x, turned, by] of G.pass((e) => bearerOf(g, e) ?? e.data.$rider /* a board goes with whoever stands on it */)) {
+      const p = l.find((q) => q.gate === x)!, me = (e as { player?: Player }).player?.input, tilts = (x.flat || x.other.flat) && !!(e as { mover?: unknown }).mover; let turn = turned; if (me) { me._turned(turn, tilts ? x : undefined); if (tilts && me.view === 'first') { turn += me.yaw - e.yaw; e.yaw = me.yaw; e._q0.copy(e.quat) } } (e as { _through?(x: Gate, turn: number): void })._through?.(x, turn); g.torches?.get(e as Character)?.through(x); pulled.get(g)!.delete(e); for (const rig of g.render?.rigs ?? []) if (rig.target === e && !rig.inShot) { rig.through(x, turn); shows.get(g)!.passed(rig, x) } e.emit('portal', p, e, by); for (const c of e.children) if (c.actor) c.emit('portal', p, c, e); const s = p.o.sfx ?? 'whoosh'; if (s && !by && e.vel.lengthSq() > 0.2) guard('g.portal sfx', () => g.sfx?.(s, { at: p.other, volume: 0.35, pitch: 0.8 }))
     }
   },
   frame(g) { if (portals.get(g)?.length) shows.get(g)!.frame() },

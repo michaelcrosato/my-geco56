@@ -96,7 +96,9 @@ export class Legs {
   /** Depth it swims at under the surface, or 0. It then never leaves the water. */ dive = 0
   /** Metres per second when no speed is asked for. */ speed: number; walkSpeed: number
   /** Keeps facing this whatever way it goes. */ look?: Place
-  /** Set by the autopilot: it presses this player's buttons instead of moving the entity itself. */ pilot?: Player
+  /** Set by the autopilot: it presses this player's buttons instead of moving the entity itself. */ pilot?: Player; /** What it can do on its own feet. */ private own?: Can
+  /** Presses the buttons of this player from here on, and can do what that hero can; without one it goes on its own feet again, as it did before. */
+  presses(p?: Player, can = this.own ?? this.can) { if (p && !this.pilot) this.own = this.can; if (p || this.pilot) this.can = can; this.pilot = p }
   /** Metres to the next corner of its way. */ left = 0
   /** Its goal cannot be reached: it got as near as it could. */ short = false
   /** True while an order makes it move. */ moving = false
@@ -237,7 +239,7 @@ export class Legs {
       else if (!this.ask && (moved > 0.4 || !this.route)) { this.goal.copy(p); this.redo = 1e9; this.request(to) }
     }
     if (this.direct) { this.left = d; this.toward(p.x, p.z, speed, target || this.order?.kind === 'patrol' ? 0 : stop); return 'on' }
-    if (!this.route) { if (!this.ask && !target) return 'none'; this.want.x *= 0.9; this.want.z *= 0.9; this.left = d; return 'on' }
+    if (!this.route) { if (!this.ask && !target) return 'none'; this.left = d; if (d > 60) this.toward(p.x, p.z, speed, 0) /* over so far it takes a while to find the way: he sets out meanwhile */; else { this.want.x *= 0.9; this.want.z *= 0.9 } return 'on' }
     this.fresh(to, target)
     const end = this.follow(speed, stop, !target)
     if (end) { if (target) { this.halt(); this.short = true; return 'there' } if (this.route.partial) { this.short = true; return d < Math.max(stop, this.r + 1) ? 'there' : 'none' } return 'there' }

@@ -180,6 +180,8 @@ export class Brain {
   size(t: any): number { return radiusOf(t) }
   /** Would it harm this entity? */
   hostile(x: any) { return this.ai.foesOf(this).includes(x) }
+  /** @internal Whom it stays with, as a companion does: if the game names nobody the first who plays and is alive, which is the same one on every machine. */
+  get leader(): Entity | undefined { const { players } = this.g; return this.o.leader ?? (players.find((p) => p.entity?.alive) ?? players[0])?.entity }
   /** @internal follows the rhythm of fear */ get led() { return this.ai.pace.leads(this) }
   /** @internal */ get idleState() { return this.states.idle ? 'idle' : this.def.start ?? this.o.start ?? this.state }
   /** Is it in the target's view, or near the middle of the screen of the player who steers the target? */

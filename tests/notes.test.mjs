@@ -3,9 +3,11 @@ import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import vm from 'node:vm'
+import { bare } from '../tools/bare.mjs'
 import { closeBrowser } from '../tools/browser.mjs'
 import { buildGame, findGame, ROOT } from '../tools/build.mjs'
-import { bareCode, drawing, fills, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, unkept } from '../tools/critic.mjs'
+import { bareCode, doubles, drawing, fills, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, unkept } from '../tools/critic.mjs'
 import { compile, openPlay } from '../tools/session.mjs'
 
 const dirs = []; test.after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
@@ -59,6 +61,13 @@ game({ title: 'Frames', controls: ['jump'], players: ${players}, play(g) {
   }
   const [[what, fix], ...rest] = await look('{ max: 2, online: true }'); assert.equal(rest.length, 0); assert.match(what, /main\.ts:5 turns "Crate"/); assert.match(what, /main\.ts:6 rolls the dice of the game/); assert.doesNotMatch(what, /Lamp/); assert.match(fix, /g\.update.*e\.object.*Math\.random/)
   assert.deepEqual(await look('{ max: 2 }'), [])
+})
+test('two actions on one key are named when somebody listens to both at the same moment, not where only one of them is meant: on foot or at the wheel, by what is near, by what the game asks for', async () => {
+  const critic = fs.readFileSync(path.join(ROOT, 'tools', 'critic.js'), 'utf8'), look = async (controls, code, then, o) => { const s = await bare(`g.plane({ size: 300, mat: 'olive' }); const h = g.state.h = g.character('ranger_f', { control: true, hp: 50, fight: true, skills: true }); ${code}`, { config: `controls: ${controls}`, ...o }); vm.runInThisContext(critic); window.__gecoCritic(); await s.run(0.5); await then?.(s.g, s.run); const { twice } = window.__gecoFound(); assert.deepEqual(s.errors(), []); await s.close(); return [{ twice }] }
+  const [[what, fix], ...rest] = doubles(await look("{ hero: true, roll: 'Q', attack: { key: ['mouse0', 'G'], pad: 'x' }, eat: { key: ['Q', 'G'], pad: 'x' } }", "g.update(() => { if (g.input.pressed('eat')) h.heal(5) })")); assert.equal(rest.length, 0)
+  assert.match(what, /"roll" and "eat" are both on Q, "attack" and "eat" are both on G and X on a controller/); assert.match(fix, /eat: \{ key: 'V' \} is free.*if \(driving\) … g\.input\.pressed\('roll'\) … else … g\.input\.pressed\('eat'\)/)
+  assert.deepEqual(doubles(await look("{ hero: true, attack: 'mouse0', interact: 'mouse0', honk: 'F', talk: 'F' }", "g.use(g.box({ pos: [0, 0.4, 1.2], size: 0.8 }), { label: 'Open', run() {} }); g.update(() => { if (h.pos.x > 5) g.input.pressed('honk'); else g.input.pressed('talk') }); void g.hud.hint('[honk] to be heard')", async (g, run) => { g.state.h.pos.set(9, 0, 9); await run(0.5) })), [])
+  for (const kind of ['car', 'tank', 'heli', 'plane']) assert.deepEqual(doubles(await look(`vehicleControls('${kind}', { hero: true, bag: true, attack: true, look: true })`, `g.bag({ start: { apple: 3 } }); const v = g.state.v = g.vehicle('${kind}', { pos: [4, 3] }); g.use(v, { label: 'In', when: () => !v.rider, run: (who) => v.enter(who) })`, async (g, run) => { const { h, v } = g.state; v.enter(h); await run(1); v.leave(); await run(0.6) }, { imports: 'vehicleControls' })), [], kind)
 })
 test('all of it in a running game: what is wrong is found where it happens, and the same game without its faults is left in peace', async () => {
   const look = async (src) => {

@@ -172,3 +172,8 @@ test('finds its way over a landscape, round what stands on it', async () => {
   await s.run(0.2); const r = await s.eval(async (g) => { const p = g.path([0, 0], [0, 6]); let ok; g.state.v.goTo([0, 6]).then((x) => { ok = x }); for (let i = 0; i < 20 && ok === undefined; i++) await __geco.run(0.25); return { n: p?.length, ok, z: g.state.v.pos.z } })
   assert.ok(r.n > 2 && r.ok === true && r.z > 5, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
 })
+
+test('a companion to whom the game names nobody stays with the same person on every machine, whoever plays there', async () => {
+  const s = await play(FLOOR + `const S = g.state; S.all = g.players.map((p, i) => g.character('ranger_f', { pos: [i * 16 - 8, 0], control: p, team: 'us' })); S.dog = g.creature('dog', { pos: [1, 3], brain: { kind: 'companion' } }); for (const p of g.players) (p as any).local = p.index === 1 /* so it is where the second one sits */`, { config: 'players: { min: 2, max: 2, split: true }', tool: { players: 2 }, blind: true })
+  await s.run(3); const [own, a, b] = await s.eval((g) => [g.player.index, ...g.state.all.map((e) => +g.state.dog.dist(e).toFixed(1))]); assert.equal(own, 1); assert.ok(a < 5.5 && b > 9, `${a} m from the first one, ${b} m from the one who plays here`); assert.deepEqual(await s.errors(), []); await s.close()
+})

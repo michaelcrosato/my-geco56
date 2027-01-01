@@ -2,7 +2,7 @@
 // what it lets pass and what it foresees, how it gets along in narrow places, and that a controller, two thumbs and keys reach every move.
 // Everything runs in this process, without a browser (tools/bare.mjs). To see what the camera sees: ./geco play, or any picture of ./geco check.
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { buildSync } from 'esbuild'

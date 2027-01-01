@@ -1,6 +1,6 @@
 // Bodies of a game's own (g.body): every part and garment is knitted without a hole in its numbers, stands on its feet, keeps what it is given, and says what was wrong.
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import path from 'node:path'
 import { bare } from '../tools/bare.mjs'
 import { esbuild } from '../tools/bundle.mjs'

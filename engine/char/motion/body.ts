@@ -14,7 +14,7 @@ import type { Rider } from '../borne'
 import type { Burden } from '../carry'
 import type { Toy } from '../toys'
 import type { Ail } from './ills'
-import type { Pair } from './pairs'
+import type { Pair, Sent } from './pairs'
 import type { Work } from './work'
 
 /** A move as somebody has it: with his numbers, and with its moments counted from its beginning. */
@@ -154,6 +154,7 @@ export class Body implements Moving {
   /** What hero.do was given with the move that he makes: the bench to sit on. */ target?: Entity
   /** Where he sits or lies, seen from the place of his feet: see Cue.seat; yaw: the way he looks there, in the world. */ readonly seat = { up: 0.5, back: 0.24, aside: 0, lies: 0.24, turn: 0, yaw: 0, edge: 0.2, floor: 0.41, rise: 0, pillow: 0 }
   /** What his hands work on, and what they carry. */ work?: Work; load?: Burden; /** How somebody else carries him. */ rider?: Rider; /** With whom he makes a move that takes two; and since he was last asked for something, has such a move been given up before it was done? */ pair?: Pair; undone = false
+  /** Thrown up by a friend, he is on his way to where he will stand; and whom he has thrown up himself. */ sent?: Sent; threw?: Sent
   /** Where he is led. */ lead?: Lead; /** What ails him. */ ail?: Ail; /** What he stands or sits on to get along. */ toy?: Toy
 
   /** Seconds that he still keeps his speed because one move led to the next, how many have in one go, and what he did last on the ground or in the air, with the step on which that ended. */ linked = 0; links = 0; readonly last = { name: '', at: NEVER }
@@ -167,8 +168,10 @@ export class Body implements Moving {
   /** Goes over to another move in the middle of a step. The runner says how. */ becomes: (move: string) => void = () => {}
   /** He has gone his way on this step, on his own feet or in free flight, and met a wall at so many m/s. */ moved = false; carried = false; met = 0; /** Why he left the ground: what on('jump') hears. */ how = ''
   /** Leaves the ground by a move of his own, not because somebody asks for it from outside. */ leaping = false
-  leap(rise: number, speed?: number, yaw?: number) {
-    this.leaping = true; this.e.jumpUp(this.e.jumpHeight * rise * (this.load?.springs ?? 1), this.how || 'ground'); this.leaping = false
+  leap(rise: number, speed?: number, yaw?: number) { this.soars(this.e.jumpHeight * rise * (this.load?.springs ?? 1), speed, yaw) }
+  /** The same, so many metres high. */
+  soars(height: number, speed?: number, yaw?: number) {
+    this.leaping = true; this.e.jumpUp(height, this.how || 'ground'); this.leaping = false
     if (speed !== undefined) { const a = yaw ?? this.course, v = this.e.vel; v.x = Math.sin(a) * speed; v.z = Math.cos(a) * speed }
   }
   go(share = 1) { travel(this, share, 1) }

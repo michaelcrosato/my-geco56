@@ -2,7 +2,7 @@
 // toes, a beam, a wind, a mood. Everything runs in this process, without a browser. To see one:
 // node tools/strip.mjs adventurer_f "sprint 1.5, stop 0.6" --hero "skills: true" --code "g.box({ pos: [0, 2, 6.5], size: [30, 4, 1] })" --view side
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import { bare } from '../tools/bare.mjs'
 import { film } from '../tools/strip.mjs'
 import { thumbs } from '../tools/thumbs.mjs'

@@ -6,7 +6,7 @@ import { Entity } from '../core/entity'
 import { check, fail, pickNamed, warn } from '../core/errors'
 import { clamp, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS, PICTURES } from '../gpu/globals'
-import { BEAT, Cells, ROUND, shut, SIDE, type Bounds, type Stroke } from './veil/cells'
+import { BEAT, Cells, ROUND, shut, SIDE, type Bounds, type Counted, type Stroke } from './veil/cells'
 import { LOOKS, type Look, type VeilLook } from './veil/looks'
 import { Shown } from './veil/shown'
 import { Ice } from './veil/ice'
@@ -191,11 +191,11 @@ export class Veil {
   share(at?: Place | Entity | Roomy, r = 10): number {
     const c = this._cells, { home: h, g } = this, all = levels(g), room = typeof (at as Roomy | undefined)?.min === 'object' && !(at instanceof Entity) ? at as Roomy : undefined
     if (room) { const l = all.find((l) => l.rooms.includes(room as LevelRoom)), y = l ? l.origin.y + ((room as LevelRoom).cells?.[0]?.floor ?? 0) * l.shell.rise + 0.5 : 0; return c.share(room.min.x, room.min.z, room.max.x, room.max.z, l && ((a, b) => l.roomAt([a, y, b]) === room)) }
-    const floors = typeof h === 'object' ? [h] : g.land ? [] : all; if (at === undefined && floors.length) { let sum = 0, n = 0; for (const l of floors) { const { origin: o, size: s } = l, m = s.w * s.d; sum += m * c.share(o.x - s.w / 2, o.z - s.d / 2, o.x + s.w / 2, o.z + s.d / 2, (a, b) => l.inside([a, o.y + 0.5, b])); n += m } return sum / n }
-    if (at === undefined) { const l = this.g.land, half = l ? l.size / 2 : c.n * c.side / 2, x = c.x0 + c.n * c.side / 2, z = c.z0 + c.n * c.side / 2, key = c.turn; if (this.sum?.turn !== key || this.g.clock.tick - this.sum.at > 600) this.sum = { turn: key, at: this.g.clock.tick, is: c.share(x - half, z - half, x + half, z + half, l && !l.soil.wide ? (a, b) => l.inside(a, b) : undefined) }; return this.sum.is }
+    const floors = typeof h === 'object' ? [h] : g.land ? [] : all; if (at === undefined && floors.length) { let sum = 0, n = 0; for (const l of floors) { const { origin: o, size: s } = l, m = s.w * s.d; sum += m * c.share(o.x - s.w / 2, o.z - s.d / 2, o.x + s.w / 2, o.z + s.d / 2, (a, b) => l.inside([a, o.y + 0.5, b]), this.counted(l)); n += m } return sum / n }
+    if (at === undefined) { const l = this.g.land, half = l ? l.size / 2 : c.n * c.side / 2, x = c.x0 + c.n * c.side / 2, z = c.z0 + c.n * c.side / 2, key = c.turn; if (this.sum?.turn !== key || this.g.clock.tick - this.sum.at > 600) this.sum = { turn: key, at: this.g.clock.tick, is: c.share(x - half, z - half, x + half, z + half, l && !l.soil.wide ? (a, b) => l.inside(a, b) : undefined, this.counted(l)) }; return this.sum.is }
     const p = toVec(at as Place, _v, undefined, 'veil.share'), { x, z } = p; return c.share(x - r, z - r, x + r, z + r, (a, b) => (a - x) ** 2 + (b - z) ** 2 <= r * r)
   }
-  private sum?: { turn: number; at: number; is: number }
+  private sum?: { turn: number; at: number; is: number }; /** Which places of a land or a level count, and how much lay in each of its squares when somebody asked last. */ private readonly counts = new WeakMap<object, Counted>(); private counted(of: object | undefined) { const k = of ?? this; let m = this.counts.get(k); if (!m) this.counts.set(k, m = new Map()); return m }
   /** Takes all of it away for good, over some seconds. */
   remove(seconds = 0) { for (const s of [...this._strokes]) s.stop(); if (seconds > 0) { this.all(false, { seconds }, 'clear'); this.going = true; return } (this as { alive: boolean }).alive = false; this.shown?.end(); this.kept(); this._drop(); const l = this.g._veils, i = l.indexOf(this); if (i >= 0) l.splice(i, 1) }
   private going = false
@@ -206,11 +206,11 @@ export class Veil {
   /** What a checkpoint keeps of it, in plain values. Edges that are on their way have got there: whoever lights a fire keeps what it will thaw. */
   private note() {
     const { flood: f, home: h, g } = this, way = this._strokes.filter((s) => !s.on); let c = this.made; if (c && way.length) { c = c.copy(); for (const s of way) c.press({ ...s.o, reach: 1e6 }, s._was) }
-    return { land: c ? [c.n, c.cell] : null, much: c?.write() ?? null, rim: c?.rim ?? 0, grows: this.speed, hurts: this.hurts, blown: this.blown, home: typeof h === 'object' ? levels(g).indexOf(h) : h ?? null, flood: f ? [+f.on, f.amount, f.ticks, f.k] : null }
+    return { land: c ? [c.n, c.cell] : null, much: c?.write() ?? null, rim: c?.rim ?? 0, grows: this.speed, hurts: this.hurts, blown: this.blown, white: this.white, home: typeof h === 'object' ? levels(g).indexOf(h) : h ?? null, flood: f ? [+f.on, f.amount, f.ticks, f.k] : null }
   }
   /** Puts it back as it was kept, and forgets what is on its way; what somebody holds goes on. */
   private lay(was: ReturnType<Veil['note']>) {
-    const { land, much, home: h, flood: f } = was; if (!this.alive) return; this.speed = was.grows; this.hurts = was.hurts; this.blown = was.blown; if (!much && !f && !this.made) return; const c = this._cells; if (land && (land[0] !== c.n || land[1] !== c.cell) /* another land by now */) return; for (const s of [...this._strokes]) if (!s.on) s.stop(); this.home = typeof h === 'number' ? levels(this.g)[h] : (h as 'above' | 'all' | null) ?? undefined; this.sorts()
+    const { land, much, home: h, flood: f } = was; if (!this.alive) return; this.speed = was.grows; this.hurts = was.hurts; this.blown = was.blown; this.white = was.white ?? -1 /* kept before that was */; this.back = this.white >= 0; if (!much && !f && !this.made) return; const c = this._cells; if (land && (land[0] !== c.n || land[1] !== c.cell) /* another land by now */) return; for (const s of [...this._strokes]) if (!s.on) s.stop(); this.home = typeof h === 'number' ? levels(this.g)[h] : (h as 'above' | 'all' | null) ?? undefined; this.sorts()
     this.flood = undefined; c.now = this.g.clock.tick; if (much) c.read(much); else c.flood(false, 1, 1); c.rim = was.rim; this.anew = true; if (!f) return
     // Where it is less by now than the flood has laid, or more than it has left, somebody had seen to that.
     const [on, amount, ticks, k] = f, later: Bounds = new Map(), to = on ? amount * k : 1 - amount * k, two = (a: number) => on ? [0, a < to - 0.03 ? a : 1] : [a > to + 0.03 ? a : 0, 1]
@@ -224,14 +224,18 @@ export class Veil {
   /** Whom it catches: those who stand on it, or as high in its flames as one leaps over. half: half a second has gone by. */
   private harms(half: boolean) {
     const { g, hurts, by, look } = this, fire = this._o.kind === 'char'; for (const e of by ? g.all(by) as Entity[] : g.entities) {
-      if (!e.alive || !(e.hp > 0) || e.hp === Infinity || e.parent) continue; const { x, y, z } = e.pos; if (y - this._floor(x, z) > 0.9) continue
-      if (fire) { if (this.front(e) > 0.25) e.afflict('burn', { seconds: 1.2, damage: hurts }) } else if (half && this._at(x, z, y) > 0.5) e.hurt(hurts / 2, { kind: look ?? 'region', soft: true })
+      if (!e.alive || !(e.hp > 0) || e.hp === Infinity || e.parent) continue; const { x, y, z } = e.pos; if (fire ? !(this.front(e) > 0.25) : !half || !(this._at(x, z, y) > 0.5)) continue
+      if (y - this._floor(x, z) > 0.9 /* asked last, and only of those it has reached: a land of kilometres works out a piece of itself for the answer */) continue; if (fire) e.afflict('burn', { seconds: 1.2, damage: hurts }); else e.hurt(hurts / 2, { kind: look ?? 'region', soft: true })
     }
   }
   /** What goes along with somebody comes last. Where two of them want something else at one place the younger one has it: so it lays it once more whenever the other has. */
   private holds(c: Cells) { WENT.length = 0; for (const s of [...this._strokes]) if (s.on && (s._go(c) || s.on && s.on.alive && WENT.some((x) => x._against(s)) && s._lay(c))) WENT.push(s) }
   /** What the weather has laid on the land, as it is: a veil of snow stands for it, so that one can clear a yard. What falls fills up again what was cleared, and in the thaw all of it goes. */
-  private weather(c: Cells) { const { white, snow } = this.g.sky.now; if (white !== this.white) { if (white < this.white) c.flood(false, 1 - white, 1); else if (this.white < 0) c.flood(true, white, 1); this.white = white } if (white > 0 && this.g.clock.tick % BEAT === 0) c.rise(BEAT / 60 * (this.white < 1 ? 0.2 : Math.max(0.1, snow) * snow / FILLS), white) } private white = -1
+  private weather(c: Cells) {
+    const { white, snow } = this.g.sky.now; if (this.back) { this.back = false; const was = this.white; if (was > 0 || !white) { if (white > was) c.lift(was - 0.02, white); this.white = white /* the sky begins anew with its scene: what was kept is no thaw, and what was cleared stays clear */ } else this.white = -1 }
+    if (white !== this.white) { if (white < this.white) c.flood(false, 1 - white, 1); else if (this.white < 0) c.flood(true, white, 1); this.white = white } if (white > 0 && this.g.clock.tick % BEAT === 0) c.rise(BEAT / 60 * (this.white < 1 ? 0.2 : Math.max(0.1, snow)* snow / FILLS), white)
+  }
+  private white = -1; /** It was put back as it was kept, and has not met the sky of this scene yet. */ private back = false
   /** @internal Tells the card what has changed; i: which of all it is. */
   _show(i: number) { const { g } = this; if (this._o.thick > 1) g.land?.greens(); this.shown ??= new Shown(g.render.gpu.book, this._cells); this.shown.write(i, this._o, this.between, this.falls, this.burns / 60) }
   /** @internal What flies and is heard at its edge. */ _frame(dt: number) { if (!this.flies) { this.flies = new Front(this.g, this._o, (x, z) => this._floor(x, z)); this.flies.ready() } if (this.made && !this.g.paused) this.flies.frame(this.made, dt, this.burns) } private flies?: Front

@@ -93,8 +93,8 @@ More pages: **`finish`** all round a game, instead of `challenges` `attract` `de
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
-- **Everything is an entity**: `pos` (write to it to move it), `yaw`, `vel`, `hp`, `team`, `data`, `on(event)`, `hurt`, `dist`, `dirTo`, `remove`. Give it a `tag` and find it: `g.all('enemy')`, `g.near(hero, 8, 'enemy')`, `g.on('death', 'enemy', fn)`.
-- **Places**: `[x, z]` rests on the ground, `[x, y, z]` is exact; an entity or vector works too. Metres, seconds, radians. `yaw` 0 looks along +Z, the camera's usual direction; then **+X is on the LEFT** of the picture, and yaw grows to the left.
+- **Everything is an entity**: `pos` (write it to move it; in a car ask `place`), `yaw`, `vel`, `hp`, `team`, `data`, `on(event)`, `hurt`, `dist`, `dirTo`, `remove`. Give it a `tag` and find it: `g.all('enemy')`, `g.near(hero, 8, 'enemy')`, `g.on('death', 'enemy', fn)`.
+- **Places**: `[x, z]` rests on the ground, `[x, y, z]` is exact; an entity or vector works. Metres, seconds, radians. `yaw` 0 looks along +Z, the camera's usual way; then **+X is on the LEFT** of the picture, yaw grows to the left.
 - **Time**: `g.update(dt)` for rules (always 60 a second), `g.frame` for looks. `g.after(2, fn)`, `g.every(1, fn)`, `await g.wait(1)`, `g.tween(door.pos, { y: 3 }, 0.6)`. Never `setTimeout` or `Date.now`.
 - **State**: `g.state` this round, `g.session` this visit, `g.save` for good. Variables outside `play` survive a restart.
 - **Real voices**: `voice: 'nova'` on a character, or `cast: { Mira: 'nova', Radio: { voice: 'fenrir', as: 'radio' } }` in `game()`, and the build records every line they say in `g.say` (box) and `g.speak` (only heard). Twenty voices: **story**.

@@ -19,7 +19,7 @@ export class Sheets {
   readonly flags: Flags = { WIDE: 1 }; readonly uniforms: Uniforms; mesh?: Mesh; /** Seen from above: see Ground. */ colours!: Sheet
   private heights: Sheet; private normals: Sheet; private masks: Sheet; private readonly n: number; /** For each cell of the map: the layer of the finest piece there, its level, whether there is one, and since when. */ private map: Uint16Array; /** The same as the card has it. */ private codes: Float32Array<ArrayBuffer>; private first: number; private on = new Map<number, Layer>(); private free: number[]; private eyes = [0, 1, 2, 3].map(() => new Vector4(0, 1e5, 0, 1)); private many = 1; private reach: number
   private key = ''; private wanted: { level: number; i: number; j: number; far: number }[] = []; private brushes: Shader[] = []; private patches!: InstancedBufferAttribute; private which!: InstancedBufferAttribute; private geo!: InstancedBufferGeometry; private born = -100
-  /** How many sides of a piece away the next coarser one has taken over. */ get sides() { return this.reach }
+  /** How many sides of a piece away the next coarser one has taken over, for one eye. */ get sides() { return SIZES[this.land.g.render.quality.name][1] }
   constructor(readonly land: Wide) {
     const { g, reach, top } = land, P = g.render.gpu.pictures, [much, sides] = SIZES[g.render.quality.name], n = this.n = 1 << top, side = CELLS + 1, more = (n / CELLS) ** 2, layers = this.first = Math.min(much, 256 - more); this.reach = sides
     this.heights = P.sheet('heights of the land', side, side, 'r32float', { layers: layers + more, hard: true }); this.normals = P.sheet('slopes of the land', side, side, 'rgba16float', { layers }); this.masks = P.sheet('masks of the land', side, side, 'rgba8unorm', { layers })
@@ -35,13 +35,15 @@ export class Sheets {
   build(material: Material) {
     const p = new Float32Array((Q + 1) * (Q + 1) * 3), idx: number[] = [], most = 6144; for (let j = 0, k = 0; j <= Q; j++) for (let i = 0; i <= Q; i++) { p[k++] = i; p[k++] = 0; p[k++] = j } for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) { const a = j * (Q + 1) + i, b = a + 1, c = a + Q + 1, d = c + 1; idx.push(a, c, b, b, c, d) }
     const geo = this.geo = new InstancedBufferGeometry(), list = () => { const a = new InstancedBufferAttribute(new Float32Array(most * 4), 4); a.setUsage(DynamicDrawUsage); return a }; geo.setAttribute('position', new BufferAttribute(p, 3)); geo.setIndex(idx); geo.setAttribute('iPatch', this.patches = list()); geo.setAttribute('iTile', this.which = list()); geo.instanceCount = 0; Object.assign(geo, { balls: new Float32Array(most * 4), rise: new Float32Array(most * 4) } satisfies Partial<Strewn>)
-    const m = this.mesh = new Mesh(geo, material); m.name = 'terrain'; m.frustumCulled = m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = this.land.g.render.quality.name !== 'low'; m.userData.noCollide = m.userData.noRoof = true; m.renderOrder = 800 /* see Terrain.build() */; return m
+    const m = this.mesh = new Mesh(geo, material); m.name = 'terrain'; m.frustumCulled = m.matrixAutoUpdate = false; m.receiveShadow = true; m.userData.noCollide = m.userData.noRoof = true; m.renderOrder = 800 /* see Terrain.build() */; return m
   }
   get triangles() { return (this.geo?.instanceCount ?? 0) * Q * Q * 2 }
 
   // ---- which pieces ----
   /** Something has changed the land in a box. */
   worn([x0, z0, x1, z1]: Box) { const R = this.land.reach; for (const l of this.on.values()) { const s = CELLS << l.level, x = l.i * s - R, z = l.j * s - R; if (x0 <= x + s && x1 >= x && z0 <= z + s && z1 >= z) { l.turn = -1; this.missing = 1 } } }
+  /** Those of some levels are out of date: they stay until there are new ones. */ old(level: number, below: number) { for (const l of this.on.values()) if (l.level >= level && l.level < below) { l.turn = -1; this.missing = 1 } }
+  /** Do all that is seen of these levels have what they were made with last, colours too? */ fresh(level: number, below: number) { return this.wanted.every((w) => { const l = w.level >= level && w.level < below && this.on.get(this.land.key(w.level, w.i, w.j)); return !l || l.turn >= 0 && l.dyed }) }
   private peaks = new Map<number, number>()
   /** About how high the land rises within a piece that is not there yet. */
   private peak(level: number, i: number, j: number) { const k = this.land.key(level, i, j); let y = this.peaks.get(k); if (y === undefined) { const s = CELLS << level, R = this.land.reach; this.peaks.set(k, y = this.land.plan?.peak(i * s - R, j * s - R, s) ?? 600) } return y }
@@ -66,13 +68,13 @@ export class Sheets {
     const { land, on, free } = this, until = performance.now() + ms; let left = 0
     for (const w of this.wanted) {
       const key = land.key(w.level, w.i, w.j); let l = on.get(key); if (l && l.turn >= 0) continue; if (ms < Infinity && !land.ask(w.level, w.i, w.j) || performance.now() >= until) { left++; continue } if (!l) {
-        if (!free.length) this.drop(1); const at = free.pop(); if (at === undefined) { left++; continue }
+        if (!free.length) this.drop(1); if (!free.length) this.drop(0, new Set(this.wanted.map((q) => land.key(q.level, q.i, q.j)))); const at = free.pop(); if (at === undefined) { left++; continue }
         on.set(key, l = { key, level: w.level, i: w.i, j: w.j, at, turn: -1, born: -100, dyed: false, there: false, young: false, spans: new Float32Array(BLOCKS * SPAN), lo: 0, hi: 0 }); if (this.born < 0) this.enter(l)
       } this.pour(l, land.piece(w.level, w.i, w.j))
     } return left
   }
-  /** Lets go of pieces that no eye is near any more. slack: how much farther off than needed. */
-  private drop(slack: number) { for (const l of [...this.on.values()].sort((a, b) => a.level - b.level)) if (l.level < this.land.top && this.far(l.level, l.i, l.j) > this.reach * slack) { this.on.delete(l.key); this.free.push(l.at); if (l.there) this.leave(l); this.key = '' } }
+  /** Lets go of pieces that no eye is near any more. slack: how much farther off than needed. keep: of all but these. */
+  private drop(slack: number, keep?: Set<number>) { for (const l of [...this.on.values()].sort((a, b) => a.level - b.level)) if (l.level < this.land.top && (keep ? !keep.has(l.key) : this.far(l.level, l.i, l.j) > this.reach * slack)) { this.on.delete(l.key); this.free.push(l.at); if (l.there) this.leave(l); this.key = '' } }
   private pour(l: Layer, t: Tile) {
     const { queue } = this.land.g.render.gpu.device, side = CELLS + 1, from = PAD * SIDE + PAD, put = (s: Sheet, data: ArrayBufferView, each: number, own = false) => queue.writeTexture({ texture: s.tex, origin: [0, 0, l.at] }, data as ArrayBufferView<ArrayBuffer>, own ? { bytesPerRow: side * each } : { offset: from * each, bytesPerRow: SIDE * each }, [side, side])
     put(this.heights, t.h, 4); put(this.masks, t.mask, 4); put(this.normals, slopes(t, SLOPES), 8, true); t.spans(l.spans); const o = LAYERS[3] * SPAN; l.lo = l.spans[o]; l.hi = l.spans[o + 1]; l.turn = t.turn; l.dyed = false; this.key = ''
@@ -102,7 +104,7 @@ export class Sheets {
   }
   /** How many pieces the eyes need, and how many of these are there. */ get done(): [number, number] { return [this.wanted.length, this.wanted.length - this.missing] }
   frame(eyes: Vector3[], fine: number, /** Milliseconds for what is missing. */ ms = BUDGET) {
-    const { land, land: { g } } = this; if (!this.mesh || g.render.off) return; const { list } = g.render.eyes /* in the same order */, E = this.eyes; this.many = Math.max(1, Math.min(4, eyes.length)); this.reach = this.uniforms.uRoot.value.z = SIZES[g.render.quality.name][1] / Math.sqrt(this.many) ** 0.8; let key = `${fine}`
+    const { land, land: { g } } = this; if (!this.mesh || g.render.off) return; const { list } = g.render.eyes /* in the same order */, E = this.eyes; this.many = Math.max(1, Math.min(4, eyes.length)); this.reach = this.uniforms.uRoot.value.z = SIZES[g.render.quality.name][1] / Math.sqrt(this.many) ** 0.8; this.mesh.castShadow = g.render.quality.name !== 'low'; let key = `${fine},${this.reach}`
     for (let i = 0; i < 4; i++) { const e = eyes[Math.min(i, eyes.length - 1)], cam = list[Math.min(i, list.length - 1)]?.three; E[i].set(e.x, e.y, e.z, cam ? Math.min(1, Math.tan(cam.fov * Math.PI / 360) / 0.57735 * 1.04) : 1); if (i < this.many) key += `,${Math.round(e.x / 3)},${Math.round(e.y / 3)},${Math.round(e.z / 3)},${E[i].w.toFixed(1)}` }
     const moved = key !== this.was, now = ms === Infinity; if (moved) { this.was = key; this.choose(); this.drop(1.2) } if (moved || this.missing) this.missing = this.send(ms)
     if (now || this.born < 0 && !this.missing) this.whole(); else if (this.born >= 0) this.dye(); if (this.born >= 0) this.show(now); if (!this.missing && this.born < 0) this.born = g.time
