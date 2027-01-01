@@ -184,6 +184,15 @@ test('half a kilometre over ground that is not on the map yet is looked over in 
   const r = await s.eval(async (g) => { const { w } = g.state, { nav } = g; void w.goTo([400, 3]); let most = 0, sets = 0; for (let i = 1; i <= 90; i++) { const was = nav.made; await __geco.tick(1); most = Math.max(most, nav.made - was); if (!sets && w.pos.x > -419.99) sets = i } return { most, sets, x: w.pos.x, z: w.pos.z } })
   assert.ok(r.most <= 20, `${r.most} pieces of the map in one step`); assert.ok(r.sets > 0 && r.sets < 15 && r.x > -419 && Math.abs(r.z - 3) < 0.01, JSON.stringify(r)); await clean(s)
 })
+test('whoever is sent round a wall gets there, however much longer that is than straight on', async () => {
+  const s = await play(`g.plane({ size: [500, 0, 900], mat: 'olive' }); const S = g.state; S.ends = {}; [30, 60, 240].forEach((long, i) => { const z = i * 200 - 200; g.box({ pos: [0, 1.5, z], size: [long, 3, 1] }); const e = g.character('villager_f_1', { pos: [0, z - 5] }); g.after(0.5, () => void e.goTo([0, z + 5]).then((ok) => { S.ends[long] = ok })) })`, { blind: true }); await s.run(55)
+  assert.deepEqual(await s.eval((g) => g.state.ends), { 30: true, 60: true, 240: true }); await clean(s)
+})
+test('an order comes to its end, even where every way is shut by something that is not on the map', async () => {
+  const s = await play(`g.plane({ size: [300, 0, 300], mat: 'olive' }); const S = g.state; for (const [a, b] of [[-120, -9.5], [-6.5, 6.5], [9.5, 120]]) g.box({ pos: [(a + b) / 2, 1.5, 0], size: [b - a, 3, 1] }); for (const x of [-8, 8]) g.box({ pos: [x, 1.25, 0.2], size: [2.8, 2.5, 2], body: 'dynamic', mass: 90000 })
+    S.e = g.character('villager_f_1', { pos: [0, -12] }); g.after(0.5, () => void S.e.goTo([0, 12]).then((ok) => { S.end = [ok, g.time] }))`, { blind: true })
+  await s.run(90); const end = await s.eval((g) => g.state.end); assert.ok(end && end[0] === false && end[1] > 20, JSON.stringify(end)); await clean(s)
+})
 test('the map of ways is the same whenever it is made, whatever the waves do just then', async () => {
   const s = await play(`g.world({ biome: 'swamp', size: 400, seed: 'far', sky: false, ambience: false }); g.state.L = g.nav.layer(0.35, 1.8, 0.4, 0.87, true)`, { blind: true }); await s.run(0.5)
   const r = await s.eval(async (g) => { const { L } = g.state, all = []; for (let i = -22; i < 22; i++) for (let j = -22; j < 22; j++) all.push(g.nav.patch(L, i, j)); await __geco.run(7.3); L.patches.clear(); const wet = all.filter((p) => p.area.includes(1)).length; return { wet, other: all.filter((p) => { const q = g.nav.patch(L, p.cx, p.cz); return p === q || p.area.length !== q.area.length || p.area.some((a, i) => a !== q.area[i]) }).length } })

@@ -59,7 +59,7 @@ export class Trip implements PromiseLike<boolean> {
 }
 
 type Kind = 'goTo' | 'chase' | 'flee' | 'wander' | 'patrol' | 'circle' | 'rush'
-interface Order { kind: Kind; to?: Place; e?: Entity; o: any; trip: Trip; t: number; run(dt: number): void; best: number; bestAt: number; /** It came out of their own minds: the game waits for nothing. */ own: boolean }
+interface Order { kind: Kind; to?: Place; e?: Entity; o: any; trip: Trip; t: number; run(dt: number): void; best: number; bestAt: number; /** The nearest it has been to its goal when it asked for another way, when that was, and how many have brought it no nearer since. */ near: number; nearAt: number; ways: number; /** It came out of their own minds: the game waits for nothing. */ own: boolean }
 /** Someone others walk around. */
 interface Mark { x: number; y: number; z: number; vx: number; vz: number; r: number; e: Entity; walks: boolean; left: number }
 
@@ -124,7 +124,7 @@ export class Legs {
 
   // ---- orders ----
   private begin(kind: Kind, o: any, run: (dt: number) => void, to?: Place): Trip {
-    this.order?.trip.end(false); this.forget(); const t = new Trip(this.g); this.order = { kind, to, e: to instanceof Entity ? to : undefined, o, trip: t, t: 0, run, best: Infinity, bestAt: 0, own: this.crowd.minds }; this.look = o.look; return t
+    this.order?.trip.end(false); this.forget(); const t = new Trip(this.g); this.order = { kind, to, e: to instanceof Entity ? to : undefined, o, trip: t, t: 0, run, best: Infinity, bestAt: 0, near: Infinity, nearAt: 0, ways: 0, own: this.crowd.minds }; this.look = o.look; return t
   }
   /** @internal Is it the game that has sent them somewhere? It may wait for them to arrive. */ get sent() { return this.order?.kind === 'goTo' && !this.order.own }
   private forget() { this.runup = null; if (this.ask) this.nav.forget(this.ask); this.ask = null; this.route = null; this.goal.set(Infinity, 0, 0); this.direct = false; this.redo = 0; this.stuck = this.tried = 0; this.short = false }
@@ -140,10 +140,13 @@ export class Legs {
     const at = to instanceof Entity ? to : toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z), 'goTo'), p = toVec(at, _v); if (!now && !this.floating && Math.hypot(p.x - this.e.pos.x, p.z - this.e.pos.z) <= (o.near ?? 0.4) && Math.abs(p.y - this.e.pos.y + this.foot) < 1.6) { this.look = o.look; return this.arrived }
     const trip = this.begin('goTo', o, () => { const o = this.order!.o, r = this.travel(at, o.near ?? 0.4, this.pace(o, false), undefined); if (r === 'there') this.finish(true); else if (r === 'none') this.finish(false); else this.gain() }, to); this.order!.to = at; return trip
   }
-  /** Gives up when it has not come any closer for a while; standing next to a crowded goal counts as being there. */
+  /** Gives up when it has not come any closer for a while; standing next to a crowded goal counts as being there. Closer is by the way that is left, and round a wall that is more than the straight line before there was one: so each way is measured from its own beginning, until one after another has brought it no nearer. */
   private gain() {
     const o = this.order!, r = this.route; let d = this.left; if (r) for (let i = this.k; i < r.pts.length - 1; i++) d += r.pts[i].distanceTo(r.pts[i + 1])
-    if (d < o.best - 0.25 || this.ask) { o.best = Math.min(o.best, d); o.bestAt = o.t } else if (o.t - o.bestAt > 7) this.finish(d < 3.5)
+    if (this.ask) {
+      if (o.best < Infinity) { const far = Math.hypot(this.goal.x - this.e.pos.x, this.goal.z - this.e.pos.z); if (far < o.near - 1) { o.near = far; o.nearAt = o.t; o.ways = 0 } else if (++o.ways > 9 && o.t - o.nearAt > 60) return this.finish(far < 3.5) }
+      o.best = Infinity; o.bestAt = o.t
+    } else if (d < o.best - 0.25) { o.best = d; o.bestAt = o.t } else if (o.t - o.bestAt > 7) this.finish(d < 3.5)
   }
   private arrived = (() => { const t = new Trip(this.g); t.end(true); return t })()
   private goalOf(p: Place) { return toVec(p, _d) }
