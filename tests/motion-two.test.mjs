@@ -211,6 +211,12 @@ test('two friends: whom nobody plays comes along, makes a step of his hands at a
   assert.throws(() => g.buddies(h, g.box({ pos: [30, 1] })), /no moves of his own/); await L.close()
 })
 
+test('a friend makes a step of his hands at a wall that stands aslant as well, though whoever came to it goes along it and looks past it', async () => {
+  for (const turn of [0.3, -0.5, 0.9]) {
+    const L = await lawn(`g.box({ pos: [0, 1.6, 12], size: [14, 3.2, 1.2], rot: ${turn}, body: 'static' }); const S = g.state; S.did = []; g.buddies(hero, b, { greets: [], run: (what: string) => { S.did.push(what) } })`), { h, b, g } = L
+    h.pos.set(0, 0, 6); h.yaw = 0; b.pos.set(1, 0, 4.6); h._snap(); b._snap(); await L.go(1.3, { dir: V(0, 1) }); await L.go(5, { each: () => L.name(b) !== 'cups' }); assert.equal(L.name(b), 'cups', `turned by ${turn}`); await L.go(0.3); assert.equal(g.player.data.$says, 'Leg up'); await L.go(0.1, { press: ['interact'] }); await L.go(2.4); assert.deepEqual(g.state.did, ['Leg up']); assert.ok(h.pos.y > 3.1, `${h.pos.y} m up`); await L.close()
+  }
+})
 test('nobody is offered himself, and what the game offers of a friend on another button stands beside what the two can do; on the same button the need of the moment comes first, unless the game prefers its own', async () => {
   // Carried one can be by the others only: she has her button for the chest, and so has the computer when it plays her.
   const C = await lawn(`g.state.n = 0; g.carry(hero, { hold: 'back', throw: 0, label: 'Carry Ann' }); g.use(hero, { label: 'Hug', run: () => { g.state.n += 100 } }); g.use(g.prop('chest', { pos: [0, 1.4], rot: Math.PI, tag: 'chest' }), { label: 'Open', run: () => { g.state.n++ } })`); C.b.pos.set(-9, 0, 0); C.b._snap()
