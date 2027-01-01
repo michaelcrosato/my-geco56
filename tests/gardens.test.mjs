@@ -1,7 +1,7 @@
 // Gardens, days, bags and what one sets down oneself: what grows and what dries, saved in the middle of it, two at one field, alike on every machine,
 // a bag that has nothing to do with gardens, furniture that says why it may not stand there. Nearly all of it in the engine without a page.
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import { bare } from '../tools/bare.mjs'
 import { esbuild } from '../tools/bundle.mjs'
 import { table, written } from '../tools/crops.mjs'

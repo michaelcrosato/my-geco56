@@ -1,6 +1,6 @@
 // The same tricks on people of very different proportions. Play the actual
 // station including the change of body, with the picture clock independent of play.
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import test from './part.mjs'
 import { yard } from '../tools/strip.mjs'
 

@@ -1,7 +1,7 @@
 // Moves that take two, and what somebody feels, suffers, rides on and works with (sets/two.ts, feelings.ts, ails.ts, toys.ts, works.ts, char/borne.ts,
 // char/toys.ts). The real engine without a page: rules in steps, and every picture worked out where hands are measured.
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import { bare } from '../tools/bare.mjs'
 
 const cm = (x) => `${(x * 100).toFixed(1)} cm`, V = (x, z) => ({ x, z }), STEP = 1 / 60, flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
