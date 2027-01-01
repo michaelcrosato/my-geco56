@@ -41,7 +41,7 @@ export class Wide {
   /** Pieces a thread is at. */ get asked() { let n = 0; for (const v of this.given.values()) if (!v) n++; return n }
   private make(level: number, i: number, j: number) {
     const side = CELLS << level, t = new Tile(level, i, j, i * side - this.reach, j * side - this.reach), key = this.key(level, i, j), given = this.given.get(key); this.nature(t, given ?? undefined); if (given) this.given.delete(key); round(t); const s = t.step, a: Box = [t.x - PAD * s, t.z - PAD * s, t.x + side + PAD * s, t.z + side + PAD * s]
-    for (const { box: b, fn } of this.stamps) if (b[0] <= a[2] && b[2] >= a[0] && b[1] <= a[3] && b[3] >= a[1]) { fn(t); round(t) /* after each, as for those that were there already */ } return t
+    for (const { box: b, fn } of this.stamps) if (b[0] <= a[2] && b[2] >= a[0] && b[1] <= a[3] && b[3] >= a[1]) { fn(t); round(t) /* after each, as for those that were there already */ } for (const fn of this.lies) fn(t); return t
   }
   /** Forgets the pieces from a level on: something that they show has been settled only now, and whoever asks for one gets it anew. */
   forget(level: number) { for (const [k, t] of this.tiles) if (t.level >= level) this.tiles.delete(k) }
@@ -53,6 +53,10 @@ export class Wide {
     for (const [k, c] of this.solid) { const i = k % 1024, j = (k / 1024 | 0) % 1024, x = i * CELLS - this.reach, z = j * CELLS - this.reach; if (box[0] <= x + CELLS + 1 && box[2] >= x - 1 && box[1] <= z + CELLS + 1 && box[3] >= z - 1) { this.g.physics.leave(c.body, true); this.solid.delete(k) } }
     this.sheets.worn(box); this.g.physics.dirty = true
   }
+
+  /** What lies on the ground only for a while and leaves its shape as it is, as where the grass has gone from a bed: laid on every piece that is made, after all that has changed it for good. */ readonly lies: ((t: Grid) => void)[] = []
+  /** Changes the masks of the pieces that are there within a box. */
+  paint(box: Box, fn: (t: Grid) => void) { for (const t of this.tiles.values()) { const s = t.step, side = CELLS * s; if (box[0] <= t.x + side + PAD * s && box[2] >= t.x - PAD * s && box[1] <= t.z + side + PAD * s && box[3] >= t.z - PAD * s) { fn(t); t.turn++ } } this.sheets.worn(box) }
 
   // ---- questions ----
   /** The fine piece at a place. */
