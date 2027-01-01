@@ -240,7 +240,10 @@ export function resolveActions(o: Record<string, any>, uses: { move: boolean; po
     const deal = (l: Action[], owner: Owners) => { share(l, likes, owner); share(l.filter((a) => !owned(a, owner).length), (a) => open(a, spare), owner); for (const a of l) for (const k of open(a, wishes.get(a)!.wanted)) if (!owner.has(k)) owner.set(k, a); for (const a of l) a[field] = owned(a, owner, likes(a)) as any }
     // Where people get into something and out again, nobody walks and drives at once: feet keep their usual buttons, whatever the same ones do at the wheel.
     // What is used out of a bag or set down is used on foot, though a kart has a button by the name of item as well; and what climbs and descends rolls aside too.
-    const flies = out.some((a) => a.name === 'up'), legs = out.some((a) => a.name === 'interact') && (flies || out.some((a) => a.name === 'gas')) ? free.filter((a) => FEET.includes(a.name) && !(flies && a.name === 'roll')) : [], kept = out.some((a) => a.name === 'inventory' || a.name === 'rotate'), wheel = ({ name }: Action) => WHEELS.includes(name) && !(kept && name === 'item'); deal(free.filter((a) => !legs.includes(a)), owner)
+    const flies = out.some((a) => a.name === 'up'), legs = out.some((a) => a.name === 'interact') && (flies || out.some((a) => a.name === 'gas')) ? free.filter((a) => FEET.includes(a.name) && !(flies && a.name === 'roll')) : [], kept = out.some((a) => a.name === 'inventory' || a.name === 'rotate'), wheel = ({ name }: Action) => WHEELS.includes(name) && !(kept && name === 'item')
+    // What a bag and setting things down need has the places that it has without a wheel, beside attack and block: else it would take the buttons of these, which are only dealt out after it.
+    const bar = legs.length && kept ? free.filter((a) => !legs.includes(a) && !wheel(a)) : []; if (bar.length) { deal(free.filter((a) => !wheel(a)), new Map(owner)); for (const a of bar) for (const k of a[field]) if (!owner.has(k)) owner.set(k, a) }
+    deal(free.filter((a) => !legs.includes(a) && !bar.includes(a)), owner)
     if (legs.length) { const theirs: Owners = new Map(); for (const a of out) if (!legs.includes(a) && !wheel(a)) for (const k of a[field]) if (!theirs.has(k)) theirs.set(k, a); deal(legs, theirs) }
   }
   // In pointer games the bottom button and the left mouse button point and click, and the wheel zooms.
