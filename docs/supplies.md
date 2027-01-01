@@ -30,6 +30,7 @@ Name the action in `controls`; one button uses one kind.
 
 ## Everywhere the same
 - `flares.count`, `.give(2)`, `.of(hero)`, `.use()`, `.drop(place, n)`. Every player has their own.
+- Whoever drives has them along, and his bag: `who` is the person, `g.player.entity` the car. It is his health that bread and rests mend and saved games keep.
 - A **checkpoint** keeps them: after a death everybody has what they had there, or more.
 - In first person and dark looks the row rests in a corner like counts and bars: it shows when a number changes, when somebody hunts, with Tab. Whoever has used a thing is not told how any more.
 - Computer players throw, heal and change batteries: `bot: false`, or `bot: (me, foes) => foes.length > 1`.

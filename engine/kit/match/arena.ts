@@ -51,7 +51,7 @@ export class Arena {
   }
   /** The floor of pieces everybody stands on. */ get own(): Floor | undefined { const f = this.floors.length === 1 ? this.floors[0] : undefined; return f instanceof Floor ? f : undefined }
   /** Has it seen what they stand on? */ get known() { return this.floors.length + this.began.length > 0 }
-  private bounds() { _b.makeEmpty(); for (const e of this.floors) if (e.alive) { const o = e.object; o.updateMatrixWorld(true); _b.expandByObject(o) } return _b }
+  private bounds() { _b.makeEmpty(); for (const e of this.floors) if (e.alive) { const ob = e.object /* drawn by itself from now on */; e._true(() => _b.expandByObject(ob)) } return _b }
   /** Is a place over the floor, or within a step of it? */
   private over(x: number, z: number, spare: number) { const s = this.shape, dx = Math.abs(x - this.at.x), dz = Math.abs(z - this.at.z), F = this.own; if (F) return Math.hypot(dx, dz) < F.widest + spare; if (s) return s.r !== undefined ? Math.hypot(dx, dz) < s.r + spare : dx < s.w! + spare && dz < s.d! + spare; const b = this.bounds(); return x > b.min.x - spare && x < b.max.x + spare && z > b.min.z - spare && z < b.max.z + spare }
   /** Who touches whom, for the question who pushed them. */

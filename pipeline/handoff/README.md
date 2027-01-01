@@ -1,4 +1,4 @@
-# Handoff, 30 December 2026
+# Handoff, 1 January 2027
 
 What is begun and not finished, what comes after it, and what one has to know for it. Nothing here runs at the moment. Take out what is done, and delete the folder when it is empty.
 
@@ -7,9 +7,9 @@ What is begun and not finished, what comes after it, and what one has to know fo
 
 **In `main` since 26 December**
 - The flagship character, after critics had played the Playground: ground, air, holds and hands, world, each mended twice and looked at again by somebody new.
-- **The Playground as a place**: a half-ruined castle with a bell tower, a lake, a house whose roof opens, a town; mended after its first guest had judged it, and no dearer for a slow phone than other examples.
+- **The Playground as a place**: a half-ruined castle with a bell tower, a lake, a house whose roof opens, a town; for one or two; mended after each of two guests had judged it ("I would show it now as the best this engine can do"), and no dearer for a slow phone than other examples.
 - Houses, castles and barns with an outside; cellars, metros and places below others; twin rooms, supplies that outlive a death; cities that live, water that carries, endless runs.
-- **Far worlds and maps, views (mirrors, monitors, portals), gardens and bags, moves for two, bodies from code (`g.body`), ground that burns, freezes and grows back with prints, named places and paved squares**: each built, used by somebody who knew only the docs, mended, and looked at once more when all of them were one state.
+- **Far worlds and maps, views (mirrors, monitors, portals), gardens and bags, moves for two, bodies from code (`g.body`), ground that burns, freezes and grows back with prints, named places and paved squares**: each built, used by somebody who knew only the docs, mended, and looked at once more when all of them were one state. Then one agent built one small game out of ALL of them, and two doubted what no test asks (online and saved games; large games and other devices): thirty faults, nearly all BETWEEN the parts, mended since.
 - Two rounds of speed, and whoever falls out of an online round finds back in.
 
 ## Begun: one branch on GitHub
@@ -37,8 +37,12 @@ A lane goes: build, use by somebody who knows only the docs, mend; then the lead
 - **Views**: what one sees in a mirror or through a portal has no soft shade and no bounced light, g.lit leaves out what a mirror throws back, furry creatures lose their fur on the far side, only four openings at once cut whoever stands in them; the look ahead of 52in1's sessions does not foresee portals.
 - **Two together**: behind a giant hands sink up to 28 cm into him; a smith's apron stands off like a board; whoever leads somebody in first person sees no hand.
 - **Bodies from code**: in a roll a wide skirt stands open for a moment; one that is made in the middle of play holds the page up for 23 to 77 ms; a lantern lies in the fist like a club, for people of the library too.
-- **Climbing and houses**: on a rope seen from behind, up on the stick swings and does not climb; sloping edges of gables cannot be held; the view loses her for a moment when she vaults a ridge; brick blocks of a city stand half a lot back.
-- **The Playground**: "Who is playing?" costs everybody one more tap since a second player can join; a solid eave just at the height of the eye made the view jump by 0.3 m (commit 987e9a04, station `handles`; the garden avoids it).
+- **Climbing and houses**: on a rope seen from behind, up on the stick swings and does not climb; sloping edges of gables cannot be held; the view loses her for a moment when she vaults a ridge; she passes through the top rungs of a ladder that stands much higher than its roof; brick blocks of a city stand half a lot back.
+- **The view behind somebody**: what hides and has `body: 'none'` it does not know of (ten of a thousand stops in `haunted`: televisions, photographs, mirror frames); swimmers under a raft are found after two or three seconds. `pipeline/handoff/tools/seen/` counts such things.
+- **Two at one machine**: `g.cutscene` plays only in the first one's half of a divided screen; one cannot join in the middle of play; with three or four on a phone held across the upper ones' slots are tiny.
+- **Ways**: `goTo(bed)` can end outside at the wall of the house and still answer `true`; a body of 2.35 m is led to a house door that it does not fit through by stick (2.2 m fits).
+- **Ground that changes** takes people and loose things along, but not pickups that float nor what was given an exact height. A sill of a portal a little above the ground makes whoever comes through fall for a dozen steps (controller.ts).
+- **Regions**: `fill({ seconds })` costs 1.7 ms a step on a land of 4 km and 7 on one of 8; a fire of kilometres that grows at 12 m/s costs 5.
 - **Gardens**: a `warm` field turns white under frost although nothing freezes there; on a phone a tap just above the bar picks a slot of it.
 - A list made on the card before the card was lost, and first drawn afterwards, is refused.
 - Names nobody uses are still in `engine/`: `npx tsc --noEmit --noUnusedLocals` finds about 100.

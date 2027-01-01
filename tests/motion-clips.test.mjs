@@ -105,7 +105,7 @@ test('a person brings the whole set though no game names a clip, others when the
 })
 
 test('a name finds what a game has in its place, then what the model does instead, then what comes closest', async () => {
-  const { Repertoire } = await pure(), who = async (id, modelName, moves) => new Repertoire({ rig: (await body(id)).rig, modelName, opts: { moves }, _clip: () => null, g: { assets: { meta: (k, n) => cat.get(k + ':' + n) } } })
+  const { Repertoire } = await pure(), who = async (id, model, moves) => new Repertoire({ rig: (await body(id)).rig, _source: { meta: cat.get('model:' + model) }, opts: { moves }, _clip: () => null })
   const h = await who('universal', 'adventurer_f', { attack: 'punch', walk: 'run', run: 'walk', wave: 'nothing_like_it' }), name = (r, n, m) => r.get(n, m)?.name
   assert.equal(name(h, 'attack'), 'universal/punch'); assert.equal(name(h, 'walk'), 'universal/run', 'two may change places'); assert.equal(name(h, 'run'), 'universal/walk'); assert.equal(h.get('wave'), null, 'a wrong name of a game shows nothing'); assert.equal(h.get('juggle_knives'), null); assert.equal(h.get('sprint', true).feet[0], h.get('sprint').feet[2])
   h.c.opts.moves = { attack: 'kick' }; assert.equal(name(h, 'attack'), 'universal/kick', 'changed while playing'); assert.equal(name(h, 'walk'), 'universal/walk')

@@ -17,6 +17,7 @@ import { bagOf, learn, noShelf, type BagNote } from './bag/of'
 import { Frame } from './frame'
 import { noHours } from './days/hours'
 import { keepsOf, noKeeps } from './keep'
+import { playerOf } from './person'
 import { Ghost } from './placing/ghost'
 import { coverModel, READY_NAMES, readyModel, readyOf, type ReadyThing } from './placing/ready'
 import { Rafts } from './placing/raft'
@@ -85,8 +86,10 @@ export class Placing {
     const said: [string, PlaceKindOptions][] = !o.kinds ? READY_NAMES.map((n) => [n, {}]) : Array.isArray(o.kinds) ? o.kinds.map((n) => [n, {}]) : Object.entries(o.kinds).map(([k, v]) => [k, v === true ? {} : v]); for (const [id, k] of said) this.kinds.set(id, this.read(id, k))
     learn(g, Object.fromEntries([...this.kinds.values()].map((k) => [k.id, { label: k.label, text: k.text, price: k.cost, stands: o.bag !== false, ...(k.icon ? { icon: k.icon } : {}), model: () => this.look(k) }])))
     g.on('controls', () => { for (const h of this.hands.values()) h.told = undefined /* new buttons do not know yet what they are for */ })
-    keepsOf(g).put('placed', { get: () => things.map((x) => [x.kind, ...x.pos.toArray().map(round), round(x.yaw), x.bag?.save() ?? 0]), set: (v?: [string, number, number, number, number, BagNote | 0][]) => {
-      if (!v) return; for (const x of [...things]) this.away(x); this.steps.length = 0; for (const [id, x, y, z, yaw, bag] of v) if (this.kinds.has(id)) { const T = this.make(this.kinds.get(id)!, new Vector3(x, y, z), yaw); if (bag) T.bag?.load(bag) }
+    g.on('leave', (p: Player) => { const h = this.hands.get(p); if (h) { this.lets(h); this.empties(h) } }) // whoever goes out of an online game takes no chest of the others along
+    // What somebody has taken up to stand it elsewhere is kept where it stood, with all that lies in it: until it is set down it is nowhere else.
+    keepsOf(g).put('placed', { get: () => [...things.map((x) => [x.kind, x.pos, x.yaw, x.bag?.save()] as const), ...[...this.hands.values()].flatMap(({ kind: k, from: f }) => k && f ? [[k.id, f.pos, f.yaw, f.bag] as const] : [])].map(([id, p, yaw, bag]) => [id, ...p.toArray().map(round), round(yaw), bag ?? 0]), set: (v?: [string, number, number, number, number, BagNote | 0][]) => {
+      if (!v) return; for (const x of [...things]) this.away(x); this.steps.length = 0; for (const h of this.hands.values()) this.empties(h); for (const [id, x, y, z, yaw, bag] of v) if (this.kinds.has(id)) { const T = this.make(this.kinds.get(id)!, new Vector3(x, y, z), yaw); if (bag) T.bag?.load(bag) }
     } })
   }
   private read(id: string, o: PlaceKindOptions): Kind {
@@ -154,12 +157,14 @@ export class Placing {
   private under(p: Vector3): PlacedThing | undefined { return this.things.find((x) => { const k = this.kinds.get(x.kind)!; return k.top && Math.abs(x.pos.y + k.mid.y + k.size.y / 2 - p.y) < 0.1 && covers(k, x, p.x, p.z, 0.02) }) }
 
   // ---- the hands of whoever does it ----
-  private player(who?: Entity): Player { return (who && this.g.players.find((p) => p.entity === who)) ?? this.g.players[0] }
+  private player(who?: Entity): Player { return (who && playerOf(who)) ?? this.g.players[0] }
   private hand(p: Player): Hand { let h = this.hands.get(p); if (!h) this.hands.set(p, h = { turn: 0, arranges: false, goes: false }); return h }
   /** Do things come out of a bag, and go back into it? */
   private get fromBag() { return this.o.bag !== false && !!bagOf(this.g) }
   private purse(who?: Entity): number | undefined { const b = bagOf(this.g, who) as Bag | undefined, { coins } = this.g.state; return b?.rich ? b.money : typeof coins === 'number' ? coins : undefined }
   private pays(who: Entity | undefined, n: number) { const b = bagOf(this.g, who) as Bag | undefined, { state } = this.g; if (b?.rich) b.money -= n; else if (typeof state.coins === 'number') state.coins -= n }
+  /** He is at nothing any more. */
+  private empties(h: Hand) { h.kind = h.from = h.spot = h.over = undefined; h.arranges = false }
   /** A thing on its way goes back where it was. */
   private lets(h: Hand) { const { kind, from } = h; h.from = undefined; if (kind && from) { const T = this.make(kind, from.pos, from.yaw); if (from.bag) T.bag?.load(from.bag) } }
   private no(p: Player, why: string) { if (!p.local) return; this.g.ui?.sound('ui_error'); p.hud?.toast(why, { icon: 'warning', kind: 'warn' }) }

@@ -11,7 +11,7 @@ import { dusk } from './rest/dusk'
 import { Foes } from './rest/foes'
 import { campfire, Flame, RESTS } from './rest/fire'
 import { boxOf } from './hook/aim'
-import { playerOf } from './status'
+import { playerOf, selfOf } from './person'
 
 export interface RestFlameOptions {
   /** 1 is a fire 1.3 m high. Default 0.8. */ size?: number
@@ -106,7 +106,7 @@ export class Rest {
   /** Everybody who plays is whole again, and whoever lay on the ground stands beside him. */
   private mend(who: Entity) {
     const { g, o } = this, heals = o.heals ?? true; g.players.forEach((p, i) => {
-      const e = p.entity as any; if (!e || !g.entities.includes(e)) return; if (!e.alive) { if (typeof e.revive !== 'function') return; e.revive(); e.pos.copy(who.pos).add(new Vector3(Math.cos(who.yaw) * (i % 2 ? 1 : -1), 0.02, Math.sin(who.yaw) * (i % 2 ? -1 : 1))); e._snap() }
+      const e = selfOf(p) as any; if (!e || !g.entities.includes(e)) return; if (!e.alive) { if (typeof e.revive !== 'function') return; e.revive(); e.pos.copy(who.pos).add(new Vector3(Math.cos(who.yaw) * (i % 2 ? 1 : -1), 0.02, Math.sin(who.yaw) * (i % 2 ? -1 : 1))); e._snap() }
       e.cure?.(); if (heals !== false) e.heal(heals === true ? e.maxHp : heals); if (e.maxStamina) e.stamina = e.maxStamina; e.flask?.fill(); g.fx?.('heal', e, { scale: 0.8, sfx: false })
     })
   }
@@ -149,7 +149,7 @@ export const restPlugin: Plugin = {
       const e = own ? campfire(g).put({ pos: at as Place, body: 'none', name: o.name }) : at as Entity; if (o.foes !== false && typeof o.foes !== 'function') A.foes.watch(); const r = new Rest(g, e, o, own, A.list.length + 1); A.list.push(r); return r
     }
     // Whoever goes on from a checkpoint has what he had bought.
-    g.on('resume', () => { const up = g.state.upgrades as Record<string, number> | undefined; if (up) for (const id in up) { const u = all.get(g)!.list.flatMap((r) => r.o.upgrades ?? []).find((x) => x.id === id); if (u && up[id] > 0) for (const p of g.players) if (p.entity) guard(`g.rest upgrade "${id}"`, () => u.run(p.entity, up[id])) } })
+    g.on('resume', () => { const up = g.state.upgrades as Record<string, number> | undefined; if (up) for (const id in up) { const u = all.get(g)!.list.flatMap((r) => r.o.upgrades ?? []).find((x) => x.id === id); if (u && up[id] > 0) for (const p of g.players) { const who = selfOf(p); if (who) guard(`g.rest upgrade "${id}"`, () => u.run(who, up[id])) } } })
   },
   sceneStart(g) { const A = all.get(g)!; A.list = []; A.foes.clear() },
 }

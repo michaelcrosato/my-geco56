@@ -65,7 +65,7 @@ export class Drawn extends Entity {
   /** The light of it, if it is a lamp. */ lamp?: Lamp
   private slot?: PoolSlot; private shown = true; private lent = false
   constructor(g: Game, o: EntityOptions, key: string, private readonly make: () => Object3D, far = 400, shadow = true) { super(g, o, new Object3D()); this._ob.position.copy(this.pos); this._ob.quaternion.copy(this.quat); this._ob.scale.copy(this.scale); this._ob.updateMatrix(); this.slot = poolOf(g).add(key, make, this._ob.matrix, { far, shadow }); this._aside() }
-  get object(): Object3D { if (this.slot) { poolOf(this.g).remove(this.slot); this.slot = undefined; this._back(); for (const c of [...this.make().children]) { c.traverse((x) => { x.castShadow = x.receiveShadow = true }); this._ob.add(c) } } return this._ob }
+  get object(): Object3D { if (this.slot) { poolOf(this.g).remove(this.slot); this.slot = undefined; this._back(); for (const c of [...this.make().children]) { c.traverse((x) => { x.castShadow = x.receiveShadow = true }); this._ob.add(c) } this._whole() } return this._ob }
   _place(alpha: number) { super._place(alpha); if (this.slot && (this._moved || this.lent || this.shown !== this._ob.visible)) { this.lent = false; this._ob.updateMatrix(); this._ob.matrixWorld.copy(this._ob.matrix); poolOf(this.g).move(this.slot, this._ob.matrix, this.shown = this._ob.visible) } }
   /** @internal */ _alone() { return this.slot ? this.make() : undefined } /** @internal */ _lend(to: Matrix4) { if (this.slot) { this.lent = true; poolOf(this.g).move(this.slot, to) } }
   /** @internal */ _dispose() { if (this.slot) { poolOf(this.g).remove(this.slot); this.slot = undefined } }

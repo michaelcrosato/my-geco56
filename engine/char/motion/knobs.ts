@@ -64,12 +64,18 @@ function madeOf(e: Entity): Object3D | undefined { const p = e instanceof Prop, 
 /** What a thing looks like, in metres and its own axes, as it was made: nothing here may hang on what pictures have moved since. */
 function shapeOf(e: Entity): Shape {
   let s = shapes.get(e); if (s) return s; const p = e instanceof Prop ? e : undefined, key = p && `${p._like}|${e.scale.toArray().join()}`; if (key && (s = alike.get(key))) { shapes.set(e, s); return s }
-  const made = madeOf(e), root = made ?? e._ob, undo = new Matrix4(), pieces = new Map<string, Piece>(), box = new Box3(), size = e.data.$size as [number, number, number] | undefined; if (!made) { e._true(); undo.compose(e.pos, e.quat, ONE).invert() }
-  const over = (o: Object3D, back: Matrix4, to: Box3) => { o.traverse((x) => { const g = (x as Mesh).geometry; if (!g || (x as Mesh).userData.noCollide || /_lod\d$/.test(x.name)) return; g.boundingBox ?? g.computeBoundingBox(); to.union(_box.copy(g.boundingBox!).applyMatrix4(_m.multiplyMatrices(back, x.matrixWorld))) }); return to }
+  const made = madeOf(e), undo = new Matrix4(); if (!made) { undo.compose(e.pos, e.quat, ONE); for (let x = e.parent; x; x = x.parent) undo.premultiply(_m.compose(x.pos, x.quat, x.scale)); undo.invert() }
+  s = made ? shaped(made, undo, e) : e._true((ob) => shaped(ob, undo, e)); shapes.set(e, s); if (key) alike.set(key, s); return s
+}
+/** The same of what stands somewhere: undo brings it back to the origin. */
+function shaped(root: Object3D, undo: Matrix4, e: Entity): Shape {
+  const pieces = new Map<string, Piece>(), box = new Box3(), size = e.data.$size as [number, number, number] | undefined
+  const adds = (to: Box3, x: Object3D, back: Matrix4) => { const g = (x as Mesh).geometry; g.boundingBox ?? g.computeBoundingBox(); to.union(_box.copy(g.boundingBox!).applyMatrix4(_m.multiplyMatrices(back, x.matrixWorld))) }
+  const over = (o: Object3D, back: Matrix4, to: Box3) => { o.traverse((x) => { if ((x as Mesh).geometry && !x.userData.noCollide && !/_lod\d$/.test(x.name)) adds(to, x, back) }); return to }
   over(root, undo, box); if (box.isEmpty()) { const [w, h, d] = size ?? [0.3, 0.3, 0.3]; box.set(new Vector3(-w / 2, 0, -d / 2), new Vector3(w / 2, h, d / 2)) }
   root.traverse((o) => { if (!o.name || o === root || /_lod\d$/.test(o.name) || !Object.values(PARTS).some((r) => r.test(o.name.toLowerCase()))) return; const back = new Matrix4().copy(o.matrixWorld).invert(), b = over(o, back, new Box3()); if (!b.isEmpty()) pieces.set(o.name, { box: b, rest: new Matrix4().multiplyMatrices(undo, o.matrixWorld), tip: tipOf(o, back) }) })
-  const core = new Box3(), moved = (o: Object3D | null): boolean => !!o && o !== root && (pieces.has(o.name) && !/^(lid|door|drawer|tray)/.test(o.name.toLowerCase()) || moved(o.parent)); if (pieces.size) root.traverse((o) => { if ((o as Mesh).geometry && !(o as Mesh).userData.noCollide && !moved(o)) core.union(_box.copy((o as Mesh).geometry.boundingBox!).applyMatrix4(_m.multiplyMatrices(undo, o.matrixWorld))) })
-  shapes.set(e, s = { box, core: core.isEmpty() ? box : core, pieces }); if (key) alike.set(key, s); return s
+  const core = new Box3(), moved = (o: Object3D | null): boolean => !!o && o !== root && (pieces.has(o.name) && !/^(lid|door|drawer|tray)/.test(o.name.toLowerCase()) || moved(o.parent)); if (pieces.size) root.traverse((o) => { if ((o as Mesh).geometry && !o.userData.noCollide && !moved(o)) adds(core, o, undo) })
+  return { box, core: core.isEmpty() ? box : core, pieces }
 }
 /** How big it is, in metres and its own axes, seen from its origin. */
 export const boxOf = (e: Entity): Box3 => shapeOf(e).box

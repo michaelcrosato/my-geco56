@@ -42,9 +42,13 @@ const job = (e: Pal) => e.skills.by?.job ?? '', apart = (a: Entity, b: Entity) =
 
 /** The wall before him onto which nobody just leaps, and over which he gets by the hands of the other one: where somebody stands at its foot, and the way out of it. */
 function wallOf(g: Game, e: Pal, by: Pal): { x: number; z: number; nx: number; nz: number } | undefined {
-  const s = Math.sin(e.yaw), c = Math.cos(e.yaw), h = e.height, least = Math.max(1.25 * h, e.jumpHeight + HELP.toes[0] + HELP.toes[1] * h), most = climbsTo(bodyOf(e)!, bodyOf(by)!), hit = g.physics.ray([e.pos.x, e.pos.y + 0.6 * h, e.pos.z], [s, 0, c], { max: 2.4, ignore: g.entities.filter((x) => x.actor) }); if (!hit || Math.abs(hit.normal.y) > 0.3) return
-  const { x, z } = hit.point, top = g.physics.ground(x - hit.normal.x * 0.35, z - hit.normal.z * 0.35, e.pos.y + most + 0.1, e)?.y; if (top === undefined || top - e.pos.y < least || top - e.pos.y > most) return
-  const l = Math.hypot(hit.normal.x, hit.normal.z) || 1, nx = hit.normal.x / l, nz = hit.normal.z / l; return { x: x + nx * 0.42 * by.height, z: z + nz * 0.42 * by.height, nx, nz }
+  const h = e.height, least = Math.max(1.25 * h, e.jumpHeight + HELP.toes[0] + HELP.toes[1] * h), most = climbsTo(bodyOf(e)!, bodyOf(by)!), ignore = g.entities.filter((x) => x.actor)
+  // Whoever comes to a wall aslant goes along it, and does not look at it when he stops there: so what is close beside him counts as well.
+  for (const turn of [0, 0.6, -0.6, 1.2, -1.2]) {
+    const a = e.yaw + turn, hit = g.physics.ray([e.pos.x, e.pos.y + 0.6 * h, e.pos.z], [Math.sin(a), 0, Math.cos(a)], { max: turn ? 0.5 + 0.6 * h : 2.4, ignore }); if (!hit || Math.abs(hit.normal.y) > 0.3) continue
+    const { x, z } = hit.point, top = g.physics.ground(x - hit.normal.x * 0.35, z - hit.normal.z * 0.35, e.pos.y + most + 0.1, e)?.y; if (top === undefined || top - e.pos.y < least || top - e.pos.y > most) continue
+    const l = Math.hypot(hit.normal.x, hit.normal.z) || 1, nx = hit.normal.x / l, nz = hit.normal.z / l; return { x: x + nx * 0.42 * by.height, z: z + nz * 0.42 * by.height, nx, nz }
+  }
 }
 /** A place some metres from him with floor all the way there, as straight on from where the other one stands now as there is one. */
 function room(g: Game, w: Pal, m: Pal, far: number): [number, number] | undefined {

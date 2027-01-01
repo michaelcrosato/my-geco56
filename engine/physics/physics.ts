@@ -221,9 +221,11 @@ export class Physics {
     for (const b of this.fresh) b._flush()
     this.firm(); this.dirty = false
     // Twice, because after the first step of no length it mostly sees again what it has lost; and as often as it takes.
-    const t = this.world.timestep; this.world.timestep = 0; for (let i = 0; i < 2 || i < 9 && !this.sees; i++) { this.world.step(this.events); this.events.drainCollisionEvents((a, b, started) => { if (started || !this.over(a, b)) this.early.push([a, b, started]) }) } this.world.timestep = t
+    const t = this.world.timestep; this.world.timestep = 0; for (let i = 0; i < 2 || i < 9 && !this.sees; i++) { this.turn(); this.events.drainCollisionEvents((a, b, started) => { if (started || !this.over(a, b)) this.early.push([a, b, started]) }) } this.world.timestep = t
   }
-  /** A land of kilometres gets solid under everybody who moves. Whoever is new has not moved before his first step: a herd that is only just being set down all over it needs none of it. */
+  /** One step of the library, of whatever length. What lies in an opening has it ask who meets whom: where nobody is there to answer it breaks for good (0.21), and with it the game. */
+  private turn() { const { gates } = this; this.world.step(this.events, gates?.busy ? gates.hooks as RAPIER.PhysicsHooks : undefined) }
+  /** A land of kilometres gets solid under everybody who moves. Whoever is new has not moved before the first step: a herd that is only just being set down all over it needs none of it. */
   private firm(steps = false) { const { land } = this; if (!land?.wide) return; for (const e of this.g.entities) if (!e.parent && !e.asleep && (steps || e.age > 0) && (e.actor || (e as any)._move || e.body?.kind === 'dynamic' && !e.body.rb.isSleeping())) land.hold!(e.pos.x, e.pos.y, e.pos.z, e.vel.x, e.vel.z); land.rest!() }
   /** Touches that began in flush(), told with those of the next step. */ private early: [number, number, boolean][] = []
   /** Forgets one that is over before anybody was told of it: something was made in one place and then put in another. */
@@ -444,7 +446,7 @@ export class Physics {
       b._flush()
       if (b._push.length) { for (const [f, at] of b._push) { const i = { x: f.x / 60, y: f.y / 60, z: f.z / 60 }; at ? b.rb.applyImpulseAtPoint(i, at, true) : b.rb.applyImpulse(i, true) } b._push.length = 0 }
     }
-    this.land?.dozes?.(); this.firm(true); const { gates } = this; if (gates?.all.length) gates.loosen(); w.step(this.events, gates?.busy ? gates.hooks as RAPIER.PhysicsHooks : undefined); this.dirty = false; this.fresh.clear()
+    this.land?.dozes?.(); this.firm(true); const { gates } = this; if (gates?.all.length || gates?.busy) gates.loosen(); this.turn(); this.dirty = false; this.fresh.clear()
     for (const b of this.bodies) if (b.kind === 'dynamic' && !b.rb.isSleeping()) b._read()
     const met = (h1: number, h2: number, started: boolean) => {
       const a = this.owners.get(h1), b = this.owners.get(h2)

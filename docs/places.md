@@ -22,8 +22,8 @@ game({ title: 'Market day', look: 'storybook', controls: { jump: true, map: true
 | With | |
 |---|---|
 | `name`, `text`, `icon` | a title at the first visit, in split screen for whoever is there, a sign on the map from then on (`known: true`: from the start). `g.on('found', (place) => …)`, `g.map.places` |
-| `music` | fades over; what played before comes back. Every device plays that of its own player; `null` is silence |
-| `sky` | weather and air, not the hour. With several players the place where most of them are has its way, for all alike, so rules may count on it |
+| `music` | fades over; what played before comes back, or what was asked for meanwhile. Every device plays that of its own player; `null` is silence |
+| `sky` | weather and air, not the hour; the weather of `g.days` goes on outside. With several players the place where most of them are has its way, for all alike, so rules may count on it |
 | `camera` | `distance height pitch yaw fov look`, as `g.camera.hint` |
 | `seconds` | how long music and sky take, 4 |
 

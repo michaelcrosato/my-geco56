@@ -291,6 +291,15 @@ export class Entity {
     else ob.position.lerpVectors(this._p0, pos, alpha), ob.quaternion.slerpQuaternions(this._q0, quat, alpha)
     ob.scale.copy(scale)
   }
-  /** @internal what is drawn, put where the rules have it, so that a rule may measure it: a picture shows it somewhere between two steps, on every machine another place */
-  _true(ob = this._ob): Object3D { let r: Entity = this; while (r.parent) r = r.parent; const o = r === this ? ob : r._ob; o.position.copy(r.pos); o.quaternion.copy(r.quat); o.scale.copy(r.scale); o.updateMatrixWorld(true); return ob }
+  /** Where each part of it was when it was made. */ private _parts?: Map<Object3D, Matrix4>
+  /** @internal All of it is there, as it was made: the step is over that brought it into the world, and no picture has shown it yet. */
+  _whole() { const { _ob: ob } = this; if (this.actor || !ob.children.length) return; const all = this._parts = new Map<Object3D, Matrix4>(); ob.traverse((o) => { if (o === ob) return; if (o.matrixAutoUpdate) o.updateMatrix(); all.set(o, o.matrix.clone()) }) }
+  /** @internal For a rule that measures what is drawn: while look runs it is where the rules have it, with its parts as they were made and without whoever rides on it. A picture shows it between two steps, has turned its sails or its wheels and moves the riders: on every machine otherwise. */
+  _true<T>(look: (ob: Object3D) => T): T {
+    const back: (() => void)[] = []; let r: Entity = this; while (r.parent) r = r.parent; const { _ob: root } = r
+    this._parts?.forEach((made, o) => { const { matrix, matrixAutoUpdate: auto } = o; o.matrix = made; o.matrixAutoUpdate = false; back.push(() => { o.matrix = matrix; o.matrixAutoUpdate = auto }) })
+    for (const { actor, _ob: o } of this.children) if (actor && o.parent) { const seat = o.parent, { children } = seat; seat.children = children.filter((x) => x !== o); back.push(() => { seat.children = children }) }
+    root.position.copy(r.pos); root.quaternion.copy(r.quat); root.scale.copy(r.scale); root.updateMatrixWorld(true); const got = look(this._ob)
+    if (back.length) { while (back.length) back.pop()!(); root.updateMatrixWorld(true) } return got
+  }
 }
