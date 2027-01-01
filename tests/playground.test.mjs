@@ -53,6 +53,13 @@ test('the great bell strikes the evening and the lamps go on one after another; 
   assert.deepEqual([r.day, r.evening[0], r.again, r.morning, r.turned], [[15, r.day[1], 0], 19.3, 19.3, [7.6, r.day[1]], 15], JSON.stringify(r)); const [, l] = r.evening; assert.ok(r.day[1] <= 2 && l.at(-1) > 12 && new Set(l).size > 5, `lamps: ${r.day[1]} by day, then ${l}`); assert.equal(r.town, 6, 'four people and two hens'); await fine(s)
 })
 
+test('whom the title seats are all there when it begins, though somebody of the computer runs behind it in a place of his own', async () => {
+  for (const [device, two] of [['phone', true], ['phone', false], ['desktop', true]]) {
+    const s = await open({ blind: true, device, tool: { scene: 'title' } }), p = s.page, tap = (text) => s.eval((g, text) => { const l = [...g.root.querySelectorAll('button, .ui-seat, [data-id], [role=button]')].filter((x) => x.textContent.includes(text) && x.getBoundingClientRect().width), e = l.at(-1); if (!e) throw new Error(`nothing says "${text}"`); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }, text).then(async ([x, y]) => { await (device === 'phone' ? p.touchscreen.tap(x, y) : p.mouse.click(x, y)); await s.run(0.8) })
+    await s.run(1); assert.equal(await s.eval((g) => g.players.filter((q) => q.bot).length), 1, 'one of the computer runs there'); await tap(device === 'phone' && two ? 'Who is playing?' : 'Play'); if (two) { if (device === 'phone') await tap('Player 2'); else { await p.keyboard.press('KeyJ', { delay: 60 }); await s.run(0.8) } await tap('Start') } else await s.run(0.5); if (await s.eval((g) => g.demo || g.sceneName !== 'play')) await s.run(1)
+    assert.deepEqual(await s.eval((g) => [!!g.demo, g.players.length, g.players.filter((q) => q.bot).length, g.players.every((q) => q.entity?.alive), g.render.rigs.length]), [false, two ? 2 : 1, 0, true, two ? 2 : 1], `${device}, ${two ? 'two' : 'one'}`); await fine(s)
+  }
+})
 test('two play at one machine: each has a place on the pier, a view with a roof of its own, signs of their own, and is shown things without a third picture', async () => {
   const s = await open(), r = await s.eval(async (g) => {
     await g._enter('play', g.ui.shell.chosen('play', { players: 2 })); await window.__geco.run(0.5); const [a, b] = g.players, out = { pier: a.entity.pos.distanceTo(b.entity.pos), views: g.render.rigs.length }, roof = g.scene.children.find((o) => o.name === 'roof_dark').userData.looks, open = [9, 9]
