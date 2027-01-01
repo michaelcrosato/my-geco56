@@ -4,8 +4,8 @@
 // looked at. Now and then it grows calm: then everybody has to be back with the others, in the same round, with the same sum after every step. --tell: what happened in a room that went wrong, or all about one.
 import fs from 'node:fs'
 import path from 'node:path'
-import { build } from 'esbuild'
 import { ROOT } from './build.mjs'
+import { esbuild } from './bundle.mjs'
 
 const STEP = 1 / 60, FRAME = +/FRAME_BYTES = (\d+)/.exec(fs.readFileSync(path.join(ROOT, 'engine/input/input.ts'), 'utf8'))[1]
 /** What the network needs of the rest of the engine. */
@@ -16,7 +16,7 @@ const LIGHT = {
 }
 /** What a page gives to a script, and every machine has one of its own. */
 const PAGE = ['performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'BroadcastChannel', 'document', 'crypto', 'Math', 'console']
-let made; const program = () => made ??= build({
+let made; const program = () => made ??= esbuild({
   stdin: { contents: "export { Room, newId } from './room'; export { Session } from './session'", resolveDir: path.join(ROOT, 'engine/net'), loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'NET', target: 'es2022', logLevel: 'error',
   plugins: [{ name: 'light', setup(b) { b.onResolve({ filter: /(input\/input|core\/errors|core\/time|ui\/lines)$/ }, (a) => ({ path: Object.keys(LIGHT).find((k) => a.path.endsWith(k)), namespace: 'light' })); b.onLoad({ filter: /.*/, namespace: 'light' }, (a) => ({ contents: LIGHT[a.path], loader: 'js' })) } }],
 }).then((r) => new Function(...PAGE, `${r.outputFiles[0].text}; return NET`))
