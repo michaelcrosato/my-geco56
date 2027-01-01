@@ -47,7 +47,7 @@ export class Nerves {
   private throat?: Throat; private saying?: { stop(fade?: number): void }; private said = -9;
   /** Its voice when it is hurt and when it dies. The player's own is another's business. */
   cry(what: 'hurt' | 'die') {
-    const c = this.c, g = c.g, T = this.throat, own = PEOPLE[(g.assets.meta('model', c.modelName) as any)?.sex] ?? PEOPLE.m; if (c.player?.local && !c.player.bot || g.time - this.said < (what === 'hurt' ? 0.45 : 0)) return; this.said = g.time
+    const c = this.c, g = c.g, T = this.throat, own = PEOPLE[(c._source.meta as any).sex] ?? PEOPLE.m; if (c.player?.local && !c.player.bot || g.time - this.said < (what === 'hurt' ? 0.45 : 0)) return; this.said = g.time
     const v: Voice = T ? T[what] : what === 'die' ? own.die : [fxRng.pick(own.hurt), 1], say = (k: number, volume: number) => g.assets.has('sfx', v[0]) ? g.sfx?.(v[0], { at: c, volume, pitch: v[1] * k * (0.94 + fxRng.next() * 0.12), priority: 6 }) : undefined
     this.saying?.stop(0.08); const s = say(1, what === 'die' ? 1.1 : 0.85); if (s) { this.saying = s; g.after(what === 'die' ? 2.6 : 0.9, () => { s.stop(0.5); if (this.saying === s) this.saying = undefined }) } if (T?.two) { const q = say(T.two, 0.8); if (q) g.after(what === 'die' ? 3 : 1.1, () => q.stop(0.5)) }
   }
@@ -62,7 +62,7 @@ export class Nerves {
   rise() { this.fallen = false }
   /** Which way it goes down: from where the blow came, how fast it was, and not as the one before it. */
   fall(i?: Hurt): string | undefined {
-    const c = this.c, list: string[] = ((c.g.assets.meta('model', c.modelName) as any)?.falls ?? []).filter((f: string) => c.can(f)); this.fallen = true; if (!list.length) return
+    const c = this.c, list: string[] = ((c._source.meta as any).falls ?? []).filter((f: string) => c.can(f)); this.fallen = true; if (!list.length) return
     const d = i?.dir ?? (i?.from ? _v.copy(c.pos).sub(i.from.pos) : undefined), ahead = d ? (d.x * Math.sin(c.yaw) + d.z * Math.cos(c.yaw)) / (Math.hypot(d.x, d.z) || 1) : 0, hard = i ? i.amount / Math.max(1, c.maxHp) : 0, n = c.id * 7 + c.g.clock.tick
     const fit = c.vel.x * Math.sin(c.yaw) + c.vel.z * Math.cos(c.yaw) > 2.2 ? ['fall_face', 'fall_side', 'fall_knees'] : ahead < -0.3 ? hard > 0.45 ? ['fall_back', 'fall_side', 'fall_sit'] : ['fall_knees', 'fall_sit', 'fall_heap', 'fall_back'] : ['fall_face', 'fall_knees', 'fall_heap', 'fall_side'], open = fit.filter((f) => list.includes(f) && f !== lastFall.get(c.g)), pick = open[n % open.length] ?? list[n % list.length]; lastFall.set(c.g, pick); return pick
   }

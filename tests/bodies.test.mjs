@@ -103,11 +103,16 @@ test('from one of the cast to the next: possess hands the controls over, and who
     assert.deepEqual(all.map((e) => [!!e.player, e.tags.has('player')]), [[true, true], [false, false], [false, false]]); assert.equal(g.player.entity, all[0]); assert.deepEqual(s.errors(), [])
   } finally { await s.close() }
 })
+test('two guests of one name in a round are themselves, each with his own moves and measures, and the same on a machine that has played before; the model is called what the game called it', async () => {
+  const s = await bare(`g.plane({ size: 20 }); g.state.$guest = (build: any, attack: string, x: number) => g.character(g.body('guest', { build, moves: { attack } }), { pos: [x, 0] })`, { config: `assets: ['data:body_f', 'data:body_m', 'wave', 'punch', 'walk_heavy']` })
+  const round = async () => { const all = [s.g.state.$guest('child', 'wave', 0), s.g.state.$guest('giant', 'punch', 3)]; await s.run(0.2); return all.map((e) => { const r = [e.modelName, e.timing('attack').seconds, e._clip('walk').name, e.height, e.girth()]; e.remove(); return r }) }
+  const first = await round(); assert.deepEqual(first.map((x) => [x[0], x[1] > 2, x[2]]), [['guest', true, 'universal/walk_happy'], ['guest', false, 'universal/walk_heavy']]); assert.deepEqual(await round(), first); assert.deepEqual(s.errors(), []); await s.close()
+})
 test('mistakes say what to do', async () => {
   const s = await bare(`g.plane({ size: 20, mat: 'olive' }); g.body('ann')`); try {
     const says = (src) => s.eval((g, x) => { try { new Function('g', x)(g); return 'nothing' } catch (e) { return e.message } }, src)
     for (const [src, want] of [["g.body('frog')", /a kind of creature of that name[\s\S]*my_frog/], ["g.body('a b')", /letters and digits/], ["g.body('x', { bulid: 'child' })", /build/], ["g.body('x', (b) => b.wear('hat'))", /nothing like that to wear/], ["g.body('x', (b) => b.hair('bub'))", /bob/], ["g.body('x', (b) => b.put('tummy', (m) => m.ball(1)))", /no such place/], ["g.body('x', (b) => b.put('head', () => {}))", /nothing was made/], ["g.body('x', { voice: 'nova' })", /recorded voice[\s\S]*g\.character\('x'/], ["g.body('x', { mood: 'banana' })", /"mood" cannot be "banana"[\s\S]*smile/], ["g.body('x', { moves: { idle: 'idle_calmly' } })", /no such move[\s\S]*idle_calm/], ["g.body('x', { moves: { stand: 'idle_calm' } })", /nobody ever makes[\s\S]*idle, walk, run/], ["g.body('x', { tall: 178 })", /too much[\s\S]*Metres/], ["g.body('x', (b) => b.wear('shirt', { sleeves: 5 }))", /0 to 2/], ["g.character('ann').part('forarmL')", /nobody has a part[\s\S]*forearmL/], ["g.character('ann').hold('nose', 'x')", /no such place/], ["g.city({ folk: ['tiger'] })", /tiger/]]) assert.match(await says(src), want, src)
-    assert.equal(await s.eval((g) => { g.body('ann'); const a = g.assets.model('ann').name; g.body('ann', (b) => { b.hair('afro') }); return [a, g.assets.model('ann').name].join() }), 'ann,ann~2', 'other words make another one under the same name')
+    assert.equal(await s.eval((g) => { g.body('ann'); const a = g.assets.model('ann').name; g.body('ann', (b) => { b.hair('afro') }); return [a, g.assets.model('ann').name].join() }), 'ann~1,ann~2', 'other words make another one under the same name')
   } finally { s.close() }
 })
 test('a cast stands in the picture, on screens and in streets, for one draw call each', async () => {

@@ -149,7 +149,7 @@ const unlike = (a: Color, b: Color) => { const [p, q] = [a, b].map((c) => c.clon
 /** What a character wears on its arms, read from its model: the colours round the bones of the right forearm and hand. What of the forearm looks like the hand is no sleeve; if hardly anything else is there it has none. */
 const worn = new Map<string, { sleeve: Color | null; hand: Color } | null>()
 export function wears(c: Character): { sleeve: Color | null; hand: Color } | null {
-  const key = `${c.modelName}|${(c as any).opts?.color ?? ''}`; if (worn.has(key)) return worn.get(key)!; const arm: Color[] = [], all: Color[] = [], [, x] = canvas(64, 64)
+  const key = `${c._source.name}|${(c as any).opts?.color ?? ''}`; if (worn.has(key)) return worn.get(key)!; const arm: Color[] = [], all: Color[] = [], [, x] = canvas(64, 64)
   c.object.traverse((ob) => {
     const m = ob as SkinnedMesh; if (!m.isSkinnedMesh || !m.visible || m.name === 'shade' /* only its shadow is seen, and that wears nothing */) return; const names = m.skeleton.bones.map((b) => /(lower|fore).?arm.*r$/i.test(b.name) ? 0 : /^hand.*r$|index_01_r|thumb_02_r/i.test(b.name) ? 1 : -1); if (!names.includes(0)) return
     const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as MeshStandardMaterial, uv = m.geometry.attributes.uv, col = m.geometry.attributes.color, J = m.geometry.attributes.skinIndex, W = m.geometry.attributes.skinWeight; let px: Uint8ClampedArray | undefined
