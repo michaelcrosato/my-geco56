@@ -48594,8 +48594,8 @@
    "doc": "Names of the shapes a kind comes in."
   },
   "walled": {
-   "sig": "walled(g: Game, w: any, e: Entity): boolean",
-   "doc": "Is there no way for a hand to it, because of a wall or a closed window? Three are tried: from his eyes down to its foot; overhead, where furniture does not reach and an open door lets one see; and to whoever stands there from chest to chest, as over the counter of a stall or through a hatch."
+   "sig": "walled(g: Game, w: any, u: Usable): boolean",
+   "doc": "Is there no way for a hand to what is offered, because of a wall or a closed window? Three are tried: from his eyes down to its foot; overhead, where furniture does not reach and an open door lets one see; and to whoever stands there from chest to chest, as over the counter of a stall, through a hatch and, for all that two do without their whole bodies, between the bars of a door. What lies behind such a door stays out of reach: that is what it is for."
   },
   "warn": {
    "sig": "warn(what: string, fix?: string): void",
