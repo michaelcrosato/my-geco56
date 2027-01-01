@@ -82,6 +82,11 @@ test('what he holds says what he means: a spade digs and does not sow, a can wat
   lights(); e.pos.set(0, 0.1, 1.2); e.yaw = 0; e._snap(); await s.run(0.3); push(s, 0, { hold: ['interact'] }); await s.run(0.8); assert.equal(bag.held(e).id, 'spade', 'its slot is lit while he digs'); push(s, 0, {}); await s.run(3); assert.equal(bag.at(e), 7, 'and then his own again'); assert.deepEqual(s.errors(), []); await s.close()
 })
 
+test('however many squares code works in one step, the field is drawn once for the next picture', async () => {
+  const s = await bare(`g.world({ biome: 'meadow', size: 200, seed: 'far', landmarks: false }); g.state.bed = g.field({ at: [0, 23], size: [40, 40] }); g.character('ranger_f', { control: true, pos: [0, 0], camera: 'third' })`, { config: `controls: ['hero']` }), { bed } = s.g.state; await s.run(0.5)
+  const { earth } = bed, set = earth.set.bind(earth); let n = 0; earth.set = (...a) => { n++; set(...a) }; for (const q of bed.squares) { bed.do('dig', q); bed.do('sow', q, { crop: 'carrot' }); bed.do('water', q) } assert.equal(n, 0, 'nothing of it is drawn in the step itself')
+  s.frame(); assert.equal(n, 1600); s.frame(); assert.equal(n, 1600, 'and not again'); assert.ok(bed.squares.every((q) => q.dug && q.crop === 'carrot' && q.wet > 0)); assert.deepEqual(s.errors(), []); await s.close()
+})
 test('a row runs the way he looks, and then back for what he has left behind', async () => {
   const s = await yard(`S.f.remove(); S.f = g.field({ at: [0, 6], size: [3, 6], giants: false }); S.done = []; g.on('dug', (q: any) => S.done.push(q.c + ',' + q.r))`), { f, done, who: [e] } = s.g.state, z = (r) => f.place(f.at(1, r)).z
   e.pos.set(0, 0.1, z(3) + 0.8); e.yaw = Math.PI; e._snap(); await s.run(0.3); push(s, 0, { hold: ['interact'] }); await s.run(7); push(s, 0, {}); assert.equal(done.slice(0, 6).join(' '), '1,3 1,2 1,1 1,0 1,4 1,5'); assert.match(done[6], /^[02],5$/, 'and over into the row beside it from its near end'); assert.deepEqual(s.errors(), []); await s.close()
