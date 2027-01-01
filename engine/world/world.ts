@@ -30,7 +30,6 @@ import { Terrain } from './terrain'
 import { Wide, type Box } from './wide'
 import { bridge } from './wide/bridges'
 import { coneOf } from './wide/relief'
-import { doze } from './wide/doze'
 import type { Grid } from './wide/tile'
 import { Woods } from './wide/woods'
 import { trail } from './trail'
@@ -635,7 +634,7 @@ export const worldPlugin: Plugin = {
   },
   sceneStart(g) { g.on('view', (_rig: unknown, eye: Eye) => { for (const w of waters) if (w.alive) w.viewed(eye) }) },
   sceneReady(g) { overhead(g); live?.settle(); for (const w of waters) w.head() },
-  tick(g, dt) { live?.rim.tick(); if (live?.soil.wide) doze(g); if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) { mixed(g); buried(g) } if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { live?.rise(); for (const w of [...waters]) tell(g, w); wakesOf(g).tick(); float(g, dt); plunge(g) } },
+  tick(g, dt) { live?.rim.tick(); if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) { mixed(g); buried(g) } if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { live?.rise(); for (const w of [...waters]) tell(g, w); wakesOf(g).tick(); float(g, dt); plunge(g) } },
   frame(g, dt, alpha) {
     const sea = highest((w) => w.wets), high = sea ? 0.1 + sea.look.waves * 0.3 : 0; ebbed = !sea ? -1e9 : Math.max(sea.level + high, ebbed < -1e6 ? -1e9 : ebbed - (0.012 + 0.025 * (ebbed - sea.level - high)) * Math.min(dt, 10)); GLOBALS.gTide.value.set(sea?.level ?? 0, sea ? ebbed - sea.level : 0, 0, 0)
     if (!live && !loose && !waters.length && !fields.length) return

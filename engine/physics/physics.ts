@@ -181,7 +181,7 @@ export interface Touch { point: Vector3; isInside: boolean }
 /** What physics wants of a landscape. One of kilometres (wide) is solid only where somebody moves; whoever looks further asks it for its heights, which come out the same whatever is solid just now. */
 export interface Land {
   touch(x: number, y: number, z: number, r: number, out: Touch): boolean; height(x: number, z: number): number; wide?: boolean
-  hold?(x: number, y: number, z: number, vx: number, vz: number): void; rest?(): void; cast?(from: Vector3, dir: { x: number; y: number; z: number }, most: number, normal?: Vector3): number
+  hold?(x: number, y: number, z: number, vx: number, vz: number): void; rest?(): void; /** Who is far from everybody who plays lies down. */ dozes?(): void; cast?(from: Vector3, dir: { x: number; y: number; z: number }, most: number, normal?: Vector3): number
   /** Every trunk and rock that stands within a rectangle: its foot, half its width and its height. */ trunks?(x0: number, z0: number, x1: number, z1: number, fn: (x: number, y: number, z: number, r: number, h: number) => void): void
 }
 export class Physics {
@@ -223,8 +223,8 @@ export class Physics {
     // Twice, because after the first step of no length it mostly sees again what it has lost; and as often as it takes.
     const t = this.world.timestep; this.world.timestep = 0; for (let i = 0; i < 2 || i < 9 && !this.sees; i++) { this.world.step(this.events); this.events.drainCollisionEvents((a, b, started) => { if (started || !this.over(a, b)) this.early.push([a, b, started]) }) } this.world.timestep = t
   }
-  /** A land of kilometres gets solid under everybody who moves. */
-  private firm() { const { land } = this; if (!land?.wide) return; for (const e of this.g.entities) if (!e.parent && !e.asleep && (e.actor || (e as any)._move || e.body?.kind === 'dynamic' && !e.body.rb.isSleeping())) land.hold!(e.pos.x, e.pos.y, e.pos.z, e.vel.x, e.vel.z); land.rest!() }
+  /** A land of kilometres gets solid under everybody who moves. Whoever is new has not moved before his first step: a herd that is only just being set down all over it needs none of it. */
+  private firm(steps = false) { const { land } = this; if (!land?.wide) return; for (const e of this.g.entities) if (!e.parent && !e.asleep && (steps || e.age > 0) && (e.actor || (e as any)._move || e.body?.kind === 'dynamic' && !e.body.rb.isSleeping())) land.hold!(e.pos.x, e.pos.y, e.pos.z, e.vel.x, e.vel.z); land.rest!() }
   /** Touches that began in flush(), told with those of the next step. */ private early: [number, number, boolean][] = []
   /** Forgets one that is over before anybody was told of it: something was made in one place and then put in another. */
   private over(a: number, b: number) { const i = this.early.findIndex((m) => m[2] && (m[0] === a && m[1] === b || m[0] === b && m[1] === a)); if (i >= 0) this.early.splice(i, 1); return i >= 0 }
@@ -435,7 +435,7 @@ export class Physics {
       b._flush()
       if (b._push.length) { for (const [f, at] of b._push) { const i = { x: f.x / 60, y: f.y / 60, z: f.z / 60 }; at ? b.rb.applyImpulseAtPoint(i, at, true) : b.rb.applyImpulse(i, true) } b._push.length = 0 }
     }
-    this.firm(); const { gates } = this; if (gates?.all.length) gates.loosen(); w.step(this.events, gates?.busy ? gates.hooks as RAPIER.PhysicsHooks : undefined); this.dirty = false; this.fresh.clear()
+    this.land?.dozes?.(); this.firm(true); const { gates } = this; if (gates?.all.length) gates.loosen(); w.step(this.events, gates?.busy ? gates.hooks as RAPIER.PhysicsHooks : undefined); this.dirty = false; this.fresh.clear()
     for (const b of this.bodies) if (b.kind === 'dynamic' && !b.rb.isSleeping()) b._read()
     const met = (h1: number, h2: number, started: boolean) => {
       const a = this.owners.get(h1), b = this.owners.get(h2)

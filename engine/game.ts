@@ -266,7 +266,7 @@ export class Game {
     this.inTick = true; const hold = this.tool.hold, round = this.round = {}; loading.begin(name, first)
     this._plugins('sceneStart'); if (visits.awaited()) await visits.ready() /* not before the dice are set: a session lends its own for just as long as this takes to begin */
     try { await this.build(make(this, params ?? {}), round, `scene "${name}"`) } catch (e) { report(e, `scene "${name}"`) }
-    this._plugins('sceneReady')
+    this._plugins('sceneReady'); this.physics?.land?.dozes?.() /* only now is it settled where those who play begin: on a land of kilometres whoever is far from them rests before the first picture and the first step */
     this.inTick = false; if (!hold) for (const p of this.byOrder!) if (p.sceneBuilt) await Promise.resolve(p.sceneBuilt(this)).catch((e) => report(e, `${p.name} sceneBuilt`)); if (this.round !== round) return; if (!first) giveBack(this.scene)
     if (this.hidden) return // it went on by itself while nobody saw it: whoever began that shows what stands in the end
     if (this._ahead) { const run = this._ahead; this._ahead = undefined; this.hidden = true; await run().catch((e) => report(e, `scene "${name}"`)); this.hidden = false; if (this.next) return }

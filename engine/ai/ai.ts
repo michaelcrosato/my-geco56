@@ -137,12 +137,12 @@ export class Ai {
   /** @internal */ tick(dt: number) {
     if (!this.opened) this.open(); this.nav.tick(); this.taps?.before(); const g = this.g, L = this.crowd.legs, D = this.dangers; for (let i = D.length - 1; i >= 0; i--) if (D[i].cancelled || g.time >= D[i].until + D[i]._stay) D.splice(i, 1)
     if (g.clock.tick % 6 === 0) for (const [t, s] of this.eyes) { if (!t.alive) { this.eyes.delete(t); continue } s.now = s.next; s.by = s.then; s.next = 0; s.then = undefined }
-    this.bots.tick(dt); this.pace.tick(dt); this.watch.tick(); for (const a of this.alarms.values()) a.tick(dt); for (const b of [...this.brains]) if (!b.e.asleep) b.tick(dt)
+    this.crowd.minds = true; this.bots.tick(dt); this.pace.tick(dt); this.watch.tick(); for (const a of this.alarms.values()) a.tick(dt); for (const b of [...this.brains]) if (!b.e.asleep) b.tick(dt); this.crowd.minds = false
     if (g.clock.tick % 60 === 0) { for (let i = L.length - 1; i >= 0; i--) if (!g.entities.includes(L[i].e)) { L[i].end(); L.splice(i, 1) } for (const t of [...this.rings.keys()]) if (!t.alive) this.rings.delete(t) }
     if (!L.length) { this.taps?.after(dt); return }
-    // In a horde each one plans its steps less often; between plans it keeps its speed.
-    this.crowd.sort(); const n = this.crowd.lazy = L.length > 240 ? 3 : L.length > 120 ? 2 : 1
-    for (let i = 0; i < L.length; i++) { const l = L[i]; if (n > 1 && !l.pilot && (g.clock.tick + l.e.id) % n) continue; try { l.tick(l.pilot ? dt : dt * n) } catch (e) { guard(`${l.e.label} walking`, () => { throw e }) } }
+    // In a horde each one plans its steps less often; between plans it keeps its speed. Whoever rests far away belongs to none, and takes no step.
+    this.crowd.sort(); let all = 0; for (const l of L) if (!l.e.asleep) all++; const n = this.crowd.lazy = all > 240 ? 3 : all > 120 ? 2 : 1
+    for (let i = 0; i < L.length; i++) { const l = L[i]; if (l.e.asleep) { l.rests(); continue } if (n > 1 && !l.pilot && (g.clock.tick + l.e.id) % n) continue; try { l.tick(l.pilot ? dt : dt * n) } catch (e) { guard(`${l.e.label} walking`, () => { throw e }) } }
     this.taps?.after(dt)
   }
   reset() { this.opened = false; this.alarms.clear(); this.eyes.clear(); this.watch.reset(); this.truce = -1; this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.pace.reset(); this.rings.clear(); this.lists.clear(); this.level = undefined; this.dangers.length = this.coming.length = 0; this.most = undefined; this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset(); this.taps?.reset() }

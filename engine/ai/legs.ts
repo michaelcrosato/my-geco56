@@ -59,13 +59,13 @@ export class Trip implements PromiseLike<boolean> {
 }
 
 type Kind = 'goTo' | 'chase' | 'flee' | 'wander' | 'patrol' | 'circle' | 'rush'
-interface Order { kind: Kind; to?: Place; e?: Entity; o: any; trip: Trip; t: number; run(dt: number): void; best: number; bestAt: number }
+interface Order { kind: Kind; to?: Place; e?: Entity; o: any; trip: Trip; t: number; run(dt: number): void; best: number; bestAt: number; /** It came out of their own minds: the game waits for nothing. */ own: boolean }
 /** Someone others walk around. */
 interface Mark { x: number; y: number; z: number; vx: number; vz: number; r: number; e: Entity; walks: boolean; left: number }
 
 /** Everyone who walks, sorted by place, so that each can see who is near without looking at all of them. */
 export class Crowd {
-  readonly legs: Legs[] = []; /** Steps between two plans of each walker: 1, or more in a horde. */ lazy = 1; private marks: Mark[] = []; private cells = new Map<number, Mark[]>(); private used: Mark[][] = []; private still: Entity[] = []
+  readonly legs: Legs[] = []; /** Steps between two plans of each walker: 1, or more in a horde. */ lazy = 1; /** Minds think just now: what is ordered meanwhile are their own orders. */ minds = false; private marks: Mark[] = []; private cells = new Map<number, Mark[]>(); private used: Mark[][] = []; private still: Entity[] = []
   constructor(readonly g: Game, readonly nav: Nav) {}
   private put(e: Entity, r: number, walks: boolean, left: number, n: number) {
     const m = this.marks[n] ??= {} as Mark; m.x = e.pos.x; m.y = e.pos.y; m.z = e.pos.z; m.vx = e.vel.x; m.vz = e.vel.z; m.r = r; m.e = e; m.walks = walks; m.left = left
@@ -122,9 +122,12 @@ export class Legs {
 
   // ---- orders ----
   private begin(kind: Kind, o: any, run: (dt: number) => void, to?: Place): Trip {
-    this.order?.trip.end(false); this.forget(); const t = new Trip(this.g); this.order = { kind, to, e: to instanceof Entity ? to : undefined, o, trip: t, t: 0, run, best: Infinity, bestAt: 0 }; this.look = o.look; return t
+    this.order?.trip.end(false); this.forget(); const t = new Trip(this.g); this.order = { kind, to, e: to instanceof Entity ? to : undefined, o, trip: t, t: 0, run, best: Infinity, bestAt: 0, own: this.crowd.minds }; this.look = o.look; return t
   }
+  /** @internal Is it the game that has sent them somewhere? It may wait for them to arrive. */ get sent() { return this.order?.kind === 'goTo' && !this.order.own }
   private forget() { this.runup = null; if (this.ask) this.nav.forget(this.ask); this.ask = null; this.route = null; this.goal.set(Infinity, 0, 0); this.direct = false; this.redo = 0; this.stuck = this.tried = 0; this.short = false }
+  /** @internal Those who rest far away ask for no way and keep none: what they were about goes on when they are up again, and then the way is found from where they are, for much may stand elsewhere by then. */
+  rests() { if (!this.here && !this.ask && !this.route) return; this.forget(); this.moving = false; this.here = null; this.spot = new Spot() }
   private get top() { const e = this.e; return (this.walker && (this.pilot && this.g.inputs.index.has('sprint') && walkOf(e) === (e as any).speed ? walkOf(e) : runOf(e))) || this.speed }
   private pace(o: GoOptions, walk: boolean) { return o.speed ?? (o.walk ?? walk ? (this.walker && walkOf(this.e)) || this.walkSpeed : this.top) }
   stop() { this.order?.trip.end(false); this.order = null; this.look = undefined; this.forget(); this.want.x = this.want.z = 0; this.free() }

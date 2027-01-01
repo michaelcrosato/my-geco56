@@ -45,6 +45,18 @@ test('whoever is far from every player rests: takes no steps and thinks nothing,
   const rests = async (f) => { await s.eval(f); await s.run(0.5); return s.eval((g) => g.state.far.asleep) }, spot = '[g.state.far.pos.x - 20, g.state.far.pos.z]'
   assert.deepEqual([await rests((g) => { g.player.entity.pos = [0, g.groundAt(0, 0), 0] }), await rests(`(g) => { g.state.door = g.portal({ at: [0, 6] }, { at: ${spot} }) }`), await rests((g) => { g.state.door[0].open = false }), await rests(`(g) => { const [x, z] = ${spot}; g.state.cam = g.view({ from: [x, g.groundAt(x, z) + 4, z], at: g.state.far }) }`), await rests((g) => { g.state.cam.on = false })], [true, false, true, false, true]); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('a herd all over the land rests from the first step on: nothing is made solid for it, no way is looked for, and no leg moves; the same for one that comes in play. Whoever is sent somewhere by the game gets up and gets there', async () => {
+  const s = await play(`${LAND('details: 0')}; const S = g.state, soil = S.w.soil as any, make = soil.make.bind(soil); S.fine = 0; soil.make = (l: number, i: number, j: number) => { if (!l) S.fine++; return make(l, i, j) }
+    S.herd = (n: number, from: number) => Array.from({ length: n }, (_, i) => { const a = i * 2.39996, r = from + i * 9; return g.creature('deer', { pos: [Math.cos(a) * r, Math.sin(a) * r], brain: { kind: 'wander' } }) }); S.deer = S.herd(140, 500); g.character('ranger_f', { pos: [0, 0], control: true }); S.smith = g.character('toy_knight', { pos: [0, 900] })`, { blind: true })
+  const r = await s.eval(async (g) => {
+    const S = g.state, solid = () => g.physics.brief.size, patches = () => [...g.nav.layers.values()].reduce((n, L) => n + L.patches.size, 0), legs = Object.getPrototypeOf(S.deer[0].legs), { tick } = legs; let steps = 0; legs.tick = function (dt) { if (this.e.asleep) steps++; return tick.call(this, dt) }
+    const start = { fine: S.fine, awake: S.deer.filter((e) => !e.asleep).length }; await __geco.tick(1); const first = solid(); await __geco.tick(239); const then = { patches: patches(), steps }
+    let more; g.after(0, () => { more = S.herd(40, 900) }); await __geco.tick(2); const late = { awake: more.filter((e) => !e.asleep).length, patches: patches(), solid: solid() }; await __geco.tick(60)
+    const rested = S.smith.asleep; let ok; S.smith.goTo([0, 920]).then((x) => { ok = x }); await __geco.run(8); const far = Math.hypot(S.smith.pos.x, S.smith.pos.z - 920); legs.tick = tick; return { start, first, then, late, steps, rested, ok, far, again: S.smith.asleep }
+  })
+  assert.ok(r.start.awake === 0 && r.start.fine < 160, `each asks for the ground under its own feet, and for no more: ${JSON.stringify(r)}`); assert.ok(r.first < 80 && r.then.patches === 0 && r.late.awake === 0 && r.late.patches === 0 && r.late.solid <= r.first, JSON.stringify(r)); assert.equal(r.steps, 0, `legs of sleepers moved ${r.steps} times`)
+  assert.ok(r.rested && r.ok === true && r.far < 1 && r.again, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('four kilometres out a picture is the same as at the origin, shadows and small things as well', async () => {
   const shots = []; for (const X of [0, 4096]) {
     const s = await play(`g.sky({ time: 'morning', weather: 'clear', motes: [], wind: 0, clouds: 0 } as any); g.plane({ size: [30, 0, 30], pos: [${X}, 0, ${X}], mat: '#9a8a70' }); g.box({ size: 0.4, pos: [${X}, 0.2, ${X}], mat: '#7a4a2c' }); g.prop('barrel', { pos: [${X} + 0.9, 0, ${X}] }); g.camera.look([${X} + 0.2, 1.1, ${X} - 1.6], [${X}, 0.5, ${X}], 50)`, { sees: true, page: { width: 480, height: 270 } }); await s.run(0.6)
