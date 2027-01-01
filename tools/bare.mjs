@@ -9,6 +9,7 @@ import path from 'node:path'
 import vm from 'node:vm'
 import zlib from 'node:zlib'
 import { buildGame, ROOT } from './build.mjs'
+import { guard } from './guard.mjs'
 
 const nothing = () => {}, STEP = 1 / 60, WIDE = 1280, HIGH = 720
 /** Something that has whatever one asks of it. */
@@ -96,6 +97,7 @@ let count = 0
  * It gives back the game as g, and what a session of the harness has too: run eval errors close, all in this very process. One game at a time.
  */
 export async function bare(body, { config = '', imports = '', before = '', files = {}, tool } = {}) {
+  guard() /* a game that never ends would take all the memory there is */
   count++; const main = /\bgame\s*\(/.test(body) ? body : `import { game, vec, deg, THREE, Entity${imports ? ', ' + imports : ''} } from 'geco'\n${before && before + '\n'}game({ title: 'Bare', ${config ? config + ',' : ''} play(g) {\n${body}\n} })\nvoid vec; void deg; void THREE; void Entity\n`, { manifest, assets, code, own } = await built(main, files)
   page({ hold: true, seed: 7, mute: true, device: 'desktop', quality: 'low', scene: 'play', catalog: {}, ...(process.env.MOTION && { motion: process.env.MOTION }), ...tool }, manifest, assets); program(code).runInThisContext(); if (own) vm.runInThisContext(own, { filename: 'own.js' })
   while (!(globalThis.__geco?.ready || globalThis.__geco?.failed)) await new Promise((r) => setTimeout(r, 1)); const api = globalThis.__geco, errors = (warnings = false) => api.reports.filter((r) => warnings || r.level === 'error').map((r) => `${r.text}${r.stack ? '\n' + r.stack.split('\n').slice(1, 5).join('\n') : ''}`)

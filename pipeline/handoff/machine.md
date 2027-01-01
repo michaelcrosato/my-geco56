@@ -13,3 +13,5 @@ The engine is worked on here since 28 December 2026.
 ## Without one (a machine in the cloud)
 - **Four cores are the limit, not the number of agents**: `nice -n 5` before every heavy command, one browser at a time. More than about six agents that test at once make each other wait and run out of memory. Let GitHub run the suite.
 - Write down what wants to be seen on a real card, one line each: example, parameters, moment, what to look for.
+
+**When everything dies at once**, look at `journalctl | grep -i oom` first. On 31 December 2026 one test that never ended took 29 GB within a minute; the system ended it, and then all that ran in the same terminal. Tests and games inside Node are ended at 8 GB since then, with the reason (`tools/guard.mjs`); a script of your own that keeps what it makes should go through `bare.mjs` or call `guard()` too.

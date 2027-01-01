@@ -150,3 +150,11 @@ test('on a card as strict as the rules allow nothing is refused, and all of it i
   })
   assert.ok(r.other && r.tiles > 3 && r.sent > 0 && r.prints > 2, JSON.stringify(r)); assert.deepEqual(r.on, [true, true]); assert.deepEqual(await s.errors(), []); await s.close()
 })
+
+test('a front of kilometres costs no more than what is seen of it: pictures work out no piece of the land for its far ends, and while it snows everywhere nothing creeps besides', async () => {
+  const s = await play(`g.world({ biome: 'autumn', size: 1600, seed: 'hearthwick', sky: false, ambience: false }); const { state: S } = g, [x, z] = [-360, -600]; g.zone({ pos: [x, z], r: 34, sky: { weather: 'snow' } })
+    S.snow = g.veil('snow', { grows: 0.4 }); S.snow.spread([0, -480], { size: [1600, 640] }); S.fire = g.veil('burnt', { grows: 12, lasts: 7, stops: [], clears: [S.snow] }); g.character('ranger_f', { control: true, pos: [x, z + 4], hp: 1e6 })`, { blind: true, config: `controls: ['hero']` })
+  await s.run(4); const lit = await s.eval((g) => { const { fire, snow } = g.state, soil = g.land.soil, make = soil.make.bind(soil), grow = snow._cells.grow.bind(snow._cells); g.state.n = { fine: 0, creeps: 0 }; soil.make = (l, i, j) => { if (!l) g.state.n.fine++; return make(l, i, j) }; snow._cells.grow = (v) => { g.state.n.creeps++; grow(v) }; fire.spread([-360, -600], { r: 4 }); return g.sky.now.white })
+  await s.run(11); const r = await s.eval((g) => ({ ...g.state.n, front: g.state.fire._cells.edges.size, white: g.sky.now.white, gone: g.state.snow.at([-360, -640]), lies: g.state.snow.at([600, -480]) }))
+  assert.ok(lit > 0 && r.white > 0 && r.front > 40 && r.gone < 0.5 && r.lies > 0.8, JSON.stringify([lit, r])); assert.ok(r.fine < 60, `${r.fine} pieces were worked out for a front of ${r.front} squares`); assert.equal(r.creeps, 0); assert.deepEqual(await s.errors(), []); await s.close()
+})
