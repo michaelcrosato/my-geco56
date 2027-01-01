@@ -78,7 +78,7 @@ export class Bag implements BagLike {
     for (const [id, k] of Object.entries(o.start ?? {})) { const left = this.add(id, k, true); if (left) warn(`g.bag({ start }): ${left} of ${k} "${id}" found no room.`, `It has ${n} slots. Give it more, slots: ${Math.min(120, n * 2)}, or fewer things.`) }
     if (o.at) { const e = o.at; if (!(e instanceof Entity)) fail('g.bag({ at }) needs a thing in the world.', "Example: g.bag({ at: g.prop('chest', { pos: [2, 4] }) })."); this.lid = e.object.getObjectByName('lid'); this.shut = this.lid?.rotation.clone(); g.use(e, { label: o.label ?? t`Chest`, ...(this.lid ? { how: 'chest' } : {}), run: (who) => { if (this.lid) g.after(0.4, () => this.open(who)) /* once the hands have it up */; else this.open(who) } }) }
     else if (bar && !g.demo) for (const a of ['inventory', 'next', 'prev']) if (!g.inputs.index.has(a)) { fail(`g.bag() needs the "${a}" action, which this game does not have.`, "Add them all with one word: game({ controls: ['hero', 'bag'], … }). For a store that nobody opens: g.bag({ bar: 0 }).") }
-    if (typeof o.keep === 'string') { const was = g.save[o.keep]; if (was && !g.demo) this.load(JSON.parse(JSON.stringify(was))) } else this.leave = keepsOf(g).put('bag', { get: () => this.save(), set: (v) => { if (v) this.load(v) } })
+    if (typeof o.keep === 'string') { const was = g.save[o.keep]; if (was && !g.demo) this.load(JSON.parse(JSON.stringify(was))); g.onEnd(() => this.writes()) /* who takes the last thing leaves at once */ } else this.leave = keepsOf(g).put('bag', { get: () => this.save(), set: (v) => { if (v) this.load(v) } })
     if (all.length === 1) { const { lying } = bagsOf(g); keepsOf(g).put('lying', { get: () => [...lying].filter((x) => x.e.alive).map(({ id, n, e }) => [id, n, ...e.pos.toArray().map((q) => Math.round(q * 100) / 100)]), set: (v?: [string, number, number, number, number][]) => { for (const x of [...lying]) x.e.remove(); for (const [id, n, x, y, z] of v ?? []) this.lay(id, n, [x, y, z], new Vector3(x, y, z), 0) } }) }
   }
 
@@ -215,14 +215,15 @@ export class Bag implements BagLike {
   /** @internal Takes it away, with what is in it. */ _ends() { this.gone = true; this.leave?.(); this.slots.fill(null); this.turn++ }
   /** @internal Somebody else keeps what is in it. */ _lent() { this.leave?.(); return this }
   /** @internal */ tick() {
-    const { g, o } = this; if (o.at || this.gone) return; for (const p of this.people) {
+    const { g, o } = this; if (g.clock.tick % 60 === 0) this.writes(); if (o.at || this.gone) return; for (const p of this.people) {
       const e = p.entity, i = p.input; if (!e?.alive) continue; if (!this.bar) { if (!g.filming && !g.over && g.inputs.index.has('inventory') && i.pressed('inventory') && bagOf(g, e) === this /* his, and no store beside it */) this.open(e); continue }
       if (!g.filming && !g.over) { if (i.pressed('next')) this.light(this.at(e) + 1, e); if (i.pressed('prev')) this.light(this.at(e) - 1, e); if (i.pressed('inventory')) this.open(e); if (g.inputs.index.has('item') && i.pressed('item')) this.use(this.at(e), e) }
       if (p.local && !p.bot && !lent.has(p) && g.inputs.index.has('item')) this.offers(p, this.held(e))
       if (o.hands !== false && e instanceof Character && !e.gun && !g.over) this.carries(e)
     }
-    if (typeof o.keep === 'string' && this.turn !== this.kept && g.clock.tick % 60 === 0 && !g.demo && !g.challenge) { this.kept = this.turn; g.save[o.keep] = this.save() }
   }
+  /** What has changed goes into g.save, under the name that the game has given. */
+  private writes() { const { g, o: { keep }, turn } = this; if (typeof keep !== 'string' || turn === this.kept || this.gone || g.demo || g.challenge) return; this.kept = turn; g.save[keep] = this.save() }
   /** The button under a thumb says what it does with the thing in his hand; for a tool there is none. */
   private offers(p: Player, h?: Holding) {
     const x = h?.item, use = !!(x?.use || x?.heals), key = use ? x!.id : ''; if (this.offered.get(p) === key) return; this.offered.set(p, key); this.g.inputs.button('item', { show: use, label: x?.heals ? t`Eat` /* a button, max 14 */ : undefined, icon: undefined })
