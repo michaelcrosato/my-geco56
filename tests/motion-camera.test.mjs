@@ -117,6 +117,16 @@ test('whoever stops where he is hidden is seen again after about a second, whate
   await fine(s); assert.deepEqual(bad, [])
 })
 
+test('whoever stops in plain sight is not turned round for a better place: that is for whoever is hidden, and where one looks straight down on his hair', async () => {
+  const bad = [], quiet = (F, k = 0) => F.slice(k).reduce((a, f) => a + Math.abs(f.turn) / 60, 0)
+  // Places in the Playground at which the view has gone over a wall behind her, and sees her from above: there it stays, and at most the height and the distance settle.
+  const { s } = await yard('ring'), { g } = s, h = g.player.entity, SEEN = [[20.01, -10.98, 0.104, [[4.03, 1.17]]], [16.76, -30.58, -2.023, [[1.12, 1.07], [2.69, 0.32, 0.4]]], [-0.01, 23.01, 2.404, [[-2.31, 0.37], [0.05, 0.68], [-0.74, 0.82]]]]; g.inputs.devices.keys.movedAt = -1e9
+  for (const [x, z, look, ways] of SEEN) { g.state.yard.begin({ id: '', pos: [x, g.groundAt(x, z) + 0.05, z], yaw: look }); await stands(s, h, 0.4); for (const [way, sec, push = 1] of ways) for (let i = 0; i < sec * 60; i++) { g.player.input.set({ dir: { x: Math.sin(way) * push, z: Math.cos(way) * push } }); await s.tick(1); s.frame() } const F = await stands(s, h, 4), r = { at: F[8].shows, turned: quiet(F, 30), end: F.at(-1).shows, still: Math.max(...F.slice(-45).map((f) => f.fast)) }; if (r.at < 0.6 || r.turned > 0.44 || r.end < 0.6 || r.still > 0.05) bad.push(`from ${[x, z]}: ${told(r)}`) }
+  // Somebody who is not drawn for a moment, as one flickers who has been hit, is still at his place, and so is the view.
+  { const s = await lawn(wall(0, -0.75, 12, 0.4, 1.85)), h = s.g.state.hero; s.g.inputs.devices.keys.movedAt = -1e9; h.pos.set(0, 0, 1.6); h._snap(); await watch(s, 'back+run 0.3'); await stands(s, h, 3); const F = []; for (let i = 0; i < 20; i++) { h.visible = false; F.push(...await stands(s, h, 2 / 60)); h.visible = true; F.push(...await stands(s, h, 4 / 60)) } const r = { turned: quiet(F), fast: most(F.map((f) => f.fast)) }; if (r.turned > 0.02 || r.fast > 0.1) bad.push(`flickers: ${told(r)}`); await fine(s) }
+  await fine(s); assert.deepEqual(bad, [])
+})
+
 test('in a meadow the eye keeps above grass and flowers, on a slope as well', async () => {
   const { s } = await yard('ring'), { g } = s, h = g.player.entity, low = [], high = (e) => e.y - g.groundAt(e.x, e.z); g.inputs.devices.keys.movedAt = -1e9
   for (const [x, z, look, way, sec] of [[-2.4, 67.49, 4.71, 2.62, 1.56], [-16.27, 57.73, 2.36, 4.35, 1.3]]) { g.state.yard.begin({ id: '', pos: [x, g.groundAt(x, z) + 0.1, z], yaw: look }); await stands(s, h, 0.4); for (let i = 0; i < sec * 60; i++) { g.player.input.set({ dir: { x: Math.sin(way), z: Math.cos(way) } }); await s.tick(1); s.frame() } low.push(+(await stands(s, h, 3, high)).at(-1).over.toFixed(2)) }
