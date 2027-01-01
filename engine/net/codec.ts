@@ -62,6 +62,15 @@ export const sameFrame = (a: Uint8Array, b: Uint8Array) => { for (let i = 0; i <
 /** What happened on every step since the scene began. Playing it again gives the same scene, which is how late players get in. */
 export class Log {
   private b = new Uint8Array(8192); private ends: number[] = []; private n = 0
+  /** Who put which steps in order: from this step on it was the host that drew this number when it began to. Where two logs have the same number at the same step, they are the same up to there. */
+  reigns: [from: number, by: number][] = []
+  /** From this step on they are somebody else's. */
+  mark(from: number, by: number) { this.reigns = [...this.reigns.filter((r) => r[0] < from), [from, by]] }
+  /** The last step up to which another log, told by its reigns and its last step, is the same as this one. -1 if they have nothing in common. */
+  same(reigns: [number, number][], last: number): number {
+    const end = (l: [number, number][], i: number, last: number) => Math.min(last, (l[i + 1]?.[0] ?? Infinity) - 1); let best = -1
+    this.reigns.forEach(([from, by], i) => { const k = reigns.findIndex((r) => r[1] === by); if (k < 0) return; const to = Math.min(end(this.reigns, i, this.last), end(reigns, k, last)); if (to >= Math.max(from, reigns[k][0]) - 1) best = Math.max(best, to) }); return best
+  }
   /** first is the number of the first step it holds. */
   constructor(public first: number) {}
   /** The last step held; first - 1 while empty. */
@@ -72,9 +81,9 @@ export class Log {
   }
   get(step: number): Uint8Array { const i = step - this.first; return this.b.subarray(i ? this.ends[i - 1] : 0, this.ends[i]) }
   /** Forgets the steps before this one. */
-  drop(step: number) { const i = step - this.first, at = this.ends[i - 1]; this.b.copyWithin(0, at, this.n); this.n -= at; this.ends = this.ends.slice(i).map((e) => e - at); this.first = step }
-  /** Forgets this step and all after it. */
-  cut(step: number) { this.ends.length = Math.max(0, step - this.first); this.n = this.ends[this.ends.length - 1] ?? 0 }
+  drop(step: number) { const i = step - this.first, at = this.ends[i - 1]; this.b.copyWithin(0, at, this.n); this.n -= at; this.ends = this.ends.slice(i).map((e) => e - at); this.first = step; this.reigns = this.reigns.filter((_, k, l) => (l[k + 1]?.[0] ?? Infinity) > step) }
+  /** Forgets this step and all after it. A log that does not reach so far stays as it is: to make a list longer would fill it with steps that nobody has heard. */
+  cut(step: number) { this.ends.length = Math.max(0, Math.min(this.ends.length, step - this.first)); this.n = this.ends[this.ends.length - 1] ?? 0 }
   /** Writes steps from one number on, as many as fit; gives the last one written. */
   write(w: Writer, from: number, max: number): number {
     let to = from - 1, size = 0; while (to < this.last) { const k = this.get(to + 1).length + 1; if (size && size + k > max) break; size += k; to++ }

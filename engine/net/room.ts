@@ -49,6 +49,7 @@ export class Room {
   private keys = new Keys(); private secret!: { key: Uint8Array; topic: string }; private meeting?: Meeting; private timer: any; private born = performance.now(); private last = performance.now()
   private knocked = new Map<Board, number>(); private seeking = 0; private greeted = ''; private lostAt = 0; private calm = 0
   private agreed = new Set<string>(); private denied = 0; private skipped = new Set<string>()
+  /** When each of the others last knocked: whoever looks for a host does not lead. */ private adrift = new Map<string, number>()
   /** The highest term ever heard of, when we last said hello, and what stands for "no line" in a knock: another number each time that one is given up. */ private top = 0; private helloAt = -1e9; private none = dice()
   /** Leading: since when without a break, who has shown since then that they follow this device, when it last asked who else leads, and whether it has heard of one. */ private reign = 0; private with = new Set<string>(); private wondered = 0; private asks = new Set<number>(); private torn = false
   private wires: Wires
@@ -99,10 +100,11 @@ export class Room {
         const has = m.tags?.[this.me.id] ?? m.none; let l = this.lines.get(from); if (!l || l.pub !== m.pub || l.tag !== has && l.asked !== has) { l = this.connect(from, m.pub); l.asked = has } else if (m.lost && l.direct?.up && performance.now() - l.direct.since > 3000) l.drop() // they do not hear us any more
         l.via(board); this.shout({ k: 'hi', pub: this.me.pub, tag: l.tag }, from)
         if (l.kind !== 'tabs' && (!l.direct || !l.direct.up && performance.now() - l.direct.since > 7000)) l.call()
-      } else if (m.k === 'hi' && !this.leads && (this.seeking || from === this.host || this.lostAt > 0)) {
-        if (!this.seeking && from !== this.host) this.turn(from) // whoever led is gone, and this one leads by now
+      } else if (m.k === 'join') { const now = performance.now(); this.adrift.set(from, now); if (from === this.host && this.status === 'open' && !this.seeking) this.seek(now) /* whom it takes for the host looks for one too */ }
+      else if (m.k === 'hi' && !this.leads && (this.seeking || from === this.host || this.lostAt > 0)) {
+        this.adrift.delete(from); if (!this.seeking && from !== this.host) this.turn(from) // whoever led is gone, and this one leads by now
         let l = this.lines.get(from); const anew = !l || l.pub !== m.pub || l.tag !== m.tag; if (anew) l = this.connect(from, m.pub); l!.tag = m.tag; l!.via(board)
-        if (this.seeking || anew) { this.greeted = from; this.host = from; this.seeking = 0; l!.heard = performance.now(); this.hello() }
+        if (this.seeking || anew) { this.greeted = from; this.host = from; this.term = -1 /* whatever its count is: another one may have led for a moment and counted further */; this.seeking = 0; l!.heard = performance.now(); this.hello() }
       }
       return
     }
@@ -110,7 +112,7 @@ export class Room {
     if (b[0] === 1) l.hear(b.subarray(1)); else { const f = l.unseal(b.subarray(1)); if (f) { l.via(board); l.take(f) } }
   }
   private connect(peer: string, pub: string): Line {
-    const was = this.lines.get(peer); was?.close(); const l = new Line(peer, was?.pub === pub ? was.key : sha256(this.keys.shared(unhex(pub)), this.secret.key), pub, this.wires); this.lines.set(peer, l)
+    const was = this.lines.get(peer); was?.close(); const l = new Line(peer, was?.pub === pub ? was.key : sha256(this.keys.shared(unhex(pub)), this.secret.key), pub, this.wires); if (was?.pub === pub) l.follows(was); this.lines.set(peer, l)
     l.onData = (d, sure) => { try { if (d[0]) this.on.data(peer, d, sure); else this.control(l, JSON.parse(toText(d.subarray(1)))) } catch (e) { report(e, 'A message from another player') } }; l.onMove = () => this.on.change()
     for (const b of this.meeting?.boards ?? []) if (b.shared && b.ready) this.shout({ k: 'hail' }, peer, b)
     return l
@@ -176,11 +178,19 @@ export class Room {
       // Not directly connected: find out which of the services that may carry the game reach both of us, and how quick they are.
       if (l.kind !== 'direct' && l.kind !== 'tabs' && now - l.born > (this.o.where.includes('public') ? 1000 : 200) && now - l.hailed > 1500) { l.hailed = now; for (const b of this.meeting?.boards ?? []) if (b.carries && b.ready) this.shout({ k: 'hail', t: Math.round(now) }, l.peer, b) }
     }
-    if (this.seeking) this.knock(now)
+    if (this.seeking) this.knock(now); if (this.orphaned(now)) return this.lead()
+    // Who was greeted and not taken in, or still waits to be told everything anew, looks for the host once more: the one who greeted may have given up the lead in that very moment.
+    if (!this.leads && !this.seeking && !this.lostAt && (this.status === 'lost' || this.status === 'open' && this.on.lost?.()) && now - this.helloAt > 4000) this.seek(now)
     // Lines to people who have gone. If they come back they knock, and get a new one.
     for (const [id, l] of this.lines) if (now - l.heard > (this.o.sim?.forget ?? 25000) && !l.busy && id !== this.host && (this.leads || this.status === 'open') && (this.member(id)?.away ?? true)) { l.close(); this.lines.delete(id); this.none = dice() }
     if (this.leads) { for (const m of this.here) { const l = this.lines.get(m.id); if (m !== this.me && m.id !== this.me.id && (!l || now - l.heard > (l.busy || CALM))) { m.away = true; this.with.delete(m.id); this.on.left(m); this.share() } } this.wonder(now); return }
     if (this.status === 'open' || this.status === 'lost') this.watch(now)
+  }
+  private seek(now: number) { this.seeking = now; this.knocked.clear() }
+  /** Does whoever this device follows look for a host as well? Then nobody leads: all have given way to each other at one moment. Of those who knock the first by number takes the lead. */
+  private orphaned(now: number): boolean {
+    const since = Math.max(this.seeking, this.lostAt), all = [...this.adrift].filter(([id, t]) => now - t < 4000 && this.member(id)).map(([id]) => id)
+    return !this.leads && !this.me.pad && since > 0 && now - since > 3000 && this.status !== 'connecting' && all.includes(this.host) && all.every((id) => id > this.me.id)
   }
   /** Is the host still there? If not, everyone agrees on who leads next: the first on the list who is still here. */
   private watch(now: number) {

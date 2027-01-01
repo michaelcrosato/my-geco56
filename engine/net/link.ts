@@ -18,6 +18,7 @@ export interface Wires {
 // The game puts its own seeded source in Math.random; the network must not draw from it.
 const dice = Math.random
 const FAST = 0, SURE = 1, GOT = 2, PING = 3, PONG = 4, PIECE = 12000
+/** How many lines this page has begun. */ let begun = 0
 
 /** A direct connection, or the attempt to make one. */
 class Direct {
@@ -69,8 +70,9 @@ export class Line {
   /** Called with what arrives, and when the way through changes. */
   onData: (data: Uint8Array, sure: boolean) => void = () => {}
   onMove: () => void = () => {}
+  /** Counts up with every line of this page, and goes with what is promised: one side may begin anew under the name that the other still has. Theirs: of the line from which the last came. */ private readonly nr = ++begun; private theirs = 0
   private next = 1; private got = 1; private calls = 0; private failed = 0; private pinged = 0; private closed = false
-  private out: { seq: number; f: Uint8Array; at: number }[] = []; private early = new Map<number, Uint8Array>(); private parts: Uint8Array[] = []; private stash: any[] = []
+  private out: { seq: number; d: Uint8Array; /** 1: the last piece, 2: the first. */ ends: number; at: number }[] = []; private early = new Map<number, Uint8Array>(); private parts: Uint8Array[] = []; private stash: any[] = []
   constructor(readonly peer: string, readonly key: Uint8Array, readonly pub: string, readonly w: Wires, tag = Math.floor(dice() * 1e9)) { this.tag = tag }
 
   /** 'direct', 'relayed' through a public service or relay, 'tabs' on this computer, or 'none' yet. */
@@ -80,21 +82,23 @@ export class Line {
   /** Milliseconds to leave between packets. */
   get gap() { return this.direct?.up ? 0 : this.best()?.gap ?? 48 }
   /** How long notes take there and back, by board. */ readonly trips = new Map<Board, number>()
+  /** It takes the place of another line to the same device, which may go on with its own: what has come from there is not taken twice. */
+  follows(was: Line) { this.theirs = was.theirs; this.got = was.got; this.early = was.early; this.parts = was.parts }
   /** Bytes promised but not confirmed yet. */
-  get owed() { let n = 0; for (const o of this.out) n += o.f.length; return n }
+  get owed() { let n = 0; for (const o of this.out) n += o.d.length + 5; return n }
 
   /** Sends something that is only useful now. It may get lost. */
   fast(d: Uint8Array) { this.put(new Writer(d.length + 1).u8(FAST).bytes(d).done(), false) }
   /** Sends something that must arrive, in order. Any size. */
   sure(d: Uint8Array) {
-    for (let i = 0; i === 0 || i < d.length; i += PIECE) { const seq = this.next++; this.out.push({ seq, at: 0, f: new Writer(PIECE + 16).u8(SURE).num(seq).u8(i + PIECE >= d.length ? 1 : 0).bytes(d.subarray(i, i + PIECE)).done() }) }
+    for (let i = 0; i === 0 || i < d.length; i += PIECE) this.out.push({ seq: this.next++, at: 0, ends: (i + PIECE >= d.length ? 1 : 0) | (i ? 0 : 2), d: d.slice(i, i + PIECE) })
     this.pump()
   }
   private get lossy() { return !this.direct?.up || !!this.w.sim }
   private pump() {
     if (this.kind === 'none') return
     const now = performance.now(), window = this.direct?.up ? 40 : 8, again = 250 + this.rtt * 2
-    for (let i = 0; i < this.out.length && i < window; i++) { const o = this.out[i]; if (o.at && (!this.lossy || now - o.at < again)) continue; if (this.direct?.up && this.direct.waiting > 1e6) break; o.at = now; this.put(o.f, true) }
+    for (let i = 0; i < this.out.length && i < window; i++) { const o = this.out[i]; if (o.at && (!this.lossy || now - o.at < again)) continue; if (this.direct?.up && this.direct.waiting > 1e6) break; o.at = now; this.put(new Writer(o.d.length + 20).u8(SURE).num(this.nr).num(o.seq).num(o.seq - this.out[0].seq /* whoever has just begun waits for nothing that came before these */).u8(o.ends).bytes(o.d).done(), true) }
   }
   private put(f: Uint8Array, sure: boolean) {
     const s = this.w.sim; if (!s) return this.go(f, sure)
@@ -112,15 +116,17 @@ export class Line {
     this.heard = performance.now(); const r = new Reader(f), kind = r.u8()
     if (kind === FAST) this.onData(f.subarray(1), false)
     else if (kind === SURE) {
-      const seq = r.num(); if (seq >= this.got) this.early.set(seq, f.subarray(r.n))
+      const nr = r.num(), seq = r.num(), first = seq - r.num(); if (nr < this.theirs) return // late, from the line before this one
+      if (nr > this.theirs) { this.theirs = nr; this.got = first; this.early.clear(); this.parts = [] }
+      if (seq >= this.got) this.early.set(seq, f.subarray(r.n))
       for (let p: Uint8Array | undefined; (p = this.early.get(this.got));) {
-        this.early.delete(this.got++); this.parts.push(p.subarray(1)); if (!p[0]) continue
+        this.early.delete(this.got++); if (p[0] & 2) this.parts = []; else if (!this.parts.length) continue /* its beginning went to the line before */; this.parts.push(p.subarray(1)); if (!(p[0] & 1)) continue
         const all = this.parts.splice(0), w = new Writer(all.reduce((n, x) => n + x.length, 1)); for (const x of all) w.bytes(x); this.onData(w.done(), true)
       }
-      this.put(new Writer(8).u8(GOT).num(this.got).done(), false)
-    } else if (kind === GOT) { const n = r.num(); while (this.out.length && this.out[0].seq < n) this.out.shift(); this.pump() }
+      this.put(new Writer(12).u8(GOT).num(nr).num(this.got).done(), false)
+    } else if (kind === GOT) { if (r.num() !== this.nr) return; const n = r.num(); while (this.out.length && this.out[0].seq < n) this.out.shift(); this.pump() }
     else if (kind === PING) this.put(new Writer(8).u8(PONG).u32(r.u32()).done(), false)
-    else if (kind === PONG) { const ms = (Math.round(performance.now()) >>> 0) - r.u32(); if (ms >= 0 && ms < 20000) this.rtt = this.rtt ? this.rtt + (ms - this.rtt) * 0.25 : ms }
+    else if (kind === PONG) { const ms = (Math.round(performance.now()) >>> 0) - r.u32(); if (ms >= 0 && ms < 20000) this.rtt = this.rtt ? this.rtt + (Math.min(ms, this.rtt * 2 + 300) - this.rtt) * 0.25 : Math.min(ms, 2000) } // somebody who stood still for seconds does not make the way longer
   }
   /** Called a few times a second. */
   tick(now: number) {
