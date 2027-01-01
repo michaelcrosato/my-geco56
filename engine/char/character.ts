@@ -32,6 +32,7 @@ import type { V3 } from './motion/move'
 import { chosen, type Habit, type HabitsOptions } from './motion/habits'
 import { careFor, Poser } from './motion/poser'
 import { stepRiders } from './borne'
+import { cargoOf } from './carry'
 import { stepToys } from './toys'
 import { paired, stepPairs } from './motion/pairs'
 import { Runner } from './motion/runner'
@@ -101,7 +102,7 @@ export class Character extends Entity {
   readonly anim: Animator; readonly rig: Rig
   /** Who steers it. */ player?: Player
   /** false: the player's sticks do not steer it. */ steers = true
-  /** Seconds it cannot walk, during attacks and rolls. */ rooted = 0
+  /** Seconds it cannot walk. */ rooted = 0
   crouching = false; blocking = false
   /** Multiplies its speed. */ pace = 1
   /** What its head turns to. */ watching?: Place
@@ -159,7 +160,7 @@ export class Character extends Entity {
 
   /** Its size, beside the model's own. */ private fit = 1; /** Bodies of the game's own are made of three times as many triangles: they take the simpler form sooner. */ private dense = 1
   /** @internal Metres of walking per metre of the recorded walk: long legs take long steps. */ readonly stride: number = 1
-  /** Its expression, for the painted people. */ mood: Face
+  /** Its expression. */ mood: Face
   private hidden: SkinnedMesh[] = []; private ghosted?: Object3D; private veil = new Veil(this)
   private levels: Object3D[] = []; private lv = 0; /** What casts the shadow at each level of detail. */ private shades: (Object3D | null)[] = []
   /** Sorts the meshes by level of detail, leaves out what is not worn, joins what can be drawn together and paints it. */
@@ -223,7 +224,7 @@ export class Character extends Entity {
   /** @internal Is there something that play() shows by this name? */ _plays(move: string) { return !!this.clip(move) }
   /** Has it this move, for play() or do()? */
   can(move: string) { return !!this.clip(move) || !RECORDED.has(move) && !!this._rules.knows?.(move) }
-  /** Seconds a move takes, and the moment it strikes. */
+  /** How long a move takes, and when it strikes. */
   timing(move: string) { const c = this.clip(move); return c ? { seconds: c.dur, hit: c.hit ?? c.dur * 0.4 } : { seconds: 0.5, hit: 0.2 } }
   /** Plays a move, once or in a loop: await hero.play('wave'). */
   play(move: string, o: PlayOptions = {}): Promise<void> & { action: Action } {
@@ -234,7 +235,7 @@ export class Character extends Entity {
   }
   /** Shows calm talk smile joy stern rage effort shout pain shock sad cry laugh asleep dazed dead. seconds 0 keeps it. */
   feel(expression: string, seconds = 1.5) { this.mood.show(expression, seconds); return this }
-  /** Moves its mouth, and free hands, as if talking. level: how far that is open, 0 to 1. */
+  /** Moves mouth and free hands as if talking. level: how far open, 0 to 1. */
   talk(seconds = 1.5, level?: () => number) {
     this.mood.show('talk', seconds); this.mood.level = level; const c = this.clip('talk'), going = this.anim.actions.find((a) => a.clip === c && !a.ending)
     if (c && !going && !this.busy && this.pacing < 0.5) { const loop = seconds > c.dur, { action } = this.play('talk', { upper: 0.8, loop }); if (loop) this.g.after(seconds, () => this.anim.stop(action, 0.3)) } return this
@@ -250,13 +251,14 @@ export class Character extends Entity {
   get busy() { return !!this._rules.busy || this.anim.actions.some((a) => !a.ending && a.upper < 0.5 && !a.loop) }
 
   // ---- walking ----
-  /** Walks or runs that way for this step: call it on every one. Length 0..1 sets how fast. */
+  /** Walks or runs that way for this step. Length 0..1 sets how fast. */
   move(dir: { x: number; z: number }, run = true) { this._rules.move(dir, run) }
   get grounded() { return this.mover.grounded }
   /** Flat speed, in m/s. */
   get pacing() { return Math.hypot(this.vel.x, this.vel.z) }
   /** What it drives or rides. */
   get vehicle(): Vehicle | undefined { const v = this.parent as Vehicle | undefined; return v?.rider === this ? v : undefined }
+  /** Whom or what it carries. */ get carries(): Entity | undefined { return cargoOf(this) }
   /** What it is doing. */
   get doing() { return this.skills.doing }
   // By the names of the moves (motion/law.ts).
@@ -264,6 +266,8 @@ export class Character extends Entity {
   do(move: string, at?: Entity | LevelThing): Promise<boolean> { return this._rules.do?.(move, at && 'entity' in at ? at.entity : at) ?? Promise.resolve(false) }
   /** Why the last do() of a move was false: hero.why('hug'). */
   why(move: string): string { return this._rules.why?.(move) ?? 'these rules know no moves by name' }
+  /** Metres: the highest edge it gets over, alone or by the leg up of a friend. */
+  climbs(friend?: Entity): number { return this._rules.climbs?.(friend) ?? this.jumpHeight }
   /** @internal The move he makes now: its name, its beat and how long it has lasted. */ get motion(): { name: string; beat: string; t: number } { return this._rules.motion ?? this.cues.now.body }
   /** @internal Is he in that move, or was he within so many seconds? */ did(move: string, seconds = 0) { return this._rules.did?.(move, seconds) ?? this.motion.name === move }
   /** @internal What a hand holds on to: a thing, or true for what is no thing. */ holds(hand: 'left' | 'right') { const h = this.cues.now.holds[hand === 'left' ? 'handL' : 'handR'], on = h?.grip.host; return h ? on && 'matrix' in on ? on.e : on ?? true : undefined }
@@ -284,7 +288,7 @@ export class Character extends Entity {
   _through(gate: Gate, turn: number) {
     const { before, now } = this.cues, half = this.height / 2, on = (p: V3) => { _v.set(p.x, p.y + half, p.z); gate.place(_v); p.x = _v.x; p.y = _v.y - half; p.z = _v.z }, way = (p: V3) => { gate.way(_v.set(p.x, p.y, p.z)); p.x = _v.x; p.y = _v.y; p.z = _v.z }
     for (const q of [before, now] as Note[]) { on(q.pos); on(q.eyes); way(q.vel); way(q.push); way(q.wind); q.yaw = wrapAngle(q.yaw + turn); if (!gate.flat && !gate.other.flat) { way(q.floor.out); way(q.floor.push) } } now.still = true; now.leaps++ /* what holds on to the world lets go */; this._rules.through?.(gate)
-    if (Math.hypot(this.vel.x, this.vel.z) > this.speed && !this.mover.grounded) this.skills.keep = 9 // flung out of a wall he flies on, wherever the stick points
+    if (Math.hypot(this.vel.x, this.vel.z) > this.speed && !this.mover.grounded && !this.carriedBy) this.skills.keep = 9 // flung out of a wall he flies on, wherever the stick points
   }
   /** @internal When everybody has moved: writes down what a look may know, also of those who are carried. */ _tell() { this._rules.tell(this.cues.next(this, this.lifted > 9)) }
   /** Does deep water carry it? */ swimming = false
@@ -296,7 +300,7 @@ export class Character extends Entity {
     this.pos.x += x * push * k; this.pos.z += z * push * k; o.pos.x -= x * push * (1 - k); o.pos.z -= z * push * (1 - k)
   }
   /** How hard it is to push aside; 0: a ghost. */ weight = 1
-  /** Turns its head to a place or an entity, or ahead again. */
+  /** Turns its head to a place, or ahead again. */
   look(at?: Place) { this.watching = at }
   /** @internal What it does while a game moves it by hand. */ get perch() { return this._look.perch }
   /** @internal How often it was put somewhere at once, without a way there: the cue asks. */ _put = 0; _snap() { super._snap(); this._put++ }
@@ -317,7 +321,7 @@ export class Character extends Entity {
   }
   /** @internal Nobody has seen him in the last picture. */ unseen = false; /** Carries a lamp, whose light may fall into the picture when the hand does not. */ private shines = false
   /** @internal Breath, twitches, jolts and falls of realistic bodies. */ nerves?: Nerves
-  /** Comes only while nobody looks, else frozen in a pose: it.statue({ damage: 35 }). No brain. */
+  /** Comes only while nobody looks: it.statue({ damage: 35 }). No brain. */
   statue(o: StatueOptions = {}) { if (!this.nerves) fail(`${this.label}.statue(): only the realistic ones can do this.`, "Use g.character('real_frozen', …) or 'real_mannequin'."); makeStatue(this, this.nerves!, o); return this }
   /** Hunts under the ceiling until cling(false): crawler, pall, stilt. */
   cling(on = true) { if (!this.nerves) fail(`${this.label}.cling(): only the realistic creatures can do this.`, "Use g.character('real_crawler', …), 'real_pall' or 'real_stilt'."); this.nerves!.hold(on); return this }
@@ -368,7 +372,7 @@ export class Character extends Entity {
     if (!(role in bones) && !LIMBS.includes(role)) fail(`${this.label}.part('${name}'): nobody has a part of that name.`, `${closest(name, [...LIMBS, ...Object.keys(PARTS), ...names]).length ? suggest(name, [...LIMBS, ...Object.keys(PARTS), ...names]) + ' ' : ''}There are: head neck chest belly hips, and with L or R: shoulder arm forearm hand thigh shin foot toe; bones go by their own names.`)
     return out.copy(this.pos).setY(this.pos.y + this.height * 0.6)
   }
-  /** Shows or hides a named part, such as a cape or helmet. */
+  /** Shows or hides a part: 'cape', 'helmet'. */
   wear(part: string | number, on = true) {
     if (typeof part === 'number') return super.wear(part)
     const names: string[] = [], src = this._source.root; src.traverse((x) => { if ((x as Mesh).isMesh) names.push(x.parent !== src && (x.parent as any)?.isGroup ? x.parent!.name : x.name) })
@@ -392,7 +396,7 @@ export class Character extends Entity {
   get center() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.height * 0.55, p.z) }
   /** Where the eyes are. */
   get eyes() { const L = (this.peek ?? 0) * 0.42, p = this.parent ? this.place : this.pos; return new Vector3(p.x - Math.cos(this.yaw) * L, p.y + this.eye * (this.swimming ? 0.2 : this.crouching ? 0.65 : 1), p.z + Math.sin(this.yaw) * L) }
-  /** Where it aims: along the view in first and third person, else ahead. */
+  /** Where it aims: along the view of a player, else ahead. */
   get aim() { return this.player && !this.player.bot && this.player.input.sight || this.forward }
 
   // ---- harm ----

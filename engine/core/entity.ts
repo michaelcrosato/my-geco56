@@ -113,7 +113,7 @@ export class Entity {
   /** Nobody hurts their own team, and minds hunt the others. */ team?: string
   /** Your own values. */ data: Record<string, any>
   /** False once it has died or was removed. */ alive = true; /** How often it has died: more than once if it was brought back. */ deaths = 0
-  /** False keeps it going more than 400 m from every player, where people and creatures of a large land rest. */ sleeps = true; /** Does it rest there now? */ asleep = false; /** @internal Was it to be seen before? */ _hid = false
+  /** False: it goes on where it would rest, far from every player. */ sleeps = true; /** Does it rest there now? */ asleep = false; /** @internal Was it to be seen before? */ _hid = false
   /** @internal walks, looks and fights by itself: a character or a creature */ actor = false
   /** @internal No actor, and yet cameras look past it, and through it where it stands before the hero: one of a crowd, a car that goes by. */ get _soft() { return false }
   /** Seconds during which it cannot be hurt. */
@@ -124,7 +124,7 @@ export class Entity {
   age = 0
   /** Seconds after which it goes away by itself. */ life = Infinity
   /** Runs on every step while it lives: e.update = (dt) => { … }. */ update?: (dt: number, self: any) => void
-  /** What carries it. */ parent?: Entity
+  /** What it is attached to, sits in or rides. */ parent?: Entity
   /** What it carries. */ readonly children: Entity[] = []
   /** @internal For things that are neither upright nor small: how far along a line a shot of radius r meets it, -1 for not at all, 0 to let the shape of its body decide. */ _struck?(from: Vector3, dir: Vector3, dist: number, r: number): number
   /** @internal previous step, for smooth drawing between steps */
@@ -154,7 +154,7 @@ export class Entity {
     g._add(this)
   }
 
-  /** The three.js object that shows it. Yours to change: add children, swap materials, anything. */
+  /** The three.js object that shows it, yours to change. */
   get object(): Object3D { return this._ob }
 
   // ---- facing ----
@@ -188,7 +188,7 @@ export class Entity {
   }
 
   // ---- distances ----
-  /** Where it is in the world, also when carried: pos counts from its carrier then. A copy. */
+  /** Where it is in the world. On board, as a driver, its pos is 0, 0, 0. A copy. */
   get place(): Vector3 { return this.local(0, 0, 0) }
   /** @internal Where it is drawn now, in the world: between two steps, and also when it is carried. For whatever is drawn beside it, never for rules, and not to be kept or changed. */
   get drawnAt(): Vector3 { return this.parent ? this._ob.getWorldPosition(this._drawnAt ??= new Vector3()) : this._ob.position }

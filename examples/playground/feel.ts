@@ -13,7 +13,7 @@ const PARTS: Record<string, string[]> = {
   sprint: ['begins', 'full'], turn: ['standing', 'running', 'sprinting'], tight: ['costs', 'from'], skid: ['from', 'above', 'brakes'], cap: ['level', 'downhill'], grade: ['uphill', 'downhill'],
   wall: ['before', 'after'], slides: ['running', 'sprinting', 'long'], toes: ['metres', 'share'], short: ['metres', 'faster'], use: ['metres', 'seconds', 'keeps'], lip: ['lowest', 'highest'], roof: ['ducks', 'knees', 'belly', 'least'], into: ['begins', 'ends'], straight: ['begins', 'ends'], beam: ['begins', 'ends'], teeter: ['deep', 'near'], trail: ['begins', 'ends', 'least'], hill: ['grade', 'seconds'], brace: ['floor', 'wind'],
   hop: ['share', 'above', 'below'], landing: ['metres', 'seconds'], duck: ['rate', 'seconds'], after: ['feet', 'look', 'mouse'], slope: ['down', 'up'], patience: ['post', 'wall'], corner: ['rate', 'tight', 'seconds'], lock: ['rate', 'most'],
-  steep: ['free', 'seconds', 'takes'], rise: ['feet', 'air'], towards: ['further', 'down', 'ahead'], 'OPERATOR.round': ['after', 'takes', 'rate'], small: ['seconds', 'metres'],
+  steep: ['free', 'seconds', 'takes'], rise: ['feet', 'air'], towards: ['further', 'down', 'ahead'], 'OPERATOR.round': ['after', 'takes', 'rate'], small: ['seconds', 'metres'], lost: ['pace', 'share', 'stands', 'strolls'], finds: ['step', 'way', 'seen', 'hidden'],
   links: ['within', 'lasts', 'loses', 'gives'],
   'OPERATOR.fall': ['least', 'most', 'place', 'feet'], 'OPERATOR.falls': ['air', 'edge', 'back'], 'OPERATOR.sprint': ['degrees', 'distance', 'ahead', 'rate'], 'OPERATOR.turn': ['keys', 'touch'],
 }

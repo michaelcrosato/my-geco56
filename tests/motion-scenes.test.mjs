@@ -2,7 +2,7 @@
 // is in the ground, and nobody slides on a foot that is down. A move that is new gets a line here, and so does a way of doing it that once
 // looked wrong. To see one: node tools/strip.mjs adventurer_f "<keys>" --code "<what stands there>" --hero "<his options>".
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import { bare } from '../tools/bare.mjs'
 import { film } from '../tools/strip.mjs'
 

@@ -7,7 +7,7 @@ import { pickNamed } from '../../core/errors'
 import { clamp, lerp, smooth, toColor, toVec, type Place, type Tint } from '../../core/math'
 import type { Knob, Side } from '../../char/motion/move'
 import type { Maker } from '../../char/skills'
-import { Body } from '../../physics/physics'
+import { Body, type Physics } from '../../physics/physics'
 import { partsOf, type Part } from '../../render/batch'
 import { finishSculpt, Maker as Shaper } from '../../render/sculpt'
 import { boxGeometry } from '../props'
@@ -61,7 +61,7 @@ const WIDE = 1.72, AHEAD = [0.3, 0.07], LEANS = 0.08, HEAD = 0.085
 /** m/s at which a leaf moves somebody out of its way whom it opens on. */ const SHOVE = 1.6
 /** What there is to take hold of: how high, in heights of the doorway or in metres, and how far out of the leaf. */
 const LATCH: Partial<Record<DoorLook, [high: number, out: number]>> = { barn: [0.4, 0.07], wood: [0.4, 0.07], planks: [0.4, 0.07], panel: [1.02, 0.065], office: [1.02, 0.065], glass: [1.1, 0.04], rusty: [1.08, 0.075], blast: [1.05, 0.17], manor: [1.08, 0.08], steel: [1.02, 0.065], scifi: [1.1, 0.06], scifi_white: [1.1, 0.06] }
-interface Leaf { slot: PoolSlot; /** +1 or -1: which way it moves. */ side: number; x: number }
+interface Leaf { slot: PoolSlot; /** +1 or -1: which way it moves. */ side: number; x: number; /** While it hangs open: nobody runs into it, but cameras know that it hides whoever is behind it. */ hides?: ReturnType<Physics['shade']> }
 type Walker = Entity & { radius?: number; readonly height?: number; mover?: { readonly blown?: Vector3 }; skills?: { by?: Maker } }
 /** A place on a leaf for a hand: its origin is the latch, and z points to whoever stands on that side of it. */
 class Latch implements Knob {
@@ -98,7 +98,7 @@ export class Door extends Entity {
       const key = `door:${look},${lw.toFixed(2)},${h.toFixed(2)},${top},${two ? side : 0},${String(hue)},${o.lock ?? ''}${o.wall ? JSON.stringify(o.wall) : ''}${o.fresh ? ',fresh' : ''}`, x = two ? side * w / 2 : SLIDES[look] === 'swing' ? w / 2 : 0
       this.leaves.push({ slot: poolOf(g).add(key, () => leafParts(g, surfaces, look, h, w, top, two ? side : 0, o), _m.identity(), { far: 110 }), side, x })
     }
-    const R = g.physics.R; this.body = new Body(g.physics, this, { body: 'static' }, [R.ColliderDesc.cuboid(w / 2, h / 2, thick / 2 + 0.02).setTranslation(0, h / 2, 0)]); this.data.surface = /wood|planks|panel|office|manor|barn/.test(look) ? 'wood' : look === 'stone' ? 'stone' : 'metal'
+    const R = g.physics.R; this.body = new Body(g.physics, this, { body: 'static' }, [R.ColliderDesc.cuboid(w / 2, h / 2, thick / 2 + 0.02).setTranslation(0, h / 2, 0)]); if (this.swings) for (const l of this.leaves) { l.hides = g.physics.shade(R.ColliderDesc.cuboid(lw / 2, h / 2, 0.05)); l.hides.setEnabled(false) } this.data.surface = /wood|planks|panel|office|manor|barn/.test(look) ? 'wood' : look === 'stone' ? 'stone' : 'metal'
     this.deep = thick; this.data.$size = [w, h, thick]; if (look === 'wall') { this.stay = true; this.seconds = o.seconds ?? 1.6 } this.says = o.says; if (o.lock) { this.locked = true; this.key = o.lock }
     if (!this.auto && g.use && g.inputs?.index?.has('interact')) g.use(this, { label: () => this.want ? t`Close` /* button: a door, max 14 */ : t`Open` /* button: a door, max 14 */, how: 'door', run: (who: Entity) => { this.want ? this.close() : this.open(who) } }); else this.on('interact', (who) => { this.open(who) })
     this._place(1)
@@ -249,6 +249,7 @@ export class Door extends Entity {
     // Whoever stands in its way stops it, and it knocks against him.
     if (this.t !== was) { const t = this.minds(was, this.t), met = t !== this.t; if (met) { if (!this.stops && !this.want && this.rate + least > 0.5) (this.g as any).sfx?.(this.data.surface === 'wood' ? 'impact_wood' : 'impact_metal', { at: this, volume: 0.25, pitch: 1.1 }); this.t = t; this.k = clock(t); this.rate = 0 } this.stops = met; if (met) this.stuck += dt } else this.stuck = 0
     const solid = !by && this.t < 0.45 && !this.held; for (const c of this.body!.colliders) if (c.isEnabled() !== solid) { c.setEnabled(solid); this.g.physics.dirty = true }
+    if (this.t !== was) for (const l of this.leaves) if (l.hides) { l.hides.setEnabled(!solid); if (solid) continue; const m = this._leaf(l, false, _m); l.hides.setTranslation(_v.set(-l.side * this.width / this.leaves.length / 2, this.tall / 2, 0).applyMatrix4(m)); l.hides.setRotation(_q.setFromRotationMatrix(m)) }
     if (was !== this.t && (Math.floor(was * 6) !== Math.floor(this.t * 6) || this.t === this.want)) this.shade?.(this.t); if (this.shakeT > 0) this.shakeT -= dt; if (this.bumpT > 0) this.bumpT -= dt
   }
   /** @internal Where a leaf is: as it is drawn, or as the rules have it. */
@@ -261,7 +262,7 @@ export class Door extends Entity {
     super._place(alpha); const k = lerp(this.was, this.t, alpha); if (k === this.drew && !this._moved && this.shakeT <= 0 && this.bumpT <= 0) return
     this.drew = k; for (const l of this.leaves) poolOf(this.g).move(l.slot, this._leaf(l, true, _m))
   }
-  /** @internal */ _dispose() { for (const l of this.leaves) poolOf(this.g).remove(l.slot); this.leaves = [] }
+  /** @internal */ _dispose() { for (const l of this.leaves) { poolOf(this.g).remove(l.slot); if (l.hides) this.g.physics.leave(l.hides) } this.leaves = [] }
 }
 const _o = new Quaternion()
 /** How far a leaf is by the clock when it is so far open. */

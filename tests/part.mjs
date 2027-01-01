@@ -1,8 +1,9 @@
 // Long groups of tests run in several parts side by side: PART=2/3 leaves out every test that belongs to the others.
 import run from 'node:test'
 import { guard } from '../tools/guard.mjs'
+import { everywhere } from './assert.mjs'
 export { after, afterEach, before, beforeEach, describe } from 'node:test'
-guard()
+guard(); everywhere()
 const [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number); let n = 0
 /**
  * GitHub's Mac is a machine within a machine. With shaders that macOS has kept from an earlier start its driver takes the graphics card away again and again, until a canvas stays empty: with them

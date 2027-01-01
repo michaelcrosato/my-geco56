@@ -1,7 +1,7 @@
 // The seam of the motion system: moves as records and the law that names them, the cue that rules write, and two halves of which each
 // works without the other, also with one of those from before the motion system. The numbers of before are held by motion-face.test.mjs.
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { buildSync } from 'esbuild'

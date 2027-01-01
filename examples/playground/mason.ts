@@ -18,7 +18,7 @@ export type Mat = keyof typeof MAT
 
 export type V3 = readonly [number, number, number]
 /** Somebody whom a view follows. */ type Who = Entity & { height: number }
-export interface BlockOptions { /** Turned to the left, and tipped so that its far end (+Z) is lower. */ turn?: number; tip?: number; /** Metres its edges are rounded: 0.02 if not said. Weak phones leave out what is less than 0.05. */ round?: number; /** Only to be seen. */ air?: boolean; /** Only to stand on and run into: for what is drawn as another shape. */ bare?: boolean }
+export interface BlockOptions { /** Turned to the left, and tipped so that its far end (+Z) is lower. */ turn?: number; tip?: number; /** Metres its edges are rounded: 0.02 if not said. Weak phones leave out what is less than 0.05. */ round?: number; /** Only to be seen. */ air?: boolean; /** Only to be seen, and large enough to hide somebody: cameras look past it, a beam overhead or an awning. */ shade?: boolean; /** Only to stand on and run into: for what is drawn as another shape. */ bare?: boolean }
 /** Metres of a square that is drawn as a whole. */ const SQUARE = 22
 const all = (v: THREE.BufferGeometry) => new Float32Array(v.attributes.position.array), _c = new THREE.Color()
 
@@ -26,25 +26,26 @@ const all = (v: THREE.BufferGeometry) => new Float32Array(v.attributes.position.
 export const finished = (g: Game, what: string, is: () => boolean) => { g.after(0.02, () => { if (!is()) fail(`${what} of a site were built and never drawn.`, 'Call done() once, when all of it stands: const y = site(g, { at: [0, 40] }); tower(y); y.done().') }) }
 
 // ---- what makes way for the eye ----
-/** Something that thins out before an eye from which it hides whom that looks at: the roof over her, a wall before her, a sign. */
-export interface Way { /** Is it between the two? */ hides(eye: THREE.Vector3, who: Who): boolean; /** Cameras look past it, as if it were not solid, for as long. Default: while it hides her. */ past?(eye: THREE.Vector3, who: Who): boolean; /** How much of it always stays, 0 to 1. */ least?: number }
+/** Something that thins out before an eye from which it hides whom that looks at: the roof over her, a wall before her, a sign. open: it has made way for this eye already, and shuts only where it would by far not have to; else it would blink. */
+export interface Way { /** Is it between the two? */ hides(eye: THREE.Vector3, who: Who, open: boolean): boolean; /** Cameras look past it, as if it were not solid, for as long. Default: while it hides her. */ past?(eye: THREE.Vector3, who: Who, open: boolean): boolean; /** How much of it always stays, 0 to 1. */ least?: number }
 /** Something slim that stands upright at a place in the world, a post, a column, a sign: it is in the way right before the eye, and where it is less than beside metres off the line from there to whoever is looked at. */
-export const slim = ([x, y, z]: V3, beside: number, near = 2 * beside): Way => ({ hides: (eye, { pos }) => {
-  const dx = pos.x - eye.x, dz = pos.z - eye.z, k = ((x - eye.x) * dx + (z - eye.z) * dz) / (dx * dx + dz * dz || 1); if (k >= 0.92 || Math.abs(eye.y - y) > 4) return false
-  return Math.hypot(x - eye.x, z - eye.z) < near || k > 0 && Math.hypot(eye.x + dx * k - x, eye.z + dz * k - z) < beside && Math.abs(eye.y + (pos.y - eye.y) * k - y) < 2.4
+export const slim = ([x, y, z]: V3, beside: number, near = 2 * beside): Way => ({ hides: (eye, { pos }, open) => {
+  const wide = open ? 1.4 : 1, dx = pos.x - eye.x, dz = pos.z - eye.z, k = ((x - eye.x) * dx + (z - eye.z) * dz) / (dx * dx + dz * dz || 1); if (k >= 0.92 || Math.abs(eye.y - y) > 4) return false
+  return Math.hypot(x - eye.x, z - eye.z) < near * wide || k > 0 && Math.hypot(eye.x + dx * k - x, eye.z + dz * k - z) < beside * wide && Math.abs(eye.y + (pos.y - eye.y) * k - y) < 2.4
 } })
-interface Seen extends Way { /** How much of it there is in the picture that is being made. */ paint: { there: number }; open: boolean }
+/** Seconds that it stays away once it has made way, however soon it could be back. */ const STAYS = 0.6
+interface Seen extends Way { /** How much of it there is in the picture that is being made. */ paint: { there: number }; open: boolean; /** Seconds for which each camera still looks past it. */ readonly left: number[] }
 /** All of them, each for every eye by itself: nobody's roof opens because somebody else has gone in. */
 export class Ways {
   private readonly all: Seen[] = []; /** Counts every change of what is to be seen. */ private turn = 0
   constructor(private readonly g: Game) {}
-  add(way: Way): Seen { const x: Seen = { ...way, paint: { there: 1 }, open: false }; if (this.all.push(x) === 1) this.begin(); return x }
+  add(way: Way): Seen { const x: Seen = { ...way, paint: { there: 1 }, open: false, left: [] }; if (this.all.push(x) === 1) this.begin(); return x }
   private begin() {
-    const { g, all } = this, known = new WeakMap<object, { t: number; there: number[] }>(), whom = (rig: { target?: unknown }) => { const e = [rig.target].flat()[0] as Who | undefined; return e?.pos ? e : undefined }
-    g.frame(() => { for (const w of all) w.open = g.render.rigs.some((r) => { const who = whom(r); return !!who && (w.past ?? w.hides)(r.three.position, who) }) })
+    const { g, all } = this, known = new WeakMap<object, { t: number; there: number[]; left: number[] }>(), whom = (rig: { target?: unknown }) => { const e = [rig.target].flat()[0] as Who | undefined; return e?.pos ? e : undefined }
+    g.frame((dt) => { for (const w of all) { w.open = false; g.render.rigs.forEach((r, i) => { const who = whom(r), was = w.left[i] ?? 0; w.left[i] = who && (w.past ?? w.hides)(r.three.position, who, was > 0) ? STAYS : Math.max(0, was - dt); w.open ||= w.left[i] > 0 }) } })
     g.on('view', (rig: { target?: unknown }, eye: { at: THREE.Vector3 }) => {
-      const who = whom(rig); let k = known.get(eye); if (!k) known.set(eye, k = { t: -9, there: [] }); const dt = Math.min(1, Math.max(0, g.time - k.t)); k.t = g.time
-      for (let i = 0; i < all.length; i++) { const w = all[i], to = who && w.hides(eye.at, who) ? w.least ?? 0 : 1, was = k.there[i] ?? 1, v = damp(was, to, to < was ? 10 : 5, dt), there = Math.abs(v - to) < 0.02 ? to : v; k.there[i] = there; if (w.paint.there !== there) { w.paint.there = there; this.turn++ } }
+      const who = whom(rig); let k = known.get(eye); if (!k) known.set(eye, k = { t: -9, there: [], left: [] }); const dt = Math.min(1, Math.max(0, g.time - k.t)); k.t = g.time
+      for (let i = 0; i < all.length; i++) { const w = all[i], late = k.left[i] ?? 0, left = k.left[i] = who && w.hides(eye.at, who, late > 0) ? STAYS : Math.max(0, late - dt), to = left > 0 ? w.least ?? 0 : 1, was = k.there[i] ?? 1, v = damp(was, to, to < was ? 10 : 5, dt), there = Math.abs(v - to) < 0.02 ? to : v; k.there[i] = there; if (w.paint.there !== there) { w.paint.there = there; this.turn++ } }
     })
   }
   /** The shapes of a batch are such things, by their numbers. The card hears of them only when something has changed. */
@@ -67,7 +68,7 @@ export class Mason {
   block(mat: Mat, [x, y, z]: V3, [w, h, d]: V3, o: BlockOptions = {}) {
     const fine = o.round ?? 0.02, round = fine < 0.05 && this.low ? 0 : fine, turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.tip ?? 0, o.turn ?? 0, 0, 'YXZ')), R = this.g.physics.R
     if (!o.bare) this.heap(mat, boxGeometry(w, h, d, round, MAT[mat].tile).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), turn, new THREE.Vector3(1, 1, 1))), true)
-    if (!o.air) this.body(mat, R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z).setRotation(turn)); return this
+    if (o.air) return this; const solid = R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z).setRotation(turn); if (o.shade) this.g.physics.shade(solid); else this.body(mat, solid); return this
   }
   /** Something round that stands upright, by the middle of its foot: a tower, or with another radius at its top a roof. */
   drum(mat: Mat, [x, y, z]: V3, r: number, h: number, o: { top?: number; sides?: number; air?: boolean } = {}) {

@@ -183,9 +183,11 @@ export class Field {
     for (const [e, w] of this.workers) if (!e.alive || w.player && w.player.entity !== e) { w.end(); this.framed.get(e)?.dispose(); this.framed.delete(e); this.workers.delete(e) } else w.tick()
   }
   /** @internal */ _draw() { this.draw() }
-  /** Brings the picture up to what the rules say. once: at once, as when it is made. */
-  private draw(once = false) {
-    const { earth, plot } = this; if (!earth) return; const dig: Vector3[] = []; for (const s of plot.squares) { const k = s.crop ? this.crops.get(s.crop) : undefined; earth.set(s.c, s.r, s.dug ? 1 : 0, s.wet, k && single(k.look) ? 1 : 0, once); if (this.bare && s.dug && !this.mown.has(s.i)) { this.mown.add(s.i); dig.push(this.place(s)) } }
+  /** The picture is no longer what the rules say: it is brought up to them before the next one is shown, once, however much is done until then. once: now, and without a move, as when it is made. */
+  private draw(once = false) { if (once) this.shows(true); else this.stale = true }
+  private stale = false
+  private shows(once: boolean) {
+    this.stale = false; const { earth, plot } = this; if (!earth) return; const dig: Vector3[] = []; for (const s of plot.squares) { const k = s.crop ? this.crops.get(s.crop) : undefined; earth.set(s.c, s.r, s.dug ? 1 : 0, s.wet, k && single(k.look) ? 1 : 0, once); if (this.bare && s.dug && !this.mown.has(s.i)) { this.mown.add(s.i); dig.push(this.place(s)) } }
     if (dig.length) this.bare!.bare(dig, this.cell / 2); this.plants!.sync(plot.squares, plot.turn, once)
   }
   private readonly mown = new Set<number>()
@@ -193,7 +195,7 @@ export class Field {
   sees(rig: CameraRig, x: number, y: number, ground: Vector3): boolean { if (!this.plants) return false; const line = screenRay(rig, x, y), i = this.plants.under(line, line.origin.distanceTo(ground), this.squares); if (i < 0) return false; this.place(this.squares[i], ground); return true }
   /** @internal */ nudge(s: FieldSquare, much: number) { this.plants?.nudge(s.i, much) }
   /** @internal */ frame(dt: number) {
-    if (!this.alive || !this.earth) return; this.earth.frame(dt); this.plants!.frame(this.squares, dt); this.crows?.frame(dt); if (this.shown !== this.plot.turn) this.shown = this.plot.turn
+    if (!this.alive || !this.earth) return; if (this.stale) this.shows(false); this.earth.frame(dt); this.plants!.frame(this.squares, dt); this.crows?.frame(dt); if (this.shown !== this.plot.turn) this.shown = this.plot.turn
     if (this.o.frame !== false) this.frames(dt)
     for (const w of this.workers.values()) pours(w, dt)
   }

@@ -40,7 +40,7 @@ const lifts = (b: Body) => { const { lift, side } = asks(b); return lift > 0.35 
 /** One step of it: up with the stick, off with the stick held down, along the edge and round its corners. */
 function hangs(b: Body): string | void {
   const { e, out: n, pos: p, grasp: G } = b, x = p.x, z = p.z; if (!rides(b)) return ''; follows(b)
-  const { lift, side: along } = asks(b), up = !G.all && lifts(b), side = up ? 0 : along, off = !G.all && !side && lift < -0.7; b.stick = up ? Math.max(0, b.stick) + STEP : off ? Math.min(0, b.stick) - STEP : 0
+  const { lift, side: along } = asks(b), up = !G.all && (lifts(b) || !!b.sent && b.pad.push < 0.2 /* a friend has thrown him up here, and he goes on by himself */), side = up ? 0 : along, off = !G.all && !side && lift < -0.7; b.stick = up ? Math.max(0, b.stick) + STEP : off ? Math.min(0, b.stick) - STEP : 0
   // Whoever pulls away means to drop, or to kick off with a jump: that is given a moment.
   if (b.stick > b.n.wait) return 'pull_up'; if (b.stick < -0.22) return 'let_go'
   // Half way round a corner nobody stays: he goes on to the nearer side of it.

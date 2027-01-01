@@ -169,3 +169,22 @@ test('a front of kilometres costs no more than what is seen of it: pictures work
   await s.run(11); const r = await s.eval((g) => ({ ...g.state.n, front: g.state.fire._cells.edges.size, white: g.sky.now.white, gone: g.state.snow.at([-360, -640]), lies: g.state.snow.at([600, -480]) }))
   assert.ok(lit > 0 && r.white > 0 && r.front > 40 && r.gone < 0.5 && r.lies > 0.8, JSON.stringify([lit, r])); assert.ok(r.fine < 60, `${r.fine} pieces were worked out for a front of ${r.front} squares`); assert.equal(r.creeps, 0); assert.deepEqual(await s.errors(), []); await s.close()
 })
+
+test('a region that hurts asks only those it has reached how high they stand, however many live on a large land', async () => {
+  const s = await play(`g.world({ biome: 'meadow', size: 4000, seed: 'many', sky: false, ambience: false, trees: 0, details: 0 }); const rot = g.state.rot = g.veil('corrupt', { hurts: 10 }); for (let i = 0; i < 600; i++) { const a = i * 2.39996, r = 75 * Math.sqrt(i); g.box({ pos: [Math.sin(a) * r, Math.cos(a) * r], size: 1, hp: 50, tag: 'rock' }) } rot.spread([0, 0], { r: 90, seconds: 0 })`, BLIND); await s.run(0.5)
+  const r = await s.eval(async (g) => { const soil = g.land.soil, make = soil.make.bind(soil); let fine = 0; soil.make = (l, i, j) => { if (!l) fine++; return make(l, i, j) }; await __geco.run(2); const all = g.all('rock'); return { fine, hit: all.filter((e) => e.hp < 50).length, gone: 600 - all.length, near: all.filter((e) => Math.hypot(e.pos.x, e.pos.z) < 80).length } })
+  assert.ok(r.fine < 20, `${r.fine} pieces of the land were worked out in two seconds`); assert.ok(r.hit >= r.near - 1 && r.hit < 8, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('the share of a land is asked for in every step, and which of its places count is found out once; all of it gone is none', async () => {
+  const s = await play(`${LAND} const v = g.state.v = g.veil('corrupt', { grows: 2 }); v.spread([0, 0], { r: 4, seconds: 0 }); g.state.f = g.veil('burnt', { lasts: 1.2 })`, BLIND)
+  const r = await s.eval(async (g) => { const { v, f } = g.state, l = g.land, inside = l.inside.bind(l); let asked = 0; l.inside = (x, z) => { asked++; return inside(x, z) }; const plain = () => { let a = 0, n = 0; for (let x = -59.75; x < 60; x += 0.5) for (let z = -59.75; z < 60; z += 0.5) if (inside(x, z)) { a += v._cells.at(x, z); n++ } return a / n }
+    const first = v.share(), once = asked; let last = first, up = true; for (let i = 0; i < 90; i++) { await __geco.tick(1); const now = v.share(); up &&= now >= last - 1e-9; last = now } const again = asked - once, off = Math.abs(last - plain()); f.spread([20, 20], { r: 6, seconds: 0.2 }); let fire = 0, out = -1; for (let i = 0; i < 400 && out < 0; i++) { await __geco.tick(1); const a = f.share(); fire = Math.max(fire, a); if (fire && !f._cells.tiles.some((t) => t && t.a.some((x) => x > 0)) && f._cells.even.every((x) => !x)) out = a } return { first, last, up, once, again, off, fire, out } })
+  assert.ok(r.first > 0.001 && r.last > r.first * 1.5 && r.up && r.off < 0.002, JSON.stringify(r)); assert.ok(r.once > 20000 && r.again === 0, JSON.stringify(r)); assert.ok(r.fire > 0.005, JSON.stringify(r)); assert.equal(r.out, 0, 'nothing burns any more, and the share says so'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a yard cleared of snow is clear after Continue, and what lay beside it lies there; where no snow had been kept it comes with the sky', async () => {
+  for (const [snowed, later] of [[1, 1], [0.4, 1], [0, 1]]) {
+    const s = await play(`${LAND} g.sky({ time: 'noon', weather: 'clear', snowed: g.save.$later ?? ${snowed} }); g.character('toy_knight', { pos: [0, 0], control: true, hp: 100 }); g.state.$v = g.veil('snow')`, BLIND); await s.run(0.5)
+    const r = await s.eval(async (g, [snowed, later]) => { const at = () => [g.state.$v.at(0, 0), g.state.$v.at(20, 20)].map((x) => +x.toFixed(2)); g.state.$v.clear([0, 0], { r: 8, seconds: 0 }); await __geco.run(0.2); const was = at(); g.checkpoint('Yard'); g.save.$later = later; g.go('title', {}, 0); await __geco.run(0.4); g.ui.shell.items.find((x) => x.id === 'continue').run(); do await __geco.tick(1); while (g.sceneName !== 'play' || g.time < 0.3); return { was, now: at() } }, [snowed, later])
+    assert.ok(r.was[0] < 0.1 && r.was[1] === snowed && (snowed ? r.now[0] < 0.1 : r.now[0] === 1) && r.now[1] === later, JSON.stringify([snowed, later, r])); assert.deepEqual(await s.errors(true), []); await s.close()
+  }
+})

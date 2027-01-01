@@ -1,7 +1,7 @@
 // What he does by himself (engine/char/motion/habits.ts): the hand along the wall above all. Everything runs in this process, without a
 // browser (tools/bare.mjs). To see one: node tools/strip.mjs adventurer_f "sprint 2" --code "g.box({ pos: [0.95, 1.5, 20], size: [1, 3, 40] })" --view behind,top
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import { bare } from '../tools/bare.mjs'
 import { film, yard } from '../tools/strip.mjs'
 

@@ -323,14 +323,14 @@ export const KINDS: Record<string, KindDef> = {
     states: {
       ...gun, ...blade,
       follow(b) {
-        const L = (b.o.leader ?? b.g.player?.entity) as Entity | undefined, e = b.e; if (!L) return; if (!e.team) e.team = L.team ??= 'heroes'
+        const L = b.leader, e = b.e; if (!L) return; if (!e.team) e.team = L.team ??= 'heroes'
         if (b.level === 'alert' && b.target && L.dist(b.target) < 13) return 'fight'; const d = e.dist(L)
         if (d > 30 || (d > 12 && e.legs.short)) { const p = b.g.nav.random(L, 3, { as: e }); if (p) { e.legs.stop(); e.pos.set(p.x, p.y + e.legs.foot, p.z); e.vel.set(0, 0, 0); e._snap(); e.emit('teleport') } return }
         // Beside and a little behind, not in the way.
         if (b.mem.go ? d > 2.6 : d > 4.4) { b.mem.go = true; const y = L.yaw + (e.id % 2 ? 2.2 : -2.2); if (d > 6 || !b.g.nav.straight(e, L, { as: e })) e.chase(L, { near: 2.4 }); else e.goTo([L.pos.x + Math.sin(y) * 2, L.pos.y - ((L as any)._legs?.foot ?? 0), L.pos.z + Math.cos(y) * 2], { near: 0.5, speed: Math.max(walking(b), Math.hypot(L.vel.x, L.vel.z) * 1.12) }) } else { b.mem.go = false; e.legs.stop(); if (e.age % 6 < 2) b.face(L, 3) }
       },
       idle: () => 'follow', look: () => 'follow', search: () => 'follow',
-      fight(b, dt) { const L = (b.o.leader ?? b.g.player?.entity) as Entity | undefined; if (!b.target || b.level !== 'alert' || (L && (b.e.dist(L) > 17 || L.dist(b.target) > 19))) { b.done(); b.senses.set('calm'); return 'follow' } return ((armed(b) ? gun.fight : blade.fight) as any)(b, dt) },
+      fight(b, dt) { const L = b.leader; if (!b.target || b.level !== 'alert' || (L && (b.e.dist(L) > 17 || L.dist(b.target) > 19))) { b.done(); b.senses.set('calm'); return 'follow' } return ((armed(b) ? gun.fight : blade.fight) as any)(b, dt) },
     },
   },
   boss: {

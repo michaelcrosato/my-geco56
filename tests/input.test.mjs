@@ -1,6 +1,6 @@
 // Plays small games with real key, mouse and touch events and with pretend controllers.
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -389,6 +389,8 @@ test('the ready-made controls keep one button for one thing, whatever stands bes
   for (const [name, make] of Object.entries(sets)) for (let n = 0; n < 1 << words.length; n++) {
     const more = Object.fromEntries(words.filter((_, i) => n >> i & 1).map((w) => [w, true])), all = resolveActions(make(more), { move: true, pointer: false }), flies = all.some((a) => a.name === 'up'), feet = (a) => FEET.includes(a.name) && !(flies && a.name === 'roll'), wheel = (a) => WHEELS.includes(a.name) && !(a.name === 'item' && (more.bag || more.placing))
     all.forEach((a, i) => { for (const b of all.slice(i + 1)) if ([...a.pads, ...a.keys].some((k) => b.pads.includes(k) || b.keys.includes(k)) && !(feet(a) && wheel(b) || feet(b) && wheel(a))) bad.set(`${name}: ${a.name} and ${b.name}`, Object.keys(more).join(' ')) })
+    // What a hand does all the time lies under a finger beside wheels and wings too, and not on the cross, as long as it does not do two more such things, or sets things down, which takes four buttons.
+    if (more.attack && !more.placing && !/fighter|war/.test(name) /* these have weapons of their own */ && !!more.heavy + !!more.block + !!more.lock < 2 && /^(up|down|left|right)$/.test(all.find((a) => a.name === 'attack').pads[0])) bad.set(`${name}: attack on the cross`, Object.keys(more).join(' '))
   } console.warn = warn; assert.deepEqual([...bad], [])
 })
 test('where a game has use and attack on one button, what is near decides: a chest before him is opened and not struck, away from it the same click strikes', async () => {

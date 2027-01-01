@@ -264,13 +264,13 @@ export interface UseOptions {
   label?: string | ((who: any) => string)
   /** Metres. Default 2.2. */
   r?: number
-  /** Which action uses it. Default 'interact'. */
+  /** Which action uses it. Default 'interact'. Two things in reach on two buttons are both offered; only on the same one the nearer wins, see prefer. */
   action?: string
   /** Hold it down for this many seconds: the prompt says so and a ring fills. Whoever lets go or is driven off goes on where they stopped. */
   hold?: number
   /** Works once only. */
   once?: boolean
-  /** Metres by which it wins over other things in reach. By itself people win by 1: a talk comes before the jar beside them. */
+  /** Metres by which it wins over other things in reach on the same button. By itself people win by 1: a talk comes before the jar beside them. */
   prefer?: number
   /** Can also be used by somebody who drives or rides. Default false. */
   riding?: boolean
@@ -296,7 +296,7 @@ declare module '../game' {
     pickup(o: PickupOptions): Entity
     /** Scatters things around a place that then fly to the player: g.loot(enemy, { coin: 5, heart: 1 }, (what) => { if (what === 'coin') g.state.gold++ }). Names are shapes of g.pickup or library models. */
     loot(at: Place, what: Partial<Record<PickupShape | (string & {}), number>>, get: (what: string, who: any) => void, o?: LootOptions): void
-    /** Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). What it gives back has remove(), which takes the offer away again, and thing: at a place without one that is an entity of its own, for tests: t.use(offer.thing). */
+    /** Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). What it gives back has remove(), which takes the offer away again, and thing: at a place without one that is an entity of its own, for tests: t.use(offer.thing). Nobody is offered himself: what is said of somebody who is played is for the others. */
     use(e: Entity | LevelThing | Place, o: UseOptions): { /** What is used: at a place without a thing an entity that stands for it. */ thing: Entity; remove(): void }
     /** Puts a character back at the last g.checkpoint with full health. */
     respawn(e: any): void
@@ -461,26 +461,27 @@ export const combatPlugin: Plugin = {
       if (e.age === 0) e.data.$home ??= [e.pos.x, e.pos.y, e.pos.z, e.yaw]
       if (e instanceof Character) g._fight(e, dt)
     }
-    // Which thing would the button use? The nearest one in front.
+    // Which thing would a button use? The nearest one in front. Each button for itself: what is there for one of them is in no other one's way.
     for (const p of g.players) {
-      const w: any = p.entity; if (!w?.alive) { if (p.data.$use) { p.data.$use = undefined; g.emit('usable', p, null) } continue } let best: Usable | undefined, bs = Infinity; const seated = !!w.rider /* the wheel is theirs, so the car is what they steer */ || w.parent?.rider === w
-      if (w.hiding) { if (p.data.$use !== OUT_OF) { p.data.$use = OUT_OF; g.emit('usable', p, { entity: w.hiding, label: t`Get out` /* button: of a locker, from under a bed, max 14 */, action: 'interact', hiding: true }) } continue }
+      const w: any = p.entity, D = p.data, also: Offer[] = D.$also ??= []; if (!w?.alive) { if (D.$use || also.length) { D.$use = undefined; also.length = 0; g.emit('usable', p, null, []) } continue } const seated = !!w.rider /* the wheel is theirs, so the car is what they steer */ || w.parent?.rider === w
+      if (w.hiding) { if (D.$use !== OUT_OF) { D.$use = OUT_OF; also.length = 0; g.emit('usable', p, { entity: w.hiding, label: t`Get out` /* button: of a locker, from under a bed, max 14 */, action: 'interact', hiding: true }, []) } continue }
       // What he has in his hands comes first: then the button is for that, but for something right before him, if he has a hand left for it.
       const load = w.skills?.by?.carries as { readonly limbs: readonly unknown[] } | undefined
-      for (const u of usable) {
+      const bearer = w.carriedBy as Entity | undefined; ACTS.length = 1; NEAR.length = 0; BY[0] = Infinity; for (const u of usable) {
+        if (u.e === w || u.e === w.rider || u.e === bearer) continue // nobody is offered himself, nor whoever carries him: what can be done with him is for the others
         if (u.e.actor && ((u.e as unknown as Nimble).skills?.by as Maker | undefined)?.taken && WHOLE.has(howOf(u, w))) continue // somebody has hold of him already: he, or the other player
         if (u.done || !u.e.alive || seated && !u.o.riding) continue; const off = w.dist(u.e) - (u.e.data.radius ?? 0); if (off > 12 && off > (u.o.r ?? 2.2)) continue /* most are far away, and nobody asks them whether they would */; if (load && !(p.data.$want === u.e || w.forward.dot(w.dirTo(u.e)) > 0.7 && (load.limbs.length < 2 || u.o.how === false || EITHER.has(howOf(u, w))) && gapTo(w, u.e) < 1.7) || u.o.when && !u.o.when(w)) continue; const d = gapTo(w, u.e), low = standing(w).y - standing(u.e).y; if (d > (u.o.r ?? 2.2) || !(u.e.actor && Math.abs(low) > 1 && Math.abs(low) < 6 && howOf(u, w) === (low > 0 ? 'hand_up' : 'take_hand') /* these go over the edge */) && (Math.abs(low) > 2.4 || walled(g, w, u))) continue
-        const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u }
+        const s = (p.input.view === 'first' ? aside(w, u, d) - (D.$use === u || also.some((o) => o.u === u) ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (D.$want === u.e ? 9 : 0)
+        const a = u.o.action ?? 'interact'; let k = ACTS.indexOf(a); if (k < 0) { k = ACTS.push(a) - 1; BY[k] = Infinity } if (s < BY[k]) { BY[k] = s; NEAR[k] = u }
       }
       // A crate that his hands are at is nearer to him than whatever stands beside it.
-      const crate = best && bs > -8 && !load && !seated ? handsOf(w)?.crate : undefined; if (crate && crate !== best!.e && gapTo(w, crate) - 1 < bs) best = undefined
-      // What he is on, sits in or plays with says itself what the button does. Unless a hand is left for something else, nothing else is offered.
-      const maker = load || seated || !g.inputs.index.has('interact') /* no word without its button */ ? undefined : w.skills?.by as Maker | undefined, own = maker?.says; if (own && maker!.alone) best = undefined
-      const was = p.data.$use as Usable | undefined, says = best ? saysOf(best, w) : own; if (best !== was || says !== p.data.$says) { p.data.$use = best; p.data.$says = says; g.emit('usable', p, best ? { entity: best.e, label: says, action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best!, p) : undefined } : own ? { entity: w, label: own, action: 'interact' } : null) }
-      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false; const all = WHOLE.has(howOf(best, w)), by = best.o.how !== false && !seated && (p.input.view !== 'first' || all) ? handsOf(w, all) : undefined
-      if (best.o.hold && by && !go) tends(p, by, w, best, a)
-      if (go && by && (best.o.hold ? by.work?.e === best.e : by.offers(howOf(best, w), best.e, uses(g, w, best)))) { if (best.o.hold) { if (best.o.once) best.done = true; g.sfx?.('use', { at: best.e }); by.work!.over = true; best.o.run(w, best.e); best.e.emit('interact', w) } continue }
-      if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) { const how = seenOf(howOf(best, w)); if (how) (w as any).reach(best.e, how) } best.o.run(w, best.e); best.e.emit('interact', w) }
+      const crate = NEAR[0] && BY[0] > -8 && !load && !seated ? handsOf(w)?.crate : undefined; if (crate && crate !== NEAR[0]!.e && gapTo(w, crate) - 1 < BY[0]) NEAR[0] = undefined
+      // What he is on, sits in or plays with says itself what this button does. Unless a hand is left for something else, it is for nothing else.
+      const maker = load || seated || !g.inputs.index.has('interact') /* no word without its button */ ? undefined : w.skills?.by as Maker | undefined, own = maker?.says; if (own && maker!.alone) NEAR[0] = undefined
+      const best = NEAR[0], says = best ? saysOf(best, w) : own; let news = best !== D.$use || says !== D.$says, n = 0
+      for (let k = 1; k < NEAR.length; k++) { const u = NEAR[k]; if (!u) continue; const s = saysOf(u, w), o = also[n]; if (o?.u !== u || o.says !== s) { also[n] = { u, says: s }; news = true } n++ } if (also.length > n) { also.length = n; news = true }
+      if (news) { D.$use = best; D.$says = says; g.emit('usable', p, best ? told(best, says!, p) : own ? { entity: w, label: own, action: 'interact' } : null, also.map((o) => told(o.u, o.says, p))) }
+      for (let k = 0; k < NEAR.length && p.entity === w /* else what the last one did has given him somebody else to steer */; k++) if (NEAR[k]) press(g, p, w, NEAR[k]!, seated, dt)
     }
   },
 }
@@ -497,6 +498,19 @@ function fights(g: Game, e: Character, dt: number) {
   if (has('attack') && i.pressed('attack', 0.22) && e.rooted < 0.12) { const c = e.fight.combo; T.combo = g.time - T.comboAt < 0.75 ? (T.combo + 1) % c.length : 0; if (e.strike({ cost: e.maxStamina ? 9 : 0, ...c[T.combo] })) T.comboAt = T.next }
   else if (has('heavy') && i.pressed('heavy', 0.2) && e.rooted < 0.12) e.strike(e.fight.heavy)
   i._own = false
+}
+/** For each button that something near is for: which one, what it would use, and how near that is. [interact] is the first. Filled in anew for each player. */ const ACTS = ['interact'], NEAR: (Usable | undefined)[] = [], BY = [0]
+/** What a button beside [interact] is for just now, and what it says. */ interface Offer { u: Usable; says: string }
+/** The same for whoever shows it. */
+const told = (u: Usable, label: string, p: Player) => ({ entity: u.e, label, action: u.o.action ?? 'interact', hold: u.o.hold, got: u.o.hold ? () => ringOf(u, p) : undefined })
+/** Uses it, if its button is pressed. */
+function press(g: Game, p: Player, w: any, u: Usable, seated: boolean, dt: number) {
+  const a = u.o.action ?? 'interact', D = p.data; p.input._own = true; if (D.$let) { if (p.input.down(a)) D.$let = g.time; if (g.time - D.$let < 0.3) { p.input._own = false; return } D.$let = 0 }
+  const lacks = u.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, u, lacks); p.input._own = false; return }
+  const go = u.o.hold ? ring(g, p, u, a, u.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false; const all = WHOLE.has(howOf(u, w)), by = u.o.how !== false && !seated && (p.input.view !== 'first' || all) ? handsOf(w, all) : undefined
+  if (u.o.hold && by && !go) tends(p, by, w, u, a)
+  if (go && by && (u.o.hold ? by.work?.e === u.e : by.offers(howOf(u, w), u.e, uses(g, w, u)))) { if (u.o.hold) { if (u.o.once) u.done = true; g.sfx?.('use', { at: u.e }); by.work!.over = true; u.o.run(w, u.e); u.e.emit('interact', w) } return }
+  if (go) { if (u.o.once) u.done = true; w.face?.(u.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: u.e }); if (w instanceof Character) { const how = seenOf(howOf(u, w)); if (how) (w as any).reach(u.e, how) } u.o.run(w, u.e); u.e.emit('interact', w) }
 }
 /** Whoever makes the moves of somebody who has hands: people whose limbs hold on to things. */
 const handsOf = (w: any, whole = false): Maker | undefined => w instanceof Character && !(w.nerves && !(whole && w.nerves.human)) && w.alive && !w.swimming ? w.skills.by : undefined

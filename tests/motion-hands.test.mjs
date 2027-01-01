@@ -1,7 +1,7 @@
 // Hands: doors in passing, whatever g.use offers, things that are carried and thrown, crates, seats, work and gestures (sets/hands.ts, crates.ts,
 // seats.ts, works.ts, char/carry.ts, world/level/doors.ts). The real engine without a page: rules in steps, and every picture worked out.
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import { bare } from '../tools/bare.mjs'
 import { bodyOf, film, yard } from '../tools/strip.mjs'
 

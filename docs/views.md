@@ -46,16 +46,16 @@ const photo = g.view({ on: frame, look: 'clean', every: Infinity }); photo.camer
 ```
 
 ## Portals
-`const [a, b] = g.portal({ wall: l.at(5, 1) }, { at: [40, -3], yaw: 0 })`: people, creatures, cars, balls, bullets, light (`g.lit` counts it) and sound go through, the camera follows without a cut. Foes see through and come; `goTo` and signs of goals know the way.
+`const [a, b] = g.portal({ wall: l.at(5, 1) }, { at: [40, -3], yaw: 0 })`: people, creatures, cars, balls, bullets, light (`g.lit` counts it) and sound go through, the camera follows. Foes see through and come; `goTo` and signs of goals know the way.
 - `pitch: -Math.PI / 2` lies in the floor, `Math.PI / 2` hangs under the ceiling. A fall keeps its speed.
-- `a.put(g.ray(hero.eyes, hero.aim, { ignore: hero }))` puts an end on the wall that this meets, where `g.hud.crosshair('dot')` shows: it slides to where it fits, stands on the floor. False where there is no room: `a.why` says `'nothing'`, `'small'`, `'blocked'` or `'taken'`. A ray that begins inside somebody meets nothing. `a.open = false` shuts both.
+- `a.put(g.ray(hero.eyes, hero.aim, { ignore: hero }))` puts an end on the wall that this meets, where `g.hud.crosshair('dot')` shows: it slides to where it fits. False where there is no room: `a.why` says `'nothing'`, `'small'`, `'blocked'` or `'taken'`. A ray from inside somebody meets nothing. `a.open = false` shuts both.
 - `size` 1.4 by 2.3, a car wants `[4, 3]`; `look: 'ring' | 'frame' | 'none'`; `color: ['blue', 'orange']`; `walk: false` is a window to elsewhere.
-- `e.on('portal', (from) => …)`; `g.ray(p, dir, { through: true })` goes through.
+- `e.on('portal', (from, self, by) => …)`, once for each passage; `by` carried it. `g.ray(p, dir, { through: true })` goes through.
 - **Endless corridor**: `const [a] = g.endless(l.at(5, 1))` in a straight one; `hero.on('portal')` counts the laps, `a.remove()` ends it.
 
 ## Several on one screen
 Of three players the free quarter shows all: `g.render.fourth = 'all' | 'map' | 'score' | 'title'`, or a camera: `new CameraRig(g)`.
 
 ## What it costs
-A picture costs as many draw calls as the room in it, 40 to 120. At most two are painted for each picture of the game (one on phones), more doors and mirrors while the card has time: ten monitors take turns. Hidden ones cost nothing.
+A picture costs as many draw calls as the room in it, 40 to 120. At most two are painted for each picture of the game (one on phones), more doors and mirrors while the card has time: all in view take turns, large and near ones more often, and none is older than a second. Hidden ones cost nothing.
 - `fine: 0.5` halves the pixels, `every: 0.3` is enough for most cameras. Weak devices show them coarser: nothing in them may have to be read.
