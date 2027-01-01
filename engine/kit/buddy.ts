@@ -7,7 +7,8 @@ import { clamp, wrapAngle } from '../core/math'
 import type { Entity } from '../core/entity'
 import { tooMuch } from '../char/borne'
 import { bodyOf } from '../char/motion/pairs'
-import { beyond } from '../char/motion/sets/two'
+import { HELP } from '../char/motion/law'
+import { beyond, climbsTo } from '../char/motion/sets/two'
 import type { Nimble } from '../char/skills'
 import { sourceOf, t } from '../ui/lines'
 
@@ -39,11 +40,11 @@ const at = (e: Entity) => e.parent ? e.place : e.pos
 const lifts = (w: Pal, m: Pal) => { const b = bodyOf(w), c = bodyOf(m); return !!b && !!c && !tooMuch(b, c) }, reaches = (w: Pal, m: Pal) => lifts(w, m) && !beyond(bodyOf(w)!, bodyOf(m)!)
 const job = (e: Pal) => e.skills.by?.job ?? '', apart = (a: Entity, b: Entity) => { const p = at(a), q = at(b); return Math.hypot(p.x - q.x, p.z - q.z) }
 
-/** The wall before him that is too high for one and not for two: where somebody stands at its foot, and the way out of it. */
-function wallOf(g: Game, e: Pal): { x: number; z: number; nx: number; nz: number } | undefined {
-  const s = Math.sin(e.yaw), c = Math.cos(e.yaw), h = e.height, hit = g.physics.ray([e.pos.x, e.pos.y + 0.6 * h, e.pos.z], [s, 0, c], { max: 2.4, ignore: g.entities.filter((x) => x.actor) }); if (!hit || Math.abs(hit.normal.y) > 0.3) return
-  const { x, z } = hit.point, top = g.physics.ground(x - hit.normal.x * 0.35, z - hit.normal.z * 0.35, e.pos.y + 2.5 * h, e)?.y; if (top === undefined || top - e.pos.y < 1.25 * h || top - e.pos.y > 2.4 * h) return
-  const l = Math.hypot(hit.normal.x, hit.normal.z) || 1, nx = hit.normal.x / l, nz = hit.normal.z / l; return { x: x + nx * 0.42 * h, z: z + nz * 0.42 * h, nx, nz }
+/** The wall before him onto which nobody just leaps, and over which he gets by the hands of the other one: where somebody stands at its foot, and the way out of it. */
+function wallOf(g: Game, e: Pal, by: Pal): { x: number; z: number; nx: number; nz: number } | undefined {
+  const s = Math.sin(e.yaw), c = Math.cos(e.yaw), h = e.height, least = Math.max(1.25 * h, e.jumpHeight + HELP.toes[0] + HELP.toes[1] * h), most = climbsTo(bodyOf(e)!, bodyOf(by)!), hit = g.physics.ray([e.pos.x, e.pos.y + 0.6 * h, e.pos.z], [s, 0, c], { max: 2.4, ignore: g.entities.filter((x) => x.actor) }); if (!hit || Math.abs(hit.normal.y) > 0.3) return
+  const { x, z } = hit.point, top = g.physics.ground(x - hit.normal.x * 0.35, z - hit.normal.z * 0.35, e.pos.y + most + 0.1, e)?.y; if (top === undefined || top - e.pos.y < least || top - e.pos.y > most) return
+  const l = Math.hypot(hit.normal.x, hit.normal.z) || 1, nx = hit.normal.x / l, nz = hit.normal.z / l; return { x: x + nx * 0.42 * by.height, z: z + nz * 0.42 * by.height, nx, nz }
 }
 /** A place some metres from him with floor all the way there, as straight on from where the other one stands now as there is one. */
 function room(g: Game, w: Pal, m: Pal, far: number): [number, number] | undefined {
@@ -70,18 +71,18 @@ function what(g: Game, w: Pal, m: Pal, T: Two): [need: string, greet: string] {
   const up = w.pos.y - m.pos.y, h = w.height; if (up > 0.7 * h) return [up < 3 * h && holds(w) && holds(m) && reaches(w, m) ? t`Pull up` /* button: a friend who stands below, max 14 */ : '', '']
   if (up < -0.7 * h) return [m.motion.name === 'reaches_down' ? t`Take the hand` /* button: a friend on top of a wall holds his hand down to you, max 14 */ : '', '']
   if (LIES.has(m.motion.name)) return [t`Help up` /* button: a friend who lies there, max 14 */, '']; if ((m.afflicted?.('dizzy') || m.afflicted?.('drunk') || m.maxHp > 0 && m.hp < 0.3 * m.maxHp) && lifts(w, m)) return [t`Carry`, '']
-  if ((m.motion.name === 'cups' || holds(w) && holds(m) && apart(w, m) < 1.8 && wallOf(g, w)) && lifts(m, w)) return [CLIMB(), '']; const l = T.o.greets ?? [t`High five` /* button: a friend, max 14 */, t`Hug` /* button: a friend, max 14 */]; return ['', l.length ? l[T.turn % l.length] : '']
+  if ((m.motion.name === 'cups' || holds(w) && holds(m) && apart(w, m) < 1.8 && lifts(m, w) && wallOf(g, w, m)) && lifts(m, w)) return [CLIMB(), '']; const l = T.o.greets ?? [t`High five` /* button: a friend, max 14 */, t`Hug` /* button: a friend, max 14 */]; return ['', l.length ? l[T.turn % l.length] : '']
 }
 export const buddyPlugin: Plugin = {
   name: 'buddy', order: 4,
   install(g: Game) {
     g.buddies = (a, b, o = {}) => {
-      check(o, 'BuddiesOptions', 'g.buddies'); for (const e of [a, b]) if (!(e as Nimble)?.skills?.by?.makes) fail(`g.buddies(): ${e?.label ?? 'nobody'} has no moves of his own.`, "Give two characters or creatures: g.buddies(hero, g.character('ranger_m', { skills: true })).")
+      check(o, 'BuddiesOptions', 'g.buddies'); for (const e of [a, b]) if (!(e as Nimble)?.skills?.by?.makes) fail(`g.buddies(): ${e?.label ?? 'nobody'} has no moves of his own.`, "Give two characters or creatures: g.buddies(hero, g.character('ranger_m', { skills: true }))."); if (a === b) fail(`g.buddies(): ${a.label} was given twice.`, 'It takes two: g.buddies(hero, friend).')
       const T: Two = { a: a as Pal, b: b as Pal, o, turn: 0, busy: 0, follows: false, stood: 0, ball: -9, side: 1, hid: 0, glad: '' }, l = all.get(g) ?? []; if (!l.length) all.set(g, l); l.push(T)
       const did = (deed: string, w: Pal, m: Pal) => { T.turn++; o.run?.(deed, w, m) }
       for (const [w, m] of [[T.a, T.b], [T.b, T.a]] as const) {
         // A greeting is for whoever stands or strolls: nobody runs through a whole game with that on the screen.
-        let word = '', at = -9; const asks = () => { at = g.clock.tick; const [need, greet] = what(g, w, m, T); word = need || (w.pacing < 2.2 ? greet : ''); u.prefer = need && need !== CLIMB() ? 1.5 : -1.2 /* whatever else there is to use comes before a hug, and before a way up */; return word }
+        let word = '', at = -9; const asks = () => { at = g.clock.tick; const [need, greet] = what(g, w, m, T); word = need || (w.pacing < 2.2 ? greet : ''); u.prefer = need && (need !== CLIMB() || m.motion.name === 'cups' /* he holds his hands for her */) ? 1.5 : -1.2 /* whatever else there is to use comes before a hug, and before a way up that may be meant */; return word }
         const u = { r: 2.4, prefer: 0, when: (who: Entity) => who === w && !w.skills.by!.carries /* that is thrown first */ && !m.skills.by!.made && (g.clock.tick - at >= 6 ? asks() : word) !== '', label: () => word, run: () => { if (!w.skills.by!.with(m)) did(sourceOf(word), w, m) /* else the move says it */ } }; g.use(m, u)
         // What was done is told by the move that does it, as they have hold of each other: whoever has begun it, and whatever the button says by then.
         const e = w as unknown as Entity; e.on('move', (name: string) => { const deed = DEEDS[name], P = deed ? bodyOf(w)?.pair : undefined; if (P?.lead.e !== w || P.mate.e !== m) return; const { does } = P; P.does = () => { does?.(); did(deed, w, m) } }); e.on('lift', (x: Entity) => { if (x === m) did('Carry', w, m) })
@@ -90,7 +91,7 @@ export const buddyPlugin: Plugin = {
     }
   },
   sceneStart(g: Game) { all.delete(g) },
-  tick(g: Game) { const l = all.get(g); if (l && g.clock.tick % EVERY === 0) for (const T of l) { if (!T.b.player && T.b.alive) minds(g, T, T.b, T.a); else if (!T.a.player && T.a.alive) minds(g, T, T.a, T.b) } },
+  tick(g: Game) { const l = all.get(g); if (l && g.clock.tick % EVERY === 0) for (const T of l) { if (T.a.asleep && T.b.asleep) continue /* far from everybody they rest side by side */; if (!T.b.player && T.b.alive) minds(g, T, T.b, T.a); else if (!T.a.player && T.a.alive) minds(g, T, T.a, T.b) } },
 }
 /** What somebody does by himself whom nobody plays. m: him, w: the other one. */
 function minds(g: Game, T: Two, m: Pal, w: Pal) {
@@ -103,7 +104,7 @@ function minds(g: Game, T: Two, m: Pal, w: Pal) {
   if (GLAD.has(job(w)) && d < 9) { stays(); T.glad = job(w); if (job(m) !== job(w)) { T.busy = g.time + 0.4; void m.do(job(w)) } return } if (T.glad) { by.quits(T.glad); T.glad = '' }
   if (T.o.follows === false || (m as unknown as Entity).brain /* that steers him */) return; T.stood = Math.hypot(w.vel.x, w.vel.z) < 0.4 ? T.stood + SECONDS : 0
   // The other one stands at a wall that is too high: he goes there first, turns his back to it and makes a step of his hands.
-  const uses = (w.player as unknown as { data: { $use?: { e?: unknown } } } | undefined)?.data.$use?.e, wall = T.stood > 0.6 && (!uses || uses === m /* else she wants something there, and not up */) && holds(m) && holds(w) && Math.abs(w.pos.y - m.pos.y) < 0.6 && lifts(m, w) ? wallOf(g, w) : undefined; if (wall) { const s = Math.sign((m.pos.x - w.pos.x) * wall.nz - (m.pos.z - w.pos.z) * wall.nx) || 1; wall.x += wall.nz * s * 0.45 * m.height; wall.z -= wall.nx * s * 0.45 * m.height } // beside whoever stands before it already
+  const uses = (w.player as unknown as { data: { $use?: { e?: unknown } } } | undefined)?.data.$use?.e, wall = T.stood > 0.6 && (!uses || uses === m /* else she wants something there, and not up */) && holds(m) && holds(w) && Math.abs(w.pos.y - m.pos.y) < 0.6 && lifts(m, w) ? wallOf(g, w, m) : undefined; if (wall) { const s = Math.sign((m.pos.x - w.pos.x) * wall.nz - (m.pos.z - w.pos.z) * wall.nx) || 1; wall.x += wall.nz * s * 0.45 * m.height; wall.z -= wall.nx * s * 0.45 * m.height } // beside whoever stands before it already
   if (wall) { const off = Math.hypot(wall.x - m.pos.x, wall.z - m.pos.z); if (off < 0.35) { stays(); m.yaw = Math.atan2(wall.nx, wall.nz); T.busy = g.time + 0.5; void m.do('cups') } else { T.follows = true; m.goTo([wall.x, wall.z], { near: 0.2 }) } return }
   // Out of the way of whoever comes running at him, to the side on which he stands already.
   const { x: vx, z: vz } = w.vel, v = Math.hypot(vx, vz), x = m.pos.x - w.pos.x, z = m.pos.z - w.pos.z; if (v > 1 && d < 2.4 && x * vx + z * vz > 0.7 * v * d) { const s = (x * vz - z * vx > 0 ? 1.4 : -1.4) / v; T.follows = true; m.goTo([m.pos.x + vz * s, m.pos.z - vx * s], { near: 0.2, look: w }); return }

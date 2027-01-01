@@ -6,6 +6,7 @@ import { Captions } from './captions'
 import type { Game, Plugin, SceneFn } from '../game'
 import { Entity } from '../core/entity'
 import { Player } from '../input/input'
+import type { Offer } from '../input/touch'
 import { check, fail, guard, pickNamed, warn } from '../core/errors'
 import { clamp } from '../core/math'
 import type { HowtoCardOptions } from './howto'
@@ -380,7 +381,7 @@ export const uiPlugin: Plugin = {
     Object.defineProperty(Player.prototype, 'hud', { configurable: true, get(this: Player) { return this.g.ui.hudOf(this) } })
     ui.start()
   },
-  sceneStart(g) { g.ui.studio.forget(); g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number, card?: CardOptions) => g.ui.shell.wipe(way, seconds, card)); g.on('split', () => g.ui.divide()); g.on('controls', () => g.ui.look()); g.on('device', () => { g.ui.room.turn++ /* other buttons in the words, wider or narrower */ }); g.on('filming', () => g.ui.gate()); g.on('usable', (p: Player, u: { label: string; action: string; hold?: number; got?: () => number } | null) => { if (p.local && !p.bot && !g.ui.touch && !g.attract?.now) p.hud.prompt(u?.label ?? null, u?.action, u?.hold ? u.got ?? (() => p.input.held(u.action) / u.hold!) : undefined) }); g.on('death', (e: Entity) => { const p = g.players.find((x) => x.entity === e && !x.bot); if (p) g.ui.shell.old(g.players.some((x) => !x.bot && x.entity?.alive) ? p : undefined) }); g.on('resume', () => g.ui.shell.old()); g.on('hurt', (e: Entity, i: any) => { if (i?.amount > 0 && !i.soft) for (const p of g.players) if (p.entity === e && p.local && !p.bot) g.ui.shell.startle(p) }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
+  sceneStart(g) { g.ui.studio.forget(); g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number, card?: CardOptions) => g.ui.shell.wipe(way, seconds, card)); g.on('split', () => g.ui.divide()); g.on('controls', () => g.ui.look()); g.on('device', () => { g.ui.room.turn++ /* other buttons in the words, wider or narrower */ }); g.on('filming', () => g.ui.gate()); g.on('usable', (p: Player, u: Offer | null, others?: Offer[]) => { if (!p.local || p.bot || g.ui.touch || g.attract?.now) return; p.hud.prompt(u?.label ?? null, u?.action, u?.hold ? u.got ?? (() => p.input.held(u.action) / u.hold!) : undefined); if (others) p.hud.others(others) }); g.on('death', (e: Entity) => { const p = g.players.find((x) => x.entity === e && !x.bot); if (p) g.ui.shell.old(g.players.some((x) => !x.bot && x.entity?.alive) ? p : undefined) }); g.on('resume', () => g.ui.shell.old()); g.on('hurt', (e: Entity, i: any) => { if (i?.amount > 0 && !i.soft) for (const p of g.players) if (p.entity === e && p.local && !p.bot) g.ui.shell.startle(p) }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
   sceneReady(g) { g.ui.divide(); g.ui.shell.sceneReady() },
   tick(g, dt) { g.ui.shell.stepping = true; g.ui.nav.tick(); g.ui.talk.tick(dt); g.ui.boxes.tick(); if (!g.demo) for (const h of g.ui.huds) h.tick(dt) },
   frame(g, dt) { g.ui.quarter(dt); g.ui.frame(dt); (g.ui.captions ??= new Captions(g)).frame(dt) },

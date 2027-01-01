@@ -19,7 +19,7 @@ import { Round } from './motion/join'
 import { Runner } from './motion/runner'
 import type { SkillsToday } from './motion/skills-today'
 import { gearOf, letsGo, ruled, Skills, type HeroOptions } from './skills'
-import { loadsOf, makeCarry, stepLoads, type CarryOptions } from './carry'
+import { cargoOf, loadsOf, makeCarry, stepLoads, type CarryOptions } from './carry'
 import { makeBar, makeBars, makeLadder, makePole, makeRail, makeUpdraft, Rope, showGlider, showWheel, type BarOptions, type BarsOptions, type LadderOptions, type PoleOptions, type RailOptions, type RopeOptions, type UpdraftOptions } from './gear'
 import { clearDrops, dropShadows } from './drop'
 import { makeRun, runsOf, type Run, type RunOptions } from './run'
@@ -82,6 +82,7 @@ export class Hero extends Prop {
   get grounded() { return this.walker.mover.grounded }
   get swimming() { return this.walker.swimming }
   /** Flat speed in metres per second. */ get pacing() { return Math.hypot(this.vel.x, this.vel.z) }
+  /** Whom or what it carries. */ get carries(): Entity | undefined { return cargoOf(this) }
   /** What it is doing: 'stand', 'walk', 'run', 'jump', 'fall', 'dash', 'wall', 'hang', 'climb', 'glide' …. Animate your model by it. */ get doing() { return this.skills.doing }
   /** Middle of the body, for aiming and effects. */ get center() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.height * 0.5, p.z) }
   /** Where the eyes are. */ get eyes() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.eye, p.z) }

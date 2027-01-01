@@ -7,6 +7,7 @@ import { clamp, wrapAngle, yawOf } from '../../core/math'
 import { STEP, type Handle } from '../../core/time'
 import type { Door } from '../../world/level/doors'
 import { GROUPS } from '../../physics/physics'
+import { sourceOf } from '../../ui/lines'
 import { Prop } from '../../world/props'
 import { handsOf, type Body, type Lead } from './body'
 import { clearOf, gripPlace, gripWay, guess, lieOf, opened, spotOn, TwistKnob, type How, type Spot } from './knobs'
@@ -165,10 +166,17 @@ export class Work {
   /** His hands let go of it, though the thing goes on. */ lets(b: Body) { if (this.limbs.length) { b.drop(); this.limbs.length = 0 } }
   /** Where the places on it were before they were moved about. */ homes?: { left: V3; right: V3 }
 }
-/** What g.use says that a thing does. */
+/** What g.use offers. */
+interface Offer { e: Entity; done: boolean; o: { label?: string | ((who: Entity) => string); how?: How | false; once?: boolean; when?(who: Entity): boolean; run(who: Entity, self: Entity): void } }
+/** The one that is about this thing. There may be several, as with a friend to whom one talks and who also gives a leg up: then that which speaks of the move he makes, and of somebody no other one. */
+function offerOf(b: Body, e: Entity): Offer | undefined {
+  const l = (b.e.g as { _usable?: Offer[] })._usable?.filter((x) => x.e === e) ?? []; if (l.length < 2) return l[0]; const { name } = b.asking ?? b.now.x
+  return l.find(({ done, o: { how, label } }) => !done && (how || guess(e, sourceOf(typeof label === 'function' ? label(b.e) : label ?? ''))) === name) ?? (e.actor ? undefined : l.find((x) => !x.done) ?? l[0])
+}
 /** Can it still be worked on? What g.use offers says so with when: whoever holds the button does not dig on where there is nothing left to dig. */
-export const asks = (b: Body, e: Entity): boolean => { const u = ((b.e.g as any)._usable as { e: Entity; done: boolean; o: { when?(who: Entity): boolean } }[] | undefined)?.find((x) => x.e === e); return !u || !u.done && u.o.when?.(b.e) !== false }
-export const runOf = (b: Body, e: Entity): (() => void) | undefined => { const u = ((b.e.g as any)._usable as { e: Entity; done: boolean; o: { once?: boolean; run(who: Entity, self: Entity): void } }[] | undefined)?.find((x) => x.e === e && !x.done); return u && (() => { if (u.o.once) u.done = true; u.o.run(b.e, e); e.emit('interact', b.e) }) }
+export const asks = (b: Body, e: Entity): boolean => { const u = offerOf(b, e); return !u || !u.done && u.o.when?.(b.e) !== false }
+/** What the game wants to happen when he has done it. */
+export const runOf = (b: Body, e: Entity): (() => void) | undefined => { const u = offerOf(b, e); return u && !u.done ? () => { if (u.o.once) u.done = true; u.o.run(b.e, e); e.emit('interact', b.e) } : undefined }
 
 // ---- getting there ----
 /** Seconds without coming nearer after which he is as near as he gets, and that he goes round what stands in his way at most; metres to its side at which he looks for a way past it. */

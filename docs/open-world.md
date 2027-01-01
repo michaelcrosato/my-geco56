@@ -34,7 +34,7 @@ All of docs world holds: `[x, z]`, `world.spots`, `flat`, `g.level(…, { at: [x
 
 What you build is drawn until it is a pixel small. For small things: `far: 200`.
 
-Whoever is more than 400 m from every player, through a portal too, and from every camera of `g.view` **rests**: people, creatures and parked cars, large ones farther off. They take no steps, are not drawn, and are up again before anybody could see it. What has to go on says `{ sleeps: false }`; `e.asleep` tells.
+Whoever is over 400 m from every player, through a portal too, and every camera of `g.view` **rests**: people, creatures, parked cars, large ones farther off. They take no steps, are not drawn, and wake before anybody sees it. Friends of `g.buddies`, companions and whoever was sent somewhere go on, as does `{ sleeps: false }`; `e.asleep` tells.
 
 ## Maps
 ```ts
