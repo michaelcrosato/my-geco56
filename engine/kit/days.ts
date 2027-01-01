@@ -22,6 +22,7 @@ import type { Weather } from './field/rules'
 import { keepsOf } from './keep'
 import { playerOf, putBack, seatOf, selfOf, standing } from './person'
 import { plain, pour } from './point'
+import { plays, weathers } from './zone'
 
 export interface DaysOptions {
   /** Minutes from waking up to the latest bedtime. Default 14. */ minutes?: number
@@ -181,9 +182,9 @@ export class Days {
     const { g, o } = this, s = this.season; if (this.o.weather !== false) this.sky(seconds); if (this.wasSeason !== s) { if (o.land !== false && this.seasons.length > 1) seasoned(g, s, seconds); if (this.wasSeason) g.emit('season', s, this); this.wasSeason = s; if (this.playing) this.tune() }
   }
   private playing = false
-  private tune() { const { g } = this; g.music?.(TUNES[this.season], { fade: 3 }) }
+  private tune() { plays(this.g, TUNES[this.season], { fade: 3 }) }
   private sky(seconds: number) {
-    const { g, today: T } = this, now: WeatherName = FALLS.has(T.weather) ? this.falls(this.hour) ? T.weather : this.hour < T.from ? 'cloudy' : 'fair' : T.weather, white = this.o.land !== false && this.season === 'winter' && this.seasons.length > 1 ? 0.85 : undefined, key = `${now}${white}`; if (key === this.wasWeather || !g.sky) return; this.wasWeather = key; g.sky.set({ weather: now, snowed: white ?? 0, time: this.sunAt(this.hour) }, seconds)
+    const { g, today: T } = this, now: WeatherName = FALLS.has(T.weather) ? this.falls(this.hour) ? T.weather : this.hour < T.from ? 'cloudy' : 'fair' : T.weather, white = this.o.land !== false && this.season === 'winter' && this.seasons.length > 1 ? 0.85 : undefined, key = `${now}${white}`; if (key === this.wasWeather || !g.sky) return; this.wasWeather = key; weathers(g, { weather: now, snowed: white ?? 0, time: this.sunAt(this.hour) }, seconds)
   }
   /** @internal Everything as it was written down. */
   resumes(N: DaysNote) {

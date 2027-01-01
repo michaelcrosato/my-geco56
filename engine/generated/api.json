@@ -47360,12 +47360,12 @@
     "music": {
      "type": "string | MusicOptions | null",
      "optional": true,
-     "doc": "Music while one is there: a track, { style: 'western' }, or null for silence. It fades over, and what played before comes back. Every device plays that of its own player."
+     "doc": "Music while one is there: a track, { style: 'western' }, or null for silence. It fades over, and what played before comes back, or what was asked for meanwhile. Every device plays that of its own player."
     },
     "sky": {
      "type": "SkyOptions",
      "optional": true,
-     "doc": "Weather and air of the place: { weather: 'fog', haze: 2 }. They go over softly, and what was before comes back. With several players the place where most of them are has its way, for all alike."
+     "doc": "Weather and air of the place: { weather: 'fog', haze: 2 }. They go over softly, and what was before comes back, or what was asked for meanwhile; the weather of g.days goes on outside. With several players the place where most of them are has its way, for all alike."
     },
     "camera": {
      "type": "Pick<CameraHintOptions, 'distance' | 'height' | 'pitch' | 'yaw' | 'fov' | 'look' | 'share'>",
@@ -48471,6 +48471,10 @@
   },
   "installTrack": {
    "sig": "installTrack(g: Game): void",
+   "doc": ""
+  },
+  "kept": {
+   "sig": "kept: (was: SkyOptions, o: SkyOptions) => SkyOptions",
    "doc": ""
   },
   "landOf": {

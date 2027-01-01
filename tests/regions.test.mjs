@@ -1,6 +1,7 @@
 // Regions of the land: the rules know exactly what is seen, all machines agree, a front runs as fast as it was told, walls stop it, frost carries, places have names, and nothing of it is left in the next round.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
+import { bare } from '../tools/bare.mjs'
 import { play } from './harness.mjs'
 
 const BLIND = { blind: true }, LAND = `g.world({ biome: 'meadow', size: 120, landmarks: false, trees: 0, details: 0, water: false, paths: false, flat: [{ at: [0, 0], r: 50 }] });`, ME = `g.state.a = g.character('toy_knight', { pos: [0, 0] });`
@@ -130,6 +131,16 @@ test('a cellar has its own regions: what lies on the land keeps out of it, what 
   assert.deepEqual([r.yard, r.room, r.below], ['110 mud', '010 mud', '001 dirt'], JSON.stringify(r)); assert.deepEqual(r.warm, [0, 1], 'no snow stays on warm earth'); assert.ok(r.swept < 0.1 && r.share > 0.3 && r.share < 0.8 && r.beside < 0.1 && r.later > 0.9 && Math.abs(r.floor) < 0.2, JSON.stringify(r)); assert.deepEqual(r.drift, [0, 1, 'snow']); const said = (await s.errors(true)).join('\n'); assert.match(said, /this veil lies on the land, and that place in a cellar/); assert.match(said, /that room has a roof, and this snow lies on the land/); await s.close()
 })
 
+test('while somebody is in a place with an air and music of its own the day goes on outside, and he finds its weather when he leaves; what the game asks for meanwhile counts at once and stays, and the sky comes back with all that was asked of it', async () => {
+  const BOG = `const S: any = g.state; S.$h = g.character('ranger_f', { pos: [0, 0], control: true }); g.zone({ pos: [0, 40], r: 9, sky: { weather: 'fog' }, music: { style: 'dungeon' }, seconds: 0.5 })`, by = async (code) => {
+    const s = await bare(`g.plane({ size: 200 }); ${code}`), { g } = s; return { s, g, at: async (z) => { const h = g.state.$h; h.pos.set(0, h.pos.y, z); h._snap(); for (let i = 0; i < 60; i++) { await s.tick(1); g._frame(1 / 60, 1, true) } const { time, ...sky } = JSON.parse(JSON.stringify(g.sky._said())), [{ style, seed }] = g.music._asked(); return [sky, style, seed] } }
+  }
+  const own = await by(`g.sky({ time: 9, weather: 'rain', amount: 0.3 }); g.music({ style: 'folk' }); ${BOG}`), drizzle = [{ weather: 'rain', amount: 0.3 }, 'folk', undefined], fog = [{ weather: 'fog' }, 'dungeon', undefined], storm = [{ weather: 'storm', clouds: 0.9 }, 'epic', undefined]
+  for (const [z, want] of [[0, drizzle], [40, fog], [0, drizzle], [40, fog]]) assert.deepEqual(await own.at(z), want); own.g.sky.set({ weather: 'storm', clouds: 0.9 }, 1); own.g.music({ style: 'epic' }); for (const [z, want] of [[40, storm], [0, storm], [40, fog], [0, storm]]) assert.deepEqual(await own.at(z), want); assert.deepEqual(own.s.errors(), []); await own.s.close()
+  const { s, g, at } = await by(`${BOG}; S.$d = g.days({ minutes: 20, length: 1, report: false, weather: () => 'rain' })`), { $d: d } = g.state, now = async (z) => { const [, style, seed] = await at(z); return [g.sky.now.weather, style, seed] }, [, folk, seed] = await now(0)
+  assert.deepEqual(await now(0), ['cloudy', folk, seed]); assert.deepEqual((await now(40)).slice(0, 2), ['fog', 'dungeon']); d.hour = d.today.from + 0.5; assert.deepEqual((await now(40)).slice(0, 2), ['fog', 'dungeon'], 'it rains by now, but not in there'); assert.deepEqual(await now(0), ['rain', folk, seed])
+  await now(40); void d.sleep(); for (let i = 0; i < 40 && d.day < 2; i++) await s.run(0.5); const next = await now(0); assert.ok(next[2] !== seed, `${d.season} sounds like the season before`); assert.deepEqual(s.errors(), []); await s.close()
+})
 test('a zone with a name greets at the first visit only, tells the rules, and brings its own sky, which goes with it', async () => {
   const s = await play(`${LAND} g.sky({ time: 'noon', weather: 'clear' }); const a = g.state.a = g.character('toy_knight', { pos: [0, 0], control: true }); g.state.log = []; g.state.found = []; g.on('place', (who, now, was) => g.state.log.push([now ?? '', was ?? ''])); g.on('found', (p) => g.state.found.push(p.name)); g.zone({ pos: [0, 40], r: 14, name: 'Old mill', text: 'Nobody has ground here for years', sky: { weather: 'fog' }, seconds: 1, enter: () => { g.state.in = true } }); g.zone({ pos: [0, 44], r: 4, name: 'Cellar' })`, BLIND)
   const r = await s.eval(async (g) => { const { a } = g.state, go = async (z) => { a.pos.set(0, g.groundAt(0, z), z); await __geco.run(2) }; await go(0); const before = [g.place() ?? '', g.sky.now.weather]; await go(30); const mill = [g.place(a), g.sky.now.weather, g.state.in]; await go(44); const cellar = [g.place(), g.sky.now.weather]; await go(0); await go(30); await go(0); return { before, mill, cellar, after: [g.place() ?? '', g.sky.now.weather], log: g.state.log.length, found: g.state.found, map: g.map.places.map((p) => [p.name, p.found]), else: g.place([0, 44]) } })
