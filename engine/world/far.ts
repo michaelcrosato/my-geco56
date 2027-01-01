@@ -67,13 +67,15 @@ struct Out { @location(0) color: vec4f, @location(1) slope: vec4f }
 }` })
 /** So many pixels high a photo is: that of a tree which came as a model, or one that grew in flora.ts. */
 const high = (quality: { name: string }, grown: boolean) => (quality.name === 'low' ? 128 : 256) / (grown ? 2 : 1)
+/** So far off the trees of a large land begin to go down into the colour of its woods, and there they are gone. One for all of them, for the quality of the picture may change in the middle of play. */
+export const ENDS = { value: new Vector2(1, 1) }
 /** From so many metres on a tree of this radius that grew here is no higher in the picture than its photo. (Seen through a lens of 60 degrees in a picture 1080 pixels high: see offAt() in render/stand.ts.) */
 export const flatFrom = (quality: { name: string; rough: [number, number] }, radius: number) => radius * 2048 / high(quality, true) * quality.rough[0]
 interface Flat { sheets: Sheet[]; part: CrowdPart; /** Takes its photos; false if some shader was not there yet. */ take: (loose: boolean) => boolean; taken: boolean; /** Is the shader there as well that shows them? */ shown: boolean }
 const known = new Map<string, Flat>()
 
 /** The part a crowd draws for the farthest copies of a tree. leaves: the pictures on it, if it grew in flora.ts. */
-export function flatPicture(g: Game, name: string, parts: CrowdPart[], leaves?: unknown, /** So far off it begins to shrink, and there it is gone. */ ends?: { value: { x: number; y: number } }): CrowdPart {
+export function flatPicture(g: Game, name: string, parts: CrowdPart[], leaves?: unknown, ends?: typeof ENDS): CrowdPart {
   const had = known.get(name); if (had) return { ...had.part, geo: had.part.geo.clone() }
   let R = 0.5, hi = 1; for (const p of parts) { const a = listOf(p.geo.attributes.position, 3); for (let i = 0; i < a.length; i += 3) { R = Math.max(R, Math.hypot(a[i], a[i + 2])); hi = Math.max(hi, a[i + 1]) } }
   // The same frame for all of them: as high as the tree looks from above, where its width counts as well.
@@ -93,10 +95,10 @@ export function develop(g: Game) {
   for (const f of known.values()) if (!f.taken) { if (!(f.taken = f.take(true))) return; const m = new Mesh(f.part.geo, f.part.material); m.receiveShadow = true; void g.render.pipeline.foresee([m], cam, true).then(() => { f.shown = f.taken }); if (!g.render.gpu.hurry || g.sceneName === 'title') return }
 }
 /** The card turns to the eye and shows the side of the tree that is nearest to what the eye would see. Half-way between two sides one gives way to the other. half: so high its middle stands. R: how wide it is. */
-function picture([tFlat, tSlope]: Sheet[], half: number, R: number, grown: boolean, ends?: { value: { x: number; y: number } }) {
+function picture([tFlat, tSlope]: Sheet[], half: number, R: number, grown: boolean, ends?: typeof ENDS) {
   const m = new MeshLambertMaterial({ side: DoubleSide, alphaTest: 0.4 }); m.name = 'far tree'; m.alphaToCoverage = true; m.userData.leaf = true
   return hook(m, {
-    name: 'far tree', uniforms: { tFlat: { value: tFlat }, tSlope: { value: tSlope }, half: { value: half }, wide: { value: R }, ...(ends ? { ends: { value: new Vector2(ends.value.x, ends.value.y) } } : {}) }, flags: { ENDS: !!ends, ONE_FACE: 1, CUTS: 1, GROWN: grown, SIDES, LIFT: LIFT.toFixed(2), KEEP_SNOW: '0.72', KEEP_WET: '0.35' /* as much as a tree that sways in the wind */ }, vary: 'out: vec3f, up: vec3f, @flat side: vec2i, @flat next: f32, @flat clear: f32', defs: '#include leaving, season\nvar<private> open: f32;',
+    name: 'far tree', uniforms: { tFlat: { value: tFlat }, tSlope: { value: tSlope }, half: { value: half }, wide: { value: R }, ...(ends ? { ends } : {}) }, flags: { ENDS: !!ends, ONE_FACE: 1, CUTS: 1, GROWN: grown, SIDES, LIFT: LIFT.toFixed(2), KEEP_SNOW: '0.72', KEEP_WET: '0.35' /* as much as a tree that sways in the wind */ }, vary: 'out: vec3f, up: vec3f, @flat side: vec2i, @flat next: f32, @flat clear: f32', defs: '#include leaving, season\nvar<private> open: f32;',
     world: /* wgsl */`
       let ex = vec3f(o.a.x, o.b.x, o.c.x); let ey = vec3f(o.a.y, o.b.y, o.c.y); let ez = vec3f(o.a.z, o.b.z, o.c.z); let mid = vec3f(o.a.w, o.b.w, o.c.w) + ey * m.half; let way = g.eye - mid + vec3f(1e-4, 0, 0); let to = normalize(vec3f(way.x, 0, way.z)); let high = atan2(way.y, length(way.xz)); let turned = atan2(dot(to, normalize(ex)), dot(to, normalize(ez))) / (2.0 * PI) * $SIDES.0; let i = floor(turned + 0.5);
       let row = step(0.5, high / $LIFT); let near = i32(wrap(i, $SIDES.0)); let above = 0.5 * smoothstep(0.12, 0.0, abs(high / $LIFT - 0.5)); let beside = 0.5 * smoothstep(0.4, 0.5, abs(turned - i)); v.next = max(above, beside);
