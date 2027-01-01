@@ -267,7 +267,7 @@ export class Game {
     this._plugins('sceneStart'); if (visits.awaited()) await visits.ready() /* not before the dice are set: a session lends its own for just as long as this takes to begin */
     try { await this.build(make(this, params ?? {}), round, `scene "${name}"`) } catch (e) { report(e, `scene "${name}"`) }
     this._plugins('sceneReady')
-    this.inTick = false; if (!hold) for (const p of this.byOrder!) if (p.sceneBuilt) await Promise.resolve(p.sceneBuilt(this)).catch((e) => report(e, `${p.name} sceneBuilt`)); if (this.round !== round) return; if (!first) giveBack(this.scene)
+    this.inTick = false; if (!hold) for (const p of this.byOrder!) if (p.sceneBuilt) await Promise.resolve(p.sceneBuilt(this)).catch((e) => report(e, `${p.name} sceneBuilt`)); if (this.round !== round) return; this.made(); if (!first) giveBack(this.scene)
     if (this.hidden) return // it went on by itself while nobody saw it: whoever began that shows what stands in the end
     if (this._ahead) { const run = this._ahead; this._ahead = undefined; this.hidden = true; await run().catch((e) => report(e, `scene "${name}"`)); this.hidden = false; if (this.next) return }
     mark('built'); if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)
@@ -350,7 +350,7 @@ export class Game {
     for (const e of this.entities) { const { x, y, z } = e._pos; if (!Number.isNaN(x + y + z)) continue; report(new Error(`${e.label} has a NaN position.\n  Fix: something wrote undefined or 0 / 0 into its pos or vel. It was put back where it was.`)); e.pos.copy(e._p0); if (Number.isNaN(e.pos.x + e.pos.y + e.pos.z)) e.pos.set(0, 5, 0); e.vel.set(0, 0, 0) }
     // Code after an await belongs to this step too.
     if (this.clock.woke) { this.clock.woke = false; for (let i = 0; i < 24; i++) await null }
-    this.inTick = false
+    this.inTick = false; this.made()
     if (this.next && this.clock.time >= this.next.at) await this._follow()
   }
   /** A step in which the world stands. */
@@ -369,8 +369,11 @@ export class Game {
   }
 
   // ---- bookkeeping ----
+  /** What has come into the world since the last step. */ private fresh: Entity[] = []
+  /** No picture has shown it yet, so it is as it was made: rules may measure it later. */
+  private made() { if (!this.fresh.length) return; for (const e of this.fresh) e._whole(); this.fresh.length = 0 }
   /** @internal */ _add(e: Entity) {
-    this.entities.push(e); this._retag(e); this.scene.add(e._ob)
+    this.entities.push(e); this.fresh.push(e); this._retag(e); this.scene.add(e._ob)
     if (this.entities.length === 3000) warn('There are 3000 entities.', 'Use g.scatter() for scenery, and e.remove() or life for bullets and debris.')
   }
   /** @internal Everything that goes on by itself: loops, listeners, timers, what can be used, each with what ends it and whom it belongs to, if to somebody. Two such lists tell what has begun in between. A loop of the engine's own says for whom it runs: fn.of = e. */

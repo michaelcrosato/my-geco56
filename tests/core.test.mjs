@@ -1,5 +1,6 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
+import { bare } from '../tools/bare.mjs'
 import { play } from './harness.mjs'
 
 test('bodies fall and land; the same seed plays out the same way', async () => {
@@ -25,6 +26,17 @@ test('where a mouse points a machine finds out for itself, and nothing of that i
     await s.page.waitForFunction(() => window.__geco.g.state.trace, null, { timeout: 60000 }); const trace = await s.eval((g) => g.state.trace); assert.deepEqual(await s.errors(), []); await s.close(); return trace
   }
   assert.deepEqual(await at(true), await at(false))
+})
+test('what pictures turn is measured as it was made, however many of them there were: by the hands of whoever uses it and by what it breaks into, the sails of a mill too; the picture is left as it was, and whoever rides on a thing is no part of it', async () => {
+  const play = async (often) => {
+    const s = await bare(`g.plane({ size: 90 }); const S: any = g.state, G = new THREE.Group(), part = (size: number, y: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshStandardMaterial()); m.position.y = y; G.add(m); return m }; part(1, 0.5); const gem = S.$gem = part(0.4, 1.4), e = S.$e = g.add(G, { pos: [0, 5], body: 'static' }), h = S.$h = g.character('ranger_f', { pos: [0, 0], control: true, skills: true } as any)
+      g.frame((dt) => { gem.position.set(Math.cos(g.time * 7) * 2, 1.4 + Math.sin(g.time * 5), 0); gem.rotation.y += dt * 9 }); g.use(e, { label: 'Pray', run: () => { S.n = (S.n ?? 0) + 1 } }); g.update(() => { const far = h.dist(e) > 1.3; g.player.input.set({ dir: { x: 0, z: far ? 1 : 0 }, press: !far && g.clock.tick % 50 === 0 ? ['interact'] : [] }) })
+      const mill: any = g.prop('windmill', { pos: [30, 0] }); mill.spin(3); g.after(1, () => { g.shatter(mill); S.$bits = g.all('debris').map((b) => b.pos.toArray()) })`, { config: `controls: ['hero', 'interact', 'crouch']` })
+    for (let i = 1; i <= 300; i++) { await s.tick(1); if (often && i % often === 0) s.g._frame(often / 60, 1 / often) } assert.deepEqual(s.errors(), []); return s
+  }, end = async (often) => { const s = await play(often), { $h: h, $bits: bits, n } = s.g.state; await s.close(); assert.ok(n > 1 && bits.length > 5, `${n} prayers, ${bits.length} pieces`); return [h.pos.toArray(), h.yaw, bits] }
+  const none = await end(0); assert.deepEqual(await end(1), none); assert.deepEqual(await end(3), none)
+  const s = await play(1), { $e: e, $gem: gem } = s.g.state, tree = () => e._true((ob) => { let n = 0; ob.traverse(() => n++); return n }), all = tree(), was = [gem.rotation.y, gem.matrixWorld.toArray()]; assert.ok(was[0] > 9); e.attach(s.g.character('ranger_f', { pos: [9, 9] })); assert.equal(tree(), all); assert.equal(e.object.children.length, 3)
+  assert.equal(e._true(() => gem.matrixWorld.elements[12]), 0); assert.deepEqual([gem.rotation.y, gem.matrixWorld.toArray()], was); await s.close()
 })
 test('whatever is made, moved and taken away in a step, questions of the physics are answered', async () => {
   const s = await play(`for (let i = 0; i < 9; i++) g.box({ pos: [i * 7 - 28, 0, (i * 13) % 40 - 20], size: 2 }); const l: any[] = []; g.state.blind = []; g.update(() => {
@@ -99,6 +111,11 @@ test('what stands on something looks, points and turns as the world sees it, whe
   const s = await play(`const boat = g.box({ size: [3, 1, 6], pos: [40, 0.5, 40], rot: Math.PI / 2, body: 'none' }), gun = g.state.gun = g.box({ size: 0.5, body: 'none' }); boat.attach(gun, [0, 1, 2])`)
   const r = await s.eval((g) => { const { gun } = g.state, l = (v) => [v.x, v.y, v.z].map((n) => Math.round(n * 100) / 100 + 0), out = [l(gun.place), l(gun.local(0, 0, 1)), l(gun.forward), l(gun.right), gun.sees([50, 40]), gun.sees([40, 50])]; gun.face([42, 60]); return [...out, l(gun.forward), l(gun.dirTo([42, 60]))] })
   assert.deepEqual(r, [[42, 1.5, 40], [43, 1.5, 40], [1, 0, 0], [0, 0, 1], true, false, [0, 0, 1], [0, 0, 1]]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('a bench of the game\'s own on board is sat on where it stands, wherever the ship lies', async () => {
+  const s = await bare(`g.plane({ size: 200 }); const box = (x: number, y: number, z: number) => new THREE.Mesh(new THREE.BoxGeometry(x, y, z), new THREE.MeshStandardMaterial()), ship = g.state.$ship = g.add(box(10, 0.4, 10), { pos: [50, 1, 30], rot: 1, body: 'kinematic' }), G = new THREE.Group(), seat = box(1.4, 0.45, 0.5); seat.position.y = 0.225; G.add(seat); const bench = ship.attach(g.add(G), [2, 0.2, 2])
+    const h = g.state.$h = g.character('ranger_f', { pos: [0, 0], control: true, skills: true } as any); h.pos.copy(ship.local(2, 0.25, 0.9)); h.yaw = ship.yaw; h._snap(); g.use(bench, { label: 'Sit', run: () => {} }); g.update(() => g.player.input.set({ press: g.clock.tick === 30 ? ['interact'] : [] }))`, { config: `controls: ['hero', 'interact', 'crouch']` })
+  await s.run(3); const { $h: h, $ship: ship } = s.g.state, at = h.place.clone().sub(ship.local(2, 0.2, 2)); assert.ok(at.length() < 0.8, `he sits ${at.length().toFixed(1)} m from it`); assert.deepEqual(s.errors(), []); await s.close()
 })
 test('a boat that has turned round can still roll', async () => {
   const s = await play(`const boat = g.box({ pos: [0, 1, 0], size: [1, 1, 3], rot: 2.6 }); g.frame(() => { boat.object.rotation.z = 0.2 }); g.state.up = () => new THREE.Vector3(0, 1, 0).applyQuaternion(boat.object.quaternion).y; g.state.yaw = () => boat.object.rotation.y`)
