@@ -56,6 +56,9 @@ function roomIn(B: Bounds, k: number): Float32Array { let l = B.get(k); if (l &&
 
 type Wall = (x0: number, z0: number, x1: number, z1: number) => boolean
 
+/** By square: how many of its places count, and which if not all do; and how much lay on them when somebody asked last, in which tile and at which turn of that. */
+export type Counted = Map<number, { readonly many: number; readonly of?: Uint8Array; tile?: Tile; turn: number; sum: number }>
+
 export class Cells {
   /** One number for each square that is alike all over; what the others have stands in tiles. */ readonly even: Float32Array
   readonly tiles: (Tile | undefined)[]; /** How many there are. */ many = 0
@@ -99,13 +102,13 @@ export class Cells {
     const g = (c: number, d: number) => t && p + c < 32 && q + d < 32 ? t.a[(q + d) * SIDE + p + c] : this.get(i + c, j + d)
     return (g(0, 0) * (1 - a) + g(1, 0) * a) * (1 - b) + (g(0, 1) * (1 - a) + g(1, 1) * a) * b
   }
-  /** The mean over a rectangle of the land, 0 to 1. */
-  share(x0: number, z0: number, x1: number, z1: number, inside?: (x: number, z: number) => boolean): number {
+  /** The mean over a rectangle of the land, 0 to 1. known: where the same rectangle and the same places are asked for again and again, what has been found out of them so far. */
+  share(x0: number, z0: number, x1: number, z1: number, inside?: (x: number, z: number) => boolean, known?: Counted): number {
     const { n, side, cell } = this; let sum = 0, all = 0
     for (let v = Math.max(0, Math.floor((z0 - this.z0) / side)); v < n && this.z0 + v * side < z1; v++) for (let u = Math.max(0, Math.floor((x0 - this.x0) / side)); u < n && this.x0 + u * side < x1; u++) {
-      const k = v * n + u, t = this.tiles[k], X = this.x0 + u * side, Z = this.z0 + v * side, whole = !inside && X >= x0 && Z >= z0 && X + side <= x1 && Z + side <= z1
-      if (whole && !t) { sum += this.even[k] * ALL; all += ALL; continue }
-      for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) { const x = X + (i + 0.5) * cell, z = Z + (j + 0.5) * cell; if (!whole && (x < x0 || z < z0 || x > x1 || z > z1 || inside && !inside(x, z))) continue; sum += t ? t.a[j * SIDE + i] : this.even[k]; all++ }
+      const k = v * n + u, t = this.tiles[k], X = this.x0 + u * side, Z = this.z0 + v * side, counts = (i: number, j: number) => { const x = X + (i + 0.5) * cell, z = Z + (j + 0.5) * cell; return !(x < x0 || z < z0 || x > x1 || z > z1 || inside && !inside(x, z)) }
+      let c = known?.get(k); if (!c) { const whole = !inside && X >= x0 && Z >= z0 && X + side <= x1 && Z + side <= z1, of = whole ? undefined : new Uint8Array(ALL); let many = whole ? ALL : 0; if (of) for (let j = 0, q = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q++) if (counts(i, j)) { of[q] = 1; many++ } c = { many, of: many < ALL ? of : undefined, turn: -1, sum: 0 }; known?.set(k, c) }
+      if (!c.many) continue; all += c.many; if (!t) { sum += this.even[k] * c.many; continue } if (c.tile !== t || c.turn !== t.turn) { const { of } = c; let s = 0; for (let q = 0; q < ALL; q++) if (!of || of[q]) s += t.a[q]; c.sum = s; c.tile = t; c.turn = t.turn } sum += c.sum
     } return all ? sum / all : this.at((x0 + x1) / 2, (z0 + z1) / 2)
   }
 
@@ -265,11 +268,15 @@ export class Cells {
     if (this.rim < most) this.rim = Math.min(most, this.rim + by); const { even } = this
     for (let k = 0; k < even.length; k++) { const t = this.tiles[k]; if (!t) { if (even[k] < most) { even[k] = Math.min(most, even[k] + by); this.back[k] = 0; this.news(k) } continue } let some = false; for (let q = 0; q < ALL; q++) { const b = t.a[q]; if (b < most) { this.put(t, q, b, Math.min(most, b + by)); some = true } } if (some) this.touched(t); else if (!t.hot && t.a.every((v) => v === most)) this.close(t, most) }
   }
+  /** What has come as far as from there goes up to another amount at once. What lies lower was cleared, and stays so. */
+  lift(from: number, to: number) {
+    if (this.rim >= from) this.rim = Math.max(this.rim, to); const { even } = this; for (let k = 0; k < even.length; k++) { const t = this.tiles[k]; if (!t) { if (even[k] >= from && even[k] < to) { even[k] = to; this.news(k) } continue } let some = false; for (let q = 0; q < ALL; q++) { const b = t.a[q]; if (b >= from && b < to) { this.put(t, q, b, to); some = true } } if (some) this.touched(t) }
+  }
   /** Everything loses so much of itself: what is not renewed goes by itself. Each call does the squares whose turn it is. */
   fade(by: number) {
     const { even, now, burns } = this; if (this.rim > 0 && now % BEAT === 0) this.rim = Math.max(0, this.rim - by)
     for (let k = now % BEAT; k < even.length; k += BEAT) { const t = this.tiles[k]; if (!t) { if (even[k] > 0) { even[k] = Math.max(0, even[k] - by); this.back[k] = 1; this.news(k) } continue }
-      let left = 0; for (let q = 0; q < ALL; q++) { const b = t.a[q]; if (!b) continue; if (burns) { const s = t.since![q]; if (s ? s > 0 && now - s <= burns : b < 0.5) { left += b; continue } } /* it has only just caught fire */ const a = b - by < LEAST ? 0 : b - by; this.put(t, q, b, a); if (!a && t.since) t.since[q] = -now; if (b >= 0.5 && a < 0.5) { t.when[q] = -now; t.hot = now; this.edges.add(t) } left += a } if (!left && !t.hot) this.close(t, 0); else if (left) this.touched(t) }
+      let left = 0, some = false; for (let q = 0; q < ALL; q++) { const b = t.a[q]; if (!b) continue; if (burns) { const s = t.since![q]; if (s ? s > 0 && now - s <= burns : b < 0.5) { left += b; continue } } /* it has only just caught fire */ const a = b - by < LEAST ? 0 : b - by; this.put(t, q, b, a); some = true; if (!a && t.since) t.since[q] = -now; if (b >= 0.5 && a < 0.5) { t.when[q] = -now; t.hot = now; this.edges.add(t) } left += a } if (!left && !t.hot) this.close(t, 0); else if (left || some /* also by the last of it, or whoever asks for the share hears that there is some */) this.touched(t) }
   }
 }
 const WIDE = SIDE + 2, /** A square with a row of its neighbours all around. */ P = new Float64Array(WIDE * WIDE), OLD = new Uint8Array(WIDE * WIDE + WIDE), CUT = new Uint8Array(WIDE * WIDE), /** Since ever: such a place takes no part in growth before it is rid of it. */ LONG = -1e9
