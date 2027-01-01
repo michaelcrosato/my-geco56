@@ -190,16 +190,19 @@ export class Panes {
   }
   /** Seconds between two pictures of it, by how much of the display it covers. A small one in the picture of another costs as much as a large one, and nobody looks at it for long: weak devices paint it once a second. */
   private pace(s: Glimpse) { return s.pane.every || (s.of ? !/high|ultra/.test(this.name) ? 1 : s.share > 0.02 ? 1 / 16 : 1 / 4 : s.share > 0.06 ? 0 : s.share > 0.01 ? 1 / 32 : 1 / 16) }
-  /** Is somebody who plays about to walk through it? 1: he is right before it. */
-  private nears({ pane: p, by }: Glimpse): number { const who = p.exit && (by?.rig?.target as Entity | undefined)?.pos; return who ? clamp(1.2 - Math.hypot(who.x - p.at.x, who.z - p.at.z) / 2.5) : 0 }
+  /** Is somebody about to walk through it? 1: it fills more than half of what he sees, or he stands right before it. */
+  private nears({ pane: p, by, share }: Glimpse): number {
+    if (!p.exit) return 0; const large = clamp(share * 2.5 - 0.4), who = (by?.rig?.target as Entity | undefined)?.pos; if (!who) return large; _v.copy(who as Vector3).sub(p.at)
+    return Math.max(large, clamp((2 - Math.hypot(Math.max(0, Math.abs(_v.dot(p.right)) - p.wide / 2), Math.max(0, Math.abs(_v.dot(p.up)) - p.tall / 2), _v.dot(p.front))) / 1.3))
+  }
   /**
-   * How much it matters that it is painted now; 0: not yet. First comes what has no picture at all, then what shows less than is seen of it. After that the more of the display it fills and the nearer one comes to walking through it the sooner, and all the sooner the longer it has waited:
-   * so none has to wait for ever, and whoever has waited LONG comes before the door that one stands before.
+   * How much it matters that it is painted now; 0: not yet. First comes what has no picture at all, then what shows less than is seen of it. After that the door that somebody is about to walk through, nearly each time, and all others the sooner the more of the display they fill
+   * and the longer they have waited: so none has to wait for ever, and whoever has waited LONG comes before that door as well.
    */
   private claim(s: Glimpse, all: boolean): number {
-    const { pane: p, by, share, of } = s, old = this.time - s.at, none = s.at < 0 || p.now, bare = !of && !!by && !this.covers(s, by)
-    if (!none && !bare && !(all && p.every < Infinity) && old < (this.free && !of && !p.camera && share > 0.006 ? p.every : this.pace(s)) - 1e-3) return 0
-    return (none && !of ? 40 : 0) + (bare ? 20 : 0) + (old > LONG ? 3 : 0) + (0.02 + share + (of ? 0 : 0.3 * this.nears(s))) * (1 + Math.min(300, old * 30)) * (of ? 0.3 : 1)
+    const { pane: p, by, share, of } = s, old = this.time - s.at, none = s.at < 0 || p.now, bare = !of && !!by && !this.covers(s, by), near = of ? 0 : this.nears(s)
+    if (!none && !bare && !(all && p.every < Infinity) && old < (near > 0.5 || this.free && !of && !p.camera && share > 0.006 ? p.every : this.pace(s)) - 1e-3) return 0
+    return (none && !of ? 40 : 0) + (bare ? 20 : 0) + (old > LONG ? 3 : 0) + 1.6 * near + (0.02 + share) * (1 + Math.min(300, old * 30)) * (of ? 0.3 : 1)
   }
   /** Milliseconds that a picture of those who play takes the card, and one of a pane this thread, on the mean. */ private work = 0; private toll = 0; /** The card says that it has time left. */ private free = false
   /** Has those painted whose turn it is, before the pictures of those who play. all: everything, however long it takes, for a tool that wants one picture. */
