@@ -181,7 +181,7 @@ export interface Touch { point: Vector3; isInside: boolean }
 /** What physics wants of a landscape. One of kilometres (wide) is solid only where somebody moves; whoever looks further asks it for its heights, which come out the same whatever is solid just now. */
 export interface Land {
   touch(x: number, y: number, z: number, r: number, out: Touch): boolean; height(x: number, z: number): number; wide?: boolean
-  hold?(x: number, y: number, z: number, vx: number, vz: number): void; rest?(): void; cast?(from: Vector3, dir: { x: number; y: number; z: number }, most: number, normal?: Vector3): number
+  hold?(x: number, y: number, z: number, vx: number, vz: number): void; rest?(): void; /** Who is far from everybody who plays lies down. */ dozes?(): void; cast?(from: Vector3, dir: { x: number; y: number; z: number }, most: number, normal?: Vector3): number
   /** Every trunk and rock that stands within a rectangle: its foot, half its width and its height. */ trunks?(x0: number, z0: number, x1: number, z1: number, fn: (x: number, y: number, z: number, r: number, h: number) => void): void
 }
 export class Physics {
@@ -225,8 +225,8 @@ export class Physics {
   }
   /** One step of the library, of whatever length. What lies in an opening has it ask who meets whom: where nobody is there to answer it breaks for good (0.21), and with it the game. */
   private turn() { const { gates } = this; this.world.step(this.events, gates?.busy ? gates.hooks as RAPIER.PhysicsHooks : undefined) }
-  /** A land of kilometres gets solid under everybody who moves. */
-  private firm() { const { land } = this; if (!land?.wide) return; for (const e of this.g.entities) if (!e.parent && !e.asleep && (e.actor || (e as any)._move || e.body?.kind === 'dynamic' && !e.body.rb.isSleeping())) land.hold!(e.pos.x, e.pos.y, e.pos.z, e.vel.x, e.vel.z); land.rest!() }
+  /** A land of kilometres gets solid under everybody who moves. Whoever is new has not moved before the first step: a herd that is only just being set down all over it needs none of it. */
+  private firm(steps = false) { const { land } = this; if (!land?.wide) return; for (const e of this.g.entities) if (!e.parent && !e.asleep && (steps || e.age > 0) && (e.actor || (e as any)._move || e.body?.kind === 'dynamic' && !e.body.rb.isSleeping())) land.hold!(e.pos.x, e.pos.y, e.pos.z, e.vel.x, e.vel.z); land.rest!() }
   /** Touches that began in flush(), told with those of the next step. */ private early: [number, number, boolean][] = []
   /** Forgets one that is over before anybody was told of it: something was made in one place and then put in another. */
   private over(a: number, b: number) { const i = this.early.findIndex((m) => m[2] && (m[0] === a && m[1] === b || m[0] === b && m[1] === a)); if (i >= 0) this.early.splice(i, 1); return i >= 0 }
@@ -374,7 +374,7 @@ export class Physics {
   private filter(o: RayOptions) {
     const list = o.ignore ? (Array.isArray(o.ignore) ? o.ignore : [o.ignore]) : []
     if (!list.length && !o.tag && o.solid !== false) return undefined
-    return (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); if (!e) return o.solid !== false; if (list.includes(e)) return false; if (o.tag && !e.is(o.tag)) return o.solid !== false && e.body?.kind === 'static'; return true }
+    return (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); if (!e) return o.solid !== false && !(this.lasting && this.brief.has(c.handle)); if (list.includes(e)) return false; if (o.tag && !e.is(o.tag)) return o.solid !== false && e.body?.kind === 'static'; return true }
   }
   /** The first thing a line from a place in a direction meets. */
   ray(from: Place, dir: { x: number; y: number; z: number } | [number, number, number], o: RayOptions = {}): RayHit | undefined {
@@ -404,6 +404,8 @@ export class Physics {
     const p = toVec(a), d = toVec(b).sub(p), len = d.length()
     return len < 1e-6 || !this.ray(p, d, { max: len - 0.05, ignore, tag: '\u0000none' })
   }
+  /** @internal The same for what stands there at any time: on a land of kilometres trunks are solid only while somebody is near. */
+  clearForGood(a: Place, b: Place) { this.lasting = true; try { return this.clear(a, b) } finally { this.lasting = false } } private lasting = false
   /** Does a place lie inside the shape of this thing? */
   within(e: Entity, at: Place): boolean {
     this.flush(); const p = toVec(at); let on = false
@@ -444,7 +446,7 @@ export class Physics {
       b._flush()
       if (b._push.length) { for (const [f, at] of b._push) { const i = { x: f.x / 60, y: f.y / 60, z: f.z / 60 }; at ? b.rb.applyImpulseAtPoint(i, at, true) : b.rb.applyImpulse(i, true) } b._push.length = 0 }
     }
-    this.firm(); const { gates } = this; if (gates?.all.length || gates?.busy) gates.loosen(); this.turn(); this.dirty = false; this.fresh.clear()
+    this.land?.dozes?.(); this.firm(true); const { gates } = this; if (gates?.all.length || gates?.busy) gates.loosen(); this.turn(); this.dirty = false; this.fresh.clear()
     for (const b of this.bodies) if (b.kind === 'dynamic' && !b.rb.isSleeping()) b._read()
     const met = (h1: number, h2: number, started: boolean) => {
       const a = this.owners.get(h1), b = this.owners.get(h2)

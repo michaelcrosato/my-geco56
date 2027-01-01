@@ -30,7 +30,6 @@ import { Terrain } from './terrain'
 import { Wide, type Box } from './wide'
 import { bridge } from './wide/bridges'
 import { coneOf } from './wide/relief'
-import { doze } from './wide/doze'
 import type { Grid } from './wide/tile'
 import { Woods } from './wide/woods'
 import { trail } from './trail'
@@ -587,6 +586,7 @@ export interface WaterCall {
   splash(at: Place, power?: number): void
   /** Presses the water down, or lifts it, and leaves waves that carry whatever floats: g.water.press([4, 10], { r: 2, depth: 0.8 }). What moves in the water does so by itself. */
   press(at: Place, o?: PressOptions): void
+  /** @internal Its height without any waves. */ _still(x: number, z: number): number
   /** @internal Something fast goes from here to there: where it meets the water that jumps up. */ struck(from: Vector3, to: Vector3, power: number): void
   /** @internal A hull comes down on it, so fast and half as wide as r: that throws it to both sides, not up in the middle, where it would hide the boat. */ slapped(at: Vector3, power: number, vel: Vector3, r: number): void
   /** All of them. */ all: Water[]
@@ -632,6 +632,7 @@ export const worldPlugin: Plugin = {
       const before = loose ? 'g.scatter()' : fields.length ? 'g.grass()' : waters.length ? 'g.water()' : ''; if (before) warn(`g.world() came after ${before}, so the land does not know of that: it stands on the ground that was there before.`, `Call g.world() first, then ${before}.`); const early = g.entities.filter((e) => e._rests && !e.parent); live = new World(g, o); for (const e of early) e._raise(live.height(e.pos.x, e.pos.z)); if (o.prints !== undefined) g.prints.on = o.prints; g.prints.stamps.ahead(); for (const f of o.flat ?? []) if (f.ground) g.pave(f.ground, { at: f.at, r: f.r, height: f.height }); lost(g, live); return live }
     const water = ((o: WaterOptions = {}) => { check(o, 'WaterOptions', 'g.water'); const w = live ? live.pour(o) : new Water(g, o); waters.push(w); const apart = meet(w, waters); if (apart && g.tool.catalog) warn(`g.water(): between the pools at [${mid(w)}] and [${mid(apart.other)}] a gap of ${apart.gap.toFixed(1)} m stays dry: one looks down through it.`, 'Two waters with a gate between them touch right under it: let the area of one end where that of the other begins.'); if (g.tool.catalog && o.area) g.after(0.4, () => inspect(w, o)); return w }) as WaterCall
     water.all = waters; water.height = (x, z, t) => { let y = -Infinity; if (g._iced?.(x, z) !== undefined) return y; for (const w of waters) if (w.alive && w.kind !== 'ice') { const h = w.height(x, z, t); if (h > y) y = h } return y }
+    water._still = (x, z) => { let y = -Infinity; if (g._iced?.(x, z) !== undefined) return y; for (const w of waters) if (w.alive && w.kind !== 'ice') y = Math.max(y, w.still(x, z)); return y }
     /** What lies under a place, if anything does. */ const bed = (x: number, z: number) => g.physics.floor(x, z) ?? g.terrainHeight?.(x, z)
     // Most who ask walk on land, above the sea or a lake that ends somewhere: there the land itself says so, if there is no room under it.
     water.depth = (x, z) => { const y = water.height(x, z), land = y === -Infinity ? y : g.terrainHeight?.(x, z) ?? -Infinity; return y === -Infinity || land >= y && !g.physics.under(x, y, z) ? 0 : Math.max(0, y - (bed(x, z) ?? y - FATHOMS)) }; water.at = (x, z) => { let y = bed(x, z) ?? -Infinity, top: Water | undefined; for (const w of waters) if (w.alive) { const h = w.height(x, z); if (h > y) { y = h; top = w } } return top } 
@@ -649,7 +650,7 @@ export const worldPlugin: Plugin = {
   },
   sceneStart(g) { g.on('view', (_rig: unknown, eye: Eye) => { for (const w of waters) if (w.alive) w.viewed(eye) }) },
   sceneReady(g) { overhead(g); live?.settle(); for (const w of waters) w.head() },
-  tick(g, dt) { live?.rim.tick(); if (live?.soil.wide) doze(g); if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) { mixed(g); buried(g) } if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { live?.rise(); for (const w of [...waters]) tell(g, w); wakesOf(g).tick(); float(g, dt); plunge(g) } },
+  tick(g, dt) { live?.rim.tick(); if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) { mixed(g); buried(g) } if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { live?.rise(); for (const w of [...waters]) tell(g, w); wakesOf(g).tick(); float(g, dt); plunge(g) } },
   frame(g, dt, alpha) {
     const sea = highest((w) => w.wets), high = sea ? 0.1 + sea.look.waves * 0.3 : 0; ebbed = !sea ? -1e9 : Math.max(sea.level + high, ebbed < -1e6 ? -1e9 : ebbed - (0.012 + 0.025 * (ebbed - sea.level - high)) * Math.min(dt, 10)); GLOBALS.gTide.value.set(sea?.level ?? 0, sea ? ebbed - sea.level : 0, 0, 0)
     if (!live && !loose && !waters.length && !fields.length) return

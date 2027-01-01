@@ -59,6 +59,30 @@ test('whoever is far from every player rests: takes no steps and thinks nothing,
   const rests = async (f) => { await s.eval(f); await s.run(0.5); return s.eval((g) => g.state.far.asleep) }, spot = '[g.state.far.pos.x - 20, g.state.far.pos.z]'
   assert.deepEqual([await rests((g) => { g.player.entity.pos = [0, g.groundAt(0, 0), 0] }), await rests(`(g) => { g.state.door = g.portal({ at: [0, 6] }, { at: ${spot} }) }`), await rests((g) => { g.state.door[0].open = false }), await rests(`(g) => { const [x, z] = ${spot}; g.state.cam = g.view({ from: [x, g.groundAt(x, z) + 4, z], at: g.state.far }) }`), await rests((g) => { g.state.cam.on = false })], [true, false, true, false, true]); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('a herd all over the land rests from the first step on: nothing is made solid for it, no way is looked for, and no leg moves; the same for one that comes in play. Whoever is sent somewhere by the game gets up and gets there', async () => {
+  const s = await play(`${LAND('details: 0')}; const S = g.state, soil = S.w.soil as any, make = soil.make.bind(soil); S.fine = 0; soil.make = (l: number, i: number, j: number) => { if (!l) S.fine++; return make(l, i, j) }
+    S.herd = (n: number, from: number) => Array.from({ length: n }, (_, i) => { const a = i * 2.39996, r = from + i * 9; return g.creature('deer', { pos: [Math.cos(a) * r, Math.sin(a) * r], brain: { kind: 'wander' } }) }); S.deer = S.herd(140, 500); g.character('ranger_f', { pos: [0, 0], control: true }); S.smith = g.character('toy_knight', { pos: [0, 900] })`, { blind: true })
+  const r = await s.eval(async (g) => {
+    const S = g.state, solid = () => g.physics.brief.size, patches = () => [...g.nav.layers.values()].reduce((n, L) => n + L.patches.size, 0), legs = Object.getPrototypeOf(S.deer[0].legs), { tick } = legs; let steps = 0; legs.tick = function (dt) { if (this.e.asleep) steps++; return tick.call(this, dt) }
+    const start = { fine: S.fine, awake: S.deer.filter((e) => !e.asleep).length }; await __geco.tick(1); const first = solid(); await __geco.tick(239); const then = { patches: patches(), steps }
+    let more; g.after(0, () => { more = S.herd(40, 900) }); await __geco.tick(2); const late = { awake: more.filter((e) => !e.asleep).length, patches: patches(), solid: solid() }; await __geco.tick(60)
+    const rested = S.smith.asleep; let ok; S.smith.goTo([0, 920]).then((x) => { ok = x }); await __geco.run(8); const far = Math.hypot(S.smith.pos.x, S.smith.pos.z - 920); legs.tick = tick; return { start, first, then, late, steps, rested, ok, far, again: S.smith.asleep }
+  })
+  assert.ok(r.start.awake === 0 && r.start.fine < 160, `each asks for the ground under its own feet, and for no more: ${JSON.stringify(r)}`); assert.ok(r.first < 80 && r.then.patches === 0 && r.late.awake === 0 && r.late.patches === 0 && r.late.solid <= r.first, JSON.stringify(r)); assert.equal(r.steps, 0, `legs of sleepers moved ${r.steps} times`)
+  assert.ok(r.rested && r.ok === true && r.far < 1 && r.again, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('what is told of one place, as of ice on a lake, wipes the map of ways there and nowhere else, on a large land too', async () => {
+  const s = await play(`${LAND('trees: 0, details: 0')}; g.character('ranger_f', { pos: [0, 0], control: true })`, { blind: true }); await s.run(0.3)
+  const r = await s.eval(async (g) => { const { nav } = g, L = nav.layer(0.35, 1.8, 0.4, 0.87, true), side = 32 * L.s; for (let i = 60; i < 70; i++) for (let j = 60; j < 70; j++) nav.patch(L, i, j); nav.dirty([60 * side + 4, 0, 60 * side + 4], 3); await __geco.tick(1); return L.patches.size }); assert.ok(r >= 96 && r < 100, `${r} of 100 pieces are left`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('over a land of kilometres a leap leads through no trunk, though none is solid where nobody is near', async () => {
+  const s = await play(`${LAND('details: 0')}; g.character('ranger_f', { pos: [0, 0], control: true })`, { blind: true }); await s.run(0.3)
+  const r = await s.eval((g) => {
+    const { nav } = g, L = nav.layer(0.35, 1.8, 0.4, 0.87, true), side = 32 * L.s, from = 60 * side, to = 70 * side, hops = [], posts = [], off = (v, a, b) => v - Math.min(Math.max(v, Math.min(a, b)), Math.max(a, b)); for (let i = 60; i < 70; i++) for (let j = 60; j < 70; j++) { const p = nav.patch(L, i, j); nav.hopsOf(L, p); for (const q of p.rects) hops.push(...q.hops) }
+    g.state.w.soil.trunks(from - 6, from - 6, to + 6, to + 6, (x, y, z, r, h) => { if (h > 2.5) posts.push([x, z, r, y + h]) }); return { posts: posts.length, hops: hops.length, through: hops.filter(({ a, b }) => posts.some(([x, z, r, top]) => Math.max(a.y, b.y) + 1 < top && off(x, a.x, b.x) ** 2 + off(z, a.z, b.z) ** 2 < r * r * 0.9)).length }
+  })
+  assert.ok(r.posts > 20 && r.hops > 50, JSON.stringify(r)); assert.equal(r.through, 0, `${r.through} of ${r.hops} leaps lead through ${r.posts} trunks`); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('whoever belongs to somebody does not rest without him: a friend and a companion come after the hero, who is carried stays awake as his bearer does; and whoever rests is up as soon as the game wants him', async () => {
   const s = await play(`${LAND('trees: 0, details: 0')}; const S = g.state, at = (x: number, z: number, o = {}) => g.character('farmer_m', { pos: [x, z], skills: true, team: 'us', ...o }); S.hero = g.character('ranger_f', { pos: [0, 0], control: true, team: 'us' }); S.friend = at(1.4, 0); g.buddies(S.hero, S.friend); S.dog = g.creature('dog', { pos: [2, 1], brain: { kind: 'companion' } })
     S.bearer = at(0, 30); S.borne = at(0, 31.4, { tall: 1.1 }); S.stays = at(10, 30); S.called = at(14, 30); S.asked = at(18, 30); S.strolls = at(22, 30); S.strolls.wander(6); void S.bearer.do('carry', S.borne)`, { blind: true, config: `controls: ['interact']` }); await s.run(3); assert.deepEqual(await s.errors(), [])

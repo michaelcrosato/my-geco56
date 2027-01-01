@@ -13918,8 +13918,8 @@
     },
     {
      "name": "line",
-     "sig": "line(L: Layer, from: Spot, x: number, z: number, can?: Can, out?: Spot): boolean",
-     "doc": "Walks in a straight line from a spot. True when it gets there; out is where it stopped."
+     "sig": "line(L: Layer, from: Spot, x: number, z: number, can?: Can, out?: Spot, most?: number): boolean",
+     "doc": "Walks in a straight line from a spot. True when it gets there; out is where it stopped. With most it also stops when it has made so many patches of the map for it."
     },
     {
      "name": "link",

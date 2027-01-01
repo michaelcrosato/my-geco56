@@ -9,6 +9,7 @@ import { GROUPS, type Touch } from '../physics/physics'
 import { closest, NEAR, snap } from './terrain'
 import { Sheets } from './wide/sheets'
 import { CELLS, PAD, SIDE, Tile, worn, type Grid } from './wide/tile'
+import { doze } from './wide/doze'
 import type { Ground } from './wide/order'
 import type { Woods } from './wide/woods'
 
@@ -100,6 +101,7 @@ export class Wide {
   }
 
   // ---- solid ----
+  /** @internal Whoever is far from everybody who plays lies down, and gets up again. */ dozes() { doze(this.g) }
   /** @internal Whoever moves here at such a speed finds the ground solid under him, on this step and the next ones. */
   hold(x: number, y: number, z: number, vx = 0, vz = 0) {
     this.woods?.hold(x, y, z, vx, vz); if (vx * vx + vz * vz > 300) for (const s of [1, 1.7, 2.4]) this.ask(0, Math.floor((x + vx * s + this.reach) / CELLS), Math.floor((z + vz * s + this.reach) / CELLS)) // whoever is fast finds it worked out
