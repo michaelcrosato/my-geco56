@@ -208,6 +208,14 @@ function catcher(b: Body, speed: number): Body | undefined {
 }
 const loads = new WeakMap<Game, Entry[]>()
 export const loadsOf = (g: Game) => { let l = loads.get(g); if (!l) loads.set(g, l = []); return l }
+/** Who carries it, whom or what, if anybody does. */
+export const bearerOf = (g: Game, e: Entity): Entity | undefined => { const l = loadsOf(g); for (let i = 0; i < l.length; i++) if (l[i].e === e) return l[i].who }
+/** And whom or what somebody carries. */
+export const cargoOf = (who: Entity): Entity | undefined => loadsOf(who.g).find((l) => l.who === who)?.e
+declare module '../core/entity' {
+  interface Entity { /** Who carries it in the arms, on the back, in the hands. */ readonly carriedBy?: Entity }
+}
+Object.defineProperty(Entity.prototype, 'carriedBy', { get(this: Entity) { return bearerOf(this.g, this) }, configurable: true })
 export function makeCarry(g: Game, e: Entity, o: CarryOptions) {
   if (!(e instanceof Entity)) fail('g.carry() needs an entity first.', "Example: g.carry(g.prop('barrel', { pos: [2, 0], body: 'dynamic' }), { damage: 20 }).")
   if ((e as Nimble).skills?.by?.makes) {

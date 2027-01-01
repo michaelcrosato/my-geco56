@@ -111,9 +111,10 @@ export class Senses implements Around {
     const a = this.sides[s]; if (this.known(a)) return a.yes ? a.is : null; const { b } = this, p = b.e.pos, v = b.e.vel, t = HELP.ahead.side, k = s ? -1 : 1
     return this.meet(a, p.x + v.x * t, p.y + b.h * 0.6, p.z + v.z * t, Math.cos(b.yaw) * k, -Math.sin(b.yaw) * k, b.r + 0.75, b.h * 1.8)
   }
+  /** Where he wished to go when that was asked. */ private readonly wished = v3()
   /** At the wall he touches, or where the stick points; seconds: where he will be then. */
   lip(seconds = 0): Edge | null {
-    const a = this.edge; if (this.known(a, seconds)) return a.yes ? a.is : null; const { b } = this, e = b.e, m = b.m, w = e.wish, k = a.is, n = k.by, out = k.out, H = b.h, p = _d.copy(e.pos)
+    const a = this.edge, { b } = this, w = b.e.wish; if (this.known(a, seconds) && this.wished.equals(w)) return a.yes ? a.is : null; this.wished.copy(w); a.yes = false; const { e, m } = b, k = a.is, n = k.by, out = k.out, H = b.h, p = _d.copy(e.pos)
     if (seconds) { p.addScaledVector(e.vel, seconds); p.y -= m.pull(e.vel.y, b.held) * seconds * seconds / 2 }
     if (m.wall) n.copy(m.wallNormal); else if (w.lengthSq() > 0.1) n.copy(w).normalize().negate(); else return null
     if (w.dot(n) > (b.body.x.m.like === 'wall' ? 0.3 : -0.25)) return null

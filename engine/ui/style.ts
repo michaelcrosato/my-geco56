@@ -111,7 +111,8 @@ const BASE = /* css */`
 .ui-panel>.ui-body::-webkit-scrollbar{display:none}
 .ui-panel>.ui-body{-webkit-mask-image:linear-gradient(#000 calc(100% - 26u),transparent);mask-image:linear-gradient(#000 calc(100% - 26u),transparent)}
 .ui-panel>footer{display:flex;flex-wrap:wrap;gap:10u;justify-content:center;padding:4u 24u 22u;flex:none}
-.ui-x{width:42u;height:42u;border-radius:50%;display:grid;place-items:center;font-size:17u;flex:none;transition:background-color .14s,transform .16s}
+.ui-x{position:relative;width:42u;height:42u;border-radius:50%;display:grid;place-items:center;font-size:17u;flex:none;transition:background-color .14s,transform .16s}
+/* However small a part of a divided screen is, a thumb finds the way out of it. */.ui-root[data-hand=touch] .ui-x::after{content:'';position:absolute;inset:min(0px,(42u - 44px)/2)}.ui-root[data-hand=touch] .ui-part .ui-backbtn{min-height:40px}
 .ui-x.ui-on,.ui-x:hover{background:var(--g-accent)!important;color:var(--g-accent-ink)!important}
 .ui-root[data-hand=touch] .ui-x.ui-on{background:none!important;color:inherit!important}
 .ui-short .ui-panel>.ui-txt{padding:0 20u 4u;font-size:15t}.ui-short .ui-tabs{padding:0 20u 6u}.ui-short .ui-panel>header{padding:12u 20u 4u}.ui-short .ui-panel>.ui-body{padding:4u 20u 26u}.ui-short .ui-panel>footer{padding:2u 18u 14u}:where(.ui-short) h2{font-size:24t}
@@ -393,7 +394,7 @@ const BASE = /* css */`
 /* Hidden behind menus and in cutscenes, all but messages and big lettering. */
 .ui-at,.ui-world,.ui-aim,.ui-pause{transition:opacity .2s,visibility .2s}
 .ui-hud.ui-talking .ui-world,.ui-hud.ui-talking .ui-hint,.ui-hud.ui-away .ui-hint{opacity:0;visibility:hidden}
-.ui-it.ui-behind,.ui-hud.ui-away>:not(.ui-banner):not(.ui-toasts):not(.ui-alarm):not(.ui-board),.ui-hud.ui-talking .ui-at-b,.ui-hud.ui-talking .ui-at-bl,.ui-hud.ui-talking .ui-at-br{opacity:0;visibility:hidden}
+:is(.ui-it,.ui-pause).ui-behind,.ui-hud.ui-away>:not(.ui-banner):not(.ui-toasts):not(.ui-alarm):not(.ui-board),.ui-hud.ui-talking .ui-at-b,.ui-hud.ui-talking .ui-at-bl,.ui-hud.ui-talking .ui-at-br{opacity:0;visibility:hidden}
 /* Behind the word Paused nothing is said. */
 .ui-root.geco-paused :is(.ui-banner,.ui-toasts,.ui-alarm,.ui-talk.ui-pass){opacity:0!important;visibility:hidden}
 .ui-root.ui-covered .ui-board,.ui-open .ui-hud.ui-away>.ui-board{opacity:0;visibility:hidden}
@@ -446,9 +447,9 @@ const BASE = /* css */`
 .ui-lean>.ui-strip span{display:none}.ui-lean>.ui-strip,.ui-lean>.ui-toast,.ui-lean>.ui-hint{font-size:14t!important;padding:4u 12u}.ui-lean>.ui-strip b{font-size:17t}.ui-toasts.ui-none{visibility:hidden}.ui-sub.ui-lean{font-size:max(13px,14t)!important;padding:4u 11u;line-height:1.25}
 /* While somebody fights, races or is hunted: small, and one at a time. */
 .ui-brief>.ui-hint{font-size:16t;line-height:1.35;padding:5u 15u}.ui-brief>.ui-toast{font-size:14t;padding:5u 14u 5u 10u;gap:7u}.ui-brief>.ui-toast .ui-ic{font-size:17u}.ui-brief>.ui-strip{padding:4u 20u}.ui-brief>.ui-strip b{font-size:19t}.ui-brief>.ui-strip span{font-size:14t}
-.ui-slots{gap:6u}/* as many as there are stay side by side on an upright phone */.ui-tall .ui-slots{gap:4u;max-width:calc(100vw - 10px)}.ui-tall .ui-slot{flex:0 1 52u;min-width:0;height:auto;aspect-ratio:1}.ui-tall .ui-slot>.ui-ic{font-size:min(30u,7vw)}.ui-slotname{position:absolute;left:0;right:0;bottom:100%;padding-bottom:7u;text-align:center;font:800 17t/1 var(--g-font);opacity:0;pointer-events:none;white-space:nowrap}
-.ui-slot{position:relative;width:52u;height:52u;display:grid;place-items:center;border-radius:calc(var(--g-round)*.55 + 3u);background:rgba(var(--g-shade),.55);box-shadow:inset 0 0 0 1.5u rgba(255,255,255,.22);transition:transform .16s var(--spring),box-shadow .14s;pointer-events:auto;cursor:pointer;overflow:hidden}
-.ui-slot>.ui-ic{font-size:30u}.ui-slot canvas{width:100%;height:100%}
+/* As wide as the keeper of space says, --of, and so many in a row, --per: Hud.bed. */.ui-slots{display:grid;grid-template-columns:repeat(var(--per,1),minmax(0,52u));gap:6u;max-width:var(--of)}.ui-tall .ui-slots{gap:4u}.ui-slotname{position:absolute;left:0;right:0;bottom:100%;padding:7u 0;text-align:center;font:800 17t/1 var(--g-font);opacity:0;pointer-events:none;white-space:nowrap}.ui-high .ui-slotname{bottom:auto;top:100%}.ui-at-b.ui-high{flex-direction:column-reverse}
+.ui-slot{position:relative;aspect-ratio:1;min-width:0;display:grid;place-items:center;border-radius:calc(var(--g-round)*.55 + 3u);background:rgba(var(--g-shade),.55);box-shadow:inset 0 0 0 1.5u rgba(255,255,255,.22);transition:transform .16s var(--spring),box-shadow .14s;pointer-events:auto;cursor:pointer;overflow:hidden}
+.ui-slot>.ui-ic{font-size:min(30u,calc(var(--of)/var(--per,1)*.58))}.ui-slot canvas{width:100%;height:100%}
 .ui-slot .ui-q{position:absolute;right:4u;bottom:3u;font-size:13t;line-height:1;text-shadow:0 0 3u #000,0 1u 2u #000}
 .ui-slot .ui-k{position:absolute;left:4u;top:3u;font-size:13t;line-height:1;opacity:.75;text-shadow:none}
 .ui-root[data-hand=touch] .ui-slot .ui-k{display:none}

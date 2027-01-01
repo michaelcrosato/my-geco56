@@ -50,19 +50,24 @@ export const on = (host: Knob, palm: Palm, back = false): Grip => ({ host, kind:
 export const bodyOf = (e?: Entity): Body | undefined => ((e as Nimble | undefined)?.skills?.by as { b?: Body } | undefined)?.b
 /** Has he a body that such moves can be seen on? Realistic monsters on four legs, on stilts or with two trunks have none. */
 export const able = (b: Body) => (b.e as { nerves?: { human: boolean } }).nerves?.human !== false
-/** How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, and how high the shoulders of the other one are, in those of his own; how far away, and how much higher he stands, in metres. */
-export interface Mate { h: number; low: number; off: number; up: number; /** The share of a usual bow to him that leaves their heads apart. */ bows: number }
+/** How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, and how high the shoulders of the other one are, in those of his own; how far away, and how much higher he stands, in metres; and how far his feet are over the shoulders of the one who asks, in lengths of that one's arms. */
+export interface Mate { h: number; low: number; off: number; up: number; over: number; /** The share of a usual bow to him that leaves their heads apart. */ bows: number }
+/** How somebody is thrown up by a friend: metres over the friend's feet at which his foot steps into those hands and at which it leaves them, how far before him they are then, how high he flies from there and how fast over the ground; how much longer that takes than usual, and how fast those hands are at the end of it, 1 is as fast as on the way there; and how high the edge is at which they are, Infinity if that is too high for them, if they know it, with a place at the foot of that wall and the way out of it, if there is one. */
+export interface Toss { low: number; lift: number; before: number; rise: number; speed: number; slow: number; ends: number; top?: number; face?: { x: number; z: number; ox: number; oz: number } }
+/** Whoever has been thrown up by a friend, until it is clear whether he has got over the edge: from the ground so high, that so far over it, over this wall, for so many seconds now. up says it then, and no why not. */
+export interface Sent extends Pick<Toss, 'top' | 'face'> { by: Entity; from: number; t: number; up?: boolean; no?: string }
 export class Pair {
   /** From who leads to his mate, over the ground. */ readonly way = new Vector3(0, 0, 1); /** Between their middles, where they have met. */ readonly mid = new Vector3(); readonly meet: Meet
   /** Only one of them has gone through an opening: the end of it that is on the side of the mate. */ gate?: Gate; /** Where the mate has the place between their hands, if they go on hand in hand: an opening may be between them. */ yonder?: Meet
   /** What it does, once they have hold of each other; and whether it has come to that. */ does?: () => void; done = false; /** What each of them does in it. */ moves = ['', '']
+  /** How the one throws the other up. */ toss?: Toss
   constructor(readonly lead: Body, readonly mate: Body) { this.meet = new Meet(lead.e); this.looks() }
   /** Takes the way from one to the other as it is now. */ looks() { const { lead: a, mate: b, way, mid } = this; way.set(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z); if (way.lengthSq() < 1e-4) way.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); way.normalize(); mid.copy(a.pos as Vector3).add(b.pos as Vector3).multiplyScalar(0.5) }
   other(b: Body) { return b === this.lead ? this.mate : this.lead }
   /** A place on the side of the other one, as b sees it from his: through the opening between them. */
   across(b: Body, p: Vector3): Vector3 { const { gate: x } = this; return x ? (b === this.lead ? x : x.other).place(p) : p }
   /** What the look of one of them may know of the other. */
-  tells(b: Body, to: Mate): Mate { const o = this.other(b); to.h = o.grown / b.grown; to.low = level(o) / level(b); const at = this.across(b, _s.copy(o.pos as Vector3)); to.off = Math.hypot(at.x - b.pos.x, at.z - b.pos.z); to.up = at.y - b.pos.y; to.bows = clamp((to.off - room(b, o)) / (0.4 * (b.crown - b.waist))); return to }
+  tells(b: Body, to: Mate): Mate { const o = this.other(b); to.h = o.grown / b.grown; to.low = level(o) / level(b); const at = this.across(b, _s.copy(o.pos as Vector3)); to.off = Math.hypot(at.x - b.pos.x, at.z - b.pos.z); to.up = at.y - b.pos.y; to.over = (to.up - b.shoulder) / b.arm; to.bows = clamp((to.off - room(b, o)) / (0.4 * (b.crown - b.waist))); return to }
 }
 const pairs = new WeakMap<Game, Pair[]>()
 const pairsOf = (g: Game) => { let l = pairs.get(g); if (!l) pairs.set(g, l = []); return l }

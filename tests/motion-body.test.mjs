@@ -1,7 +1,7 @@
 // The body: poses on flat arrays, ways of going by footfall, joins over leaps, poses by hand, and the order in which the poser puts them
 // together. Everything runs in this process, without a browser (tools/bare.mjs). To see it: node tools/strip.mjs.
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import { bare } from '../tools/bare.mjs'
 import fs from 'node:fs'
 import os from 'node:os'

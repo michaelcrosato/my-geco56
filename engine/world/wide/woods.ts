@@ -3,6 +3,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { Rng, clamp, noise2, smooth } from '../../core/math'
 import type { CrowdItem } from '../crowd'
+import { ENDS } from '../far'
 import type { Land } from '../land'
 import type { PlantRule, Plants, Taken } from '../plants'
 import type { Species } from '../species'
@@ -27,15 +28,17 @@ interface Square { i: number; j: number; /** Trees, and all the rest once somebo
 export class Woods {
   private squares = new Map<number, Square>(); private solids = new Map<number, { all: Wild[]; used: number }>(); private shown = new Set<Square>(); private tick = 0; private readonly n: number; /** So many times as high as in a small land its hills are: relief.ts. */ private readonly tall: number
   private readonly big: [PlantRule, number][] = []; private readonly low: [PlantRule, number][] = []; private lines = new Map<number, [number, number, number, number, number][]>(); private bare = new Map<number, [number, number, number][]>(); private cuts: ((t: Taken) => boolean)[] = []
-  private key = ''; private queue: [[number, number], number, boolean][] = []; /** Level of the land from which on it shows woods as a colour. */ readonly from: number; readonly far: { value: { x: number; y: number } }
+  private key = ''; private queue: [[number, number], number, boolean][] = []; /** Level of the land from which on it shows woods as a colour. */ from = 3; /** Over so long a way trees go down into that colour, which comes up under them meanwhile. */ readonly far = ENDS
   constructor(readonly plants: Plants, readonly land: Land, readonly t: Wide, rules: PlantRule[], readonly seed: number, private biome: string) {
-    this.n = t.reach * 2 / SIDE; this.tall = Math.round((t.half / DRAWN) ** 0.75 * 16) / 16; const g = plants.g, [view] = VIEW[g.render.quality.name]; this.from = Math.max(3, Math.floor(Math.log2(view * 0.82 / (t.sheets.sides * CELLS)) + 1)); this.far = { value: { x: view * 0.62, y: view } } /* over so long a way they go down into the colour of the woods, which comes up under them meanwhile */; plants.crowd.horizon = this.far
+    this.n = t.reach * 2 / SIDE; this.tall = Math.round((t.half / DRAWN) ** 0.75 * 16) / 16; plants.crowd.horizon = this.far; this.fit()
     rules.forEach((r, n) => { if (r.per <= 0) return; const tree = !r.by && !r.float && [r.what].flat().every((w) => { const sp = plants.look(w); return !!sp && !sp.skin && !!sp.solid && !sp.hull && (sp.room ?? 0) > 0.75 }); (tree ? this.big : this.low).push([r, n]) })
     for (const { pts, width } of land.trails) this.line(pts, () => width / 2); for (const r of land.rivers) this.line(r, (k) => r[k].w / 2 + 0.6); for (const s of plants.taken) if (s.site) this.bald(s.x, s.z, s.r)
   }
+  /** Has trees end where the quality of now wants it. It may be another one in the middle of play: see wooded() in world.ts. */
+  fit() { const [view] = VIEW[this.plants.g.render.quality.name]; this.far.value.x = view * 0.62; this.far.value.y = view; this.from = Math.max(3, Math.floor(Math.log2(view * 0.82 / (this.t.sheets.sides * CELLS)) + 1)) }
   private line(p: { x: number; z: number }[], half: (k: number) => number) { for (let k = 0; k + 1 < p.length; k++) { const a = p[k], b = p[k + 1], h = half(k), far = h + 6; for (let i = Math.floor((Math.min(a.x, b.x) - far) / CELL); i <= Math.floor((Math.max(a.x, b.x) + far) / CELL); i++) for (let j = Math.floor((Math.min(a.z, b.z) - far) / CELL); j <= Math.floor((Math.max(a.z, b.z) + far) / CELL); j++) put(this.lines, cell(i, j), [a.x, a.z, b.x, b.z, h]) } }
   /** Where woods are a colour of the ground a clearing has to be seen as well, or a pilot who comes in would look at an airstrip full of trees. */
-  private bald(x: number, z: number, r: number) { if (r < 8) return; const { from } = this; this.t.stamp([x - r, z - r, x + r, z + r], (p) => { if (p.step >= 1 << from) p.each(x - r, z - r, x + r, z + r, (k, a, b) => { if ((a - x) ** 2 + (b - z) ** 2 < r * r) p.mask[k * 4] = 0 }) }, []) }
+  private bald(x: number, z: number, r: number) { if (r < 8) return; this.t.stamp([x - r, z - r, x + r, z + r], (p) => { if (p.step >= 1 << this.from) p.each(x - r, z - r, x + r, z + r, (k, a, b) => { if ((a - x) ** 2 + (b - z) ** 2 < r * r) p.mask[k * 4] = 0 }) }, []) }
   /** A new way: whatever has grown on it goes. */
   way(p: { x: number; z: number }[], half: number) { this.line(p, () => half); let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const q of p) { a = Math.min(a, q.x); b = Math.min(b, q.z); c = Math.max(c, q.x); d = Math.max(d, q.z) } this.reap([a - half - 6, b - half - 6, c + half + 6, d + half + 6], (w) => !w.float && this.beside(w.x, w.z) < (w.rock ? w.r * 0.8 : 1.2)) }
   /** Metres to the edge of the nearest path or river, if it is close. */
@@ -131,7 +134,7 @@ export class Woods {
   /** Squares that are still to be drawn, and the most there have been. */ get left() { return this.queue.length } most = 0
   /** @internal Draws what the eyes can see: the nearest first, for so many milliseconds. */
   frame(eyes: { x: number; y: number; z: number }[], ms: number) {
-    const { reach } = this.t, [view, near] = VIEW[this.plants.g.render.quality.name], key = eyes.map((e) => `${Math.round(e.x / 24)},${Math.round(e.y / 40)},${Math.round(e.z / 24)}`).join(); if (key !== this.key) {
+    const { reach } = this.t, [view, near] = VIEW[this.plants.g.render.quality.name], key = view + eyes.map((e) => `${Math.round(e.x / 24)},${Math.round(e.y / 40)},${Math.round(e.z / 24)}`).join(); if (key !== this.key) {
       this.key = key; const far = (i: number, j: number) => { const x = i * SIDE - reach, z = j * SIDE - reach; let d = Infinity; for (const e of eyes) { const dx = Math.max(x - e.x, e.x - x - SIDE, 0), dz = Math.max(z - e.z, e.z - z - SIDE, 0), dy = Math.max(0, e.y - 420); d = Math.min(d, Math.sqrt(dx * dx + dy * dy + dz * dz)) } return d }
       for (const s of this.shown) { const d = far(s.i, s.j); if (d > view + 60) { for (const w of s.trees) this.hide(w); for (const w of s.small ?? []) this.hide(w); s.level = -1; s.fine = false; this.shown.delete(s) } else if (s.fine && d > near + 40) { for (const w of s.small!) this.hide(w); s.fine = false } }
       const todo = this.queue; todo.length = 0; const done = new Set<number>(); for (const e of eyes) for (let j = Math.max(0, Math.floor((e.z - view + reach) / SIDE)); j <= Math.min(this.n - 1, Math.floor((e.z + view + reach) / SIDE)); j++) for (let i = Math.max(0, Math.floor((e.x - view + reach) / SIDE)); i <= Math.min(this.n - 1, Math.floor((e.x + view + reach) / SIDE)); i++) {

@@ -163,12 +163,12 @@ export class Terrain implements Grid {
     for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) { const a = j * (Q + 1) + i, b = a + 1, c = a + Q + 1, d = c + 1; idx.push(a, c, b, b, c, d) }
     const geo = this.geo = new InstancedBufferGeometry(); geo.setAttribute('position', new BufferAttribute(p, 3)); geo.setIndex(idx)
     this.patches = new InstancedBufferAttribute(new Float32Array((this.T / Q) ** 2 * 3), 3); this.patches.setUsage(DynamicDrawUsage); geo.setAttribute('iPatch', this.patches); geo.instanceCount = 0; const most = (this.T / Q) ** 2 * 4; Object.assign(geo, { balls: new Float32Array(most), rise: new Float32Array(most) } satisfies Partial<Strewn>)
-    const m = this.mesh = new Mesh(geo, material); m.name = 'terrain'; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = this.g.render.quality.name !== 'low'; m.userData.noCollide = m.userData.noRoof = true
+    const m = this.mesh = new Mesh(geo, material); m.name = 'terrain'; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.userData.noCollide = m.userData.noRoof = true
     m.renderOrder = 800; return m // no pixel costs more than one of the ground: so it comes after all that stands on it and hides it, and before the sky
   }
   /** @internal picks which patches to draw for where the cameras are */
   frame(eyes: Vector3[], fine: number) {
-    if (!this.mesh) return
+    if (!this.mesh) return; this.mesh.castShadow = this.g.render.quality.name !== 'low'
     const E = this.uniforms.uEyes.value, m = Math.min(EYES, eyes.length); let key = `${fine}`
     for (let i = 0; i < m; i++) { E[i].set(this.at(eyes[i].x), this.at(eyes[i].z), 0, 0); key += `,${E[i].x | 0},${E[i].y | 0}` }
     // A level may only start to change where no patch of the finer level can still be: half its range plus a parent's diagonal.

@@ -2,7 +2,7 @@
 // Hands and feet are on what they hold, on every body and also when it moves; nothing is ever grabbed that the stick did not ask for; every
 // hold has a way out; and what he had of speed he keeps. The shaft and the roof of the lap are in motion-yard.test.mjs.
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import { keys, lawn, seen, share } from './motion-kit.mjs'
 import { bare } from '../tools/bare.mjs'
 import { yard } from '../tools/strip.mjs'

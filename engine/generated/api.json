@@ -4220,7 +4220,7 @@
     {
      "name": "aim",
      "sig": "aim: Vector3",
-     "doc": "Where it aims: along the view in first and third person, else ahead."
+     "doc": "Where it aims: along the view of a player, else ahead."
     },
     {
      "name": "aiming",
@@ -4253,9 +4253,19 @@
      "doc": "Has it this move, for play() or do()?"
     },
     {
+     "name": "carries",
+     "sig": "carries: Entity",
+     "doc": "Whom or what it carries."
+    },
+    {
      "name": "center",
      "sig": "center: Vector3",
      "doc": "Middle of the body."
+    },
+    {
+     "name": "climbs",
+     "sig": "climbs(friend?: Entity): number",
+     "doc": "Metres: the highest edge it gets over, alone or by the leg up of a friend."
     },
     {
      "name": "cling",
@@ -4360,7 +4370,7 @@
     {
      "name": "look",
      "sig": "look(at?: Place)",
-     "doc": "Turns its head to a place or an entity, or ahead again."
+     "doc": "Turns its head to a place, or ahead again."
     },
     {
      "name": "maxStamina",
@@ -4380,12 +4390,12 @@
     {
      "name": "mood",
      "sig": "mood: Face",
-     "doc": "Its expression, for the painted people."
+     "doc": "Its expression."
     },
     {
      "name": "move",
      "sig": "move(dir: { x: number; z: number }, run?: boolean)",
-     "doc": "Walks or runs that way for this step: call it on every one. Length 0..1 sets how fast."
+     "doc": "Walks or runs that way for this step. Length 0..1 sets how fast."
     },
     {
      "name": "pace",
@@ -4455,7 +4465,7 @@
     {
      "name": "rooted",
      "sig": "rooted: number",
-     "doc": "Seconds it cannot walk, during attacks and rolls."
+     "doc": "Seconds it cannot walk."
     },
     {
      "name": "skills",
@@ -4490,7 +4500,7 @@
     {
      "name": "statue",
      "sig": "statue(o?: StatueOptions): this",
-     "doc": "Comes only while nobody looks, else frozen in a pose: it.statue({ damage: 35 }). No brain."
+     "doc": "Comes only while nobody looks: it.statue({ damage: 35 }). No brain."
     },
     {
      "name": "steers",
@@ -4525,7 +4535,7 @@
     {
      "name": "talk",
      "sig": "talk(seconds?: number, level?: () => number): this",
-     "doc": "Moves its mouth, and free hands, as if talking. level: how far that is open, 0 to 1."
+     "doc": "Moves mouth and free hands as if talking. level: how far open, 0 to 1."
     },
     {
      "name": "target",
@@ -4535,7 +4545,7 @@
     {
      "name": "timing",
      "sig": "timing(move: string): { seconds: number; hit: number; }",
-     "doc": "Seconds a move takes, and the moment it strikes."
+     "doc": "How long a move takes, and when it strikes."
     },
     {
      "name": "torch",
@@ -4565,7 +4575,7 @@
     {
      "name": "wear",
      "sig": "wear(part: string | number, on?: boolean): this",
-     "doc": "Shows or hides a named part, such as a cape or helmet."
+     "doc": "Shows or hides a part: 'cape', 'helmet'."
     },
     {
      "name": "weight",
@@ -5148,6 +5158,11 @@
      "name": "can",
      "sig": "can(move: string): boolean",
      "doc": "Has it this move, for play() or do()?"
+    },
+    {
+     "name": "carries",
+     "sig": "carries: Entity",
+     "doc": "Whom or what it carries."
     },
     {
      "name": "center",
@@ -6644,6 +6659,11 @@
      "doc": "Its mind, if it has one: e.brain.state, e.brain.target."
     },
     {
+     "name": "carriedBy",
+     "sig": "carriedBy: Entity",
+     "doc": "Who carries it in the arms, on the back, in the hands."
+    },
+    {
      "name": "chase",
      "sig": "chase(target: Entity, o?: ChaseOptions): Trip",
      "doc": "Keeps after something that moves until you say otherwise."
@@ -6821,7 +6841,7 @@
     {
      "name": "object",
      "sig": "object: Object3D",
-     "doc": "The three.js object that shows it. Yours to change: add children, swap materials, anything."
+     "doc": "The three.js object that shows it, yours to change."
     },
     {
      "name": "on",
@@ -6831,7 +6851,7 @@
     {
      "name": "parent",
      "sig": "parent: Entity",
-     "doc": "What carries it."
+     "doc": "What it is attached to, sits in or rides."
     },
     {
      "name": "patrol",
@@ -6841,7 +6861,7 @@
     {
      "name": "place",
      "sig": "place: Vector3",
-     "doc": "Where it is in the world, also when carried: pos counts from its carrier then. A copy."
+     "doc": "Where it is in the world. On board, as a driver, its pos is 0, 0, 0. A copy."
     },
     {
      "name": "pos",
@@ -6911,7 +6931,7 @@
     {
      "name": "sleeps",
      "sig": "sleeps: boolean",
-     "doc": "False keeps it going more than 400 m from every player, where people and creatures of a large land rest."
+     "doc": "False: it goes on where it would rest, far from every player."
     },
     {
      "name": "stop",
@@ -9395,7 +9415,7 @@
     {
      "name": "use",
      "sig": "use(e: Entity | LevelThing | Place, o: UseOptions): { /** What is used: at a place without a thing an entity that stands for it. */ thing: Entity; remove(): void }",
-     "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). What it gives back has remove(), which takes the offer away again, and thing: at a place without one that is an entity of its own, for tests: t.use(offer.thing).",
+     "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). What it gives back has remove(), which takes the offer away again, and thing: at a place without one that is an entity of its own, for tests: t.use(offer.thing). Nobody is offered himself: what is said of somebody who is played is for the others.",
      "file": "engine/kit/combat.ts"
     },
     {
@@ -10445,6 +10465,11 @@
      "name": "bump",
      "sig": "bump(v: number): this",
      "doc": "Squashes it (below 0) or stretches it for a moment, like rubber: 3 is a hop, -6 a hard landing."
+    },
+    {
+     "name": "carries",
+     "sig": "carries: Entity",
+     "doc": "Whom or what it carries."
     },
     {
      "name": "center",
@@ -11837,6 +11862,11 @@
      "doc": "Set by the autopilot: it presses this player's buttons instead of moving the entity itself."
     },
     {
+     "name": "presses",
+     "sig": "presses(p?: Player, can?: Can)",
+     "doc": "Presses the buttons of this player from here on, and can do what that hero can; without one it goes on its own feet again, as it did before."
+    },
+    {
      "name": "r",
      "sig": "r: number",
      "doc": "Half its width, its height, and how far its position lies above its feet."
@@ -12985,7 +13015,7 @@
   },
   "Mate": {
    "file": "engine/char/motion/pairs.ts",
-   "doc": "How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, and how high the shoulders of the other one are, in those of his own; how far away, and how much higher he stands, in metres.",
+   "doc": "How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, and how high the shoulders of the other one are, in those of his own; how far away, and how much higher he stands, in metres; and how far his feet are over the shoulders of the one who asks, in lengths of that one's arms.",
    "members": [
     {
      "name": "bows",
@@ -13005,6 +13035,11 @@
     {
      "name": "off",
      "sig": "off: number",
+     "doc": ""
+    },
+    {
+     "name": "over",
+     "sig": "over: number",
      "doc": ""
     },
     {
@@ -46014,7 +46049,7 @@
     "action": {
      "type": "string",
      "optional": true,
-     "doc": "Which action uses it. Default 'interact'."
+     "doc": "Which action uses it. Default 'interact'. Two things in reach on two buttons are both offered; only on the same one the nearer wins, see prefer."
     },
     "hold": {
      "type": "number",
@@ -46029,7 +46064,7 @@
     "prefer": {
      "type": "number",
      "optional": true,
-     "doc": "Metres by which it wins over other things in reach. By itself people win by 1: a talk comes before the jar beside them."
+     "doc": "Metres by which it wins over other things in reach on the same button. By itself people win by 1: a talk comes before the jar beside them."
     },
     "riding": {
      "type": "boolean",

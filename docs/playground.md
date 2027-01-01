@@ -69,7 +69,7 @@ Roof and walls make way for each player's view by itself, for as long as they st
 | shapes | `block(mat, at, size, { turn, tip, air })` `drum` `ring` `prism` `shape`: solid unless `air`, and grass keeps out |
 | to climb | `ivy ladder pole rope bar bars rail` as those of `g`, places as `[x, y, z]` |
 | to see | `lit` windows, `lamp` (both from dusk on), `flag`, `paint` words in chalk, `plant`, `model` |
-| the rest | `door`, `hint` for the camera, `notes` in the air, `over(way, build)`: what thins out before the eye |
+| the rest | `door`, `hint` for the camera, `notes` in the air, `over(way, build)`: thins out before the eye; a house, for whoever is inside |
 
 - **Surfaces**: `MAT` in `mason.ts`. What has one `base` is one draw call for the whole site, however much of it stands there. Blue is run on, yellow takes hands, red pushes back: so nobody needs a sign.
 - **One site** for all that stands together, and one `done()`: without it nothing is drawn, and an error says so.

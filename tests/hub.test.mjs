@@ -121,7 +121,7 @@ game({
     if (!g.$line) { const tick = g._tick.bind(g); g._tick = async () => { await tick(); g.emit('stepped') }; g.$line = { A: new Ahead(g), way: [], seq: 0 } }
     const L = g.$line, { A, way } = L, first = L.seq, off = g.state.off = [], tips = new Map(), dice = (k) => { const x = Math.sin(k * 127.1 + 3) * 43758.5453; return x - Math.floor(x) }
     g.inputs.source = (local) => {
-      const n = L.seq - first, k = Math.floor(n / 24), a = dice(k) * 6.28, go = dice(k + 0.5) > 0.2 && !cake ? 1 : 0; p.input.set({ dir: vec(Math.sin(a) * go, 0, Math.cos(a) * go), press: n % 24 === 5 && !cake ? [(kind === 'hook' ? ['hook', 'jump', 'hook', 'dash'] : ['jump', 'dash', 'attack', 'roll'])[Math.floor(dice(k + 0.7) * 4)]] : [], hold: kind === 'hook' && n % 48 > 4 && n % 48 < 34 ? ['hook'] : kind === 'charge' ? n % 48 > 8 && n % 48 < 34 ? ['dash'] : [] : k % 3 ? [] : ['fire', 'sprint'] })
+      const n = L.seq - first, k = Math.floor(n / 24), a = dice(k) * 6.28, still = cake || /asked/.test(kind), go = dice(k + 0.5) > 0.2 && !still ? 1 : 0; p.input.set({ dir: vec(Math.sin(a) * go, 0, Math.cos(a) * go), press: n % 24 === 5 && !still ? [(kind === 'hook' ? ['hook', 'jump', 'hook', 'dash'] : ['jump', 'dash', 'attack', 'roll'])[Math.floor(dice(k + 0.7) * 4)]] : [], hold: kind === 'hook' && n % 48 > 4 && n % 48 < 34 ? ['hook'] : kind === 'charge' ? n % 48 > 8 && n % 48 < 34 ? ['dash'] : [] : k % 3 ? [] : ['fire', 'sprint'] })
       const f = g.inputs.sample(p, new Uint8Array(41)); A.press(++L.seq, f); way.push(f); return [way.length > LATE ? way.shift() : new Uint8Array(41)]
     }
     g.on('stepped', () => { const used = Math.max(0, L.seq - LATE), then = tips.get(used), before = g.rng.state.toString() + g.entities.length; if (then) off.push(then.distanceTo(e.pos)); A.follow(used); const s = A.steps.at(-1); if (s?.there) { const w = s.there.pos.clone(); if (s.there.on) w.add(s.there.on.pos); tips.set(s.seq, w) } if (before !== g.rng.state.toString() + g.entities.length) g.state.traces = true })
@@ -133,6 +133,12 @@ test('where a hero is going to be is known half a second before the world gets t
       await s.page.evaluate((kind) => { __geco.g.go('play', { kind }, 0) }, kind); await s.page.evaluate(() => __geco.run(9)); const { off, traces, caught = 9 } = await s.page.evaluate(() => __geco.g.state), l = off.slice(-420).sort((a, b) => a - b), at = (k) => l[Math.floor(l.length * k)]
       assert.equal(l.length, 420, kind); assert.ok(caught > 5, `it caught ${caught} times`); assert.ok(at(0.5) < half && at(0.97) < most, `${kind}: ${at(0.5).toFixed(3)} m off in the middle, ${at(0.97).toFixed(3)} m at most`); assert.ok(!traces, `${kind} leaves traces in the world`)
     }
+  } finally { await s.close() }
+})
+test('what a hero was asked for is answered when he has done it in the world, and not as soon as that is foreseen', async () => {
+  const { openGame } = await import('../tools/browser.mjs'), s = await openGame(await made('asked', FORESEEN), { sees: false, tool: { quality: 'low', scene: 'title' } }); try {
+    await s.page.evaluate(() => { __geco.g.go('play', { kind: 'asked character' }, 0) }); await s.page.evaluate(() => __geco.run(1)); await s.page.evaluate(() => { const { g } = __geco, e = g.player.entity, from = g.clock.tick; void e.do('roll').then((ok) => { g.state.answer = [ok, e.motion.name, g.clock.tick - from] }) })
+    await s.page.evaluate(() => __geco.run(0.3)); assert.equal(await s.page.evaluate(() => __geco.g.player.entity.motion.name), 'roll'); await s.page.evaluate(() => __geco.run(2)); const [ok, name, n] = await s.page.evaluate(() => __geco.g.state.answer); assert.equal(ok, true); assert.notEqual(name, 'roll', `after ${n} steps he is told that it is done, and is still at it`)
   } finally { await s.close() }
 })
 /** A module of the engine that needs no page. */

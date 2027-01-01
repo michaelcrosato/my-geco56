@@ -2,7 +2,7 @@
 // on chance, a turn on the spot takes time, stairs are climbed, whoever is hurt limps, and nothing of anybody is in the ground when he rolls.
 // To see what a number means: node tools/strip.mjs adventurer_f "<keys>".
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import { bare } from '../tools/bare.mjs'
 import { bodyOf, film, yard } from '../tools/strip.mjs'
 

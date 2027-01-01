@@ -19,12 +19,17 @@ export class Signs {
     this.stand = new Stand(g, this.root, 'traffic lamps', [{ off: 0, pieces: [{ geo: new CircleGeometry(0.105, 14), material: this.mat, shadow: false }] }], { far: 260, shadow: false })
     for (const a of arms) {
       const { half } = a, ux = Math.sin(a.a), uz = Math.cos(a.a), rx = uz * side, rz = -ux * side, d = Math.max(0.4, a.stop - 0.25), y = a.node.y + a.edge.street.kerb, at = (out: number, right: number): [number, number, number] => [a.node.x + ux * out + rx * right, y, a.node.z + uz * out + rz * right], one = at(d, half + 0.55), two = at(a.mouth + 0.35, -(half + 0.55)), walks = !!a.zebra
-      this.masts.push(mast.put({ pos: one, rot: a.a, body: 'none', name: 'traffic light', tag: 'traffic_light' })); if (walks) this.masts.push(post.put({ pos: two, rot: a.a, body: 'none', name: 'traffic light', tag: 'traffic_light' }))
+      this.masts.push(mast.put({ pos: one, rot: a.a, body: 'none', name: 'traffic light', tag: 'traffic_light', data: { tall: true } })); if (walks) this.masts.push(post.put({ pos: two, rot: a.a, body: 'none', name: 'traffic light', tag: 'traffic_light' }))
       const lamp = (base: number[], x: number, h: number, z: number, yaw: number, is: number) => { _p.set(x, h, z).applyAxisAngle(UP, a.a); this.bulbs.push({ arm: a, is, slot: this.stand!.add(_m.compose(_o.set(base[0] + _p.x, base[1] + _p.y, base[2] + _p.z), _q.setFromAxisAngle(UP, a.a + yaw), _s)) }) }
       for (const [x, h, z] of [[-REACH * side, 5.1, 0.165], [0, 3.1, 0.285]]) for (const k of [0, 1, 2]) lamp(one, x, h + 0.29 - k * 0.29, z, 0, k)
       if (walks) for (const k of [3, 4]) { lamp(one, -0.245 * side, 2.3 + (k === 3 ? 0.12 : -0.12), 0, -Math.PI / 2 * side, k); lamp(two, 0.225 * side, 2.3 + (k === 3 ? 0.12 : -0.12), 0, Math.PI / 2 * side, k) }
     }
-    const { ColliderDesc } = g.physics.R; for (const e of this.masts) this.posts.push(g.physics.addWorld(ColliderDesc.cylinder(1.6, 0.11).setTranslation(e.pos.x, e.pos.y + 1.6, e.pos.z), true))
+    const { ColliderDesc } = g.physics.R; for (const e of this.masts) {
+      this.posts.push(g.physics.addWorld(ColliderDesc.cylinder(1.6, 0.11).setTranslation(e.pos.x, e.pos.y + 1.6, e.pos.z), true))
+      // Cameras go past it, but know that it hides whoever stands behind it: the mast, and the lamps on it.
+      const hides = (x: number, y: number, z: number, w: number, h: number, d: number) => { const at = _p.set(x, y, z).applyAxisAngle(UP, e.yaw).add(e.pos); this.posts.push(g.physics.shade(ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(at.x, at.y, at.z).setRotation(_q.setFromAxisAngle(UP, e.yaw)))) }
+      hides(0, 1.6, 0, 0.16, 3.2, 0.16); if (e.data.tall) hides(0, 3.1, 0.18, 0.3, 0.92, 0.24)
+    }
   }
   frame(time: number) {
     const C = this.stand?.copies; if (!C || Math.abs(time - this.was) < 0.09) return; this.was = time; const blink = time * 1.6 % 1 < 0.55

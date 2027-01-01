@@ -2,7 +2,7 @@
 // and that stays, legs that suit their length, sounds of a stop. Everything runs in this process, without a browser (tools/bare.mjs).
 // To see a move: node tools/strip.mjs.
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import { bare } from '../tools/bare.mjs'
 import { film, parse, yard } from '../tools/strip.mjs'
 

@@ -57,6 +57,7 @@ function brings(b: Body, n: V3): number { const v = b.vel, into = Math.max(0, -(
 function tumbles(b: Body): boolean { const { rise, look: { turn } } = b.body.shown; return !!rise && turn?.axis === 'x' && b.body.t < 0.75 * (turn.by ?? 1) * 2 * Math.sqrt(2 * b.e.jumpHeight * rise / b.m.pull(1, false)) }
 /** Two steps up a wall, m/s: so fast at least, so fast out of the second one, and so fast at most, if he does not rise as fast already. */
 const STEPS = [4.4, 2.6, 6.5]
+/** Metres that they bring him up at the most. */ export const upWall = (b: Body) => 0.22 * STEPS[2] + STEPS[1] ** 2 / (2 * b.m.pull(1, false))
 
 export const wall: MoveSet = {
   wall_slide: { of: 'wall', like: 'wall', on: 'air', say: text`Push into a wall while you fall.`, hands: 1, starts: { world: 'air' }, cut: { dash: 0, jump: 0, roll: false, crouch: false, world: false },

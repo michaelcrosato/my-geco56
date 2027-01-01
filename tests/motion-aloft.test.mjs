@@ -3,7 +3,7 @@
 // engine/render/behind.ts)? Everything
 // runs in this process, without a browser (tools/bare.mjs).
 import test from './part.mjs'
-import assert from 'node:assert/strict'
+import assert from './assert.mjs'
 import { bare } from '../tools/bare.mjs'
 import { film, parse } from '../tools/strip.mjs'
 
