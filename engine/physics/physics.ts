@@ -365,7 +365,7 @@ export class Physics {
   private filter(o: RayOptions) {
     const list = o.ignore ? (Array.isArray(o.ignore) ? o.ignore : [o.ignore]) : []
     if (!list.length && !o.tag && o.solid !== false) return undefined
-    return (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); if (!e) return o.solid !== false; if (list.includes(e)) return false; if (o.tag && !e.is(o.tag)) return o.solid !== false && e.body?.kind === 'static'; return true }
+    return (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); if (!e) return o.solid !== false && !(this.lasting && this.brief.has(c.handle)); if (list.includes(e)) return false; if (o.tag && !e.is(o.tag)) return o.solid !== false && e.body?.kind === 'static'; return true }
   }
   /** The first thing a line from a place in a direction meets. */
   ray(from: Place, dir: { x: number; y: number; z: number } | [number, number, number], o: RayOptions = {}): RayHit | undefined {
@@ -395,6 +395,8 @@ export class Physics {
     const p = toVec(a), d = toVec(b).sub(p), len = d.length()
     return len < 1e-6 || !this.ray(p, d, { max: len - 0.05, ignore, tag: '\u0000none' })
   }
+  /** @internal The same for what stands there at any time: on a land of kilometres trunks are solid only while somebody is near. */
+  clearForGood(a: Place, b: Place) { this.lasting = true; try { return this.clear(a, b) } finally { this.lasting = false } } private lasting = false
   /** Does a place lie inside the shape of this thing? */
   within(e: Entity, at: Place): boolean {
     this.flush(); const p = toVec(at); let on = false

@@ -8,7 +8,7 @@ import type { Game } from '../game'
 import type { Entity } from '../core/entity'
 import type { Body } from '../physics/physics'
 import { check, fail } from '../core/errors'
-import { toVec, type Place } from '../core/math'
+import { clamp, toVec, type Place } from '../core/math'
 import type { NavShowOptions } from './show'
 import { shapeOf } from './body'
 import { Columns, GroundSolid, MeshSolid, N, RoundSolid, SolidIndex, solidsOf, type Solid } from './solids'
@@ -63,7 +63,7 @@ export const WALK: Can = { jump: 0, drop: 0, swim: false }
 /** Size class of a walker. Walkers of about the same size share a map. */
 export class Layer {
   readonly patches = new Map<number, Patch>()
-  /** Counts patches thrown away, so that neighbours know when to look again. */ deaths = 0
+  /** Counts patches thrown away, so that neighbours know when to look again. */ deaths = 0; /** @internal Goes through all of them, a few in each step: see Nav.tidy(). */ round?: Iterator<Patch>
   constructor(readonly id: string, readonly r: number, readonly h: number, readonly step: number, readonly cos: number, readonly s: number) {}
 }
 interface Area { cost: number; block?: boolean; deep?: boolean; door?: Door }
@@ -81,10 +81,14 @@ export class Rect {
   constructor(readonly p: Patch, readonly id: number, readonly i0: number, readonly j0: number, readonly i1: number, readonly j1: number, readonly area: number) {}
 }
 export class Patch {
-  dead = false; rects: Rect[] = []; hopsFor = ''; hopsSeen = -1
+  dead = false; rects: Rect[] = []; hopsFor = ''; hopsSeen = -1; /** The step in which somebody last stood on it, looked across it or came to it in a search. */ used = 0
   constructor(readonly id: number, readonly born: number, readonly cx: number, readonly cz: number, readonly ox: number, readonly oz: number, /** First floor of each square. */ readonly start: Uint16Array, readonly y: Float32Array, readonly area: Uint8Array, readonly rect: Uint16Array, /** For each floor, the floor next to it in four directions. */ readonly next: Uint16Array) {}
 }
 const NONE = 65535, DX = [1, 0, -1, 0], DZ = [0, 1, 0, -1]
+/** So many patches are kept whatever becomes of them, some fifty megabytes. Of what is more those go that nobody has used for so many steps, and the sooner the more there are. To make one again takes a tenth of a millisecond. */
+const KEPT = 2000, IDLE = 3600
+/** @internal A look far ahead makes so many patches at most, and the next one goes on from there: half a kilometre at once would hold up a step. */
+export const AHEAD = 16
 /** A place on the map. */
 export class Spot { p!: Patch; f = 0; i = 0; j = 0; x = 0; y = 0; z = 0; get rect() { return this.p.rects[this.p.rect[this.f]] } set(o: Spot) { this.p = o.p; this.f = o.f; this.i = o.i; this.j = o.j; this.x = o.x; this.y = o.y; this.z = o.z; return this } }
 /** A way: its corners, and how to get from a corner to the next when that is not walking. */
@@ -113,6 +117,11 @@ class Finder {
   constructor(readonly nav: Nav, readonly slot: number) {}
   node(r: Rect) { return r.nodes[this.slot] ??= new Node() }
   has(r: Rect) { const n = r.nodes[this.slot]; return !!n && n.run === this.run && n.closed }
+  /** Has it come to a patch, or is one of its goals there? */
+  knows(p: Patch) { for (const r of p.rects) { const n = r.nodes[this.slot]; if (n && this.holds(n) || this.goals.has(r)) return true } return false }
+  /** Was it there, and not one before it? */ holds(n: Node) { return n.run === this.run }
+  /** Nobody goes on with it: it holds nothing of the map any more. */
+  ends() { if (!this.root) return; this.heap.clear(); this.goals = new Map(); this.best = this.root = null; this.run = -1 }
   begin(L: Layer, can: Can, from: Rect, x: number, z: number, reverse = false) {
     this.L = L; this.can = can; this.run = ++runs; this.heap.clear(); this.visited = 0; this.best = from; this.bestH = Infinity; this.reverse = reverse; this.deaths = L.deaths; this.root = from; if (reverse) this.goals.clear()
     const n = this.node(from); n.run = this.run; n.g = 0; n.x = x; n.z = z; n.from = null; n.edge = null; n.hop = null; n.closed = false; this.heap.push(from, 0)
@@ -123,7 +132,7 @@ class Finder {
     while (heap.size) {
       if (work <= 0) return 'busy'
       const r = heap.pop(), n = r.nodes[slot]; if (n.closed) continue
-      n.closed = true; this.visited++; work--
+      n.closed = true; this.visited++; work--; r.p.used = nav.now
       if (!this.reverse) { if (this.goals.has(r)) { this.best = r; return 'found' } const h = Math.hypot(n.x - this.gx, n.z - this.gz); if (h < this.bestH) { this.bestH = h; this.best = r } }
       const spent = nav.spent, cost = nav.areas[r.area].cost
       for (const e of nav.edgesOf(L, r)) {
@@ -170,7 +179,7 @@ export class Nav {
   readonly layers = new Map<string, Layer>(); private readonly aside = new Map<string, Layer>()
   readonly areas: Area[] = [{ cost: 1 }, { cost: 4, deep: true }]
   readonly links: Link[] = []
-  /** Patches made so far. */ made = 0
+  /** Patches made so far. */ made = 0; /** @internal The step it is. */ now = 0
   /** @internal work done besides visiting rectangles, in the same unit: about a microsecond */ spent = 0
   /** Goes up whenever the map changes. */ version = 0
   /** Recent changes: version, x0, z0, x1, z1. */ readonly changes: [number, number, number, number, number][] = []
@@ -280,7 +289,7 @@ export class Nav {
   /** Forgets everything; the next question starts a new map. */
   reset() {
     this.live = false; this.layers.clear(); this.aside.clear(); this.areas.length = 2; this.spare = []; this.links.length = 0; this.changes.length = 0; this.index = new SolidIndex(); this.recs.clear(); this.pending.clear(); this.watch = []; this.movers = []; this.zones = []; this.doors = []
-    this.fields = 0; this.ground = this.groundFn = undefined; this.shared = []; this.queue = []; this.asking = null; this.made = 0
+    this.fields = 0; this.ground = this.groundFn = undefined; this.shared = []; this.queue = []; this.asking = null; this.made = this.now = 0; for (const f of [this.finder, this.asker, this.probe]) f.ends()
   }
   /** @internal */ sync() {
     if (!this.live) {
@@ -334,7 +343,7 @@ export class Nav {
     this.version++; this.changes.push([this.version, x0, z0, x1, z1]); if (this.changes.length > 32) this.changes.shift()
     for (const all of [this.layers, this.aside]) for (const L of all.values()) {
       const m = L.r + L.s, w = N * L.s
-      const kill = (p: Patch) => { p.dead = true; L.patches.delete(p.id); L.deaths++ }
+      const kill = (p: Patch) => { this.off(L, p); L.deaths++ }
       if ((x1 - x0) * (z1 - z0) / (w * w) > L.patches.size) { for (const p of [...L.patches.values()]) if (p.ox < x1 + m && p.ox + w > x0 - m && p.oz < z1 + m && p.oz + w > z0 - m) kill(p); continue }
       for (let cx = Math.floor((x0 - m) / w); cx <= Math.floor((x1 + m) / w); cx++) for (let cz = Math.floor((z0 - m) / w); cz <= Math.floor((z1 + m) / w); cz++) { const p = L.patches.get(keyOf(cx, cz)); if (p) kill(p) }
     }
@@ -349,11 +358,33 @@ export class Nav {
   /** @internal once per step: notices what moved, and works on the questions that wait */
   tick() {
     if (!this.live) return
-    this.sync()
+    this.now = this.g.clock.tick; this.sync()
     for (const r of this.movers) this.look(r)
     for (const d of this.doors) { const l = d.locked(); if (l !== d.shut) { if (d.shut !== undefined) this.wipe(d.box[0], d.box[2], d.box[3], d.box[5]); d.shut = l } }
     const l = this.watch, n = Math.ceil(l.length / 20); for (let k = 0; k < n; k++) { const r = l[(this.g.clock.tick * n + k) % l.length]; if (r && r.body!.kind === 'static') this.look(r) }
-    this.left = Math.min(320, this.left + 320); this.work()
+    this.left = Math.min(320, this.left + 320); this.work(); this.tidy(this.layers); this.tidy(this.aside)
+  }
+  /**
+   * Lets go of patches, a few in each step: to look for a way of two kilometres takes thousands of them, and to walk it a handful. Nothing has changed on their ground, so no search begins anew and nobody asks again, and made once more they are the
+   * same. Whatever a search that still goes on has come to stays. What counts is the step in which each was used last, so every machine lets go of the same ones.
+   */
+  private tidy(all: Map<string, Layer>) {
+    let n = 0; for (const L of all.values()) n += L.patches.size; if (n <= KEPT) return
+    this.finder.ends(); this.probe.ends(); if (!this.asking) this.asker.ends(); for (const s of this.shared) if (this.now - s.used > 600) { s.key = ''; s.f.ends() }
+    for (const L of all.values()) for (let k = Math.ceil(L.patches.size / 240); k > 0 && n > KEPT; k--) {
+      let p = L.round?.next().value as Patch | undefined; if (!p) { L.round = L.patches.values(); p = L.round.next().value as Patch | undefined; if (!p) break }
+      if ((this.now - p.used) * n * n > IDLE * KEPT * KEPT && !this.sought(L, p)) { this.off(L, p); n-- }
+    }
+  }
+  private sought(L: Layer, p: Patch) { if (this.asking && this.asker.L === L && this.asker.knows(p)) return true; for (const s of this.shared) if (s.key && s.f.L === L && s.f.knows(p)) return true; return false }
+  /** Takes a patch off the map, and out of all that those beside it know: whoever goes there finds it again. Nothing is left in it that leads on to others, or one of them would hold all that were ever there; only the search that goes on just now finds its way back. */
+  private off(L: Layer, p: Patch) {
+    const live = this.asking ? this.asker : undefined, cut = (r: Rect, all = false) => { for (const n of r.nodes) if (n && (all || n.from?.p === p) && !live?.holds(n)) n.from = n.edge = n.hop = null }; L.patches.delete(p.id); p.dead = true
+    for (let d = 0; d < 4; d++) for (const r of L.patches.get(keyOf(p.cx + DX[d], p.cz + DZ[d]))?.rects ?? []) { if (r.edges?.some((e) => e.to.p === p)) r.edges = null; cut(r) }
+    for (const r of p.rects) {
+      for (const h of r.hops ?? []) { cut(h.to); const l = h.to.back, i = l.indexOf(h); if (i >= 0) l.splice(i, 1) } for (const h of r.back) { const { from: q } = h, i = q.hops?.indexOf(h) ?? -1; cut(q); if (i >= 0) q.hops!.splice(i, 1); q.p.hopsFor = ''; q.p.hopsSeen = -1 }
+      cut(r, true); r.edges = r.hops = null; r.back = []
+    }
   }
 
   /**
@@ -380,7 +411,7 @@ export class Nav {
   }
   layerFor(e?: Entity, o?: NavPathOptions, rules?: boolean): Layer { const s = shapeOf(e); return this.layer(o?.r ?? s.r ?? 0.35, o?.h ?? s.h ?? 1.8, s.step, s.slope, rules) }
   canOf(e?: Entity, o?: NavPathOptions): Can { const c: Can | undefined = (e as any)?._legs?.can; if (!o || (o.jump === undefined && o.drop === undefined && o.swim === undefined)) return c ?? WALK; const jump = o.jump ?? c?.jump ?? 0; return { jump, up: o.jump === undefined ? c?.up : undefined, drop: o.drop ?? c?.drop ?? 0, swim: o.swim ?? c?.swim ?? false } }
-  patch(L: Layer, cx: number, cz: number): Patch { return L.patches.get(keyOf(cx, cz)) ?? this.make(L, cx, cz) }
+  patch(L: Layer, cx: number, cz: number): Patch { const p = L.patches.get(keyOf(cx, cz)) ?? this.make(L, cx, cz); p.used = this.now; return p }
   private make(L: Layer, cx: number, cz: number): Patch {
     this.made++; this.spent += 60
     const s = L.s, w = N * s, ox = cx * w, oz = cz * w, C = this.cols, m = L.r + s
@@ -445,10 +476,12 @@ export class Nav {
   }
   /** Height of the water over a patch, for every fourth square, or null when it is dry. */
   private waterAt(ox: number, oz: number, w: number): Float64Array | null {
-    const W: any = (this.g as any).water, at = (a: number, b: number): number => { const y = W.height(ox + a * w, oz + b * w); return typeof y === 'number' && y === y ? y : -Infinity }; if (typeof W?.height !== 'function') return null
+    if (typeof (this.g as any).water?.height !== 'function') return null; const at = (a: number, b: number) => this.sea(ox + a * w, oz + b * w)
     let any = false; for (const a of [0.05, 0.5, 0.95]) for (const b of [0.05, 0.5, 0.95]) any ||= at(a, b) > -Infinity; if (!any) return null
     const out = new Float64Array(64); for (let k = 0; k < 64; k++) out[k] = at((k % 8 + 0.5) / 8, ((k >> 3) + 0.5) / 8); return out
   }
+  /** Height of the water at a place as if it lay still: with its waves the map would be another one at every moment. */
+  private sea(x: number, z: number): number { const W = (this.g as any).water, y = (W._still ?? W.height)(x, z); return typeof y === 'number' && y === y ? y : -Infinity }
   /** The floor next to one, across patches too. Returns false when there is none. */
   private stepTo(L: Layer, s: Spot, d: number): boolean {
     const f = s.p.next[s.f * 4 + d]; if (f !== NONE) { s.f = f; s.i += DX[d]; s.j += DZ[d]; return true }
@@ -458,7 +491,7 @@ export class Nav {
   }
   private meet(L: Layer, y: number, q: Patch, i: number, j: number, area = 0) {
     const c = j * N + i, reach = Math.max(L.step + 0.05, L.s * Math.tan(Math.acos(L.cos)) + 0.05); for (let k = q.start[c]; k < q.start[c + 1]; k++) if (Math.abs(q.y[k] - y) <= reach) return k
-    if (this.icy) for (let k = q.start[c]; k < q.start[c + 1]; k++) if (area === 1 && this.ice(q.ox + (i + 0.5) * L.s, q.oz + (j + 0.5) * L.s, q.y[k]) || q.area[k] === 1 && area !== 1 && Math.abs((this.g.water.height(q.ox + (i + 0.5) * L.s, q.oz + (j + 0.5) * L.s)) - y) < 0.2) return k; return NONE
+    if (this.icy) for (let k = q.start[c]; k < q.start[c + 1]; k++) if (area === 1 && this.ice(q.ox + (i + 0.5) * L.s, q.oz + (j + 0.5) * L.s, q.y[k]) || q.area[k] === 1 && area !== 1 && Math.abs(this.sea(q.ox + (i + 0.5) * L.s, q.oz + (j + 0.5) * L.s) - y) < 0.2) return k; return NONE
   }
   /** Is there water that can freeze? */ private get icy() { return this.g._veils?.some((v) => v._o.freezes) }
   /** Is that floor the ice on a lake? */ private ice(x: number, z: number, y: number) { const h = this.g._iced?.(x, z); return h !== undefined && Math.abs(h - y) < 0.15 }
@@ -494,7 +527,9 @@ export class Nav {
     if (p.hopsFor === key) return
     p.hopsFor = key; this.spent += 120; const s = L.s, far = Math.floor(5 / s), P = this.g.physics
     for (const r of p.rects) { for (const h of r.hops ?? []) { const i = h.to.back.indexOf(h); if (i >= 0) h.to.back.splice(i, 1) } r.hops = [] }
-    const spot = new Spot()
+    const spot = new Spot(), posts: number[] = []; if (P.land?.wide) P.land.trunks?.(p.ox - 5, p.oz - 5, p.ox + N * s + 5, p.oz + N * s + 5, (x, y, z, r, h) => { posts.push(x, z, r, y, y + h) })
+    // On a land of kilometres trunks are solid only while somebody is near, but a leap leads through none of them at any time.
+    const trunk = (x0: number, z0: number, x1: number, z1: number, y: number) => { for (let k = 0; k < posts.length; k += 5) { const dx = posts[k] - clamp(posts[k], Math.min(x0, x1), Math.max(x0, x1)), dz = posts[k + 1] - clamp(posts[k + 1], Math.min(z0, z1), Math.max(z0, z1)); if (dx * dx + dz * dz < posts[k + 2] ** 2 && y > posts[k + 3] && y < posts[k + 4]) return true } return false }
     for (const r of p.rects) {
       if (r.i1 - r.i0 + r.j1 - r.j0 < 1 && this.edgesOf(L, r).length === 0) continue
       const id = r.id
@@ -514,7 +549,7 @@ export class Nav {
               const bx = ax + DX[side] * d * s, bz = az + DZ[side] * d * s, top = Math.max(y, q.y[t]) + 0.9
               if (kind === 1) low = true; else level = true
               // Is the air between free? One line at chest height, and one down to the landing.
-              if (!P.clear([ax, y + 1, az], [ax, top, az]) || !P.clear([ax, top, az], [bx, top, bz]) || !P.clear([bx, top, bz], [bx, q.y[t] + 0.4, bz])) break
+              if (!P.clearForGood([ax, y + 1, az], [ax, top, az]) || !P.clearForGood([ax, top, az], [bx, top, bz]) || !P.clearForGood([bx, top, bz], [bx, q.y[t] + 0.4, bz]) || trunk(ax, az, bx, bz, top)) break
               // Not where a step on foot leads to the same place.
               const to = q.rects[q.rect[t]]; if (to === r || this.edgesOf(L, r).some((e) => e.to === to)) break
               const h: Hop = { from: r, to, a: new Vector3(ax, y, az), b: new Vector3(bx, q.y[t], bz), gap: d * s, cost: d * s * 1.3 + (kind === 1 ? 0.6 - dy * 0.4 : 1.5 + Math.max(0, dy) * 1.5) }
@@ -557,12 +592,13 @@ export class Nav {
     return (y * (1 - k) + ya * k) * (1 - m) + (yb * (1 - k) + yc * k) * m
   }
   /** Highest cost of the ground crossed by the last line(). */ private dear = 1
-  /** Walks in a straight line from a spot. True when it gets there; out is where it stopped. */
-  line(L: Layer, from: Spot, x: number, z: number, can: Can = WALK, out: Spot = _s): boolean {
+  /** @internal Did the last line() stop only because it had made as many patches as it may? */ later = false
+  /** Walks in a straight line from a spot. True when it gets there; out is where it stopped. With most it also stops when it has made so many patches of the map for it. */
+  line(L: Layer, from: Spot, x: number, z: number, can: Can = WALK, out: Spot = _s, most = Infinity): boolean {
     const s = L.s, x0 = from.x, z0 = from.z, dx = x - x0, dz = z - z0, w = _w.set(from), gx = Math.floor(x / s), gz = Math.floor(z / s); let ax = w.p.cx * N + w.i, az = w.p.cz * N + w.j
-    const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, tx = dx ? s / Math.abs(dx) : Infinity, tz = dz ? s / Math.abs(dz) : Infinity; let mx = dx ? ((ax + (dx > 0 ? 1 : 0)) * s - x0) / dx : Infinity, mz = dz ? ((az + (dz > 0 ? 1 : 0)) * s - z0) / dz : Infinity, t = 0, ok = true, moved = false; this.dear = this.areas[w.p.area[w.f]].cost
+    const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, tx = dx ? s / Math.abs(dx) : Infinity, tz = dz ? s / Math.abs(dz) : Infinity; let mx = dx ? ((ax + (dx > 0 ? 1 : 0)) * s - x0) / dx : Infinity, mz = dz ? ((az + (dz > 0 ? 1 : 0)) * s - z0) / dz : Infinity, t = 0, ok = true, moved = false; this.dear = this.areas[w.p.area[w.f]].cost; const end = this.made + most; this.later = false
     for (let n = 0; n < 2000 && (ax !== gx || az !== gz); n++) {
-      const inX = mx < mz; const at = inX ? mx : mz; if (at > 1 + 1e-6) break
+      const inX = mx < mz; const at = inX ? mx : mz; if (at > 1 + 1e-6) break; if (this.made >= end) { this.later = true; ok = false; break }
       t = at; if (!this.stepTo(L, w, inX ? (sx > 0 ? 0 : 2) : sz > 0 ? 1 : 3)) { ok = false; break }
       const a = this.areas[w.p.area[w.f]]; if (a.block || (a.deep && !can.swim) || (a.door && a.door.locked())) { ok = false; break } if (a.cost > this.dear) this.dear = a.cost
       if (inX) { ax += sx; mx += tx } else { az += sz; mz += tz }
@@ -600,9 +636,9 @@ export class Nav {
     return this.trace(f, L, can, a, res === 'found' ? goals.get(f.best!)! : null)
   }
   /** Most ways are a straight line. */
-  private easy(L: Layer, can: Can, a: Spot, goals: Map<Rect, Vector3>): Route | null {
+  private easy(L: Layer, can: Can, a: Spot, goals: Map<Rect, Vector3>, most?: number): Route | null {
     if (goals.size > 1) return null
-    for (const b of goals.values()) if (!this.shorter(a, b) && this.line(L, a, b.x, b.z, can) && Math.abs(_s.y - b.y) < 0.7 && this.dear <= 1) return { pts: [new Vector3(a.x, a.y, a.z), b.clone()], hops: [null], partial: false, at: this.version }
+    for (const b of goals.values()) if (!this.shorter(a, b) && this.line(L, a, b.x, b.z, can, _s, most) && Math.abs(_s.y - b.y) < 0.7 && this.dear <= 1) return { pts: [new Vector3(a.x, a.y, a.z), b.clone()], hops: [null], partial: false, at: this.version }
     return null
   }
   /** Looks around the goals first: when the ground there ends without meeting the walker, no way leads to them. */
@@ -650,7 +686,7 @@ export class Nav {
   /** Shortcuts must not leave a cheap road, nor cross dear ground. */
   private cheap(a: Spot, b: Spot) { return a.p.area[a.f] === b.p.area[b.f] && this.dear <= this.areas[a.p.area[a.f]].cost }
   /** Is it clearly nearer through a portal? */ private shorter(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) { const G = this.g.physics.gates; return !!G?.all.length && !!G.shorter(_from.set(a.x, a.y, a.z), _goal.set(b.x, b.y, b.z)) }
-  /** @internal is a straight walk clear, and as good as the ground here? */ fair(L: Layer, a: Spot, x: number, z: number, can: Can, out: Spot) { return !this.shorter(a, { x, y: a.y, z }) && this.line(L, a, x, z, can, out) && this.dear <= Math.max(1, this.areas[a.p.area[a.f]].cost) }
+  /** @internal is a straight walk clear, and as good as the ground here? */ fair(L: Layer, a: Spot, x: number, z: number, can: Can, out: Spot, most?: number) { this.later = false; return !this.shorter(a, { x, y: a.y, z }) && this.line(L, a, x, z, can, out, most) && this.dear <= Math.max(1, this.areas[a.p.area[a.f]].cost) }
 
   // ---- many walkers with one goal ----
   /** @internal a way to a goal that others share: one search from the goal serves them all. 'busy' means ask again next step. */
@@ -680,7 +716,7 @@ export class Nav {
       if (!q) {
         q = this.queue.shift() ?? null; if (!q) return
         const a = this.spot(q.L, q.from.x, q.from.y, q.from.z), goals = a && (q.goals ?? this.goalsAt(q.L, q.to, a)); if (!a || !goals) { q.done(null); this.left -= 5; continue }
-        const easy = this.easy(q.L, q.can, a, goals); if (easy) { q.done(easy); this.left -= 5; continue }
+        const easy = this.easy(q.L, q.can, a, goals, AHEAD); if (easy) { q.done(easy); this.left -= 5; continue }
         q.goals = goals; q.a = a; q.shut = this.shut(q.L, q.can, a, goals); this.left -= 30; this.asking = q; this.aim(f, q.L, q.can, a, goals)
       }
       const v0 = f.visited, m0 = this.spent, res = f.go(this.left); this.left -= f.visited - v0 + this.spent - m0 + 12

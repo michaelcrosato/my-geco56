@@ -61,6 +61,14 @@ test('what is told of one place, as of ice on a lake, wipes the map of ways ther
   const s = await play(`${LAND('trees: 0, details: 0')}; g.character('ranger_f', { pos: [0, 0], control: true })`, { blind: true }); await s.run(0.3)
   const r = await s.eval(async (g) => { const { nav } = g, L = nav.layer(0.35, 1.8, 0.4, 0.87, true), side = 32 * L.s; for (let i = 60; i < 70; i++) for (let j = 60; j < 70; j++) nav.patch(L, i, j); nav.dirty([60 * side + 4, 0, 60 * side + 4], 3); await __geco.tick(1); return L.patches.size }); assert.ok(r >= 96 && r < 100, `${r} of 100 pieces are left`); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('over a land of kilometres a leap leads through no trunk, though none is solid where nobody is near', async () => {
+  const s = await play(`${LAND('details: 0')}; g.character('ranger_f', { pos: [0, 0], control: true })`, { blind: true }); await s.run(0.3)
+  const r = await s.eval((g) => {
+    const { nav } = g, L = nav.layer(0.35, 1.8, 0.4, 0.87, true), side = 32 * L.s, from = 60 * side, to = 70 * side, hops = [], posts = [], off = (v, a, b) => v - Math.min(Math.max(v, Math.min(a, b)), Math.max(a, b)); for (let i = 60; i < 70; i++) for (let j = 60; j < 70; j++) { const p = nav.patch(L, i, j); nav.hopsOf(L, p); for (const q of p.rects) hops.push(...q.hops) }
+    g.state.w.soil.trunks(from - 6, from - 6, to + 6, to + 6, (x, y, z, r, h) => { if (h > 2.5) posts.push([x, z, r, y + h]) }); return { posts: posts.length, hops: hops.length, through: hops.filter(({ a, b }) => posts.some(([x, z, r, top]) => Math.max(a.y, b.y) + 1 < top && off(x, a.x, b.x) ** 2 + off(z, a.z, b.z) ** 2 < r * r * 0.9)).length }
+  })
+  assert.ok(r.posts > 20 && r.hops > 50, JSON.stringify(r)); assert.equal(r.through, 0, `${r.through} of ${r.hops} leaps lead through ${r.posts} trunks`); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('four kilometres out a picture is the same as at the origin, shadows and small things as well', async () => {
   const shots = []; for (const X of [0, 4096]) {
     const s = await play(`g.sky({ time: 'morning', weather: 'clear', motes: [], wind: 0, clouds: 0 } as any); g.plane({ size: [30, 0, 30], pos: [${X}, 0, ${X}], mat: '#9a8a70' }); g.box({ size: 0.4, pos: [${X}, 0.2, ${X}], mat: '#7a4a2c' }); g.prop('barrel', { pos: [${X} + 0.9, 0, ${X}] }); g.camera.look([${X} + 0.2, 1.1, ${X} - 1.6], [${X}, 0.5, ${X}], 50)`, { sees: true, page: { width: 480, height: 270 } }); await s.run(0.6)

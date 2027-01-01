@@ -10,7 +10,7 @@ import { clamp, dampAngle, toVec, yawOf, type Place } from '../core/math'
 import { pushFor } from '../char/motion/drive'
 import { ruled } from '../char/skills'
 import { burst, float, floats, heft, jumpOf, radiusOf, runOf, spring, walkOf } from './body'
-import { Spot, WALK, type Ask, type Can, type Hop, type Layer, type Nav, type Route } from './nav'
+import { AHEAD, Spot, WALK, type Ask, type Can, type Hop, type Layer, type Nav, type Route } from './nav'
 import { solidsOf, type Solid } from './solids'
 
 export interface GoOptions {
@@ -233,8 +233,9 @@ export class Legs {
     this.redo--
     const moved = Math.hypot(p.x - this.goal.x, p.z - this.goal.z) + Math.abs(p.y - this.goal.y)
     if (this.redo <= 0 || moved > clamp(d * 0.15, 0.4, 4)) {
-      // Straight on when nothing is in the way, which is most of the time.
-      this.direct = this.nav.fair(this.L, this.here, p.x, p.z, this.can, _spot) && Math.abs(_spot.y - p.y) < 1.3
+      // Straight on when nothing is in the way, which is most of the time. What is far off and not on the map yet it looks over in a few steps.
+      const clear = this.nav.fair(this.L, this.here, p.x, p.z, this.can, _spot, this.redo > -9 ? AHEAD : undefined); if (!clear && this.nav.later) { this.redo = Math.min(this.redo, 0); this.left = d; return 'on' }
+      this.direct = clear && Math.abs(_spot.y - p.y) < 1.3
       if (this.direct) { this.route = null; this.short = false; this.goal.copy(p); this.redo = 6 + e.id % 3 }
       else if (target) this.shared(p, d)
       else if (!this.ask && (moved > 0.4 || !this.route)) { this.goal.copy(p); this.redo = 1e9; this.request(to) }
@@ -281,7 +282,7 @@ export class Legs {
       const last = this.k === P.length - 1, leap = !last && !!r.hops[this.k], past = (c.x - a.x) * -dx + (c.z - a.z) * -dz > 0 && d < 1.2, reach = last ? Math.max(0.12, Math.min(stop, 0.3)) : leap ? 0.3 : Math.max(0.28, this.r * 0.7)
       if ((d < reach || (past && !leap)) && Math.abs(c.y - foot) < Math.max(1.2, this.h)) { this.k++; continue }
       // Cut the corner as soon as the next one is in plain view.
-      if (!last && !leap && (this.g.clock.tick + this.e.id) % 6 === 0 && this.here && this.nav.line(this.L, this.here, P[this.k + 1].x, P[this.k + 1].z, this.can, _spot) && Math.abs(_spot.y - P[this.k + 1].y) < 1) { this.k++; continue }
+      if (!last && !leap && (this.g.clock.tick + this.e.id) % 6 === 0 && this.here && this.nav.line(this.L, this.here, P[this.k + 1].x, P[this.k + 1].z, this.can, _spot, AHEAD) && Math.abs(_spot.y - P[this.k + 1].y) < 1) { this.k++; continue }
       this.left = d; this.toward(c.x, c.z, speed, last && slow ? stop : 0); return false
     }
   }

@@ -167,6 +167,28 @@ test('swimmers keep to the water, and a horde of three hundred stays affordable'
   await h.run(3); const ms = await h.cost(240, (g) => [g.ai, 'tick']); console.log(`    300 minds: ${ms.toFixed(2)} ms per step`); assert.ok(ms < 5, `${ms.toFixed(2)} ms`)
   await h.run(5); const [close, bites] = await h.eval((g) => [g.all('enemy').filter((e) => e.dist(g.player.entity) < 14).length, g.state.bites]); assert.ok(close > 200, `they get there: ${close}`); assert.ok(bites > 4, `and bite somebody who keeps moving: ${bites}`); await clean(h)
 })
+test('the map of ways lets go of what nobody has used for long, a little in each step; a way that is asked for again is the same to the bit, and a search that goes on meanwhile does not begin anew', async () => {
+  const s = await play(`g.plane({ size: [900, 0, 900], mat: 'olive' }); for (let i = 0; i < 260; i++) { const x = g.range(-420, 420), z = g.range(-420, 420), long = g.range(8, 40); g.box({ pos: [x, 1.5, z], size: i % 2 ? [long, 3, 1] : [1, 3, long] }) } g.state.L = (g.capsule({ pos: [0, 0.9, 0], r: 0.35, h: 1.8, body: 'kinematic' }) as any).legs.L`, { blind: true })
+  const r = await s.eval(async (g) => {
+    const { nav } = g, { L } = g.state, kept = () => [...nav.layers.values()].reduce((n, x) => n + x.patches.size, 0), at = (k) => [((k * 7919) % 100) * 8 - 400, ((k * 104729) % 100) * 8 - 400], P = Object.getPrototypeOf(nav), { aim } = P; let begun = 0; P.aim = function (...a) { begun++; return aim.apply(this, a) }
+    const ask = async (from, to) => { let way, n = 0; nav.ask({ L, can: { jump: 0, drop: 0, swim: false }, from: { x: from[0], y: 0.05, z: from[1] }, to, done: (r) => { way = r?.pts.map((p) => p.toArray()) ?? null } }); while (way === undefined && n++ < 4000) await __geco.tick(1); return way }
+    const far = () => ask([-430, -430], [430, 425]), some = async () => { const l = []; for (let k = 0; k < 12; k++) l.push(await ask(at(k), at(k + 31))); return l }; await __geco.tick(2); const long = await far(), first = await some()
+    // All of that ground once more for somebody small, so that there is far too much, and the long way again on ground that nobody has seen.
+    g.nav.reset(); const M = nav.layer(0.2, 1.8, 0.4, 0.87, true), R = Math.ceil(450 / (32 * M.s)); for (let i = -R; i < R; i++) for (let j = -R; j < R; j++) nav.patch(M, i, j); nav.layers.set(L.id, L); L.patches.clear(); const full = kept(); begun = 0; const again = await far(), times = begun
+    let most = 0, was = kept(); for (let i = 0; i < 4200; i++) { await __geco.tick(1); const n = kept(); most = Math.max(most, was - n); was = n } const left = kept(), then = await some(); P.aim = aim; return { full, left, most, times, corners: long.length, long: JSON.stringify(long) === JSON.stringify(again), same: first.filter((w, i) => JSON.stringify(w) === JSON.stringify(then[i])).length }
+  })
+  assert.ok(r.full > 15000 && r.left <= 2000 && r.most < 60, JSON.stringify(r)); assert.ok(r.long && r.corners > 3 && r.times === 1 && r.same === 12, JSON.stringify(r)); await clean(s)
+})
+test('half a kilometre over ground that is not on the map yet is looked over in a few steps, and whoever is sent there sets out at once and straight on', async () => {
+  const s = await play(`g.plane({ size: [900, 0, 900], mat: 'olive' }); g.state.w = g.character('villager_f_1', { pos: [-420, 3] })`, { blind: true }); await s.run(0.5)
+  const r = await s.eval(async (g) => { const { w } = g.state, { nav } = g; void w.goTo([400, 3]); let most = 0, sets = 0; for (let i = 1; i <= 90; i++) { const was = nav.made; await __geco.tick(1); most = Math.max(most, nav.made - was); if (!sets && w.pos.x > -419.99) sets = i } return { most, sets, x: w.pos.x, z: w.pos.z } })
+  assert.ok(r.most <= 20, `${r.most} pieces of the map in one step`); assert.ok(r.sets > 0 && r.sets < 15 && r.x > -419 && Math.abs(r.z - 3) < 0.01, JSON.stringify(r)); await clean(s)
+})
+test('the map of ways is the same whenever it is made, whatever the waves do just then', async () => {
+  const s = await play(`g.world({ biome: 'swamp', size: 400, seed: 'far', sky: false, ambience: false }); g.state.L = g.nav.layer(0.35, 1.8, 0.4, 0.87, true)`, { blind: true }); await s.run(0.5)
+  const r = await s.eval(async (g) => { const { L } = g.state, all = []; for (let i = -22; i < 22; i++) for (let j = -22; j < 22; j++) all.push(g.nav.patch(L, i, j)); await __geco.run(7.3); L.patches.clear(); const wet = all.filter((p) => p.area.includes(1)).length; return { wet, other: all.filter((p) => { const q = g.nav.patch(L, p.cx, p.cz); return p === q || p.area.length !== q.area.length || p.area.some((a, i) => a !== q.area[i]) }).length } })
+  assert.ok(r.wet > 50, JSON.stringify(r)); assert.equal(r.other, 0, `${r.other} pieces came out otherwise`); await clean(s)
+})
 test('finds its way over a landscape, round what stands on it', async () => {
   const s = await play(`const w = g.world({ biome: 'meadow', size: 80, flat: [{ at: [0, 0], r: 12 }] }); void w; g.box({ pos: [0, g.groundAt(0, 3) + 1, 3], size: [7, 2.4, 0.5] }); g.state.v = g.character('toy_knight', { pos: [0, 0] })`)
   await s.run(0.2); const r = await s.eval(async (g) => { const p = g.path([0, 0], [0, 6]); let ok; g.state.v.goTo([0, 6]).then((x) => { ok = x }); for (let i = 0; i < 20 && ok === undefined; i++) await __geco.run(0.25); return { n: p?.length, ok, z: g.state.v.pos.z } })
