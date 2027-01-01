@@ -179,6 +179,14 @@ test('whoever leaves through the menu finds all of it as it was: what lies on th
   const was = look(); assert.ok(was.lies >= 3 && was.below === 1 && was.above === 0, JSON.stringify(was)); g.go('title', {}, 0); await s.run(0.3); assert.deepEqual([g.save.purse.s[0], g.save.store?.s[0]], [['coin', 7], ['pearl', 2]]); g.ui.shell.items.find((x) => x.id === 'days').run(); await s.run(0.5); assert.equal(g.sceneName, 'play'); assert.deepEqual(look(), was); assert.deepEqual([g.state.purse.count('coin'), g.state.store.count('pearl')], [7, 2]); assert.deepEqual(s.errors(), []); await s.close()
 })
 
+test('each of two wakes at the bed in which he lay down, also where one of the beds was set down and is made anew with what was kept', async () => {
+  const s = await yard(`S.home = g.placing(); const one = S.home.put('bed', [-6, -6]).e; S.days = g.days({ minutes: 1, bed: [one, g.prop('toy_bed_floor', { pos: [6, -6] })], music: false })`, { players: 2 }), { days, home, who } = s.g.state, g = s.g, side = () => who.map((e) => Math.sign(e.pos.x))
+  for (const [first, second] of [[-1, 1], [1, -1]]) {
+    for (const [i, x] of [[0, first], [1, second]]) { const e = who[i], p = g.players[i]; e.pos.set(6 * x, 0.05, -4.4); e.yaw = Math.PI; e._snap(); for (let k = 0; k < 24 && !days.inBed.has(p) && !days.asleep; k++) { await s.run(0.5); const u = p.data.$use; if (u && days.beds.includes(u.e)) u.o.run(e) } }
+    assert.ok(days.asleep, 'both have gone to bed'); const day = days.day; for (let i = 0; i < 40 && days.day === day; i++) { await s.run(0.5); if (g.ui.nav.top) g.ui.nav.press('ok', { hand: 'keyboard', id: 'keys' }) } await s.run(2); assert.deepEqual(side(), [first, second]); home.load?.(home.save?.())
+  }
+  assert.deepEqual(s.errors(), []); await s.close()
+})
 test('crows come by day for seeds that lie open, flee from whoever comes near, and keep away from a scarecrow', async () => {
   const s = await yard(`g.sky({ time: 'noon' }); S.f.remove(); S.f = g.field({ at: [0, 9], size: [5, 3], crows: true, giants: false }); S.scared = 0; g.on('scared', () => { S.scared++ }); for (const q of S.f.squares) { S.f.do('dig', q); S.f.do('sow', q, { crop: 'apple' }); S.f.do('water', q) }`), { f, news, who } = s.g.state, eaten = () => news.filter((x) => x === 'eaten apple').length
   who[0].pos.set(0, 0, -20); who[0]._snap(); await s.run(260); assert.ok(eaten() >= 1, 'nobody was there'); assert.equal(f.squares.filter((q) => q.crop).length, 15 - eaten()); const was = eaten()
