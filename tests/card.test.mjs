@@ -188,6 +188,14 @@ test('simpler versions that a lost card had are not drawn from the next one befo
     for (let i = 0; i < 4; i++) { k.draw(2); gpu.frame += 200; for (let j = 0; j < 2000 && gpu.shapes.thinking; j++) gpu.shapes.think(1e9, 1) } k.draw(); await k.lose(); for (let i = 0; i < 3; i++) k.draw(); assert.deepEqual(await k.said(), [], what); scene.remove(o)
   }
 })
+test('a shader that is there only when its copies have long gone to simpler shapes, for the eye flew away, draws for the first time all the same', async () => {
+  const k = await strict({ patient: false, slow: 60 }), { THREE, scene, camera, gpu, P, hook } = k, knot = new THREE.TorusKnotGeometry(0.4, 0.14, 90, 14), N = 4000, rest = () => new Promise((r) => setTimeout(r, 8)), goes = async (what, f) => { for (let i = 0; i < 600; i++) { k.draw(); if (f()) return; await rest() } assert.fail(what) }
+  const copies = (m) => { const o = new THREE.InstancedMesh(knot, m, N); for (let i = 0; i < N; i++) o.setMatrixAt(i, new THREE.Matrix4().makeTranslation((i % 50 - 25) * 1.2, Math.floor(i / 50 % 8) * 1.2 - 4, 2 - Math.floor(i / 400) * 1.4)); scene.add(o); return o }, chosen = (o) => o._thing.copies.last
+  while (!gpu.shapes.able) await rest(); const old = copies(new THREE.MeshStandardMaterial()); for (let i = 0; i < 20; i++) { k.draw(); gpu.frame += 3; for (let j = 0; j < 2000 && gpu.shapes.thinking; j++) gpu.shapes.think(1e9, 1); await rest() }
+  P.unseen = false; P.release(); await goes('the card chooses among them', () => gpu.chooser.able && !gpu.pending(true).length); k.draw(3); assert.ok(chosen(old).card && chosen(old).lo === 0, 'the nearest in full'); scene.remove(old)
+  const fresh = copies(hook(new THREE.MeshStandardMaterial(), { name: 'new', surface: 's.rough *= 0.7;' })); k.draw(); assert.ok(gpu.pending(true).length, 'its shader is on its way'); camera.position.z = 90; camera.updateMatrixWorld(true); await goes('its shader', () => !gpu.pending(true).length && !gpu.count.waits)
+  assert.ok(chosen(fresh).card && chosen(fresh).lo > 0, 'nobody in full any more'); assert.deepEqual(await k.said(), [])
+})
 test('a material that becomes another one time and again, faster than its shaders come, is drawn as it was all the while', async () => {
   const k = await strict({ patient: false, slow: 25 }), { gpu, P, Shader } = k, m = new Shader({ name: 'fickle', code: OWN('const K = $N;', 'vec4f(f32(K) * m.much)'), uniforms: { much: { value: 1 } }, flags: { N: 0 } }), waits = [], calm = () => !gpu.pending(true).length && !gpu.count.waits, draw = async (n, f) => { for (let i = 0; i < n && !(i && f?.()); i++) { k.draw(); waits.push(gpu.count.waits); await new Promise((r) => setTimeout(r, 2)) } }
   k.mesh(undefined, m); await draw(400, calm); P.unseen = false; await draw(400, calm); waits.length = 0; for (let n = 1; n < 10; n++) { m.flags.N = n; m.needsUpdate = true; await draw(1); m.uniforms = { ...m.uniforms }; m.needsUpdate = true; await draw(1) }
