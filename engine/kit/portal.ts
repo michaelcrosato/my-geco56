@@ -199,11 +199,14 @@ class Straddle {
     const over = (x: Gate) => { x.place(p); x.turn(q); bent = true; image.premultiply(all.find((o) => o.gate === x)!.pane.way(_m)) }, shut = held.findIndex((x) => !x.open); if (shut >= 0) held.length = shut
     if (T instanceof Entity && rig.goesAlong) {
       const mid = ((T as { height?: number }).height ?? 1) * 0.55, h = _a.copy(T.drawnAt); h.y += mid; let i = 0, x = held[0]; const meets = (x: Gate) => { const d = _b.subVectors(p, h), l = d.length(); return l > 1e-4 && G.cross(h, d.divideScalar(l), l)?.gate === x }
-      if (x && x.before(h) < 0) { _c.copy(T.pos).y += mid; if (x.before(_c) < 0 && !T.carriedBy) held.length = 0; else { x.place(h); over(x); i = 1 } } // he is drawn up to a step late, or sits on the back of somebody who is through already: then he still is before the one into which he went
+      if (x && x.before(h) < 0) { _c.copy((T.carriedBy ?? T).pos).y += mid; if (x.before(_c) < 0) held.length = 0; else { x.place(h); over(x); i = 1 } } // he is drawn up to a step late, or hangs on the back of somebody who has just come out: then he still is before the one into which he went
       if (rig.mode === 'first') { // eyes are where he is, or a little ahead of him
         if (!i) held.length = 0; for (let n = 0; n < 4; n++) { const d = _b.subVectors(p, h), l = d.length(), k = l > 1e-4 ? G.cross(h, d.divideScalar(l), l) : undefined; if (!k?.gate.walk) break; const { gate } = k; h.addScaledVector(d, k.d + 1e-4); gate.place(h); over(gate); rig.apart = !rig.apart }
       } else {
-        if (!(x = held[i]) || !meets(x)) { const at = x && G.inside(x, h, p, _c); if (at) { const a = x.before(h); off.copy(at).sub(h).multiplyScalar((a - x.before(p)) / a).add(h).sub(p) } else { held.length = Math.min(held.length, i); off.multiplyScalar(Math.exp(-5 * dt)) } } else off.multiplyScalar(Math.exp(-8 * dt))
+        if (!(x = held[i]) || !meets(x)) {
+          // From beside it, as far out as it takes to see him through the hole. Whoever goes round the frame is soon so far beside it that this would be at the end of the world: then it comes through as well.
+          const at = x && G.inside(x, h, p, _c)?.sub(h), a = at ? x.before(h) : 0; if (at && at.multiplyScalar((a - x.before(p)) / a).length() < 1.5 * h.distanceTo(p)) off.copy(at).add(h).sub(p); else { held.length = Math.min(held.length, i); off.multiplyScalar(Math.exp(-5 * dt)) }
+        } else off.multiplyScalar(Math.exp(-8 * dt))
         if (off.lengthSq() > 1e-5) { const was = _b.subVectors(p, h).normalize().clone(); p.add(off); q.premultiply(_q.setFromUnitVectors(was, _b.subVectors(p, h).normalize())); bent = true }
         for (; (x = held[i]); i++) { if (!meets(x)) { held.length = i; break } const a = x.before(h); h.lerp(p, a / (a - x.before(p))); x.place(h); over(x) }
       } G.held.set(T, held)

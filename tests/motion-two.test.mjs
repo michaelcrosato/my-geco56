@@ -259,6 +259,16 @@ test('somebody who is played stays in the arms and on the back of whoever takes 
   }
 })
 
+test('whoever comes out of a portal and goes round its frame keeps the camera near her, on her own feet and carried', async () => {
+  for (const what of ['alone', 'back', 'arms']) {
+    const L = await lawn(`${what === 'alone' ? '' : `g.carry(hero, { hold: '${what}' });`} g.portal({ at: [0, 8], yaw: Math.PI }, { at: [60, 0], yaw: 0 }, { size: [2.4, 2.8] })`), { h, b, g } = L, who = what === 'alone' ? h : b
+    h.pos.set(0, 0, 3.4); b.pos.set(0, 0, 2); b.yaw = 0; h._snap(); b._snap(); await L.go(0.3); if (who === b) assert.equal(await L.do(b, 'carry', h), true, b.why('carry')); let most = 0, n = 0
+    const go = async (x, z, until) => { for (let i = 0; i < 240 && !until(); i++, n++) { if (who === b) b.move({ x, z }); await L.go(1 / 60, { dir: V(who === h ? x : 0, who === h ? z : 0), each: () => {} }); const c = g.camera.three.position, near = ({ x, z }) => Math.hypot(c.x - x, c.z - z); most = Math.max(most, Math.min(near(h._ob.position), near({ x: 0, z: 8 }))) } }
+    await go(0, 1, () => who.pos.x > 30 && who.pos.z > 0.6); await go(1, 0, () => who.pos.x > 62); await go(0, -1, () => who.pos.z < -1.6); const end = n + 60; await go(0, 0, () => n >= end)
+    assert.ok(who.pos.x > 61 && who.pos.z < -1.5, `${what}: ${who.pos.x.toFixed(1)}, ${who.pos.z.toFixed(1)}`); assert.ok(most < 9, `${what}: ${most.toFixed(1)} m from her and from the other end`); const d = g.camera.three.position.distanceTo(h._ob.position); assert.ok(d < 7, `${what}: at the end ${d.toFixed(1)} m`); await L.close()
+  }
+})
+
 test('one player who changes between two friends steers the one he has: that one goes nowhere by himself, whatever he was on his way to or a script has made of him, and the other one comes along on his own feet', async () => {
   const L = await lawn(`g.buddies(hero, b)`), { h, b, g } = L, p = g.player, still = async (e, say) => { const at = e.pos.clone(); await L.go(2.5); assert.ok(flat(at, e.pos) < 0.3 && Math.hypot(e.vel.x, e.vel.z) < 0.05, `${say}: he has gone ${flat(at, e.pos).toFixed(2)} m by himself`) }
   await L.put(1.6); let there; void g.autopilot(p).goTo([-7, 3]).then(() => { there = true }); for (let i = 0; i < 400 && !there; i++) await L.s.tick(1); assert.ok(there && flat(h.pos, { x: -7, z: 3 }) < 1)
